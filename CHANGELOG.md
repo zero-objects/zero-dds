@@ -2213,6 +2213,9 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Changed
 
+- **BREAKING (`zerodds-derive`):** `WireRepr::from_wire` with `string`
+  calls `::core::str::FromStr` instead of `::core::convert::TryFrom<&str>`.
+
 - **IDL4 to C++, CORBA platform: each TypeCode is written once.** The `_tc_`
   constant of a type declared in an interface or a value type is declared in
   the class and defined after it, an inline variable from C++17 on
