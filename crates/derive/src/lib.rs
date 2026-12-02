@@ -2103,7 +2103,7 @@ fn wire_repr(input: &DeriveInput) -> syn::Result<Tokens> {
                 }
 
                 fn from_wire(__wire: &str) -> ::core::result::Result<Self, #wire::WireError> {
-                    <Self as ::core::convert::TryFrom<&str>>::try_from(__wire).map_err(|__error| {
+                    <Self as ::core::str::FromStr>::from_str(__wire).map_err(|__error| {
                         #wire::WireError::invalid_value(::std::string::ToString::to_string(&__error))
                     })
                 }
