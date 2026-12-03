@@ -2074,7 +2074,7 @@ impl NewsMarks {
         use std::sync::atomic::Ordering;
         let covered = self
             .held
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1))
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1))
             .is_ok();
         if covered {
             self.inbox.fetch_add(1, Ordering::AcqRel);

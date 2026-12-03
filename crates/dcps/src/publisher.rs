@@ -381,7 +381,7 @@ impl Publisher {
         self.inner.entity_state.check_enabled()?;
         self.inner
             .suspended
-            .fetch_update(
+            .try_update(
                 core::sync::atomic::Ordering::AcqRel,
                 core::sync::atomic::Ordering::Acquire,
                 |n| n.checked_sub(1),
@@ -485,7 +485,7 @@ impl Publisher {
         let depth = self
             .inner
             .coherent_depth
-            .fetch_update(
+            .try_update(
                 core::sync::atomic::Ordering::AcqRel,
                 core::sync::atomic::Ordering::Acquire,
                 |n| n.checked_sub(1),

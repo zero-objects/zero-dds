@@ -1741,7 +1741,7 @@ impl Drop for PosixShmTransport {
         // - All calls are best-effort (with `_ =`), because `Drop` must
         //   not panic and ENOENT (already gone) is okay.
         if self.role == ShmRole::Consumer {
-            let _ = self.layout.consumer_attached().fetch_update(
+            let _ = self.layout.consumer_attached().try_update(
                 Ordering::AcqRel,
                 Ordering::Acquire,
                 |n| n.checked_sub(1),

@@ -2092,7 +2092,7 @@ impl DomainParticipant {
         // other `create_topic` calls returned ALREADY_DELETED.
         if inner
             .obtained
-            .fetch_update(
+            .try_update(
                 core::sync::atomic::Ordering::AcqRel,
                 core::sync::atomic::Ordering::Acquire,
                 |n| (n > 1).then(|| n - 1),
