@@ -4,7 +4,7 @@
 
 use alloc::sync::Arc;
 
-use zerodds_dcps::{DataWriterQos, DdsType, Publisher, Result, Topic};
+use zerodds_dcps::{DataWriterQos, DdsType, EndpointQosArg, Publisher, Result, Topic};
 
 use crate::AsyncDataWriter;
 
@@ -28,7 +28,7 @@ impl AsyncPublisher {
     pub fn create_datawriter<T: DdsType + Send + Sync + 'static>(
         &self,
         topic: &Topic<T>,
-        qos: DataWriterQos,
+        qos: impl Into<EndpointQosArg<DataWriterQos>>,
     ) -> Result<AsyncDataWriter<T>> {
         let writer = self.inner.create_datawriter::<T>(topic, qos)?;
         Ok(AsyncDataWriter::from_sync(writer))
