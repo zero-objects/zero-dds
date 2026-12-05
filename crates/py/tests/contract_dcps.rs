@@ -29,15 +29,30 @@
 //!   `dds_type::PlainCdr2BeKeyHolder::write_u32`);
 //!   `instance_handle::InstanceHandle::{from_raw, as_raw}`;
 //!   `DdsError::Timeout`, mapped to Python's `TimeoutError`;
-//!   `condition::{GuardCondition, WaitSet, Condition}`.
+//!   `condition::{GuardCondition, WaitSet, Condition}`; the placeholders
+//!   `PARTICIPANT_QOS_DEFAULT`, `TOPIC_QOS_DEFAULT`, `PUBLISHER_QOS_DEFAULT`,
+//!   `SUBSCRIBER_QOS_DEFAULT`; `DomainParticipant::{set_default_topic_qos,
+//!   get_default_topic_qos}` and `Topic::qos` with a `TopicQos`;
+//!   `Publisher::{create_datawriter,
+//!   set_default_datawriter_qos, get_default_datawriter_qos,
+//!   get_participant}` and `Subscriber::{create_datareader,
+//!   set_default_datareader_qos, get_default_datareader_qos,
+//!   get_participant}` with an `EndpointQosArg`; `EndpointQosArg::resolve`
+//!   with `Topic::qos` and `DomainParticipant::runtime` /
+//!   `RuntimeConfig::endpoint_qos_from_topic` for a descriptor endpoint;
+//!   `DataWriter::qos`, `DataReader::qos`.
 //! - `src/conditions.rs`: `condition::{ReadCondition, QueryCondition,
 //!   Condition}`.
 //! - `src/listener.rs`: `listener::{DataReaderListener,
 //!   DataWriterListener}` and the `status` structures they receive.
 //! - `src/qos.rs`: the `qos` policies and kinds, over
-//!   `DataWriterQos::default()` and `DataReaderQos::default()`.
+//!   `DataWriterQos::default()` and `DataReaderQos::default()`; `QosArg`
+//!   and `EndpointQosArg`, which the Python placeholders become.
 //!
-//! What it relies on: the QoS builders start from the DDS defaults; the
+//! What it relies on: the QoS builders start from the DDS defaults;
+//! `EndpointQosArg::resolve` over the Publisher's or Subscriber's default
+//! and the Topic QoS gives the QoS `create_datawriter` /
+//! `create_datareader` creates an endpoint with for the same argument; the
 //! state masks it exports are the PSM values; a descriptor topic reads and
 //! writes the octets of its `TypeObject`; the key hash of a key holder of at
 //! most 16 octets is the holder zero-padded; a WaitSet returns the triggered
@@ -88,8 +103,9 @@ use zerodds_dcps::serialized_type::SerializedTypeSupport;
 use zerodds_dcps::status::SampleRejectedStatusKind;
 use zerodds_dcps::{
     DataReader, DataReaderQos, DataWriterQos, DdsError, DdsType, DomainParticipant,
-    DomainParticipantFactory, DomainParticipantQos, HANDLE_NIL, PublisherQos, RawBytes,
-    SubscriberQos, TopicQos,
+    DomainParticipantFactory, DomainParticipantQos, EndpointQosArg, HANDLE_NIL,
+    PUBLISHER_QOS_DEFAULT, PublisherQos, QosArg, RawBytes, SUBSCRIBER_QOS_DEFAULT, SubscriberQos,
+    TOPIC_QOS_DEFAULT, TopicQos,
 };
 use zerodds_qos::Duration;
 
@@ -527,4 +543,97 @@ fn dcps_2_2_2_1_1_3_a_listener_is_invoked_only_for_the_statuses_in_its_mask() {
         .recv_timeout(StdDuration::from_secs(5))
         .expect("on_data_available");
     assert_eq!(handle, reader.instance_handle());
+}
+
+#[test]
+fn dcps_2_2_2_4_1_5_a_descriptor_endpoint_resolves_its_qos_as_create_datawriter_does() {
+    // `ffi.rs` passes the QoS argument of a bytes, shape or keyed endpoint
+    // to `create_datawriter` / `create_datareader` and resolves the one of a
+    // descriptor endpoint itself, to set DATA_REPRESENTATION over it: the
+    // two give the same QoS for the same argument. Offline there is no
+    // runtime and so no `dcps.endpoint_qos_from_topic`.
+    let p = participant();
+    assert!(p.runtime().is_none());
+    let deadline = Duration::from_millis(250);
+    let mut topic_qos = TopicQos::default();
+    topic_qos.deadline.period = deadline;
+    let topic = p.create_topic::<RawBytes>("PyQosArg", topic_qos).unwrap();
+    assert_eq!(
+        p.create_topic::<RawBytes>("PyQosArgDefault", TOPIC_QOS_DEFAULT)
+            .unwrap()
+            .qos(),
+        TopicQos::default()
+    );
+
+    let publisher = p.create_publisher(PUBLISHER_QOS_DEFAULT);
+    assert!(publisher.get_participant().is_some());
+    let mut writer_default = DataWriterQos::default();
+    writer_default.history.kind = HistoryKind::KeepAll;
+    publisher
+        .set_default_datawriter_qos(QosArg::Value(writer_default))
+        .unwrap();
+    for arg in [
+        EndpointQosArg::Default,
+        EndpointQosArg::UseTopicQos,
+        EndpointQosArg::Value(DataWriterQos::default()),
+    ] {
+        let resolved = arg.clone().resolve(
+            || publisher.get_default_datawriter_qos(),
+            || topic.qos(),
+            false,
+        );
+        let writer = publisher.create_datawriter(&topic, arg.clone()).unwrap();
+        assert_eq!(writer.qos(), resolved, "{arg:?}");
+    }
+    assert_eq!(
+        EndpointQosArg::<DataWriterQos>::Default
+            .resolve(
+                || publisher.get_default_datawriter_qos(),
+                || topic.qos(),
+                false
+            )
+            .history
+            .kind,
+        HistoryKind::KeepAll
+    );
+    assert_eq!(
+        EndpointQosArg::<DataWriterQos>::UseTopicQos
+            .resolve(
+                || publisher.get_default_datawriter_qos(),
+                || topic.qos(),
+                false
+            )
+            .deadline
+            .period,
+        deadline
+    );
+
+    let subscriber = p.create_subscriber(SUBSCRIBER_QOS_DEFAULT);
+    assert!(subscriber.get_participant().is_some());
+    let mut reader_default = DataReaderQos::default();
+    reader_default.reliability.kind = ReliabilityKind::Reliable;
+    subscriber
+        .set_default_datareader_qos(QosArg::Value(reader_default))
+        .unwrap();
+    for arg in [
+        EndpointQosArg::Default,
+        EndpointQosArg::UseTopicQos,
+        EndpointQosArg::Value(DataReaderQos::default()),
+    ] {
+        let resolved = arg.clone().resolve(
+            || subscriber.get_default_datareader_qos(),
+            || topic.qos(),
+            false,
+        );
+        let reader = subscriber.create_datareader(&topic, arg.clone()).unwrap();
+        assert_eq!(reader.qos(), resolved, "{arg:?}");
+    }
+    // `set_default_*` with the placeholder goes back to the DDS default.
+    publisher
+        .set_default_datawriter_qos(QosArg::Default)
+        .unwrap();
+    assert_eq!(
+        publisher.get_default_datawriter_qos(),
+        DataWriterQos::default()
+    );
 }

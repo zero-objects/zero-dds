@@ -41,11 +41,23 @@ Methoden-Namen, identische QoS-Semantik."
 `crates/dcps-async/src/reader.rs` (`take`, `read`,
 `wait_for_matched_publication`, `matched_publication_count`, `qos`) —
 jeweils dieselben Namen wie auf `DataWriter`/`DataReader`, plus
-`as_sync()` auf jedem Newtype.
+`as_sync()` auf jedem Newtype. QoS-Semantik: `crates/dcps-async/src/factory.rs`,
+`crates/dcps-async/src/participant.rs`,
+`crates/dcps-async/src/publisher.rs` und
+`crates/dcps-async/src/subscriber.rs` nehmen die
+QoS-Argumente der Sync-API (`impl Into<QosArg<…>>`,
+`impl Into<EndpointQosArg<…>>`) und reichen sie unverändert weiter;
+`crates/dcps-async/src/lib.rs` re-exportiert `QosArg`, `EndpointQosArg` und die Konstanten von
+DDS 1.4 §2.3.3, sodass `*_QOS_DEFAULT`, `*_QOS_USE_TOPIC_QOS` und
+`dcps.endpoint_qos_from_topic` wie in der Sync-API wirken (GitHub #75).
 
 **Tests:** `crates/dcps-async/tests/smoke.rs::async_1_participant_creates_topic_publisher_and_subscriber`,
 `crates/dcps-async/tests/smoke.rs::async_1_matched_subscription_count_is_a_synchronous_snapshot`,
-`crates/dcps-async/tests/smoke.rs::async_1_matched_publication_count_is_a_synchronous_snapshot`
+`crates/dcps-async/tests/smoke.rs::async_1_matched_publication_count_is_a_synchronous_snapshot`,
+`crates/dcps-async/tests/endpoint_qos_from_topic.rs::async_endpoints_take_the_topic_qos_with_use_topic_qos`,
+`crates/dcps-async/tests/endpoint_qos_from_topic.rs::an_async_writer_created_with_datawriter_qos_default_takes_the_topic_qos_with_the_setting`,
+`crates/dcps-async/tests/endpoint_qos_from_topic.rs::async_readers_created_with_datareader_qos_default_take_the_topic_qos_with_the_setting`,
+`crates/dcps-async/tests/endpoint_qos_from_topic.rs::an_async_qos_given_as_a_value_wins_over_the_setting`
 
 **Status:** done
 
@@ -168,7 +180,8 @@ derselben Sektion (Feature-Satz) stehen als eigenes Item darüber.
 **Repo:** `crates/dcps-async/src/factory.rs`
 (`AsyncDomainParticipantFactory::instance` hält
 `&'static DomainParticipantFactory`; `create_participant_offline`,
-`create_participant`, `create_participant_with_qos`).
+`create_participant`, `create_participant_with_qos`,
+`create_participant_with_config`).
 
 **Tests:** `crates/dcps-async/tests/smoke.rs::async_1_factory_singleton_offline_participant`
 
@@ -403,11 +416,15 @@ inhaltlich folgt sie DDS 1.4 §2.2.2.3.5 ContentFilteredTopic.
 **Repo:** `crates/dcps-async/src/subscriber.rs`
 (`AsyncSubscriber::create_datareader_filtered` mit Closure,
 `AsyncSubscriber::create_datareader_cft` über einen
-`ContentFilteredTopic`), `crates/dcps-async/src/participant.rs`
+`ContentFilteredTopic`, das ist `Subscriber::create_datareader_with_cft`:
+Filter im SEDP angekündigt, ContentFilteredTopic gehalten),
+`crates/dcps-async/src/participant.rs`
 (`AsyncDomainParticipant::create_contentfilteredtopic`).
 
 **Tests:** `crates/dcps-async/tests/smoke.rs::async_2_2_filtered_reader_delivers_only_matching`,
-`crates/dcps-async/tests/smoke.rs::async_2_2_sql_content_filtered_reader_delivers_only_matching`
+`crates/dcps-async/tests/smoke.rs::async_2_2_sql_content_filtered_reader_delivers_only_matching`,
+`crates/dcps-async/tests/endpoint_qos_from_topic.rs::an_async_content_filtered_reader_holds_its_content_filtered_topic`,
+`crates/dcps-async/tests/contract_dcps.rs::dcps_2_2_2_2_1_7_a_reader_on_a_content_filtered_topic_delivers_what_the_expression_accepts`
 
 **Status:** done
 
@@ -474,10 +491,13 @@ AsyncDomainParticipantFactory { pub fn spawn_in_tokio(rt:
 Tokio-Runtime statt einer dedizierten `std::thread`."
 
 **Repo:** `crates/dcps-async/src/factory.rs` (`spawn_in_tokio`,
-`spawn_in_tokio_with_qos` setzen `RuntimeConfig::external_tick` und
-treiben `DcpsRuntime::tick_driver()` als Tokio-Task).
+`spawn_in_tokio_with_qos` und `spawn_in_tokio_with_config` setzen
+`RuntimeConfig::external_tick` und treiben `DcpsRuntime::tick_driver()`
+als Tokio-Task; die Einstellungen kommen wie bei `create_participant` aus
+`RuntimeConfig::from_standard_paths`).
 
 **Tests:** `crates/dcps-async/tests/spawn_in_tokio.rs::async_4_spawn_in_tokio_drives_tick_on_tokio_runtime`,
+`crates/dcps-async/tests/spawn_in_tokio_settings.rs::spawn_in_tokio_reads_the_settings_of_the_standard_paths`,
 `crates/dcps-async/tests/spawn_in_tokio.rs::async_4_spawn_in_tokio_task_terminates_on_shutdown`,
 `crates/dcps/tests/external_tick.rs::async_4_external_tick_suppresses_thread_and_driver_advances`
 

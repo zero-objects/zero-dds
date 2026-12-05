@@ -646,6 +646,99 @@ impl From<QosArg<DataReaderQos>> for EndpointQosArg<DataReaderQos> {
     }
 }
 
+impl EndpointQosArg<DataWriterQos> {
+    /// The QoS `create_datawriter` creates a DataWriter with (DDS 1.4
+    /// §2.2.2.4.1.5): a value as it is; `DATAWRITER_QOS_DEFAULT` the
+    /// Publisher's `default`; `DATAWRITER_QOS_USE_TOPIC_QOS` that default
+    /// with `topic` copied over it (`copy_from_topic_qos`, §2.2.2.4.1.17).
+    /// With `from_topic` (`dcps.endpoint_qos_from_topic`,
+    /// [`crate::runtime::RuntimeConfig::endpoint_qos_from_topic`]) the
+    /// default resolves as `DATAWRITER_QOS_USE_TOPIC_QOS` does.
+    ///
+    /// The one rule for `Publisher::create_datawriter` and every binding
+    /// that creates a DataWriter on a user's behalf (C API, Python, …), so
+    /// that the three arguments mean the same on every platform.
+    #[must_use]
+    pub fn resolve(
+        self,
+        default: impl FnOnce() -> DataWriterQos,
+        topic: impl FnOnce() -> TopicQos,
+        from_topic: bool,
+    ) -> DataWriterQos {
+        match self {
+            Self::Value(qos) => qos,
+            Self::Default if !from_topic => default(),
+            Self::Default | Self::UseTopicQos => {
+                let mut qos = default();
+                copy_topic_qos_to_writer(&mut qos, &topic());
+                qos
+            }
+        }
+    }
+}
+
+impl EndpointQosArg<DataReaderQos> {
+    /// The QoS `create_datareader` creates a DataReader with (DDS 1.4
+    /// §2.2.2.5.2.5), as [`EndpointQosArg::<DataWriterQos>::resolve`]:
+    /// `topic` is the Topic QoS of the Topic, of a ContentFilteredTopic its
+    /// related Topic's. A MultiTopic has no Topic QoS; its caller refuses
+    /// `DATAREADER_QOS_USE_TOPIC_QOS` and resolves the default without
+    /// `from_topic`.
+    #[must_use]
+    pub fn resolve(
+        self,
+        default: impl FnOnce() -> DataReaderQos,
+        topic: impl FnOnce() -> TopicQos,
+        from_topic: bool,
+    ) -> DataReaderQos {
+        match self {
+            Self::Value(qos) => qos,
+            Self::Default if !from_topic => default(),
+            Self::Default | Self::UseTopicQos => {
+                let mut qos = default();
+                copy_topic_qos_to_reader(&mut qos, &topic());
+                qos
+            }
+        }
+    }
+}
+
+/// `copy_from_topic_qos` for a DataWriter (DDS 1.4 §2.2.2.4.1.17): the
+/// policies a Topic and a DataWriter both carry, taken from the Topic.
+pub(crate) fn copy_topic_qos_to_writer(dw_qos: &mut DataWriterQos, topic_qos: &TopicQos) {
+    dw_qos.durability = topic_qos.durability;
+    dw_qos.durability_service = topic_qos.durability_service;
+    dw_qos.deadline = topic_qos.deadline;
+    dw_qos.latency_budget = topic_qos.latency_budget;
+    dw_qos.liveliness = topic_qos.liveliness;
+    dw_qos.reliability = topic_qos.reliability;
+    dw_qos.destination_order = topic_qos.destination_order;
+    dw_qos.history = topic_qos.history;
+    dw_qos.resource_limits = topic_qos.resource_limits;
+    dw_qos.transport_priority = topic_qos.transport_priority;
+    dw_qos.lifespan = topic_qos.lifespan;
+    dw_qos.ownership = topic_qos.ownership;
+    // §7.6.3.1.1: the first element of the Topic's list applies to writers.
+    dw_qos.data_representation =
+        writer_representation_of_topic(topic_qos.data_representation.as_deref());
+}
+
+/// `copy_from_topic_qos` for a DataReader (DDS 1.4 §2.2.2.5.2.17).
+pub(crate) fn copy_topic_qos_to_reader(dr_qos: &mut DataReaderQos, topic_qos: &TopicQos) {
+    dr_qos.durability = topic_qos.durability;
+    dr_qos.deadline = topic_qos.deadline;
+    dr_qos.latency_budget = topic_qos.latency_budget;
+    dr_qos.liveliness = topic_qos.liveliness;
+    dr_qos.reliability = topic_qos.reliability;
+    dr_qos.destination_order = topic_qos.destination_order;
+    dr_qos.history = topic_qos.history;
+    dr_qos.resource_limits = topic_qos.resource_limits;
+    dr_qos.ownership = topic_qos.ownership;
+    // §7.6.3.1.1: the whole list of the Topic applies to readers.
+    dr_qos.data_representation =
+        effective_data_representation(topic_qos.data_representation.as_deref());
+}
+
 // ============================================================================
 // Publisher/Subscriber-level policies on an endpoint announcement
 // ============================================================================
@@ -709,6 +802,87 @@ pub fn effective_group_data(
         group.value.clone()
     } else {
         endpoint.value.clone()
+    }
+}
+
+#[cfg(test)]
+mod endpoint_qos_arg_tests {
+    use super::{DataReaderQos, DataWriterQos, EndpointQosArg, TopicQos};
+    use zerodds_qos::{DeadlineQosPolicy, Duration, OwnershipStrengthQosPolicy};
+
+    fn topic() -> TopicQos {
+        TopicQos {
+            deadline: DeadlineQosPolicy {
+                period: Duration::from_secs(3),
+            },
+            ..TopicQos::default()
+        }
+    }
+
+    fn publisher_default() -> DataWriterQos {
+        DataWriterQos {
+            ownership_strength: OwnershipStrengthQosPolicy { value: 7 },
+            ..DataWriterQos::default()
+        }
+    }
+
+    /// DDS 1.4 §2.2.2.4.1.5: a value as it is, DATAWRITER_QOS_DEFAULT the
+    /// publisher's default, DATAWRITER_QOS_USE_TOPIC_QOS that default with
+    /// the Topic QoS over it; `dcps.endpoint_qos_from_topic` makes the
+    /// default resolve as the latter. A writer-only policy of the default
+    /// stays.
+    #[test]
+    fn dcps_2_2_2_4_1_5_the_writer_qos_of_each_argument() {
+        for from_topic in [false, true] {
+            assert_eq!(
+                EndpointQosArg::Value(DataWriterQos::default()).resolve(
+                    publisher_default,
+                    topic,
+                    from_topic
+                ),
+                DataWriterQos::default()
+            );
+            let combined = EndpointQosArg::<DataWriterQos>::UseTopicQos.resolve(
+                publisher_default,
+                topic,
+                from_topic,
+            );
+            assert_eq!(combined.deadline, topic().deadline);
+            assert_eq!(combined.ownership_strength.value, 7);
+            let defaulted = EndpointQosArg::<DataWriterQos>::Default.resolve(
+                publisher_default,
+                topic,
+                from_topic,
+            );
+            if from_topic {
+                assert_eq!(defaulted, combined);
+            } else {
+                assert_eq!(defaulted, publisher_default());
+            }
+        }
+    }
+
+    /// DDS 1.4 §2.2.2.5.2.5, the reader half.
+    #[test]
+    fn dcps_2_2_2_5_2_5_the_reader_qos_of_each_argument() {
+        for from_topic in [false, true] {
+            let combined = EndpointQosArg::<DataReaderQos>::UseTopicQos.resolve(
+                DataReaderQos::default,
+                topic,
+                from_topic,
+            );
+            assert_eq!(combined.deadline, topic().deadline);
+            let defaulted = EndpointQosArg::<DataReaderQos>::Default.resolve(
+                DataReaderQos::default,
+                topic,
+                from_topic,
+            );
+            if from_topic {
+                assert_eq!(defaulted, combined);
+            } else {
+                assert_eq!(defaulted, DataReaderQos::default());
+            }
+        }
     }
 }
 

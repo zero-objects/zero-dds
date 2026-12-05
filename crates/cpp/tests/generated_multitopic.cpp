@@ -57,6 +57,23 @@ int main(int argc, char** argv) {
     sub::Subscriber subscriber(dp);
     pub::DataWriter<mt::Order> order_writer(publisher, orders);
     pub::DataWriter<mt::Customer> customer_writer(publisher, customers);
+    // DDS 1.4 §2.2.2.5.2.5: a MultiTopic has no Topic QoS, so DATAREADER_QOS_USE_TOPIC_QOS is
+    // refused; DATAREADER_QOS_DEFAULT is the Subscriber's default, as no QoS is.
+    bool use_topic_refused = false;
+    try {
+        sub::DataReader<mt::Sale> r(subscriber, joined, zerodds::psm::DATAREADER_QOS_USE_TOPIC_QOS);
+    } catch (const core::InvalidArgumentError&) {
+        use_topic_refused = true;
+    }
+    EXPECT(use_topic_refused, "DATAREADER_QOS_USE_TOPIC_QOS on a MultiTopic is InvalidArgumentError");
+    bool defaulted = true;
+    try {
+        sub::DataReader<mt::Sale> r(subscriber, joined, zerodds::psm::DATAREADER_QOS_DEFAULT);
+    } catch (const core::Exception&) {
+        defaulted = false;
+    }
+    EXPECT(defaulted, "DATAREADER_QOS_DEFAULT on a MultiTopic creates the reader");
+
     sub::DataReader<mt::Sale> reader(subscriber, joined);
 
     mt::Customer c1;

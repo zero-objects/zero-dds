@@ -2978,13 +2978,24 @@ PERSISTENT writer without a store.
 used to indicate that the DataWriter should be created with the default
 DataWriter QoS set in the factory."
 
-**Repo:** `crates/dcps/src/publisher.rs::Publisher::create_datawriter`
+**Repo:** `crates/dcps/src/publisher.rs::Publisher::create_datawriter`,
+`crates/dcps/src/qos.rs` (`EndpointQosArg::<DataWriterQos>::resolve`)
 
 **Tests:**
-`crates/dcps/tests/default_qos.rs::dcps_2_2_2_1_1_1_datawriter_default_and_use_topic_qos`
+`crates/dcps/tests/default_qos.rs::dcps_2_2_2_1_1_1_datawriter_default_and_use_topic_qos`,
+`crates/dcps/src/qos.rs::endpoint_qos_arg_tests::dcps_2_2_2_4_1_5_the_writer_qos_of_each_argument`,
+`crates/dcps/tests/endpoint_qos_from_topic.rs::the_setting_is_off_by_default`,
+`crates/dcps/tests/endpoint_qos_from_topic.rs::a_writer_created_with_datawriter_qos_default_takes_the_topic_qos_with_the_setting`,
+`crates/dcps/tests/endpoint_qos_from_topic.rs::a_writer_qos_given_as_a_value_wins_over_the_setting`
 
 **Status:** `done` — `DATAWRITER_QOS_DEFAULT` takes
-`get_default_datawriter_qos`.
+`get_default_datawriter_qos`. With the runtime setting
+`dcps.endpoint_qos_from_topic` (default `false`) it takes that default with the
+Topic QoS over it, as `DATAWRITER_QOS_USE_TOPIC_QOS` does; a QoS given as a
+value stays as it is. The rule is written once, in
+`EndpointQosArg::<DataWriterQos>::resolve`; `create_datawriter` and the
+bindings that create a DataWriter on a user's behalf resolve the argument
+through it.
 
 ### §2.2.2.4.1.5 create_datawriter — DATAWRITER_QOS_USE_TOPIC_QOS
 
@@ -2993,13 +3004,16 @@ can be used to indicate that the DataWriter should be created with a combination
 of the default DataWriter QoS and the Topic QoS."
 
 **Repo:** `crates/dcps/src/publisher.rs::Publisher::create_datawriter`
-(`EndpointQosArg::UseTopicQos`)
+(`EndpointQosArg::UseTopicQos`), `crates/dcps/src/qos.rs`
+(`EndpointQosArg::<DataWriterQos>::resolve`, `copy_topic_qos_to_writer`)
 
 **Tests:**
-`crates/dcps/tests/default_qos.rs::dcps_2_2_2_1_1_1_datawriter_default_and_use_topic_qos`
+`crates/dcps/tests/default_qos.rs::dcps_2_2_2_1_1_1_datawriter_default_and_use_topic_qos`,
+`crates/dcps/src/qos.rs::endpoint_qos_arg_tests::dcps_2_2_2_4_1_5_the_writer_qos_of_each_argument`
 
 **Status:** `done` — the publisher's default with the Topic QoS copied over it
-by `copy_from_topic_qos`.
+by `copy_from_topic_qos`. Writer-only policies of the default (e.g.
+OWNERSHIP_STRENGTH) stay.
 
 ### §2.2.2.4.1.5 create_datawriter — topic of another DomainParticipant
 
@@ -3264,13 +3278,19 @@ a_topic_qos to the corresponding policies in the a_datawriter_qos (replacing
 values in the a_datawriter_qos, if present) … This operation does not check the
 resulting a_datawriter_qos for consistency."
 
-**Repo:** `crates/dcps/src/publisher.rs` (`Publisher::copy_from_topic_qos`)
+**Repo:** `crates/dcps/src/publisher.rs` (`Publisher::copy_from_topic_qos`),
+`crates/dcps/src/qos.rs` (`copy_topic_qos_to_writer`)
 
 **Tests:** `crates/dcps/src/publisher.rs::tests::dcps_2_2_2_4_1_17_copy_from_topic_qos_copies_every_policy_both_carry`,
-`crates/dcps/src/publisher.rs::tests::dcps_2_2_2_4_1_17_copy_from_topic_qos_does_not_touch_writer_only_policies`
+`crates/dcps/src/publisher.rs::tests::dcps_2_2_2_4_1_17_copy_from_topic_qos_does_not_touch_writer_only_policies`,
+`crates/dcps/src/qos.rs::endpoint_qos_arg_tests::dcps_2_2_2_4_1_5_the_writer_qos_of_each_argument`
 
 **Status:** done — the twelve policies both QoS sets carry by §2.2.3;
-TOPIC_DATA is not a DataWriter policy and is not copied.
+TOPIC_DATA is not a DataWriter policy and is not copied. DATA_REPRESENTATION
+takes the first element of the Topic's list, an empty list XCDR (DDS-XTypes 1.3
+§7.6.3.1.1). `copy_topic_qos_to_writer` is also the step by which
+`EndpointQosArg::<DataWriterQos>::resolve` puts the Topic QoS over the default
+for `DATAWRITER_QOS_USE_TOPIC_QOS`.
 
 ### §2.2.2.4.2 DataWriter — one publisher, one topic, one type
 
@@ -4526,13 +4546,19 @@ used to indicate that the DataReader should be created with the default
 DataReader QoS set in the factory."
 
 **Repo:** `crates/dcps/src/subscriber.rs::Subscriber::create_datareader`,
-`::create_datareader_with_cft`
+`::create_datareader_with_cft`, `crates/dcps/src/qos.rs`
+(`EndpointQosArg::<DataReaderQos>::resolve`)
 
 **Tests:**
-`crates/dcps/tests/default_qos.rs::dcps_2_2_2_5_2_5_datareader_default_and_use_topic_qos`
+`crates/dcps/tests/default_qos.rs::dcps_2_2_2_5_2_5_datareader_default_and_use_topic_qos`,
+`crates/dcps/src/qos.rs::endpoint_qos_arg_tests::dcps_2_2_2_5_2_5_the_reader_qos_of_each_argument`,
+`crates/dcps/tests/endpoint_qos_from_topic.rs::a_reader_created_with_datareader_qos_default_takes_the_topic_qos_with_the_setting`
 
 **Status:** `done` — `DATAREADER_QOS_DEFAULT` takes
-`get_default_datareader_qos`.
+`get_default_datareader_qos`. With `dcps.endpoint_qos_from_topic` it takes that
+default with the Topic QoS over it, as `DATAREADER_QOS_USE_TOPIC_QOS` does, for
+a ContentFilteredTopic that of the related Topic. The rule is written once, in
+`EndpointQosArg::<DataReaderQos>::resolve`.
 
 ### §2.2.2.5.2.5 create_datareader — DATAREADER_QOS_USE_TOPIC_QOS
 
@@ -4541,10 +4567,13 @@ this method is a Topic or a ContentFilteredTopic, the special value
 DATAREADER_QOS_USE_TOPIC_QOS can be used … It is an error to use
 DATAREADER_QOS_USE_TOPIC_QOS when creating a DataReader with a MultiTopic".
 
-**Repo:** `crates/dcps/src/subscriber.rs::Subscriber::resolve_reader_qos`
+**Repo:** `crates/dcps/src/subscriber.rs::Subscriber::resolve_reader_qos`,
+`crates/dcps/src/qos.rs` (`EndpointQosArg::<DataReaderQos>::resolve`,
+`copy_topic_qos_to_reader`)
 
 **Tests:**
-`crates/dcps/tests/default_qos.rs::dcps_2_2_2_5_2_5_datareader_default_and_use_topic_qos`
+`crates/dcps/tests/default_qos.rs::dcps_2_2_2_5_2_5_datareader_default_and_use_topic_qos`,
+`crates/dcps/src/qos.rs::endpoint_qos_arg_tests::dcps_2_2_2_5_2_5_the_reader_qos_of_each_argument`
 
 **Status:** `done` — the subscriber's default with the QoS of the Topic copied
 over it, for a ContentFilteredTopic that of the related Topic. The Rust API
@@ -4798,11 +4827,17 @@ the DataReader QoS".
 a_topic_qos to the corresponding policies in the a_datareader_qos … This
 operation does not check the resulting a_datareader_qos for consistency."
 
-**Repo:** `crates/dcps/src/subscriber.rs` (`Subscriber::copy_from_topic_qos`)
+**Repo:** `crates/dcps/src/subscriber.rs` (`Subscriber::copy_from_topic_qos`),
+`crates/dcps/src/qos.rs` (`copy_topic_qos_to_reader`)
 
-**Tests:** `crates/dcps/src/subscriber.rs::tests::dcps_2_2_2_5_2_17_copy_from_topic_qos_copies_every_policy_both_carry`
+**Tests:** `crates/dcps/src/subscriber.rs::tests::dcps_2_2_2_5_2_17_copy_from_topic_qos_copies_every_policy_both_carry`,
+`crates/dcps/src/qos.rs::endpoint_qos_arg_tests::dcps_2_2_2_5_2_5_the_reader_qos_of_each_argument`
 
-**Status:** done — the nine policies both QoS sets carry by §2.2.3.
+**Status:** done — the nine policies both QoS sets carry by §2.2.3;
+DATA_REPRESENTATION takes the Topic's whole list, an empty list XCDR
+(DDS-XTypes 1.3 §7.6.3.1.1). `copy_topic_qos_to_reader` is also the step by
+which `EndpointQosArg::<DataReaderQos>::resolve` puts the Topic QoS over the
+default for `DATAREADER_QOS_USE_TOPIC_QOS`.
 
 ### §2.2.2.5.3 DataReader — subscription and data access
 

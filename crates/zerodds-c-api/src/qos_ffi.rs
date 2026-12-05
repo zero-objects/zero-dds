@@ -21,7 +21,8 @@ use std::ffi::CStr;
 
 use zerodds_dcps::factory::DomainParticipantFactoryQos;
 use zerodds_dcps::qos::{
-    DataReaderQos, DataWriterQos, DomainParticipantQos, PublisherQos, SubscriberQos, TopicQos,
+    DataReaderQos, DataWriterQos, DomainParticipantQos, EndpointQosArg, PublisherQos,
+    SubscriberQos, TopicQos,
 };
 use zerodds_qos::{
     DataTagQosPolicy, DeadlineQosPolicy, DestinationOrderKind, DestinationOrderQosPolicy,
@@ -1446,6 +1447,152 @@ pub unsafe fn dr_qos_from_c_checked(
     Ok(unsafe { dr_qos_from_c(c) })
 }
 
+// ---------------------------------------------------------------------------
+// DATAWRITER_QOS_DEFAULT, DATAWRITER_QOS_USE_TOPIC_QOS, DATAREADER_QOS_DEFAULT,
+// DATAREADER_QOS_USE_TOPIC_QOS (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5)
+// ---------------------------------------------------------------------------
+
+/// A QoS object whose address stands for one of the four placeholders. It is
+/// never written; only its address is compared.
+struct Placeholder<Q>(Q);
+
+// SAFETY: the object is immutable and its pointer fields are NULL; threads
+// share nothing but its address.
+unsafe impl<Q> Sync for Placeholder<Q> {}
+
+/// A writer placeholder's object: all-zero, `history.kind` = `mark`. No
+/// HISTORY kind is `mark` (0 and 1 are), and the four objects differ, so
+/// that no linker folds two of them into one address (identical read-only
+/// data is merged by MSVC `/OPT:ICF`).
+const fn writer_placeholder(mark: u32) -> Placeholder<ZeroDdsDataWriterQos> {
+    // SAFETY: `ZeroDdsDataWriterQos` is repr(C) plain data of integers,
+    // booleans, arrays and raw pointers; all-zero is valid for each.
+    let mut qos: ZeroDdsDataWriterQos = unsafe { core::mem::zeroed() };
+    qos.history.kind = mark;
+    Placeholder(qos)
+}
+
+/// The reader counterpart of [`writer_placeholder`].
+const fn reader_placeholder(mark: u32) -> Placeholder<ZeroDdsDataReaderQos> {
+    // SAFETY: as in `writer_placeholder`.
+    let mut qos: ZeroDdsDataReaderQos = unsafe { core::mem::zeroed() };
+    qos.history.kind = mark;
+    Placeholder(qos)
+}
+
+static DATAWRITER_QOS_DEFAULT: Placeholder<ZeroDdsDataWriterQos> = writer_placeholder(0xFFFF_FFF0);
+static DATAWRITER_QOS_USE_TOPIC_QOS: Placeholder<ZeroDdsDataWriterQos> =
+    writer_placeholder(0xFFFF_FFF1);
+static DATAREADER_QOS_DEFAULT: Placeholder<ZeroDdsDataReaderQos> = reader_placeholder(0xFFFF_FFF2);
+static DATAREADER_QOS_USE_TOPIC_QOS: Placeholder<ZeroDdsDataReaderQos> =
+    reader_placeholder(0xFFFF_FFF3);
+
+/// `DATAWRITER_QOS_DEFAULT` (DDS 1.4 §2.2.2.4.1.5): passed as the `qos` of
+/// `zerodds_pub_create_datawriter` and its `_typed` / `_typed_wire` /
+/// `zerodds_pub_create_builtin_datawriter` variants, the DataWriter gets the
+/// default DataWriter QoS its Publisher holds at the call, as with NULL;
+/// with `dcps.endpoint_qos_from_topic` set, that default with the Topic QoS
+/// copied over it. Passed to `zerodds_dw_set_qos` or
+/// `zerodds_pub_set_default_datawriter_qos`, it means what NULL means there.
+///
+/// The same address on every call, for the life of the process; the object
+/// behind it is no QoS and is not to be read or written. In C the header's
+/// `ZERODDS_DATAWRITER_QOS_DEFAULT` names it (`&ZERODDS_DATAWRITER_QOS_DEFAULT`).
+#[unsafe(no_mangle)]
+pub extern "C" fn zerodds_datawriter_qos_default() -> *const ZeroDdsDataWriterQos {
+    &DATAWRITER_QOS_DEFAULT.0
+}
+
+/// `DATAWRITER_QOS_USE_TOPIC_QOS` (DDS 1.4 §2.2.2.4.1.5): passed as the
+/// `qos` of `zerodds_pub_create_datawriter` and its variants, the DataWriter
+/// gets the default DataWriter QoS its Publisher holds at the call with the
+/// Topic QoS copied over it (`copy_from_topic_qos`, §2.2.2.4.1.17),
+/// whatever `dcps.endpoint_qos_from_topic` says. `zerodds_dw_set_qos` and
+/// `zerodds_pub_set_default_datawriter_qos` refuse it with
+/// `ZERODDS_BAD_PARAMETER`.
+///
+/// As [`zerodds_datawriter_qos_default`]: a fixed address, compared, never
+/// read. In C `&ZERODDS_DATAWRITER_QOS_USE_TOPIC_QOS`.
+#[unsafe(no_mangle)]
+pub extern "C" fn zerodds_datawriter_qos_use_topic_qos() -> *const ZeroDdsDataWriterQos {
+    &DATAWRITER_QOS_USE_TOPIC_QOS.0
+}
+
+/// `DATAREADER_QOS_DEFAULT` (DDS 1.4 §2.2.2.5.2.5): passed as the `qos` of
+/// `zerodds_sub_create_datareader` and its `_kind` / `_typed` /
+/// `_typed_wire` / `_with_cft` / `zerodds_sub_create_builtin_datareader` /
+/// `zerodds_sub_create_multitopic_reader` variants, the DataReader gets the
+/// default DataReader QoS its Subscriber holds at the call, as with NULL;
+/// with `dcps.endpoint_qos_from_topic` set, that default with the Topic QoS
+/// (of a ContentFilteredTopic: its related Topic's) copied over it. A reader
+/// on a MultiTopic takes the default alone. Passed to `zerodds_dr_set_qos`
+/// or `zerodds_sub_set_default_datareader_qos`, it means what NULL means
+/// there.
+///
+/// As [`zerodds_datawriter_qos_default`]: a fixed address, compared, never
+/// read. In C `&ZERODDS_DATAREADER_QOS_DEFAULT`.
+#[unsafe(no_mangle)]
+pub extern "C" fn zerodds_datareader_qos_default() -> *const ZeroDdsDataReaderQos {
+    &DATAREADER_QOS_DEFAULT.0
+}
+
+/// `DATAREADER_QOS_USE_TOPIC_QOS` (DDS 1.4 §2.2.2.5.2.5): the default
+/// DataReader QoS the Subscriber holds at the call with the Topic QoS (of a
+/// ContentFilteredTopic: its related Topic's) copied over it
+/// (`copy_from_topic_qos`, §2.2.2.5.2.17), whatever
+/// `dcps.endpoint_qos_from_topic` says. A MultiTopic has no Topic QoS:
+/// `zerodds_sub_create_multitopic_reader` returns NULL for it.
+/// `zerodds_dr_set_qos` and `zerodds_sub_set_default_datareader_qos` refuse
+/// it with `ZERODDS_BAD_PARAMETER`.
+///
+/// As [`zerodds_datawriter_qos_default`]: a fixed address, compared, never
+/// read. In C `&ZERODDS_DATAREADER_QOS_USE_TOPIC_QOS`.
+#[unsafe(no_mangle)]
+pub extern "C" fn zerodds_datareader_qos_use_topic_qos() -> *const ZeroDdsDataReaderQos {
+    &DATAREADER_QOS_USE_TOPIC_QOS.0
+}
+
+/// The `qos` argument of a DataWriter's creation: NULL and
+/// [`zerodds_datawriter_qos_default`] are `DATAWRITER_QOS_DEFAULT`,
+/// [`zerodds_datawriter_qos_use_topic_qos`] is `DATAWRITER_QOS_USE_TOPIC_QOS`,
+/// any other pointer a QoS. [`EndpointQosArg::resolve`] makes the QoS of it.
+///
+/// # Safety
+/// `qos` is NULL, one of the two placeholders or readable as a
+/// `ZeroDdsDataWriterQos` (as for [`dw_qos_from_c`]).
+pub(crate) unsafe fn dw_qos_arg(qos: *const ZeroDdsDataWriterQos) -> EndpointQosArg<DataWriterQos> {
+    if qos.is_null() || ptr::eq(qos, &DATAWRITER_QOS_DEFAULT.0) {
+        EndpointQosArg::Default
+    } else if ptr::eq(qos, &DATAWRITER_QOS_USE_TOPIC_QOS.0) {
+        EndpointQosArg::UseTopicQos
+    } else {
+        // SAFETY: neither NULL nor a placeholder: readable per the contract.
+        EndpointQosArg::Value(unsafe { dw_qos_from_c(qos) })
+    }
+}
+
+/// The reader counterpart of [`dw_qos_arg`]; a QoS is read as
+/// [`dr_qos_from_c_checked`] reads it.
+///
+/// # Errors
+/// `BadParameter` for an undefined `TypeConsistencyKind` in a QoS.
+///
+/// # Safety
+/// `qos` is NULL, one of the two placeholders or readable as a
+/// `ZeroDdsDataReaderQos`.
+pub(crate) unsafe fn dr_qos_arg(
+    qos: *const ZeroDdsDataReaderQos,
+) -> Result<EndpointQosArg<DataReaderQos>, ZeroDdsStatus> {
+    if qos.is_null() || ptr::eq(qos, &DATAREADER_QOS_DEFAULT.0) {
+        Ok(EndpointQosArg::Default)
+    } else if ptr::eq(qos, &DATAREADER_QOS_USE_TOPIC_QOS.0) {
+        Ok(EndpointQosArg::UseTopicQos)
+    } else {
+        // SAFETY: neither NULL nor a placeholder: readable per the contract.
+        unsafe { dr_qos_from_c_checked(qos) }.map(EndpointQosArg::Value)
+    }
+}
+
 /// Converts an FFI pointer into`TopicQos`.
 ///
 /// # Safety
@@ -1681,24 +1828,8 @@ pub unsafe fn dw_qos_to_c(
         copy_bytes!(user_data);
         copy_bytes!(topic_data);
         copy_bytes!(group_data);
-        (*out).reliability = r.reliability.into();
-        (*out).durability = r.durability.into();
-        (*out).durability_service = r.durability_service.into();
-        (*out).deadline = r.deadline.into();
-        (*out).latency_budget = r.latency_budget.into();
-        (*out).liveliness = r.liveliness.into();
-        (*out).destination_order = r.destination_order.into();
-        (*out).lifespan = r.lifespan.into();
-        (*out).ownership = r.ownership.into();
-        (*out).ownership_strength = r.ownership_strength.into();
-        (*out).presentation = r.presentation.into();
-        (*out).history = r.history.into();
-        (*out).resource_limits = r.resource_limits.into();
-        (*out).transport_priority = r.transport_priority.into();
-        (*out).writer_data_lifecycle = r.writer_data_lifecycle.into();
-        match ZeroDdsDataRepresentationQosPolicy::from_qos(r.data_representation.as_deref()) {
-            Ok(policy) => (*out).data_representation = policy,
-            Err(status) => return status as c_int,
+        if let Err(status) = dw_policies_to_c(r, &mut *out) {
+            return status as c_int;
         }
         // PARTITION round-trips out via the entity-owned cache (DDS 1.4 §2.2.3.10).
         marshal_partition_out(
@@ -1716,6 +1847,63 @@ pub unsafe fn dw_qos_to_c(
         );
     }
     ZeroDdsStatus::Ok as c_int
+}
+
+/// The policies of `r` that carry no pointer into `out`: every policy but
+/// PARTITION, USER_DATA, TOPIC_DATA, GROUP_DATA, PROPERTY and DATA_TAGS,
+/// which `out` keeps.
+///
+/// # Errors
+/// A DATA_REPRESENTATION list the C struct cannot hold.
+pub(crate) fn dw_policies_to_c(
+    r: &DataWriterQos,
+    out: &mut ZeroDdsDataWriterQos,
+) -> Result<(), ZeroDdsStatus> {
+    out.reliability = r.reliability.into();
+    out.durability = r.durability.into();
+    out.durability_service = r.durability_service.into();
+    out.deadline = r.deadline.into();
+    out.latency_budget = r.latency_budget.into();
+    out.liveliness = r.liveliness.into();
+    out.destination_order = r.destination_order.into();
+    out.lifespan = r.lifespan.into();
+    out.ownership = r.ownership.into();
+    out.ownership_strength = r.ownership_strength.into();
+    out.presentation = r.presentation.into();
+    out.history = r.history.into();
+    out.resource_limits = r.resource_limits.into();
+    out.transport_priority = r.transport_priority.into();
+    out.writer_data_lifecycle = r.writer_data_lifecycle.into();
+    out.data_representation =
+        ZeroDdsDataRepresentationQosPolicy::from_qos(r.data_representation.as_deref())?;
+    Ok(())
+}
+
+/// The reader counterpart of [`dw_policies_to_c`].
+///
+/// # Errors
+/// A DATA_REPRESENTATION list the C struct cannot hold.
+pub(crate) fn dr_policies_to_c(
+    r: &DataReaderQos,
+    out: &mut ZeroDdsDataReaderQos,
+) -> Result<(), ZeroDdsStatus> {
+    out.reliability = r.reliability.into();
+    out.durability = r.durability.into();
+    out.deadline = r.deadline.into();
+    out.latency_budget = r.latency_budget.into();
+    out.liveliness = r.liveliness.into();
+    out.destination_order = r.destination_order.into();
+    out.ownership = r.ownership.into();
+    out.presentation = r.presentation.into();
+    out.history = r.history.into();
+    out.resource_limits = r.resource_limits.into();
+    out.time_based_filter = r.time_based_filter.into();
+    out.reader_data_lifecycle = r.reader_data_lifecycle.into();
+    out.data_representation =
+        ZeroDdsDataRepresentationQosPolicy::from_qos(r.data_representation.as_deref())?;
+    out.type_consistency =
+        ZeroDdsTypeConsistencyEnforcementQosPolicy::from_qos(&r.type_consistency);
+    Ok(())
 }
 
 /// Writes a `DataReaderQos` snapshot.
@@ -1751,24 +1939,9 @@ pub unsafe fn dr_qos_to_c(
         copy_bytes!(user_data);
         copy_bytes!(topic_data);
         copy_bytes!(group_data);
-        (*out).reliability = r.reliability.into();
-        (*out).durability = r.durability.into();
-        (*out).deadline = r.deadline.into();
-        (*out).latency_budget = r.latency_budget.into();
-        (*out).liveliness = r.liveliness.into();
-        (*out).destination_order = r.destination_order.into();
-        (*out).ownership = r.ownership.into();
-        (*out).presentation = r.presentation.into();
-        (*out).history = r.history.into();
-        (*out).resource_limits = r.resource_limits.into();
-        (*out).time_based_filter = r.time_based_filter.into();
-        (*out).reader_data_lifecycle = r.reader_data_lifecycle.into();
-        match ZeroDdsDataRepresentationQosPolicy::from_qos(r.data_representation.as_deref()) {
-            Ok(policy) => (*out).data_representation = policy,
-            Err(status) => return status as c_int,
+        if let Err(status) = dr_policies_to_c(r, &mut *out) {
+            return status as c_int;
         }
-        (*out).type_consistency =
-            ZeroDdsTypeConsistencyEnforcementQosPolicy::from_qos(&r.type_consistency);
         // PARTITION round-trips out via the entity-owned cache (DDS 1.4 §2.2.3.10).
         marshal_partition_out(
             partition_cache,

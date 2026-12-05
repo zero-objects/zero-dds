@@ -4,6 +4,44 @@ Format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), version
 
 ## [Unreleased]
 
+### Added
+
+- `zerodds/psm/endpoint_qos.hpp`: `zerodds::psm::DATAWRITER_QOS_DEFAULT`,
+  `DATAWRITER_QOS_USE_TOPIC_QOS`, `DATAREADER_QOS_DEFAULT`, `DATAREADER_QOS_USE_TOPIC_QOS`
+  (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5; GitHub #75) and constructors of `dds::pub::DataWriter`
+  and `dds::sub::DataReader` (Topic, ContentFilteredTopic, MultiTopic; optionally with listener
+  and mask) that take them: `DataWriter<T> dw(pub, topic, zerodds::psm::DATAWRITER_QOS_USE_TOPIC_QOS)`.
+  DDS-PSM-Cxx 1.0 has no such constants; the placeholders are passed to the C API
+  (`zerodds_datawriter_qos_use_topic_qos()` and the three others), which resolves them at the
+  call: `*_QOS_DEFAULT` as the constructor without a QoS (the Publisher's or Subscriber's
+  default, with `dcps.endpoint_qos_from_topic` that default with the Topic QoS copied over it),
+  `*_QOS_USE_TOPIC_QOS` that default with the Topic QoS over it, on a ContentFilteredTopic the
+  related Topic's. A DataReader on a MultiTopic refuses `DATAREADER_QOS_USE_TOPIC_QOS` with
+  `InvalidArgumentError`. The placeholders are no `DataWriterQos`/`DataReaderQos` values. The
+  DDS-PSM-Cxx form `dwqos = pub.default_writer_qos(); dwqos = topic.qos();` stays.
+  Tests: `dcps_2_2_2_4_1_5_endpoint_qos_placeholders_and_the_default` in the smoke program, the
+  CTest run `dcps_2_2_2_4_1_5_the_default_endpoint_qos_takes_the_topic_qos_with_endpoint_qos_from_topic`
+  (the smoke program with `ZERODDS_ENDPOINT_QOS_FROM_TOPIC=1`), the MultiTopic refusal in
+  `dcps_b_2_a_multitopic_joins_two_generated_topics_for_a_data_reader`.
+
+### Changed
+
+- A DataWriter or DataReader created without a QoS follows `dcps.endpoint_qos_from_topic`: with
+  the setting it gets the Publisher's or Subscriber's default with the Topic QoS copied over it
+  (the C API's NULL, `zerodds-c-api` [Unreleased]).
+- `DataWriterQos(const TopicQos&)`, `DataReaderQos(const TopicQos&)` and the assignments from a
+  `TopicQos` (DDS-PSM-Cxx 1.0 §7.13.1) take DATA_REPRESENTATION as `copy_from_topic_qos` and the
+  USE_TOPIC_QOS placeholders do (DDS-XTypes 1.3 §7.6.3.1.1): a writer the first element of the
+  Topic's list, a reader the list, an empty list being XCDR; before, both took the list as it
+  was. The other policies were already those both QoS kinds carry, the list of the rule. The
+  conversion stays in C++: `qos_bridge.hpp`, which converts to and from the C structs, includes
+  the QoS headers. Test: `xtypes_7_6_3_1_1_a_qos_from_a_topic_qos_takes_its_data_representation`
+  in the smoke program; `dcps_2_2_2_4_1_5_endpoint_qos_placeholders` checks that a writer of
+  `dwqos = topic.qos()` over the default has the QoS of DATAWRITER_QOS_USE_TOPIC_QOS. Where a
+  file of the standard paths names `dcps.endpoint_qos_from_topic`, the endpoint QoS test says so
+  and skips what depends on the setting; the C API has no call that tells what a participant's
+  runtime read, so the test searches the files' text.
+
 ### Fixed
 
 - `runtime/cpp/include/dds/rpc/core.hpp` compiles again: `ListenerErrorSlot` stood in a

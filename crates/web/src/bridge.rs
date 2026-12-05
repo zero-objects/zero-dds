@@ -319,16 +319,22 @@ pub trait DdsBackend {
 
     // ---- DataWriter / DataReader (Spec §7.4.6 + §7.4.7) -------------
 
-    /// `POST .../data_writers`.
+    /// `POST .../data_writers` — Publisher::create_datawriter (Spec
+    /// §7.4.5.1). `body` is the `datawriterObjectRepresentation`, "including
+    /// its datawriterName and optionally Qos": a `<qos>` or `<qos_profile>`
+    /// in it is the QoS of the DataWriter, a value; without one the
+    /// DataWriter is created with `DATAWRITER_QOS_DEFAULT` (DDS 1.4
+    /// §2.2.2.4.1.5). An empty `body` names no QoS.
     ///
     /// # Errors
-    /// `NotFound` / `Conflict`.
+    /// `NotFound` / `Conflict`; `BadRequest` if `body`'s QoS does not parse.
     fn create_data_writer(
         &mut self,
         app_name: &str,
         participant: &str,
         publisher: &str,
         topic: &str,
+        body: &[u8],
     ) -> Result<BackendResult, BackendError>;
 
     /// `PUT .../data_writers/{w}` — Publisher::update_datawriter (Spec
@@ -372,16 +378,20 @@ pub trait DdsBackend {
         publisher: &str,
     ) -> Result<BackendResult, BackendError>;
 
-    /// `POST .../data_readers`.
+    /// `POST .../data_readers` — Subscriber::create_datareader (Spec
+    /// §7.4.6.1). `body` is the `datareaderObjectRepresentation`, as for
+    /// [`DdsBackend::create_data_writer`]; without QoS the DataReader is
+    /// created with `DATAREADER_QOS_DEFAULT` (DDS 1.4 §2.2.2.5.2.5).
     ///
     /// # Errors
-    /// `NotFound` / `Conflict`.
+    /// `NotFound` / `Conflict`; `BadRequest` if `body`'s QoS does not parse.
     fn create_data_reader(
         &mut self,
         app_name: &str,
         participant: &str,
         subscriber: &str,
         topic: &str,
+        body: &[u8],
     ) -> Result<BackendResult, BackendError>;
 
     /// `PUT .../data_readers/{r}` — Subscriber::update_datareader (Spec
@@ -687,6 +697,7 @@ mod tests {
             _: &str,
             _: &str,
             _: &str,
+            _: &[u8],
         ) -> Result<BackendResult, BackendError> {
             Ok(BackendResult::Created("dw".to_string()))
         }
@@ -723,6 +734,7 @@ mod tests {
             _: &str,
             _: &str,
             _: &str,
+            _: &[u8],
         ) -> Result<BackendResult, BackendError> {
             Ok(BackendResult::Created("dr".to_string()))
         }

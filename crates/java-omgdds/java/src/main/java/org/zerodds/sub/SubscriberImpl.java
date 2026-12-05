@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.locks.ReentrantLock;
@@ -14,7 +13,6 @@ import org.omg.dds.core.DomainEntity;
 import org.omg.dds.core.QosProvider;
 import org.omg.dds.core.ServiceEnvironment;
 import org.omg.dds.core.StatusCondition;
-import org.omg.dds.core.policy.QosPolicy;
 import org.omg.dds.core.status.Status;
 import org.omg.dds.domain.DomainParticipant;
 import org.omg.dds.sub.DataReader;
@@ -70,27 +68,35 @@ implements Subscriber, DomainEntity<SubscriberListener, SubscriberQos> {
 
     // --- Create DataReader (§7.7.2) ----------------------------------------
 
+    /**
+     * DDS 1.4 §2.2.2.5.2.5: the QoS policies are defaulted (DATAREADER_QOS_DEFAULT), see
+     * {@link org.zerodds.core.qos.EndpointQos#readerDefault}.
+     */
     @Override
     public <TYPE> DataReader<TYPE> createDataReader(TopicDescription<TYPE> topic) {
         org.zerodds.core.Args.require(topic, "topic");
-        return createDataReader(topic, defaultDataReaderQos);
+        return createDataReader(topic, codecOf(topic), null, null, null);
     }
 
+    /**
+     * DDS-Java-PSM 1.0 {@code Subscriber.createDataReader(TopicDescription, DataReaderQos)}:
+     * {@code qos} is "An instance of DataReaderQos or null"; {@code null} is
+     * DATAREADER_QOS_DEFAULT, as {@link #createDataReader(TopicDescription)}.
+     */
     @Override
     public <TYPE> DataReader<TYPE> createDataReader(TopicDescription<TYPE> topic,
             DataReaderQos qos) {
         org.zerodds.core.Args.require(topic, "topic");
-        org.zerodds.core.Args.require(qos, "qos");
-        return createDataReader(topic, codecOf(topic), qos);
+        return createDataReader(topic, codecOf(topic), qos, null, null);
     }
 
+    /** {@code qos} {@code null} is DATAREADER_QOS_DEFAULT, as for the overload without listener. */
     @Override
     public <TYPE> DataReader<TYPE> createDataReader(TopicDescription<TYPE> topic,
             DataReaderQos qos,
             DataReaderListener<TYPE> listener,
             Collection<Class<? extends Status>> statuses) {
         org.zerodds.core.Args.require(topic, "topic");
-        org.zerodds.core.Args.require(qos, "qos");
         // the listener is set before the reader is enabled, so the matches made by
         // enable() reach it (DDS 1.4 §2.2.4.3.1)
         return createDataReader(topic, codecOf(topic), qos, listener, statuses);
@@ -103,21 +109,26 @@ implements Subscriber, DomainEntity<SubscriberListener, SubscriberQos> {
     public <TYPE> DataReader<TYPE> createDataReader(TopicDescription<TYPE> topic,
             TopicTypeSupport<TYPE> typeSupport) {
         org.zerodds.core.Args.require(topic, "topic");
-        return createDataReader(topic, typeSupport, defaultDataReaderQos);
+        return createDataReader(topic, typeSupport, null, null, null);
     }
 
+    /** {@code readerQos} {@code null} is DATAREADER_QOS_DEFAULT, as for the PSM forms. */
     public <TYPE> DataReader<TYPE> createDataReader(TopicDescription<TYPE> topic,
             TopicTypeSupport<TYPE> typeSupport, DataReaderQos readerQos) {
         org.zerodds.core.Args.require(topic, "topic");
         return createDataReader(topic, typeSupport, readerQos, null, null);
     }
 
+    /** {@code readerQos} {@code null}: none given, the default of {@link #defaultReaderQos}. */
     @SuppressWarnings("unchecked")
     private <TYPE> DataReader<TYPE> createDataReader(TopicDescription<TYPE> topic,
             TopicTypeSupport<TYPE> typeSupport, DataReaderQos readerQos,
             DataReaderListener<TYPE> listener, Collection<Class<? extends Status>> statuses) {
         ensureOpen();
         ensureDescriptionOpen(topic);
+        if (readerQos == null) {
+            readerQos = defaultReaderQos(topic);
+        }
         java.util.function.Predicate<TYPE> filter = null;
         Topic<TYPE> plain;
         if (topic instanceof ContentFilteredTopic) {
@@ -190,6 +201,32 @@ implements Subscriber, DomainEntity<SubscriberListener, SubscriberQos> {
                 || qos.getEntityFactory().isAutoEnableCreatedEntities())) {
             reader.enable();
         }
+    }
+
+    /**
+     * The QoS of a reader created without one (DDS 1.4 §2.2.2.5.2.5, DATAREADER_QOS_DEFAULT): the
+     * default this Subscriber holds now; with the setting {@code dcps.endpoint_qos_from_topic} of
+     * the participant that default with the Topic QoS copied over it, as
+     * DATAREADER_QOS_USE_TOPIC_QOS has it ({@link org.zerodds.core.qos.EndpointQos}). The Topic
+     * of a ContentFilteredTopic is its related Topic; a MultiTopic has no Topic QoS, and its
+     * reader has the default.
+     */
+    private DataReaderQos defaultReaderQos(TopicDescription<?> topic) {
+        DataReaderQos defaults;
+        synchronized (this) {
+            defaults = defaultDataReaderQos;
+        }
+        boolean fromTopic = parent instanceof org.zerodds.domain.DomainParticipantImpl
+                && ((org.zerodds.domain.DomainParticipantImpl) parent).endpointQosFromTopic();
+        TopicQos topicQos = null;
+        if (fromTopic) {
+            if (topic instanceof ContentFilteredTopic) {
+                topicQos = ((ContentFilteredTopic<?>) topic).getRelatedTopic().getQos();
+            } else if (topic instanceof Topic) {
+                topicQos = ((Topic<?>) topic).getQos();
+            }
+        }
+        return org.zerodds.core.qos.EndpointQos.readerDefault(defaults, topicQos, fromTopic);
     }
 
     /** A ContentFilteredTopic or MultiTopic cannot be deleted while a reader reads it (DDS 1.4 2.2.2.3.3). */
@@ -518,21 +555,16 @@ implements Subscriber, DomainEntity<SubscriberListener, SubscriberQos> {
 
     /**
      * DDS 1.4 §2.2.2.5.2.17 copy_from_topic_qos: the policies the topic QoS has in common with
-     * the DataReader QoS replace the ones in {@code drQos}, whatever value those had.
+     * the DataReader QoS replace the ones in {@code drQos}, whatever value those had; which
+     * policies those are is {@link org.zerodds.core.qos.EndpointQos#copyTopicQos(DataReaderQos,
+     * TopicQos)}.
      */
     @Override
     public DataReaderQos copyFromTopicQos(DataReaderQos drQos, TopicQos tQos) {
         if (drQos == null || tQos == null) {
             throw new IllegalArgumentException("the QoS to copy from and into must not be null");
         }
-        DataReaderQos merged = drQos;
-        for (Map.Entry<Class<? extends QosPolicy>, ? extends QosPolicy> entry
-                : org.zerodds.core.qos.QosCompatibility.wide(tQos).entrySet()) {
-            if (entry.getValue() instanceof QosPolicy.ForDataReader) {
-                merged = merged.withPolicy((QosPolicy.ForDataReader) entry.getValue());
-            }
-        }
-        return merged;
+        return org.zerodds.core.qos.EndpointQos.copyTopicQos(drQos, tQos);
     }
 
     @Override

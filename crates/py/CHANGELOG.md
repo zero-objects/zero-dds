@@ -5,6 +5,60 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- The QoS placeholders of DDS 1.4 §2.3.3 as module constants
+  `TOPIC_QOS_DEFAULT`, `DATAWRITER_QOS_DEFAULT`, `DATAWRITER_QOS_USE_TOPIC_QOS`,
+  `DATAREADER_QOS_DEFAULT`, `DATAREADER_QOS_USE_TOPIC_QOS` (class
+  `QosPlaceholder`, no constructor), re-exported by `zerodds`.
+- `Publisher.set_default_datawriter_qos` / `get_default_datawriter_qos`
+  (DDS 1.4 §2.2.2.4.1.15/16) and `Subscriber.set_default_datareader_qos` /
+  `get_default_datareader_qos` (§2.2.2.5.2.15/16). `*_QOS_DEFAULT` resets
+  the default; `*_USE_TOPIC_QOS` raises `ValueError` there.
+- `get_qos()` on `BytesWriter`, `ShapeWriter`, `KeyedWriter`,
+  `DescriptorWriter` (a `DataWriterQos`) and on the four reader classes (a
+  `DataReaderQos`), passed through by `IdlWriter` / `IdlReader`
+  (DDS 1.4 §2.2.2.1.1.2). `DataWriterQos` / `DataReaderQos` reflect
+  `data_representation()`.
+- An optional `qos` argument on `create_bytes_writer`,
+  `create_shape_writer`, `create_keyed_writer`, `create_descriptor_writer`,
+  the matching `create_*_reader` methods, `create_bytes_reader_cft` and
+  `IdlTopic.create_writer` / `create_reader`.
+- `TopicQos` (DDS 1.4 §2.2.2.3.2): setters for DURABILITY,
+  DURABILITY_SERVICE, DEADLINE, LATENCY_BUDGET, LIVELINESS, RELIABILITY,
+  DESTINATION_ORDER, HISTORY, RESOURCE_LIMITS, TRANSPORT_PRIORITY,
+  LIFESPAN, OWNERSHIP, TOPIC_DATA and DATA_REPRESENTATION, the policies
+  `copy_from_topic_qos` copies. `create_bytes_topic`, `create_shape_topic`,
+  `create_keyed_topic`, `create_descriptor_topic` and `IdlTopic` take an
+  optional `qos` (a `TopicQos` or the new constant `TOPIC_QOS_DEFAULT`);
+  `DomainParticipant.set_default_topic_qos` / `get_default_topic_qos`
+  (§2.2.2.2.1.24/25); `get_qos()` on `BytesTopic`, `ShapeTopic`,
+  `KeyedTopic`, `DescriptorTopic` and `IdlTopic`. `DataWriterQos`,
+  `DataReaderQos` and `TopicQos` reflect `deadline_period_secs()`
+  (`float('inf')` for INFINITE). The binding has no `PublisherQos`,
+  `SubscriberQos` or `DomainParticipantQos` class.
+
+### Changed
+- A writer or reader created without QoS gets the default its Publisher or
+  Subscriber holds (`DATAWRITER_QOS_DEFAULT` / `DATAREADER_QOS_DEFAULT`,
+  DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5), resolved by
+  `zerodds_dcps::EndpointQosArg::resolve` as in the Rust API. The binding
+  passed `DataWriterQos::default()` / `DataReaderQos::default()`, a value,
+  so neither the runtime setting `dcps.endpoint_qos_from_topic`
+  (`ZERODDS_ENDPOINT_QOS_FROM_TOPIC`) nor a Publisher/Subscriber default
+  applied. Without the setting and without `set_default_*` the QoS is the
+  one it was. Participants, publishers and subscribers are created with
+  `PARTICIPANT_QOS_DEFAULT`, `PUBLISHER_QOS_DEFAULT`,
+  `SUBSCRIBER_QOS_DEFAULT`, a topic without QoS with `TOPIC_QOS_DEFAULT`.
+- `create_*_with_qos` and the new `qos` arguments take a `DataWriterQos` /
+  `DataReaderQos` or a placeholder of the same side; a placeholder of the
+  other side raises `ValueError`, any other object `TypeError`.
+- `create_descriptor_writer` / `create_descriptor_reader` resolve the QoS
+  argument first and set DATA_REPRESENTATION to the descriptor's
+  representation over it: the generated codec implements that one
+  representation (XCDR1 or XCDR2), so neither a default nor the Topic QoS
+  changes it. They started from `DataWriterQos::default()` /
+  `DataReaderQos::default()`.
+
 ### Fixed
 - The status methods of the writers and readers
   (`publication_matched_status`, `subscription_matched_status`,

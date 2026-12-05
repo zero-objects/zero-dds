@@ -26,8 +26,22 @@
 //!   `ObjectHome::get_topic_name` and `get_all_topic_names` name the
 //!   topics, and `lookup_datawriter` / `lookup_datareader` of the
 //!   Publisher and Subscriber with a topic name give the DataWriter and
-//!   DataReader of `DynamicSample` (§8.1.5.3). The DataReaders are
-//!   created RELIABLE, the DataWriters with the default QoS (RELIABLE).
+//!   DataReader of `DynamicSample` (§8.1.5.3). The DataWriters and
+//!   DataReaders are created with `DATAWRITER_QOS_DEFAULT` /
+//!   `DATAREADER_QOS_DEFAULT` (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5): the
+//!   default the Publisher / Subscriber holds, which the application can
+//!   set (`set_default_datawriter_qos`, `set_default_datareader_qos`)
+//!   before `register_all_for_pubsub`. `create_cache` sets the default
+//!   DataReader QoS of the Subscriber to RELIABLE, the rest of it the
+//!   default of DDS; the DataWriter default is RELIABLE in DDS. With the
+//!   runtime setting `dcps.endpoint_qos_from_topic` the default takes the
+//!   Topic QoS as `*_QOS_USE_TOPIC_QOS` does, RELIABILITY included: the
+//!   Topic QoS wins, so a Topic with the default QoS of DDS (BEST_EFFORT)
+//!   gives BEST_EFFORT DataWriters and DataReaders; RELIABLE then comes
+//!   from a Topic QoS with RELIABLE ([`Cache::set_topic_qos`]) or from the
+//!   QoS set on the endpoints before `enable_all_for_pubsub`. Without the
+//!   setting the QoS of the Topic does not reach the DataWriter and
+//!   DataReader.
 //!   A Topic is enabled when it is created: its QoS is given before
 //!   `register_all_for_pubsub` ([`Cache::set_topic_qos`], or
 //!   [`Cache::set_new_topic_qos`] for a Topic the DomainParticipant does
@@ -97,8 +111,9 @@ use zerodds_dcps::sample_info::InstanceStateKind;
 use zerodds_dcps::serialized_type::{DynamicDataReader, DynamicDataWriter, SerializedTypeSupport};
 use zerodds_dcps::topic::Topic;
 use zerodds_dcps::{
-    DataReaderQos, DataWriterQos, DomainParticipant, Entity, HANDLE_NIL, InstanceHandle, Publisher,
-    PublisherQos, Subscriber, SubscriberQos, TopicQos,
+    DATAREADER_QOS_DEFAULT, DATAWRITER_QOS_DEFAULT, DataReaderQos, DomainParticipant, Entity,
+    HANDLE_NIL, InstanceHandle, Publisher, PublisherQos, QosArg, Subscriber, SubscriberQos,
+    TopicQos,
 };
 use zerodds_types::dynamic::{DynamicSample, DynamicType};
 
@@ -270,7 +285,15 @@ impl CacheFactory {
 
     /// `create_cache`: a Cache for `cache_usage` on the DomainParticipant
     /// of `description`, with a Publisher, a Subscriber or both for its
-    /// use only.
+    /// use only, not enabled. The default DataReader QoS of the Subscriber
+    /// is RELIABLE, the rest of it the default of DDS; the DataWriters and
+    /// DataReaders `register_all_for_pubsub` creates take the defaults of
+    /// the Publisher and Subscriber (`DATAWRITER_QOS_DEFAULT`,
+    /// `DATAREADER_QOS_DEFAULT`). With the runtime setting
+    /// `dcps.endpoint_qos_from_topic` of the participant the Topic QoS is
+    /// copied over those defaults and wins, RELIABILITY included: without
+    /// a Topic QoS that sets RELIABLE the endpoints are BEST_EFFORT, the
+    /// default of a Topic in DDS.
     ///
     /// # Errors
     /// `AlreadyExisting` when a Cache of that name exists;
@@ -300,6 +323,21 @@ impl CacheFactory {
         let subscriber = cache_usage
             .reads()
             .then(|| Arc::new(participant.create_disabled_subscriber(sq)));
+        // The DataReaders of the Cache are created with
+        // DATAREADER_QOS_DEFAULT: RELIABLE, so that a lost sample does not
+        // leave an object without the update of one of its topics.
+        if let Some(s) = &subscriber
+            && let Err(e) = s.set_default_datareader_qos(QosArg::Value(cache_reader_qos()))
+        {
+            let refused = DlrlException::dcps(alloc::format!(
+                "default DataReader QoS of the Subscriber: {e:?}"
+            ));
+            if let Some(p) = &publisher {
+                let _ = participant.delete_publisher(p);
+            }
+            let _ = participant.delete_subscriber(s);
+            return Err(refused);
+        }
         let (host, pid, seed) = oid_creator();
         let cache = Cache {
             inner: Arc::new(CacheInner {
@@ -376,6 +414,19 @@ impl CacheFactory {
             access.delete();
         }
         a_cache.shutdown()
+    }
+}
+
+/// The default DataReader QoS `create_cache` gives the Subscriber of a
+/// Cache: the default of DDS with RELIABILITY RELIABLE (DDS 1.4
+/// §2.2.3.14).
+fn cache_reader_qos() -> DataReaderQos {
+    DataReaderQos {
+        reliability: ReliabilityQosPolicy {
+            kind: ReliabilityKind::Reliable,
+            ..ReliabilityQosPolicy::default()
+        },
+        ..DataReaderQos::default()
     }
 }
 
@@ -921,7 +972,12 @@ impl Cache {
     ///
     /// The QoS of the Publisher, the Subscriber, the DataWriters and the
     /// DataReaders is set between `register_all_for_pubsub` and
-    /// `enable_all_for_pubsub` (§8.1.5.3). A Topic is enabled when it is
+    /// `enable_all_for_pubsub` (§8.1.5.3). The DataWriter and DataReader of
+    /// the topic are created with `DATAWRITER_QOS_DEFAULT` /
+    /// `DATAREADER_QOS_DEFAULT`; the QoS given here reaches them only with
+    /// the runtime setting `dcps.endpoint_qos_from_topic`, which copies the
+    /// Topic QoS over that default (DDS 1.4 §2.2.2.4.1.5,
+    /// §2.2.2.5.2.5). A Topic is enabled when it is
     /// created, and DURABILITY, RELIABILITY, HISTORY and the other
     /// policies DDS does not change on an enabled entity cannot be set on
     /// it afterwards: its QoS is given before. A Topic of that name and
@@ -1135,27 +1191,24 @@ impl Cache {
     }
 
     /// The DataWriter (usage writes) and the DataReader (usage reads) of
-    /// a topic, set in `binding` as they are created.
+    /// a topic, set in `binding` as they are created, with
+    /// `DATAWRITER_QOS_DEFAULT` / `DATAREADER_QOS_DEFAULT`: the default the
+    /// Publisher / Subscriber of the Cache holds (§8.1.5.3 leaves the QoS
+    /// to the application, which sets it on these entities before
+    /// `enable_all_for_pubsub`).
     fn create_endpoints(&self, binding: &mut TopicBinding) -> Result<(), DlrlException> {
         let name = binding.desc.name.clone();
         if let Some(p) = &self.inner.publisher {
             binding.writer = Some(
-                p.create_datawriter::<DynamicSample>(&binding.topic, DataWriterQos::default())
+                p.create_datawriter::<DynamicSample>(&binding.topic, DATAWRITER_QOS_DEFAULT)
                     .map_err(|e| {
                         DlrlException::dcps(alloc::format!("DataWriter of {name}: {e:?}"))
                     })?,
             );
         }
         if let Some(s) = &self.inner.subscriber {
-            let qos = DataReaderQos {
-                reliability: ReliabilityQosPolicy {
-                    kind: ReliabilityKind::Reliable,
-                    ..ReliabilityQosPolicy::default()
-                },
-                ..DataReaderQos::default()
-            };
             let r = s
-                .create_datareader::<DynamicSample>(&binding.topic, qos)
+                .create_datareader::<DynamicSample>(&binding.topic, DATAREADER_QOS_DEFAULT)
                 .map_err(|e| DlrlException::dcps(alloc::format!("DataReader of {name}: {e:?}")))?;
             r.set_listener(
                 Some(Arc::new(WakeListener(Arc::clone(&self.inner.wake))) as ArcDataReaderListener),

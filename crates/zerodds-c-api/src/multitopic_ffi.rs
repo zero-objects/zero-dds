@@ -24,7 +24,7 @@ use zerodds_types::dynamic::DynamicSample;
 
 use crate::ZeroDdsStatus;
 use crate::entities::{ZeroDdsDomainParticipant, ZeroDdsSubscriber, ZeroDdsTopic};
-use crate::qos_ffi::{ZeroDdsDataReaderQos, dr_qos_from_c_checked};
+use crate::qos_ffi::{ZeroDdsDataReaderQos, dr_qos_arg};
 use crate::subscriber_ffi::ZeroDdsSampleInfo;
 
 /// A MultiTopic of a participant.
@@ -341,10 +341,13 @@ pub unsafe extern "C" fn zerodds_multitopic_set_parameters(
 }
 
 /// `create_datareader` on a MultiTopic (DDS 1.4 §2.2.2.5.2.5): a reader of the result type.
-/// `qos` NULL is the subscriber's default QoS. NULL on failure.
+/// `qos` NULL or `zerodds_datareader_qos_default()` (`DATAREADER_QOS_DEFAULT`) is the default
+/// DataReader QoS of `sub` at the call; a MultiTopic has no Topic QoS, so
+/// `dcps.endpoint_qos_from_topic` does not apply and `zerodds_datareader_qos_use_topic_qos()`
+/// (`DATAREADER_QOS_USE_TOPIC_QOS`) gives NULL. NULL on failure.
 ///
 /// # Safety
-/// `sub` and `mt` are live handles of one participant, `qos` NULL or readable.
+/// `sub` and `mt` are live handles of one participant, `qos` NULL, a placeholder or readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zerodds_sub_create_multitopic_reader(
     sub: *mut ZeroDdsSubscriber,
@@ -361,16 +364,21 @@ pub unsafe extern "C" fn zerodds_sub_create_multitopic_reader(
     }
     // SAFETY: live participant of the subscriber.
     let participant = unsafe { &*subscriber.participant };
-    let dcps_subscriber = participant.dp.create_subscriber(SubscriberQos::default());
-    let qos_arg = if qos.is_null() {
-        EndpointQosArg::Default
-    } else {
-        // SAFETY: readable per the contract.
-        match unsafe { dr_qos_from_c_checked(qos) } {
-            Ok(value) => EndpointQosArg::Value(value),
-            Err(_) => return ptr::null_mut(),
-        }
+    // The reader belongs to `sub`: DATAREADER_QOS_DEFAULT is its default, not the one of the
+    // DCPS subscriber below.
+    // SAFETY: NULL, a placeholder or readable per the contract.
+    let qos_arg = match unsafe { dr_qos_arg(qos) } {
+        Ok(EndpointQosArg::Default) => EndpointQosArg::Value(
+            subscriber
+                .default_dr_qos
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default(),
+        ),
+        Ok(EndpointQosArg::UseTopicQos) | Err(_) => return ptr::null_mut(),
+        Ok(value) => value,
     };
+    let dcps_subscriber = participant.dp.create_subscriber(SubscriberQos::default());
     match dcps_subscriber.create_datareader_with_multitopic(&multitopic.multitopic, qos_arg) {
         Ok(reader) => Box::into_raw(Box::new(ZeroDdsMultiTopicReader {
             reader,

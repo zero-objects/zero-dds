@@ -29,6 +29,7 @@ use zerodds::participant_ffi::{
     zerodds_dp_create_publisher, zerodds_dp_create_subscriber, zerodds_dp_create_topic,
 };
 use zerodds::publisher_ffi::{zerodds_dw_write, zerodds_pub_create_datawriter_typed_wire};
+use zerodds::qos_ffi::{zerodds_datareader_qos_default, zerodds_datareader_qos_use_topic_qos};
 use zerodds::topic_ffi::zerodds_string_free;
 
 const OK: i32 = 0;
@@ -212,6 +213,26 @@ fn psmcxx_2_1_a_multitopic_joins_two_topics_and_is_not_deleted_while_a_reader_ex
             zerodds_multitopic_set_parameters(mt, params.as_ptr(), 1),
             OK
         );
+
+        // DDS 1.4 §2.2.2.5.2.5: a MultiTopic has no Topic QoS, so
+        // DATAREADER_QOS_USE_TOPIC_QOS is refused; DATAREADER_QOS_DEFAULT is
+        // the subscriber's default, as NULL is.
+        assert!(
+            zerodds_sub_create_multitopic_reader(
+                subscriber,
+                mt,
+                zerodds_datareader_qos_use_topic_qos()
+            )
+            .is_null(),
+            "DATAREADER_QOS_USE_TOPIC_QOS on a MultiTopic"
+        );
+        let defaulted =
+            zerodds_sub_create_multitopic_reader(subscriber, mt, zerodds_datareader_qos_default());
+        assert!(
+            !defaulted.is_null(),
+            "DATAREADER_QOS_DEFAULT on a MultiTopic"
+        );
+        zerodds_multitopic_reader_destroy(defaulted);
 
         let reader = zerodds_sub_create_multitopic_reader(subscriber, mt, ptr::null());
         assert!(!reader.is_null());

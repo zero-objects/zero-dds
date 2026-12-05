@@ -493,7 +493,21 @@ Cache::the_subscriber}` and
 `crates/dlrl/src/cache/home.rs::ObjectHome::{get_topic_name,
 get_all_topic_names}`; the DataWriter and DataReader of a topic through
 `lookup_datawriter`/`lookup_datareader` of the Publisher and Subscriber
-with the topic name. The DataReaders are created RELIABLE. The Publisher
+with the topic name. The DataWriters and DataReaders are created with
+`DATAWRITER_QOS_DEFAULT` / `DATAREADER_QOS_DEFAULT` (DDS 1.4
+§2.2.2.4.1.5, §2.2.2.5.2.5): with the default the Publisher and
+Subscriber hold, which the application can set before
+`register_all_for_pubsub`.
+`crates/dlrl/src/cache/mod.rs::CacheFactory::create_cache` sets the
+default DataReader QoS of the Subscriber to RELIABLE, the rest the
+default of DDS; without further settings the DataReaders are RELIABLE as
+before. Under the setting `dcps.endpoint_qos_from_topic` the Topic QoS
+lies over that default and wins, RELIABILITY included: without a Topic
+QoS with RELIABLE (`set_topic_qos`) the DataWriters and DataReaders are
+BEST_EFFORT, the default of a Topic in DDS. Without the setting the
+Topic QoS does not reach the DataWriter and DataReader. Before,
+`register_all_for_pubsub` passed `DataWriterQos::default()` and a
+RELIABLE `DataReaderQos::default()` as values. The Publisher
 and Subscriber are created not enabled
 (`crates/dcps/src/participant.rs::DomainParticipant::{create_disabled_publisher,
 create_disabled_subscriber}`) and enabled only in `enable_all_for_pubsub`,
@@ -518,6 +532,10 @@ dlrl_8_1_5_3_two_attributes_of_one_object_take_different_qos,
 dlrl_8_1_5_1_a_related_graph_arrives_in_one_update_round}`;
 `crates/dcps/tests/create_disabled_group.rs::dcps_2_2_3_20_a_publisher_and_subscriber_created_disabled_take_presentation_before_enable`;
 green on the Linux test host.
+On the default QoS of the endpoints, not yet run there:
+`crates/dlrl/tests/cache.rs::{dlrl_8_1_5_3_the_endpoints_have_the_default_qos_of_publisher_and_subscriber,
+dlrl_8_1_5_3_the_topic_qos_reaches_the_endpoints_with_endpoint_qos_from_topic,
+dlrl_8_1_5_3_with_endpoint_qos_from_topic_a_default_topic_makes_the_endpoints_best_effort}`.
 
 **Status:** done
 

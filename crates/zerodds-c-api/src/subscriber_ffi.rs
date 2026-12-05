@@ -13,7 +13,7 @@ use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 
 use zerodds_dcps::instance_handle::InstanceHandle;
-use zerodds_dcps::qos::{DataReaderQos, ReliabilityKind};
+use zerodds_dcps::qos::{DataReaderQos, EndpointQosArg, ReliabilityKind};
 use zerodds_dcps::runtime::{UserReaderConfig, UserSample};
 use zerodds_dcps::sample_info::{
     InstanceStateKind, SampleInfo as DcpsSampleInfo, SampleStateKind, ViewStateKind,
@@ -25,7 +25,7 @@ use crate::entities::{
     CftFilter, ZeroDdsDataReader, ZeroDdsDomainParticipant, ZeroDdsSubscriber, ZeroDdsTopic,
 };
 use crate::ffi_helpers::copy_list_out;
-use crate::qos_ffi::{ZeroDdsDataReaderQos, dr_qos_from_c_checked};
+use crate::qos_ffi::{ZeroDdsDataReaderQos, dr_qos_arg};
 
 // ---------------------------------------------------------------------------
 // Subscriber
@@ -274,8 +274,16 @@ pub unsafe extern "C" fn zerodds_sub_notify_datareaders(sub: *mut ZeroDdsSubscri
 /// take path resolves an instance per distinct payload instead of the single
 /// instance a keyless topic has (DDS 1.4 §2.2.1.2.2).
 ///
+/// `qos` (DDS 1.4 §2.2.2.5.2.5) is a QoS, taken as it is; NULL or
+/// `zerodds_datareader_qos_default()` (`DATAREADER_QOS_DEFAULT`): the
+/// Subscriber's default DataReader QoS, with `dcps.endpoint_qos_from_topic`
+/// set that default with the Topic QoS copied over it;
+/// `zerodds_datareader_qos_use_topic_qos()` (`DATAREADER_QOS_USE_TOPIC_QOS`):
+/// that default with the Topic QoS copied over it. The other `zerodds_sub_create_datareader*` calls read `qos` the
+/// same way.
+///
 /// # Safety
-/// `sub`, `topic` valid; `qos` may be NULL.
+/// `sub`, `topic` valid; `qos` NULL, a placeholder or a readable QoS.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zerodds_sub_create_datareader(
     sub: *mut ZeroDdsSubscriber,
@@ -343,16 +351,9 @@ unsafe fn create_datareader(
             None => return ptr::null_mut(),
         };
 
-        let qos: DataReaderQos = if qos.is_null() {
-            sb.default_dr_qos
-                .lock()
-                .map(|g| g.clone())
-                .unwrap_or_default()
-        } else {
-            match dr_qos_from_c_checked(qos) {
-                Ok(q) => q,
-                Err(_) => return ptr::null_mut(),
-            }
+        let qos = match dr_qos_arg(qos) {
+            Ok(arg) => reader_qos(sb, &*topic, &rt, arg),
+            Err(_) => return ptr::null_mut(),
         };
 
         register_datareader(
@@ -471,16 +472,9 @@ unsafe fn create_datareader_typed(
         // caller states it.
         let keyed = wire.map_or_else(|| crate::type_object_keyed_from_bytes(&rt, bytes), |w| w.0);
 
-        let mut qos: DataReaderQos = if qos.is_null() {
-            sb.default_dr_qos
-                .lock()
-                .map(|g| g.clone())
-                .unwrap_or_default()
-        } else {
-            match dr_qos_from_c_checked(qos) {
-                Ok(q) => q,
-                Err(_) => return ptr::null_mut(),
-            }
+        let mut qos = match dr_qos_arg(qos) {
+            Ok(arg) => reader_qos(sb, &*topic, &rt, arg),
+            Err(_) => return ptr::null_mut(),
         };
 
         if let Some((_, repr)) = wire {
@@ -498,6 +492,30 @@ unsafe fn create_datareader_typed(
             None,
         )
     }
+}
+
+/// The QoS a DataReader of `sb` on `topic` is created with (DDS 1.4
+/// §2.2.2.5.2.5): the rule every binding shares
+/// ([`EndpointQosArg::resolve`]), with the Subscriber's default DataReader
+/// QoS at the call, the Topic's QoS (for a ContentFilteredTopic the related
+/// Topic's, which is the `topic` its reader is created on) and the
+/// participant's `dcps.endpoint_qos_from_topic`.
+fn reader_qos(
+    sb: &ZeroDdsSubscriber,
+    topic: &ZeroDdsTopic,
+    rt: &zerodds_dcps::runtime::DcpsRuntime,
+    qos: EndpointQosArg<DataReaderQos>,
+) -> DataReaderQos {
+    qos.resolve(
+        || {
+            sb.default_dr_qos
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default()
+        },
+        || topic.qos.lock().map(|g| g.clone()).unwrap_or_default(),
+        rt.config.endpoint_qos_from_topic,
+    )
 }
 
 /// What both reader constructors share once the QoS and the type's
@@ -655,10 +673,12 @@ fn reader_registration(
 
 /// Creates a DataReader on a ContentFilteredTopic.
 /// On every `take`/`read` the filter expression is evaluated
-/// (Spec §2.2.2.3.3 + §2.2.2.5.2.5).
+/// (Spec §2.2.2.3.3 + §2.2.2.5.2.5). `qos` as for
+/// [`zerodds_sub_create_datareader`], the Topic QoS being the related
+/// Topic's.
 ///
 /// # Safety
-/// `sub`, `cft` valid; `qos` may be NULL.
+/// `sub`, `cft` valid; `qos` NULL, a placeholder or a readable QoS.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zerodds_sub_create_datareader_with_cft(
     sub: *mut ZeroDdsSubscriber,

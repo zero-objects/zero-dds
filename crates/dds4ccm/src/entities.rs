@@ -545,45 +545,65 @@ impl Profile {
         differing.map(|(name, _)| *name).collect()
     }
 
-    /// The QoS of a DataWriter of the topic `topic_name`.
+    /// The QoS of a DataWriter of the topic `topic_name`: the policies of
+    /// the `datawriter_qos` the profile has for it, the default of DDS for
+    /// the others and without one. A connector creates the DataWriter of
+    /// a topic without `datawriter_qos` with `DATAWRITER_QOS_DEFAULT`
+    /// instead (see [`Self::datawriter_qos_of_pattern`]).
     #[must_use]
     pub fn datawriter_qos(&self, topic_name: &str) -> DataWriterQos {
         self.container(|r| &r.datawriter_qos, Some(topic_name))
             .map_or_else(DataWriterQos::default, |qos| qos.into_writer_qos().into())
     }
 
-    /// The QoS of a DataReader of the topic `topic_name`.
+    /// The QoS of a DataReader of the topic `topic_name`, as
+    /// [`Self::datawriter_qos`].
     #[must_use]
     pub fn datareader_qos(&self, topic_name: &str) -> DataReaderQos {
         self.container(|r| &r.datareader_qos, Some(topic_name))
             .map_or_else(DataReaderQos::default, |qos| qos.into_reader_qos().into())
     }
 
-    /// [`Self::datawriter_qos`] for a connector whose pattern has the
-    /// HISTORY kind `history` (§7.3.2, §7.3.3): the kind of the pattern
-    /// where the profile does not set HISTORY.
+    /// The QoS a connector whose pattern has the HISTORY kind `history`
+    /// (§7.3.2, §7.3.3) creates the DataWriter of `topic_name` with. With a
+    /// `datawriter_qos` for the topic in the profile it is
+    /// [`Self::datawriter_qos`], a value; without one `default`, the QoS
+    /// `DATAWRITER_QOS_DEFAULT` gives in the Publisher (DDS 1.4
+    /// §2.2.2.4.1.5: its default, with `dcps.endpoint_qos_from_topic` the
+    /// Topic QoS over it). The kind of the pattern where the profile does
+    /// not set HISTORY.
     pub(crate) fn datawriter_qos_of_pattern(
         &self,
         topic_name: &str,
         history: HistoryKind,
+        default: impl FnOnce() -> DataWriterQos,
     ) -> DataWriterQos {
-        let mut qos = self.datawriter_qos(topic_name);
         let set = self.container(|r| &r.datawriter_qos, Some(topic_name));
+        let mut qos = match set {
+            Some(qos) => qos.into_writer_qos().into(),
+            None => default(),
+        };
         if set.is_none_or(|qos| qos.history.is_none()) {
             qos.history.kind = history;
         }
         qos
     }
 
-    /// [`Self::datareader_qos`] for a connector whose pattern has the
-    /// HISTORY kind `history`; see [`Self::datawriter_qos_of_pattern`].
+    /// The QoS of the DataReader of `topic_name`, as
+    /// [`Self::datawriter_qos_of_pattern`]: `default` is the QoS
+    /// `DATAREADER_QOS_DEFAULT` gives in the Subscriber (DDS 1.4
+    /// §2.2.2.5.2.5).
     pub(crate) fn datareader_qos_of_pattern(
         &self,
         topic_name: &str,
         history: HistoryKind,
+        default: impl FnOnce() -> DataReaderQos,
     ) -> DataReaderQos {
-        let mut qos = self.datareader_qos(topic_name);
         let set = self.container(|r| &r.datareader_qos, Some(topic_name));
+        let mut qos = match set {
+            Some(qos) => qos.into_reader_qos().into(),
+            None => default(),
+        };
         if set.is_none_or(|qos| qos.history.is_none()) {
             qos.history.kind = history;
         }

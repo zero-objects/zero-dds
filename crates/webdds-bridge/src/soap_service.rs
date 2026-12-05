@@ -168,6 +168,7 @@ fn dispatch_operation(
             &s("participant"),
             &s("publisher"),
             &s("topic_name"),
+            raw_body,
         ),
         "UpdateDataWriter" => gw.update_data_writer(
             &s("app"),
@@ -185,6 +186,7 @@ fn dispatch_operation(
             &s("participant"),
             &s("subscriber"),
             &s("topic_name"),
+            raw_body,
         ),
         "UpdateDataReader" => gw.update_data_reader(
             &s("app"),

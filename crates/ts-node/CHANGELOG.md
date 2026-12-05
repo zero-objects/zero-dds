@@ -5,6 +5,44 @@ SemVer per [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `DATAWRITER_QOS_DEFAULT`, `DATAWRITER_QOS_USE_TOPIC_QOS`, `DATAREADER_QOS_DEFAULT` and
+  `DATAREADER_QOS_USE_TOPIC_QOS` (DDS 1.4 §2.3.3), unique symbols, with the types
+  `DataWriterQosPlaceholder` / `DataReaderQosPlaceholder` and `DataWriterQosArg` /
+  `DataReaderQosArg`; passed to the C API as `zerodds_datawriter_qos_default()` & co. The `qos` of
+  `createTypedWriter`, `createBytesWriter`, `DataWriter.create`, `createTypedReader`,
+  `createBytesReader`, `DataReader.create` and `createFilteredReader` (which had none) takes them
+  (§2.2.2.4.1.5, §2.2.2.5.2.5): `*_QOS_DEFAULT`, and no `qos`, is the default the Publisher or
+  Subscriber holds at the call, with the runtime setting `dcps.endpoint_qos_from_topic` (env
+  `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`) that default with the Topic QoS copied over it;
+  `*_QOS_USE_TOPIC_QOS` is that default with the Topic QoS (of a ContentFilteredTopic: the related
+  Topic's) copied over it, always. A placeholder of the other side throws `TypeError`.
+- `Publisher.getDefaultDataWriterQos` / `setDefaultDataWriterQos` (§2.2.2.4.1.16, §2.2.2.4.1.15),
+  `Subscriber.getDefaultDataReaderQos` / `setDefaultDataReaderQos` (§2.2.2.5.2.16, §2.2.2.5.2.15),
+  `DataWriter.getQos` / `setQos` and `DataReader.getQos` / `setQos` (§2.2.2.1.1.1–2). The getters
+  return the policies the QoS records carry; the setters take a record or a placeholder:
+  `*_QOS_DEFAULT` sets the initial default, or for `setQos` the factory's default;
+  `*_QOS_USE_TOPIC_QOS` throws `ZeroDdsError` with BAD_PARAMETER (-6).
+- `native.ts` declares `zerodds_datawriter_qos_default`, `zerodds_datawriter_qos_use_topic_qos`,
+  `zerodds_datareader_qos_default`, `zerodds_datareader_qos_use_topic_qos`, the get/set QoS calls
+  above and `zerodds_sub_create_datareader_with_cft` with a QoS struct; `ZeroDdsStatus` names
+  BadParameter and OutOfResources.
+- Tests: `test/endpoint-qos.test.ts` (part of `npm test`; USE_TOPIC_QOS and a QoS value on a topic,
+  a ContentFilteredTopic and a typed topic; the PARTITION case; the placeholders in `setQos` /
+  `setDefault*Qos`; no QoS and `*_QOS_DEFAULT` with and without the setting, in a child
+  `test/support/endpoint-qos-child.ts` per setting).
+
+### Fixed
+
+- A DataWriter or DataReader created without a QoS under a Publisher or Subscriber with a
+  PARTITION got `defaultDataWriterQos()` / `defaultDataReaderQos()` as a QoS value: neither the
+  Publisher's or Subscriber's default QoS nor `dcps.endpoint_qos_from_topic` reached it, and such
+  a reader was RELIABLE where one without a PARTITION is BEST_EFFORT. It is created with
+  `*_QOS_DEFAULT` now, as without a PARTITION. The binding no longer copies `Publisher.partition` /
+  `Subscriber.partition` onto an endpoint's QoS: the C API announces an endpoint whose QoS names no
+  partition in its Publisher's or Subscriber's (DDS 1.4 §2.2.3.13).
+
 ### Changed
 
 - The DataWriter and DataReader QoS struct layouts end in the `property` and `data_tags` members of the C ABI; the binding sets them empty.

@@ -5,6 +5,58 @@ SemVer.
 
 ## [Unreleased]
 
+### Added (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5; GitHub #75)
+
+- `DATAWRITER_QOS_DEFAULT`, `DATAWRITER_QOS_USE_TOPIC_QOS`,
+  `DATAREADER_QOS_DEFAULT` and `DATAREADER_QOS_USE_TOPIC_QOS` for the `qos`
+  argument of `zerodds_pub_create_datawriter`, `_typed`, `_typed_wire`,
+  `zerodds_pub_create_builtin_datawriter`, `zerodds_sub_create_datareader`,
+  `_kind`, `_typed`, `_typed_wire`, `_with_cft`,
+  `zerodds_sub_create_builtin_datareader` and
+  `zerodds_sub_create_multitopic_reader`. Each is a fixed address compared by
+  the call: `zerodds_datawriter_qos_default()`,
+  `zerodds_datawriter_qos_use_topic_qos()`, `zerodds_datareader_qos_default()`,
+  `zerodds_datareader_qos_use_topic_qos()` return it, and `zerodds.h` names the
+  objects behind them `ZERODDS_DATAWRITER_QOS_DEFAULT`,
+  `ZERODDS_DATAWRITER_QOS_USE_TOPIC_QOS`, `ZERODDS_DATAREADER_QOS_DEFAULT` and
+  `ZERODDS_DATAREADER_QOS_USE_TOPIC_QOS`
+  (`zerodds_pub_create_datawriter(pub, topic, &ZERODDS_DATAWRITER_QOS_USE_TOPIC_QOS)`).
+  The macros call the functions, so no data symbol is imported from the
+  library. NULL stays `*_QOS_DEFAULT`.
+
+### Changed
+
+- The `qos` argument of the creations above resolves by the rule of
+  `zerodds-dcps` (`EndpointQosArg::resolve`): a QoS is taken as it is; NULL and
+  `*_QOS_DEFAULT` are the default the Publisher or Subscriber holds at the call,
+  with `dcps.endpoint_qos_from_topic` (env `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`)
+  that default with the Topic QoS copied over it; `*_QOS_USE_TOPIC_QOS` is the
+  latter under both, for a reader on a ContentFilteredTopic with the related
+  Topic's QoS. Before, NULL was the default alone and the setting did not reach
+  a C endpoint. A reader on a MultiTopic takes the C Subscriber's default for
+  NULL and `DATAREADER_QOS_DEFAULT`, where it took the default of the DCPS
+  subscriber behind it, and returns NULL for `DATAREADER_QOS_USE_TOPIC_QOS`.
+  `zerodds_dw_set_qos`, `zerodds_dr_set_qos`,
+  `zerodds_pub_set_default_datawriter_qos` and
+  `zerodds_sub_set_default_datareader_qos` take `*_QOS_DEFAULT` as they take
+  NULL and refuse `*_QOS_USE_TOPIC_QOS` with `ZERODDS_BAD_PARAMETER`. Tests:
+  `tests/endpoint_qos_from_topic_c.rs` (the setting off and on, each in a
+  child process), `tests/multitopic_c.rs`.
+- `zerodds_pub_copy_from_topic_qos` and `zerodds_sub_copy_from_topic_qos`
+  (DDS 1.4 §2.2.2.4.1.17, §2.2.2.5.2.17) copy through
+  `zerodds_dcps::Publisher::copy_from_topic_qos` /
+  `Subscriber::copy_from_topic_qos`, the rule of `*_QOS_USE_TOPIC_QOS`. They
+  had a list of their own: they copied TOPIC_DATA, which a writer or reader
+  that leaves its own empty takes from the Topic anyway, and left
+  DATA_REPRESENTATION alone. Now a writer takes the first element of the
+  Topic's list, a reader the list, an empty list being XCDR (XTypes 1.3
+  §7.6.3.1.1). The pointer fields of the in/out QoS (PARTITION, USER_DATA,
+  TOPIC_DATA, GROUP_DATA, PROPERTY, DATA_TAGS) are not written; a placeholder
+  passed as the in/out QoS is `ZERODDS_BAD_PARAMETER`. Test:
+  `tests/endpoint_qos_from_topic_c.rs::dcps_2_2_2_4_1_17_copy_from_topic_qos_over_the_default_is_use_topic_qos`
+  (the default with the copy over it creates the endpoint USE_TOPIC_QOS
+  creates).
+
 ### Fixed
 
 - `zerodds_sub_begin_access` under GROUP access scope with ordered or coherent access releases what the group order holds complete, then opens the access; nothing more is released until the last `zerodds_sub_end_access`, which releases what waited (DDS 1.4 §2.2.2.5.2.8), as the typed `Subscriber`. The access count moved from `ZeroDdsSubscriber` to `SubscriberGroup`, where the runtime's group hook sees it. Test: `a_group_coherent_set_completed_inside_an_access_waits_for_its_end`.

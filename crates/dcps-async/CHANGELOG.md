@@ -6,6 +6,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ### Fixed
 
+- `AsyncSubscriber::create_datareader_cft` creates the reader through
+  `Subscriber::create_datareader_with_cft`: it announces the filter in its
+  SEDP subscription (`PID_CONTENT_FILTER_PROPERTY`, DDSI-RTPS 2.5 §9.6.3.4)
+  and holds the ContentFilteredTopic, so that `delete_contentfilteredtopic`
+  refuses while the reader exists (DDS 1.4 §2.2.2.2.1.8). It created a
+  reader on the related topic with a filter of its own, which announced
+  nothing and held nothing. On a ContentFilteredTopic of a registered
+  filter class (`create_contentfilteredtopic_with_class`) it delivered no
+  sample at all: `evaluate` answers `BadParameter` for such a class, which
+  the reader took as "filtered out".
+- `spawn_in_tokio` and `spawn_in_tokio_with_qos` read the runtime settings
+  from the standard paths (`RuntimeConfig::from_standard_paths`), as
+  `DomainParticipantFactory::create_participant` does. They started from
+  `RuntimeConfig::default()`, and no setting of the deployment reached the
+  participant. Now a system file that does not load fails the call with
+  `DdsError::Configuration`, and `ZERODDS_*` variables apply;
+  `spawn_in_tokio_with_config(domain, qos, RuntimeConfig::default(), handle)`
+  keeps the former behaviour. Test: `tests/spawn_in_tokio_settings.rs`.
 - `AsyncDataWriter::write`, `dispose` and `unregister_instance` no longer
   block the executor's thread when the RELIABLE writer has no room in its
   RESOURCE_LIMITS: the sync call ran on that thread and waited on its
@@ -20,11 +38,38 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ### Changed
 
+- **BREAKING (type inference only):** the QoS arguments are those of the
+  sync API (GitHub #75, PR #78):
+  `AsyncPublisher::create_datawriter` takes
+  `impl Into<EndpointQosArg<DataWriterQos>>`; `AsyncSubscriber::
+  create_datareader`, `create_datareader_filtered` and
+  `create_datareader_cft` take `impl Into<EndpointQosArg<DataReaderQos>>`;
+  `AsyncDomainParticipant::create_topic`, `create_publisher`,
+  `create_subscriber`, `AsyncDomainParticipantFactory::
+  create_participant_with_qos` and `spawn_in_tokio_with_qos` take
+  `impl Into<QosArg<…>>`. `*_QOS_DEFAULT`, `*_QOS_USE_TOPIC_QOS` and
+  `dcps.endpoint_qos_from_topic` reach async endpoints as sync ones; a
+  value was taken as it is and kept them out. A QoS value compiles as
+  before; an argument whose type was inferred from the parameter
+  (`Default::default()`, `x.into()`) no longer names one type. Migration:
+  name it (`DataWriterQos::default()`). Cargo's SemVer rules count such a
+  generalisation as minor with this inference caveat; it is marked here
+  because this crate promises no breaking change before 2.0.0. Test:
+  `tests/endpoint_qos_from_topic.rs`.
 - `AsyncDataReader::publication_matched_stream` → `subscription_matched_stream`, and the type `PublicationMatchedStream` → `SubscriptionMatchedStream`. The reader-side stream always yielded `SubscriptionMatchedStatus` (DDS 1.4 §2.2.4.1 SUBSCRIPTION_MATCHED); the name now says so.
 - `AsyncDataWriter::write` no longer reads `DataWriter::qos()` on the uncontended path. The QoS getter clones the whole policy set, which cost about 13 % per write and put the crate over the 5 % budget of `zerodds-async-1.0` §9.1. The reliability budget is read once, on the first `OutOfResources`. Measured ratio async/sync afterwards: 1.02.
 
 ### Added
 
+- `AsyncDomainParticipantFactory::create_participant_with_config` and,
+  with `tokio-glue`, `spawn_in_tokio_with_config`: a participant with a
+  `RuntimeConfig` of the caller, as
+  `DomainParticipantFactory::create_participant_with_config`.
+- Re-exports of `EndpointQosArg`, `QosArg`, `runtime::RuntimeConfig` and
+  the QoS constants of DDS 1.4 §2.3.3 (`PARTICIPANT_QOS_DEFAULT`,
+  `TOPIC_QOS_DEFAULT`, `PUBLISHER_QOS_DEFAULT`, `SUBSCRIBER_QOS_DEFAULT`,
+  `DATAWRITER_QOS_DEFAULT`, `DATAREADER_QOS_DEFAULT`,
+  `DATAWRITER_QOS_USE_TOPIC_QOS`, `DATAREADER_QOS_USE_TOPIC_QOS`).
 - `AsyncDataWriter::publication_matched_stream() -> PublicationMatchedStream<T>` — `Stream<Item = PublicationMatchedStatus>`, the writer-side listener bridge of `zerodds-async-1.0` §6.2.
 - `PublicationMatchedStatus` re-export.
 

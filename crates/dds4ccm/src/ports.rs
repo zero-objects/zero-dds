@@ -29,7 +29,7 @@ use zerodds_dcps::error::return_code;
 use zerodds_dcps::listener::{ArcDataReaderListener, ArcDataWriterListener};
 use zerodds_dcps::{
     ContentFilteredTopic, DataReader, DataReaderQos, DataWriter, DdsType, DomainParticipant,
-    Subscriber, Topic,
+    EndpointQosArg, Subscriber, Topic,
 };
 
 use crate::ccm_dds::{
@@ -252,7 +252,7 @@ impl<T: DdsType + Send + Sync + 'static> Subscribing<T> {
         participant: &DomainParticipant,
         subscriber: &Subscriber,
         topic: &Topic<T>,
-        qos: DataReaderQos,
+        qos: EndpointQosArg<DataReaderQos>,
         error_listener: Arc<ErrorListener>,
         shared_pool: Option<Arc<ThreadPool>>,
     ) -> Result<(), InternalError> {
@@ -271,12 +271,15 @@ impl<T: DdsType + Send + Sync + 'static> Subscribing<T> {
     /// Completes the configuration as [`Self::configuration_complete`]
     /// does, without the first delivery: the caller starts it with
     /// [`Delivery::deliver`] once it holds no lock a listener may need.
+    /// `qos` is resolved by `create_datareader` / `create_datareader_with_cft`
+    /// (DDS 1.4 §2.2.2.5.2.5); for a reader of the ContentFilteredTopic the
+    /// Topic QoS is that of `topic`, its related topic.
     pub(crate) fn configure(
         &self,
         participant: &DomainParticipant,
         subscriber: &Subscriber,
         topic: &Topic<T>,
-        qos: DataReaderQos,
+        qos: EndpointQosArg<DataReaderQos>,
         error_listener: Arc<ErrorListener>,
         shared_pool: Option<Arc<ThreadPool>>,
     ) -> Result<Delivery<T>, InternalError> {
@@ -455,7 +458,9 @@ macro_rules! subscribing_port {
             /// connected to a connector: creates the DataReader of the
             /// port (§7.4.1) with `qos` in `subscriber`, on `topic` or, if
             /// `filter` has an expression, on a ContentFilteredTopic of
-            /// `topic` in `participant`. The statuses of the reader go to
+            /// `topic` in `participant`. `qos` is a `DataReaderQos`, taken
+            /// as it is, or `DATAREADER_QOS_DEFAULT` /
+            /// `DATAREADER_QOS_USE_TOPIC_QOS` (DDS 1.4 §2.2.2.5.2.5). The statuses of the reader go to
             /// `status` of the port and to `error_listener`, the
             /// `ConnectorStatusListener` of the connector. The facets are
             /// called on the thread pool of the port's threading policy,
@@ -471,14 +476,14 @@ macro_rules! subscribing_port {
                 participant: &DomainParticipant,
                 subscriber: &Subscriber,
                 topic: &Topic<T>,
-                qos: DataReaderQos,
+                qos: impl Into<EndpointQosArg<DataReaderQos>>,
                 error_listener: Arc<ErrorListener>,
             ) -> Result<(), InternalError> {
                 self.port.configuration_complete(
                     participant,
                     subscriber,
                     topic,
-                    qos,
+                    qos.into(),
                     error_listener,
                     None,
                 )

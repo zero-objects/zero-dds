@@ -5,18 +5,21 @@
 //!
 //! What this crate uses of `zerodds-dcps`:
 //! - `src/factory.rs`: `DomainParticipantFactory::instance`,
-//!   `create_participant_offline`, `create_participant` and, with
-//!   `tokio-glue`, `create_participant_with_config` with a
-//!   `runtime::RuntimeConfig` built over `RuntimeConfig::default()`
-//!   (`user_data`, `external_tick`), `DomainParticipant::runtime` and the
-//!   tick driver of the runtime (`tick_driver`, `tick_period`, `is_stopped`,
-//!   `tick`).
+//!   `create_participant_offline`, `create_participant`,
+//!   `create_participant_with_config` and, with `tokio-glue`, the latter
+//!   with a `runtime::RuntimeConfig` from `RuntimeConfig::from_standard_paths`
+//!   (its error mapped to `DdsError::Configuration`) or the caller, with
+//!   `external_tick` set, `DomainParticipant::runtime` and the tick driver of
+//!   the runtime (`tick_driver`, `tick_period`, `is_stopped`, `tick`).
 //! - `src/participant.rs`: `DomainParticipant::{domain_id, create_topic,
 //!   create_contentfilteredtopic, create_publisher, create_subscriber}`.
 //! - `src/publisher.rs`, `src/subscriber.rs`: `Publisher::create_datawriter`,
-//!   `Subscriber::create_datareader`, `DataReader::with_filter`, and for a
-//!   ContentFilteredTopic `get_related_topic` and `evaluate` over
-//!   `DdsTypeRow::new`, an `Err` taken as "filtered out".
+//!   `Subscriber::create_datareader`, `DataReader::with_filter` and
+//!   `Subscriber::create_datareader_with_cft`.
+//! - Every QoS argument is handed on as the caller gives it: `QosArg` and
+//!   `EndpointQosArg` with the `From` of a QoS value, the constants of
+//!   `psm_constants`; what `Default` and `UseTopicQos` resolve to is the sync
+//!   API's (`crates/dcps-async/tests/endpoint_qos_from_topic.rs`).
 //! - `src/writer.rs`: `DataWriter::{write, qos, register_instance, dispose,
 //!   unregister_instance, matched_subscription_count}` and
 //!   `runtime::without_waiting_for_room`. `write`, `dispose` and
@@ -30,9 +33,10 @@
 //!   `DcpsRuntime::register_user_reader_waker`, `Sample<T>`,
 //!   `status::SubscriptionMatchedStatus` built field by field.
 //! - `src/lib.rs`: re-exports of `DataReaderQos`, `DataWriterQos`,
-//!   `DdsError`, `DdsType`, `DomainParticipantQos`, `InstanceHandle`,
-//!   `PublisherQos`, `Result`, `SubscriberQos`, `Topic`, `TopicQos` and the
-//!   two matched statuses.
+//!   `DdsError`, `DdsType`, `DomainParticipantQos`, `EndpointQosArg`,
+//!   `InstanceHandle`, `PublisherQos`, `QosArg`, `Result`, `SubscriberQos`,
+//!   `Topic`, `TopicQos`, `runtime::RuntimeConfig`, the eight QoS constants
+//!   of §2.3.3 and the two matched statuses.
 //!
 //! What it relies on: an offline participant and its endpoints have no
 //! runtime, so the streams fall back to polling; an empty reader answers
@@ -101,6 +105,9 @@ struct Reading {
 
 impl DdsType for Reading {
     const TYPE_NAME: &'static str = "contract::Reading";
+    /// @final with one `int32`: XCDR1 and XCDR2 frame it alike, so a reader
+    /// decodes a pushed sample under either representation.
+    const XCDR1_MATCHES_XCDR2: bool = true;
 
     fn encode(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
         out.extend_from_slice(&self.x.to_le_bytes());
@@ -232,8 +239,8 @@ fn dcps_2_2_2_2_1_7_a_content_filtered_topic_evaluates_its_expression_with_its_p
     assert_eq!(cft.get_related_topic().name(), "AsyncReadings");
     assert!(cft.evaluate(&DdsTypeRow::new(&Reading { x: 7 })).unwrap());
     assert!(!cft.evaluate(&DdsTypeRow::new(&Reading { x: 3 })).unwrap());
-    // A member the type does not answer is an error, which the async
-    // reader takes as "filtered out".
+    // A member the type does not answer is an error; a reader of
+    // `create_datareader_with_cft` does not deliver such a sample.
     let unknown = p
         .create_contentfilteredtopic("AsyncReadingsByY", &topic, "y > 1", Vec::new())
         .unwrap();
@@ -241,6 +248,42 @@ fn dcps_2_2_2_2_1_7_a_content_filtered_topic_evaluates_its_expression_with_its_p
         unknown.evaluate(&DdsTypeRow::new(&Reading { x: 7 })),
         Err(DdsError::BadParameter { .. })
     ));
+}
+
+#[test]
+fn dcps_2_2_2_2_1_7_a_reader_on_a_content_filtered_topic_delivers_what_the_expression_accepts() {
+    // `AsyncSubscriber::create_datareader_cft` is
+    // `Subscriber::create_datareader_with_cft`.
+    let p = participant();
+    let topic = p
+        .create_topic::<Reading>("AsyncReadingsDelivered", TopicQos::default())
+        .unwrap();
+    let cft = p
+        .create_contentfilteredtopic(
+            "AsyncReadingsDeliveredAboveFive",
+            &topic,
+            "x > %0",
+            vec!["5".to_string()],
+        )
+        .unwrap();
+    let reader = p
+        .create_subscriber(SubscriberQos::default())
+        .create_datareader_with_cft(
+            &cft,
+            DataReaderQos {
+                history: HistoryQosPolicy {
+                    kind: HistoryKind::KeepAll,
+                    depth: 1,
+                },
+                ..DataReaderQos::default()
+            },
+        )
+        .unwrap();
+    for x in [3_i32, 7, 9] {
+        reader.__push_raw(x.to_le_bytes().to_vec()).unwrap();
+    }
+    let taken: Vec<i32> = reader.take().unwrap().into_iter().map(|s| s.x).collect();
+    assert_eq!(taken, vec![7, 9]);
 }
 
 #[test]

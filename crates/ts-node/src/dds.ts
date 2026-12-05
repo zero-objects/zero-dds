@@ -9,11 +9,13 @@ import { ZeroDdsError } from "./index.js";
 import {
   type DataWriterQos, type DataReaderQos, type PublisherQos,
   type SubscriberQos, type TopicQos,
+  type DataWriterQosPlaceholder, type DataReaderQosPlaceholder,
+  DATAWRITER_QOS_DEFAULT, DATAREADER_QOS_DEFAULT,
   QosScope,
   buildDataWriterQosBuffer, buildDataReaderQosBuffer,
   buildPublisherQosBuffer, buildSubscriberQosBuffer, buildTopicQosBuffer,
-  defaultDataWriterQos as defaultWriterQos,
-  defaultDataReaderQos as defaultReaderQos,
+  writerQosPlaceholderAddress, readerQosPlaceholderAddress,
+  dataWriterQosFromC, dataReaderQosFromC, readQos,
 } from "./qos.js";
 
 /// Topic-traits interface — sample-type coding. `keyHash` (optional) supplies
@@ -119,7 +121,38 @@ export {
   DURATION_ZERO, DURATION_INFINITE,
   defaultDataWriterQos, defaultDataReaderQos, defaultPublisherQos,
   defaultSubscriberQos, defaultTopicQos,
+  type DataWriterQosPlaceholder, type DataReaderQosPlaceholder,
+  DATAWRITER_QOS_DEFAULT, DATAWRITER_QOS_USE_TOPIC_QOS,
+  DATAREADER_QOS_DEFAULT, DATAREADER_QOS_USE_TOPIC_QOS,
 } from "./qos.js";
+
+/// The `qos` of a DataWriter's creation: a {@link DataWriterQos}, taken as
+/// it is, or a placeholder; no `qos` is {@link DATAWRITER_QOS_DEFAULT}
+/// (DDS 1.4 §2.2.2.4.1.5).
+export type DataWriterQosArg = DataWriterQos | DataWriterQosPlaceholder;
+/// The `qos` of a DataReader's creation: a {@link DataReaderQos}, taken as
+/// it is, or a placeholder; no `qos` is {@link DATAREADER_QOS_DEFAULT}
+/// (DDS 1.4 §2.2.2.5.2.5).
+export type DataReaderQosArg = DataReaderQos | DataReaderQosPlaceholder;
+
+/// Throws for a status other than OK.
+function check(status: number, what: string): void {
+  if (status !== N.ZeroDdsStatus.Ok) throw new ZeroDdsError(status, what);
+}
+
+/// The DataWriter QoS a C API getter writes (get_qos, get_default_datawriter_qos).
+function readWriterQos(what: string, get: (out: Buffer) => number): DataWriterQos {
+  const { status, qos } = readQos(N.DataWriterQosStruct, get);
+  if (!qos) throw new ZeroDdsError(status, what);
+  return dataWriterQosFromC(qos);
+}
+
+/// The DataReader QoS a C API getter writes (get_qos, get_default_datareader_qos).
+function readReaderQos(what: string, get: (out: Buffer) => number): DataReaderQos {
+  const { status, qos } = readQos(N.DataReaderQosStruct, get);
+  if (!qos) throw new ZeroDdsError(status, what);
+  return dataReaderQosFromC(qos);
+}
 
 /// A taken sample together with its DDS SampleInfo (Spec §2.2.2.5.4). Returned
 /// by the lifecycle-aware `takeWithInfo()`; lifecycle markers (dispose /
@@ -370,9 +403,9 @@ export class Publisher {
   constructor(
     private handle: unknown | null,
     private participant: unknown | null,
-    /// PARTITION names this publisher was created in (Spec §2.2.3.13). These
-    /// are propagated onto each created writer's QoS so the C-FFI matcher
-    /// (`partitions_overlap`) gates matching.
+    /// PARTITION names this publisher was created in (Spec §2.2.3.13). The
+    /// C API announces a writer whose own QoS names no partition in the
+    /// Publisher's; the binding passes nothing of them on.
     readonly partition: string[] = [],
   ) {}
   static create(dp: DomainParticipant, qos?: PublisherQos): Publisher {
@@ -395,14 +428,43 @@ export class Publisher {
 
   // ---- Fluent writer factories ----
 
-  /// Creates a `DataWriter<Uint8Array>` for a bytes topic.
-  createBytesWriter(topic: Topic<Uint8Array>, qos?: DataWriterQos): DataWriter<Uint8Array> {
+  /// Creates a `DataWriter<Uint8Array>` for a bytes topic; `qos` as for
+  /// {@link createTypedWriter}.
+  createBytesWriter(topic: Topic<Uint8Array>, qos?: DataWriterQosArg): DataWriter<Uint8Array> {
     return DataWriter.create(this, topic, qos);
   }
-  /// Creates a typed `DataWriter<T>` for a typed topic. Pass `qos` to select
-  /// RELIABILITY / DURABILITY / HISTORY / OWNERSHIP etc. (Spec §2.2.3).
-  createTypedWriter<T>(topic: Topic<T>, qos?: DataWriterQos): DataWriter<T> {
+  /// Creates a typed `DataWriter<T>` for a typed topic (Spec §2.2.2.4.1.5).
+  /// `qos` is a {@link DataWriterQos}, taken as it is, to select RELIABILITY /
+  /// DURABILITY / HISTORY / OWNERSHIP etc. (Spec §2.2.3);
+  /// {@link DATAWRITER_QOS_DEFAULT} or none, the default this Publisher holds
+  /// now; {@link DATAWRITER_QOS_USE_TOPIC_QOS}, that default with the Topic
+  /// QoS copied over it.
+  createTypedWriter<T>(topic: Topic<T>, qos?: DataWriterQosArg): DataWriter<T> {
     return DataWriter.create(this, topic, qos);
+  }
+
+  /// `get_default_datawriter_qos` (Spec §2.2.2.4.1.16): what a writer created
+  /// with {@link DATAWRITER_QOS_DEFAULT} or no QoS starts from.
+  getDefaultDataWriterQos(): DataWriterQos {
+    return readWriterQos("Publisher::get_default_datawriter_qos",
+      (out) => N.zerodds_pub_get_default_datawriter_qos(this.raw, out) as number);
+  }
+  /// `set_default_datawriter_qos` (Spec §2.2.2.4.1.15). The policies a
+  /// {@link DataWriterQos} does not carry get the values `DataWriter.create`
+  /// gives them for a QoS. {@link DATAWRITER_QOS_DEFAULT} sets the initial
+  /// default again; {@link DATAWRITER_QOS_USE_TOPIC_QOS} is refused
+  /// (BAD_PARAMETER).
+  setDefaultDataWriterQos(qos: DataWriterQosArg): void {
+    if (typeof qos === "symbol") {
+      check(N.zerodds_pub_set_default_datawriter_qos(this.raw, writerQosPlaceholderAddress(qos)) as number,
+        `Publisher::set_default_datawriter_qos(${qos.description})`);
+      return;
+    }
+    const scope = new QosScope();
+    const buf = buildDataWriterQosBuffer(qos, scope);
+    check(N.zerodds_pub_set_default_datawriter_qos_qos(this.raw, buf) as number,
+      "Publisher::set_default_datawriter_qos");
+    void scope;
   }
 
   destroy(): void {
@@ -420,35 +482,60 @@ export class DataWriter<T> {
     private publisher: unknown | null,
     private traits: TopicTraits<T>,
   ) {}
-  static create<T>(pub: Publisher, topic: Topic<T>, qos?: DataWriterQos): DataWriter<T> {
+  static create<T>(pub: Publisher, topic: Topic<T>, qos?: DataWriterQosArg | null): DataWriter<T> {
     let dw: unknown;
+    // No QoS (also null, as before) is DATAWRITER_QOS_DEFAULT.
+    const arg: DataWriterQosArg = qos ?? DATAWRITER_QOS_DEFAULT;
     // A generated TypeSupport's writer offers the codec's own extensibility
     // and representation, so the encapsulation identifier names the body it
     // encodes, and it advertises the CompleteTypeObject.
     const wire = topic.traits.wire;
     const typeObject = wire ? wire.typeObject() : new Uint8Array(0);
-    // A QoS buffer is built whenever an explicit QoS is given OR the publisher
-    // carries a PARTITION (which must be copied onto the writer QoS so the
-    // C-FFI matcher gates on it; Spec §2.2.3.13).
-    if (qos || pub.partition.length > 0) {
-      const effective = qos ?? defaultWriterQos();
+    // DATAWRITER_QOS_DEFAULT and DATAWRITER_QOS_USE_TOPIC_QOS go to the C API
+    // as its placeholders, which it resolves with the Publisher's default and
+    // the Topic QoS (Spec §2.2.2.4.1.5). A writer whose QoS names no
+    // PARTITION is announced in its Publisher's (Spec §2.2.3.13).
+    if (typeof arg === "symbol") {
+      const placeholder = writerQosPlaceholderAddress(arg);
+      dw = wire
+        ? N.zerodds_pub_create_datawriter_typed_wire(
+            pub.raw, topic.raw, placeholder, typeObject, typeObject.length,
+            wire.isKeyed ? 1 : 0, wire.extensibility, wire.representation)
+        : N.zerodds_pub_create_datawriter(pub.raw, topic.raw, placeholder);
+    } else {
       const scope = new QosScope();
-      const buf = buildDataWriterQosBuffer(effective, scope, pub.partition);
+      const buf = buildDataWriterQosBuffer(arg, scope);
       dw = wire
         ? N.zerodds_pub_create_datawriter_typed_wire_qos(
             pub.raw, topic.raw, buf, typeObject, typeObject.length,
             wire.isKeyed ? 1 : 0, wire.extensibility, wire.representation)
         : N.zerodds_pub_create_datawriter_qos(pub.raw, topic.raw, buf);
       void scope;
-    } else {
-      dw = wire
-        ? N.zerodds_pub_create_datawriter_typed_wire(
-            pub.raw, topic.raw, null, typeObject, typeObject.length,
-            wire.isKeyed ? 1 : 0, wire.extensibility, wire.representation)
-        : N.zerodds_pub_create_datawriter(pub.raw, topic.raw, null);
     }
     if (!dw) throw new ZeroDdsError(-1, "create_datawriter");
     return new DataWriter<T>(dw, pub.raw, topic.traits);
+  }
+  /// `get_qos` (Spec §2.2.2.1.1.2): the QoS the writer has.
+  getQos(): DataWriterQos {
+    if (!this.handle) throw new Error("DataWriter disposed");
+    return readWriterQos("DataWriter::get_qos",
+      (out) => N.zerodds_dw_get_qos(this.handle, out) as number);
+  }
+  /// `set_qos` (Spec §2.2.2.1.1.1); the policies a {@link DataWriterQos} does
+  /// not carry get the values `create` gives them. {@link DATAWRITER_QOS_DEFAULT}
+  /// is the Publisher's default; {@link DATAWRITER_QOS_USE_TOPIC_QOS} is
+  /// refused (BAD_PARAMETER).
+  setQos(qos: DataWriterQosArg): void {
+    if (!this.handle) throw new Error("DataWriter disposed");
+    if (typeof qos === "symbol") {
+      check(N.zerodds_dw_set_qos(this.handle, writerQosPlaceholderAddress(qos)) as number,
+        `DataWriter::set_qos(${qos.description})`);
+      return;
+    }
+    const scope = new QosScope();
+    const buf = buildDataWriterQosBuffer(qos, scope);
+    check(N.zerodds_dw_set_qos_qos(this.handle, buf) as number, "DataWriter::set_qos");
+    void scope;
   }
   write(sample: T): void {
     const bytes = this.traits.encode(sample);
@@ -553,8 +640,9 @@ export class Subscriber {
   constructor(
     private handle: unknown | null,
     private participant: unknown | null,
-    /// PARTITION names this subscriber was created in (Spec §2.2.3.13),
-    /// propagated onto each created reader's QoS.
+    /// PARTITION names this subscriber was created in (Spec §2.2.3.13). The
+    /// C API announces a reader whose own QoS names no partition in the
+    /// Subscriber's; the binding passes nothing of them on.
     readonly partition: string[] = [],
   ) {}
   static create(dp: DomainParticipant, qos?: SubscriberQos): Subscriber {
@@ -577,21 +665,61 @@ export class Subscriber {
 
   // ---- Fluent reader factories ----
 
-  /// Creates a `DataReader<Uint8Array>` for a bytes topic.
-  createBytesReader(topic: Topic<Uint8Array>, qos?: DataReaderQos): DataReader<Uint8Array> {
+  /// Creates a `DataReader<Uint8Array>` for a bytes topic; `qos` as for
+  /// {@link createTypedReader}.
+  createBytesReader(topic: Topic<Uint8Array>, qos?: DataReaderQosArg): DataReader<Uint8Array> {
     return DataReader.create(this, topic, qos);
   }
-  /// Creates a typed `DataReader<T>` for a typed topic. Pass `qos` to select
-  /// RELIABILITY / DURABILITY / HISTORY / OWNERSHIP etc. (Spec §2.2.3).
-  createTypedReader<T>(topic: Topic<T>, qos?: DataReaderQos): DataReader<T> {
+  /// Creates a typed `DataReader<T>` for a typed topic (Spec §2.2.2.5.2.5).
+  /// `qos` is a {@link DataReaderQos}, taken as it is, to select RELIABILITY /
+  /// DURABILITY / HISTORY / OWNERSHIP etc. (Spec §2.2.3);
+  /// {@link DATAREADER_QOS_DEFAULT} or none, the default this Subscriber
+  /// holds now; {@link DATAREADER_QOS_USE_TOPIC_QOS}, that default with the
+  /// Topic QoS copied over it.
+  createTypedReader<T>(topic: Topic<T>, qos?: DataReaderQosArg): DataReader<T> {
     return DataReader.create(this, topic, qos);
   }
   /// Creates a `DataReader<T>` on a {@link ContentFilteredTopic}; only samples
-  /// satisfying the filter expression are delivered (Spec §2.2.2.3.3).
-  createFilteredReader<T>(cft: ContentFilteredTopic<T>): DataReader<T> {
-    const dr = N.zerodds_sub_create_datareader_with_cft(this.raw, cft.raw, null);
+  /// satisfying the filter expression are delivered (Spec §2.2.2.3.3). `qos`
+  /// as for {@link createTypedReader}; the Topic QoS of
+  /// {@link DATAREADER_QOS_USE_TOPIC_QOS} is the related Topic's.
+  createFilteredReader<T>(cft: ContentFilteredTopic<T>, qos?: DataReaderQosArg | null): DataReader<T> {
+    let dr: unknown;
+    const arg: DataReaderQosArg = qos ?? DATAREADER_QOS_DEFAULT;
+    if (typeof arg === "symbol") {
+      dr = N.zerodds_sub_create_datareader_with_cft(this.raw, cft.raw, readerQosPlaceholderAddress(arg));
+    } else {
+      const scope = new QosScope();
+      const buf = buildDataReaderQosBuffer(arg, scope);
+      dr = N.zerodds_sub_create_datareader_with_cft_qos(this.raw, cft.raw, buf);
+      void scope;
+    }
     if (!dr) throw new ZeroDdsError(-1, "create_datareader_with_cft");
     return new DataReader<T>(dr, this.raw, cft.traits);
+  }
+
+  /// `get_default_datareader_qos` (Spec §2.2.2.5.2.16): what a reader created
+  /// with {@link DATAREADER_QOS_DEFAULT} or no QoS starts from.
+  getDefaultDataReaderQos(): DataReaderQos {
+    return readReaderQos("Subscriber::get_default_datareader_qos",
+      (out) => N.zerodds_sub_get_default_datareader_qos(this.raw, out) as number);
+  }
+  /// `set_default_datareader_qos` (Spec §2.2.2.5.2.15). The policies a
+  /// {@link DataReaderQos} does not carry get the values `DataReader.create`
+  /// gives them for a QoS. {@link DATAREADER_QOS_DEFAULT} sets the initial
+  /// default again; {@link DATAREADER_QOS_USE_TOPIC_QOS} is refused
+  /// (BAD_PARAMETER).
+  setDefaultDataReaderQos(qos: DataReaderQosArg): void {
+    if (typeof qos === "symbol") {
+      check(N.zerodds_sub_set_default_datareader_qos(this.raw, readerQosPlaceholderAddress(qos)) as number,
+        `Subscriber::set_default_datareader_qos(${qos.description})`);
+      return;
+    }
+    const scope = new QosScope();
+    const buf = buildDataReaderQosBuffer(qos, scope);
+    check(N.zerodds_sub_set_default_datareader_qos_qos(this.raw, buf) as number,
+      "Subscriber::set_default_datareader_qos");
+    void scope;
   }
 
   destroy(): void {
@@ -672,33 +800,59 @@ export class DataReader<T> {
     N.zerodds_dr_return_loan(this.handle, out);
     return result;
   }
-  static create<T>(sub: Subscriber, topic: Topic<T>, qos?: DataReaderQos): DataReader<T> {
+  static create<T>(sub: Subscriber, topic: Topic<T>, qos?: DataReaderQosArg | null): DataReader<T> {
     let dr: unknown;
+    // No QoS (also null, as before) is DATAREADER_QOS_DEFAULT.
+    const arg: DataReaderQosArg = qos ?? DATAREADER_QOS_DEFAULT;
     // A generated TypeSupport's reader accepts the codec's representation
     // only and advertises the CompleteTypeObject.
     const wire = topic.traits.wire;
     const typeObject = wire ? wire.typeObject() : new Uint8Array(0);
-    // Build a QoS buffer when an explicit QoS is given OR the subscriber carries
-    // a PARTITION (propagated onto the reader QoS; Spec §2.2.3.13).
-    if (qos || sub.partition.length > 0) {
-      const effective = qos ?? defaultReaderQos();
+    // DATAREADER_QOS_DEFAULT and DATAREADER_QOS_USE_TOPIC_QOS go to the C API
+    // as its placeholders, which it resolves with the Subscriber's default and
+    // the Topic QoS (Spec §2.2.2.5.2.5). A reader whose QoS names no
+    // PARTITION is announced in its Subscriber's (Spec §2.2.3.13).
+    if (typeof arg === "symbol") {
+      const placeholder = readerQosPlaceholderAddress(arg);
+      dr = wire
+        ? N.zerodds_sub_create_datareader_typed_wire(
+            sub.raw, topic.raw, placeholder, typeObject, typeObject.length,
+            wire.isKeyed ? 1 : 0, wire.representation)
+        : N.zerodds_sub_create_datareader(sub.raw, topic.raw, placeholder);
+    } else {
       const scope = new QosScope();
-      const buf = buildDataReaderQosBuffer(effective, scope, sub.partition);
+      const buf = buildDataReaderQosBuffer(arg, scope);
       dr = wire
         ? N.zerodds_sub_create_datareader_typed_wire_qos(
             sub.raw, topic.raw, buf, typeObject, typeObject.length,
             wire.isKeyed ? 1 : 0, wire.representation)
         : N.zerodds_sub_create_datareader_qos(sub.raw, topic.raw, buf);
       void scope;
-    } else {
-      dr = wire
-        ? N.zerodds_sub_create_datareader_typed_wire(
-            sub.raw, topic.raw, null, typeObject, typeObject.length,
-            wire.isKeyed ? 1 : 0, wire.representation)
-        : N.zerodds_sub_create_datareader(sub.raw, topic.raw, null);
     }
     if (!dr) throw new ZeroDdsError(-1, "create_datareader");
     return new DataReader<T>(dr, sub.raw, topic.traits);
+  }
+  /// `get_qos` (Spec §2.2.2.1.1.2): the QoS the reader has.
+  getQos(): DataReaderQos {
+    if (!this.handle) throw new Error("DataReader disposed");
+    return readReaderQos("DataReader::get_qos",
+      (out) => N.zerodds_dr_get_qos(this.handle, out) as number);
+  }
+  /// `set_qos` (Spec §2.2.2.1.1.1); the policies a {@link DataReaderQos} does
+  /// not carry get the values `create` gives them. {@link DATAREADER_QOS_DEFAULT}
+  /// is the Subscriber's default; {@link DATAREADER_QOS_USE_TOPIC_QOS} is
+  /// refused (BAD_PARAMETER).
+  setQos(qos: DataReaderQosArg): void {
+    if (!this.handle) throw new Error("DataReader disposed");
+    if (typeof qos === "symbol") {
+      check(N.zerodds_dr_set_qos(this.handle, readerQosPlaceholderAddress(qos)) as number,
+        `DataReader::set_qos(${qos.description})`);
+      return;
+    }
+    const scope = new QosScope();
+    const buf = buildDataReaderQosBuffer(qos, scope);
+    check(N.zerodds_dr_set_qos_qos(this.handle, buf) as number, "DataReader::set_qos");
+    void scope;
   }
   waitForMatched(min: number, timeoutMs: bigint): void {
     const rc = N.zerodds_dr_wait_for_matched(this.handle, min, timeoutMs) as number;

@@ -589,6 +589,106 @@ fn dlrl_8_1_5_3_qos_set_between_register_and_enable_reaches_the_writer() {
     delete(side);
 }
 
+/// §8.1.5.3 leaves the QoS to the application: the DataWriters and
+/// DataReaders are created with `DATAWRITER_QOS_DEFAULT` /
+/// `DATAREADER_QOS_DEFAULT` (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5), so a
+/// default set on `the_publisher` / `the_subscriber` before
+/// register_all_for_pubsub is the QoS they have. `create_cache` makes the
+/// default DataReader QoS RELIABLE.
+#[test]
+fn dlrl_8_1_5_3_the_endpoints_have_the_default_qos_of_publisher_and_subscriber() {
+    let bus = Bus::new();
+    let m = mapping();
+    let participant = bus.participant();
+    let (cache, radar) = radar_cache(&bus, &participant, &m, "endpoint-defaults");
+    let publisher = cache.the_publisher().unwrap();
+    let subscriber = cache.the_subscriber().unwrap();
+    assert_eq!(
+        subscriber.get_default_datareader_qos().reliability.kind,
+        ReliabilityKind::Reliable
+    );
+    assert_eq!(
+        publisher.get_default_datawriter_qos(),
+        zerodds_dcps::DataWriterQos::default()
+    );
+    let mut writer_default = publisher.get_default_datawriter_qos();
+    writer_default.durability.kind = DurabilityKind::TransientLocal;
+    publisher
+        .set_default_datawriter_qos(writer_default)
+        .unwrap();
+    let mut reader_default = subscriber.get_default_datareader_qos();
+    reader_default.durability.kind = DurabilityKind::TransientLocal;
+    subscriber
+        .set_default_datareader_qos(reader_default)
+        .unwrap();
+    cache.register_home(&radar).unwrap();
+    cache.register_all_for_pubsub().unwrap();
+    let w = writer(&publisher, "Radar").get_qos();
+    assert_eq!(w.durability.kind, DurabilityKind::TransientLocal);
+    assert_eq!(w.reliability.kind, ReliabilityKind::Reliable);
+    let r = reader(&subscriber, "Radar").get_qos();
+    assert_eq!(r.durability.kind, DurabilityKind::TransientLocal);
+    assert_eq!(r.reliability.kind, ReliabilityKind::Reliable);
+    CacheFactory::get_instance().delete_cache(&cache).unwrap();
+}
+
+/// The Topic QoS given with `set_topic_qos` reaches the DataWriter and
+/// DataReader of the topic with the runtime setting
+/// `dcps.endpoint_qos_from_topic` (the default with the Topic QoS copied
+/// over it), and not without it.
+#[test]
+fn dlrl_8_1_5_3_the_topic_qos_reaches_the_endpoints_with_endpoint_qos_from_topic() {
+    let m = mapping();
+    for from_topic in [false, true] {
+        let mut bus = Bus::new();
+        bus.cfg.endpoint_qos_from_topic = from_topic;
+        let participant = bus.participant();
+        let (cache, radar) = radar_cache(&bus, &participant, &m, "endpoint-from-topic");
+        cache.register_home(&radar).unwrap();
+        let mut durable = transient_local();
+        durable.reliability.kind = ReliabilityKind::Reliable;
+        cache.set_topic_qos("Radar", durable).unwrap();
+        cache.register_all_for_pubsub().unwrap();
+        let expected = if from_topic {
+            DurabilityKind::TransientLocal
+        } else {
+            DurabilityKind::Volatile
+        };
+        let w = writer(&cache.the_publisher().unwrap(), "Radar").get_qos();
+        assert_eq!(w.durability.kind, expected, "from_topic {from_topic}");
+        assert_eq!(w.reliability.kind, ReliabilityKind::Reliable);
+        let r = reader(&cache.the_subscriber().unwrap(), "Radar").get_qos();
+        assert_eq!(r.durability.kind, expected, "from_topic {from_topic}");
+        assert_eq!(r.reliability.kind, ReliabilityKind::Reliable);
+        CacheFactory::get_instance().delete_cache(&cache).unwrap();
+    }
+}
+
+/// With `dcps.endpoint_qos_from_topic` the Topic QoS wins, RELIABILITY
+/// included: a Topic with the default QoS of DDS (no `set_topic_qos`)
+/// gives BEST_EFFORT DataWriters and DataReaders, the RELIABLE default of
+/// the Subscriber notwithstanding.
+#[test]
+fn dlrl_8_1_5_3_with_endpoint_qos_from_topic_a_default_topic_makes_the_endpoints_best_effort() {
+    let m = mapping();
+    let mut bus = Bus::new();
+    bus.cfg.endpoint_qos_from_topic = true;
+    let participant = bus.participant();
+    let (cache, radar) = radar_cache(&bus, &participant, &m, "endpoint-default-topic");
+    cache.register_home(&radar).unwrap();
+    cache.register_all_for_pubsub().unwrap();
+    let subscriber = cache.the_subscriber().unwrap();
+    assert_eq!(
+        subscriber.get_default_datareader_qos().reliability.kind,
+        ReliabilityKind::Reliable
+    );
+    let w = writer(&cache.the_publisher().unwrap(), "Radar").get_qos();
+    assert_eq!(w.reliability.kind, ReliabilityKind::BestEffort);
+    let r = reader(&subscriber, "Radar").get_qos();
+    assert_eq!(r.reliability.kind, ReliabilityKind::BestEffort);
+    CacheFactory::get_instance().delete_cache(&cache).unwrap();
+}
+
 /// A read-write Cache named `name` (with the bus's domain) on
 /// `participant`, and a home of `Radar` of the mapping `m`.
 fn radar_cache(

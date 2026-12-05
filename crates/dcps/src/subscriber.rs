@@ -512,18 +512,7 @@ impl Subscriber {
         dr_qos: &mut DataReaderQos,
         topic_qos: &crate::qos::TopicQos,
     ) -> Result<()> {
-        dr_qos.durability = topic_qos.durability;
-        dr_qos.deadline = topic_qos.deadline;
-        dr_qos.latency_budget = topic_qos.latency_budget;
-        dr_qos.liveliness = topic_qos.liveliness;
-        dr_qos.reliability = topic_qos.reliability;
-        dr_qos.destination_order = topic_qos.destination_order;
-        dr_qos.history = topic_qos.history;
-        dr_qos.resource_limits = topic_qos.resource_limits;
-        dr_qos.ownership = topic_qos.ownership;
-        // §7.6.3.1.1: the whole list of the Topic applies to readers.
-        dr_qos.data_representation =
-            crate::qos::effective_data_representation(topic_qos.data_representation.as_deref());
+        crate::qos::copy_topic_qos_to_reader(dr_qos, topic_qos);
         Ok(())
     }
 
@@ -575,17 +564,11 @@ impl Subscriber {
         topic: &Topic<T>,
         qos: EndpointQosArg<DataReaderQos>,
     ) -> Result<DataReaderQos> {
-        Ok(match qos {
-            EndpointQosArg::Value(qos) => qos,
-            EndpointQosArg::Default if !self.endpoint_qos_from_topic() => {
-                self.get_default_datareader_qos()
-            }
-            EndpointQosArg::Default | EndpointQosArg::UseTopicQos => {
-                let mut qos = self.get_default_datareader_qos();
-                Self::copy_from_topic_qos(&mut qos, &crate::entity::Entity::get_qos(topic))?;
-                qos
-            }
-        })
+        Ok(qos.resolve(
+            || self.get_default_datareader_qos(),
+            || crate::entity::Entity::get_qos(topic),
+            self.endpoint_qos_from_topic(),
+        ))
     }
 
     /// `dcps.endpoint_qos_from_topic` of the runtime this subscriber reads

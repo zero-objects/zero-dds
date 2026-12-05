@@ -1509,3 +1509,48 @@ fn dds4ccm_7_2_2_1_5_each_dds_status_goes_to_the_operation_of_its_listener() {
         ]
     );
 }
+
+/// The QoS of a subscribing port configured on its own is that of
+/// `create_datareader` (DDS 1.4 §2.2.2.5.2.5): a `DataReaderQos` as it
+/// is, `DATAREADER_QOS_DEFAULT` the default the Subscriber holds,
+/// `DATAREADER_QOS_USE_TOPIC_QOS` that default with the Topic QoS copied
+/// over it.
+#[test]
+fn dds4ccm_7_2_2_1_a_port_takes_the_qos_argument_of_create_datareader() {
+    use zerodds_dcps::{DATAREADER_QOS_DEFAULT, DATAREADER_QOS_USE_TOPIC_QOS};
+
+    let w = World::new("Dds4CcmPortQosArgument");
+    let mut default = w.subscriber.get_default_datareader_qos();
+    default.history = HistoryQosPolicy {
+        kind: HistoryKind::KeepAll,
+        depth: 1,
+    };
+    default.reliability.kind = ReliabilityKind::Reliable;
+    w.subscriber.set_default_datareader_qos(default).unwrap();
+    let kinds_of = |qos: zerodds_dcps::EndpointQosArg<DataReaderQos>| {
+        let port = DdsRead::<Track>::new();
+        port.configuration_complete(
+            &w.subscribing,
+            &w.subscriber,
+            &w.sub_topic,
+            qos,
+            Arc::clone(&w.sub_errors),
+        )
+        .unwrap();
+        let qos = port.dds_entity().unwrap().qos();
+        (qos.history.kind, qos.reliability.kind)
+    };
+    assert_eq!(
+        kinds_of(DATAREADER_QOS_DEFAULT.into()),
+        (HistoryKind::KeepAll, ReliabilityKind::Reliable)
+    );
+    // The Topic QoS of DDS: KEEP_LAST, BEST_EFFORT.
+    assert_eq!(
+        kinds_of(DATAREADER_QOS_USE_TOPIC_QOS),
+        (HistoryKind::KeepLast, ReliabilityKind::BestEffort)
+    );
+    assert_eq!(
+        kinds_of(DataReaderQos::default().into()),
+        (HistoryKind::KeepLast, ReliabilityKind::BestEffort)
+    );
+}

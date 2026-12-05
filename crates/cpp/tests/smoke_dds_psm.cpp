@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <unistd.h>
+#include <dirent.h>
 
 #include <cassert>
 #include <cctype>
@@ -3967,6 +3968,250 @@ static void psmcxx_2_1_entities_are_created_with_qos_listener_and_mask() {
 }
 // ---- end of the generated block ----
 
+// ---- DATAWRITER_QOS_DEFAULT, DATAWRITER_QOS_USE_TOPIC_QOS and dcps.endpoint_qos_from_topic ----
+
+/// Whether `ZERODDS_ENDPOINT_QOS_FROM_TOPIC` turns the runtime setting `dcps.endpoint_qos_from_topic`
+/// on in this process ("1" or "true").
+static bool endpoint_qos_from_topic_in_the_environment() {
+    const char* value = ::getenv("ZERODDS_ENDPOINT_QOS_FROM_TOPIC");
+    return value != 0 && (::strcmp(value, "1") == 0 || ::strcmp(value, "true") == 0);
+}
+
+/// Whether the text of the file at `path` contains `endpoint_qos_from_topic`.
+static bool file_names_endpoint_qos_from_topic(const std::string& path) {
+    std::ifstream in(path.c_str());
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.find("endpoint_qos_from_topic") != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Whether a file of the standard paths of the runtime settings names `dcps.endpoint_qos_from_topic`:
+/// the base file and the drop-ins of the system directory (zerodds-deployment-1.0 §2.1, §3.1;
+/// `crates/config/src/layers.rs` `SystemLayout`). A file overrides the environment, and the
+/// variable then decides nothing. The C API has no call that tells what a participant's runtime
+/// read, so the text of the files is searched: a comment that names the setting counts as well,
+/// and the checks that depend on the setting are skipped then.
+static bool a_settings_file_names_endpoint_qos_from_topic() {
+#if defined(__APPLE__)
+    const char* const base = "/usr/local/etc/zerodds/zerodds.yaml";
+    const char* const drop_ins[] = {"/usr/local/etc/zerodds/zerodds.d", 0, 0};
+#else
+    const char* const base = "/etc/zerodds/zerodds.yaml";
+    const char* const drop_ins[] = {"/etc/zerodds/zerodds.d", "/run/zerodds/zerodds.d", 0};
+#endif
+    if (file_names_endpoint_qos_from_topic(base)) {
+        return true;
+    }
+    for (size_t i = 0; drop_ins[i] != 0; ++i) {
+        DIR* dir = ::opendir(drop_ins[i]);
+        if (dir == 0) {
+            continue;
+        }
+        bool found = false;
+        for (dirent* entry = ::readdir(dir); entry != 0; entry = ::readdir(dir)) {
+            if (entry->d_name[0] != '.' &&
+                file_names_endpoint_qos_from_topic(std::string(drop_ins[i]) + "/" + entry->d_name)) {
+                found = true;
+            }
+        }
+        ::closedir(dir);
+        if (found) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Whether a writer's QoS is the Publisher's default of the test (OWNERSHIP_STRENGTH 7) with the
+/// Topic QoS of the test (DEADLINE 3 s, LIFESPAN 5 s, TRANSIENT_LOCAL, DATA_REPRESENTATION
+/// [XCDR2, XCDR], of which a writer takes the first) copied over it.
+static bool writer_has_the_topic_qos(const pub::qos::DataWriterQos& q) {
+    namespace p = core::policy;
+    return q.policy<p::Deadline>().period() == core::Duration(3, 0) &&
+           q.policy<p::Lifespan>().duration() == core::Duration(5, 0) &&
+           q.policy<p::Durability>().kind() == p::DurabilityKind::TRANSIENT_LOCAL &&
+           q.policy<p::OwnershipStrength>().value() == 7 &&
+           q.policy<p::DataRepresentation>().value() == ids(2);
+}
+
+/// Whether a writer's QoS is the Publisher's default of the test alone.
+static bool writer_has_the_default_alone(const pub::qos::DataWriterQos& q) {
+    namespace p = core::policy;
+    return q.policy<p::Deadline>().period() == core::Duration::infinite() &&
+           q.policy<p::Durability>().kind() == p::DurabilityKind::VOLATILE &&
+           q.policy<p::OwnershipStrength>().value() == 7;
+}
+
+/// Whether a reader's QoS is the Subscriber's default of the test
+/// (`autopurge_disposed_samples_delay` 9 s) with the Topic QoS of the test copied over it.
+static bool reader_has_the_topic_qos(const sub::qos::DataReaderQos& q) {
+    namespace p = core::policy;
+    return q.policy<p::Deadline>().period() == core::Duration(3, 0) &&
+           q.policy<p::Durability>().kind() == p::DurabilityKind::TRANSIENT_LOCAL &&
+           q.policy<p::ReaderDataLifecycle>().autopurge_disposed_samples_delay() ==
+               core::Duration(9, 0);
+}
+
+/// Whether a reader's QoS is the Subscriber's default of the test alone.
+static bool reader_has_the_default_alone(const sub::qos::DataReaderQos& q) {
+    namespace p = core::policy;
+    return q.policy<p::Deadline>().period() == core::Duration::infinite() &&
+           q.policy<p::Durability>().kind() == p::DurabilityKind::VOLATILE &&
+           q.policy<p::ReaderDataLifecycle>().autopurge_disposed_samples_delay() ==
+               core::Duration(9, 0);
+}
+
+// DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5: a DataWriter and a DataReader created without a QoS or with
+// zerodds::psm::DATAWRITER_QOS_DEFAULT / DATAREADER_QOS_DEFAULT get the default QoS of their
+// Publisher or Subscriber; with `dcps.endpoint_qos_from_topic` (`from_topic`) that default with
+// the Topic QoS copied over it. With DATAWRITER_QOS_USE_TOPIC_QOS / DATAREADER_QOS_USE_TOPIC_QOS
+// they get the latter under both, a reader of a ContentFilteredTopic from the related Topic; the
+// DDS-PSM-Cxx form (§7.13.1, `dwqos = topic.qos()` over the default) gives the same; a QoS value
+// is taken as it is. Without `setting_known` (a settings file names the setting) the checks of
+// what no QoS and the DEFAULT placeholders give are skipped.
+static void dcps_2_2_2_4_1_5_endpoint_qos_placeholders(bool from_topic, bool setting_known) {
+    namespace p = core::policy;
+    domain::DomainParticipant dp(D(50));
+    topic::qos::TopicQos tqos = dp.default_topic_qos();
+    tqos << p::Deadline(core::Duration(3, 0)) << p::Lifespan(core::Duration(5, 0))
+         << p::Durability::TransientLocal() << p::DataRepresentation(ids(2, 0));
+    topic::Topic<core::ByteSeq> t(dp, "EndpointQosPlaceholders", tqos);
+
+    pub::Publisher pub_(dp);
+    pub::qos::DataWriterQos wq = pub_.default_writer_qos();
+    wq << p::OwnershipStrength(7);
+    pub_.default_writer_qos(wq);
+    pub::DataWriter<core::ByteSeq> w_none(pub_, t);
+    pub::DataWriter<core::ByteSeq> w_default(pub_, t, ::zerodds::psm::DATAWRITER_QOS_DEFAULT);
+    pub::DataWriter<core::ByteSeq> w_topic(pub_, t, ::zerodds::psm::DATAWRITER_QOS_USE_TOPIC_QOS);
+    pub::DataWriter<core::ByteSeq> w_value(pub_, t, wq);
+    pub::qos::DataWriterQos combined = pub_.default_writer_qos();
+    combined = t.qos();
+    pub::DataWriter<core::ByteSeq> w_psm(pub_, t, combined);
+
+    EXPECT(writer_has_the_topic_qos(w_topic.qos()), "DATAWRITER_QOS_USE_TOPIC_QOS");
+    EXPECT(writer_has_the_topic_qos(w_psm.qos()), "the default with topic.qos() assigned over it");
+    EXPECT(writer_has_the_default_alone(w_value.qos()), "a DataWriterQos value is taken as it is");
+    if (!setting_known) {
+        // A settings file decides the setting; see a_settings_file_names_endpoint_qos_from_topic.
+    } else if (from_topic) {
+        EXPECT(writer_has_the_topic_qos(w_none.qos()),
+               "no QoS with dcps.endpoint_qos_from_topic: the Topic QoS over the default");
+        EXPECT(writer_has_the_topic_qos(w_default.qos()),
+               "DATAWRITER_QOS_DEFAULT with dcps.endpoint_qos_from_topic");
+    } else {
+        EXPECT(writer_has_the_default_alone(w_none.qos()), "no QoS: the Publisher's default");
+        EXPECT(writer_has_the_default_alone(w_default.qos()), "DATAWRITER_QOS_DEFAULT");
+    }
+
+    sub::Subscriber sub_(dp);
+    sub::qos::DataReaderQos rq = sub_.default_datareader_qos();
+    rq << p::ReaderDataLifecycle::AutoPurgeDisposedSamples(core::Duration(9, 0));
+    sub_.default_datareader_qos(rq);
+    sub::DataReader<core::ByteSeq> r_none(sub_, t);
+    sub::DataReader<core::ByteSeq> r_default(sub_, t, ::zerodds::psm::DATAREADER_QOS_DEFAULT);
+    sub::DataReader<core::ByteSeq> r_topic(sub_, t, ::zerodds::psm::DATAREADER_QOS_USE_TOPIC_QOS);
+    sub::DataReader<core::ByteSeq> r_value(sub_, t, rq);
+    // A filter that reads no field needs no type.
+    std::vector<std::string> on = strs("'on'");
+    topic::ContentFilteredTopic<core::ByteSeq> cft(t, "EndpointQosPlaceholdersCft",
+                                                   topic::Filter("%0 = 'on'", on));
+    sub::DataReader<core::ByteSeq> f_none(sub_, cft);
+    sub::DataReader<core::ByteSeq> f_topic(sub_, cft, ::zerodds::psm::DATAREADER_QOS_USE_TOPIC_QOS);
+
+    EXPECT(reader_has_the_topic_qos(r_topic.qos()), "DATAREADER_QOS_USE_TOPIC_QOS");
+    EXPECT(reader_has_the_topic_qos(f_topic.qos()),
+           "DATAREADER_QOS_USE_TOPIC_QOS on a ContentFilteredTopic: the related Topic's QoS");
+    EXPECT(reader_has_the_default_alone(r_value.qos()), "a DataReaderQos value is taken as it is");
+    if (!setting_known) {
+        // As for the writers.
+    } else if (from_topic) {
+        EXPECT(reader_has_the_topic_qos(r_none.qos()),
+               "no QoS with dcps.endpoint_qos_from_topic: the Topic QoS over the default");
+        EXPECT(reader_has_the_topic_qos(r_default.qos()),
+               "DATAREADER_QOS_DEFAULT with dcps.endpoint_qos_from_topic");
+        EXPECT(reader_has_the_topic_qos(f_none.qos()),
+               "no QoS on a ContentFilteredTopic with dcps.endpoint_qos_from_topic");
+    } else {
+        EXPECT(reader_has_the_default_alone(r_none.qos()), "no QoS: the Subscriber's default");
+        EXPECT(reader_has_the_default_alone(r_default.qos()), "DATAREADER_QOS_DEFAULT");
+        EXPECT(reader_has_the_default_alone(f_none.qos()), "no QoS on a ContentFilteredTopic");
+    }
+}
+
+/// Whether the environment decides `dcps.endpoint_qos_from_topic`; says so when it does not.
+static bool endpoint_qos_from_topic_is_the_environments() {
+    if (a_settings_file_names_endpoint_qos_from_topic()) {
+        std::cout << "a file of the standard paths names dcps.endpoint_qos_from_topic; "
+                     "ZERODDS_ENDPOINT_QOS_FROM_TOPIC decides nothing here, and what no QoS and "
+                     "the DEFAULT placeholders give is not checked\n";
+        return false;
+    }
+    return true;
+}
+
+/// The run of every test: the setting as the environment has it (unset under CTest).
+static void dcps_2_2_2_4_1_5_endpoint_qos_placeholders_and_the_default() {
+    dcps_2_2_2_4_1_5_endpoint_qos_placeholders(endpoint_qos_from_topic_in_the_environment(),
+                                               endpoint_qos_from_topic_is_the_environments());
+}
+
+/// The CTest run `dcps_2_2_2_4_1_5_the_default_endpoint_qos_takes_the_topic_qos_with_endpoint_qos_from_topic`,
+/// with ZERODDS_ENDPOINT_QOS_FROM_TOPIC=1.
+static void dcps_2_2_2_4_1_5_endpoint_qos_placeholders_with_endpoint_qos_from_topic() {
+    EXPECT(endpoint_qos_from_topic_in_the_environment(),
+           "this mode runs with ZERODDS_ENDPOINT_QOS_FROM_TOPIC=1");
+    dcps_2_2_2_4_1_5_endpoint_qos_placeholders(true, endpoint_qos_from_topic_is_the_environments());
+}
+
+// DDS-PSM-Cxx 1.0 §7.13.1 with DDS 1.4 §2.2.2.4.1.17, §2.2.2.5.2.17: a DataWriterQos and a
+// DataReaderQos built from a TopicQos (`dwqos(tqos)`, `dwqos = tqos`) take the policies
+// zerodds_pub_copy_from_topic_qos / zerodds_sub_copy_from_topic_qos and the USE_TOPIC_QOS
+// placeholders take; of DATA_REPRESENTATION a writer the first element of the Topic's list, a
+// reader the list, an empty list being XCDR, a list the Topic leaves unset unset (DDS-XTypes 1.3
+// §7.6.3.1.1).
+static void xtypes_7_6_3_1_1_a_qos_from_a_topic_qos_takes_its_data_representation() {
+    namespace p = core::policy;
+    topic::qos::TopicQos listed;
+    listed << p::DataRepresentation(ids(2, 0)) << p::Deadline(core::Duration(3, 0));
+    const pub::qos::DataWriterQos writer(listed);
+    const sub::qos::DataReaderQos reader(listed);
+    EXPECT(writer.policy<p::DataRepresentation>().is_set() &&
+               writer.policy<p::DataRepresentation>().value() == ids(2),
+           "a writer takes the first element of the Topic's list");
+    EXPECT(reader.policy<p::DataRepresentation>().value() == ids(2, 0),
+           "a reader takes the Topic's list");
+    EXPECT(writer.policy<p::Deadline>().period() == core::Duration(3, 0) &&
+               reader.policy<p::Deadline>().period() == core::Duration(3, 0),
+           "the other policies both carry");
+
+    pub::qos::DataWriterQos assigned;
+    assigned << p::OwnershipStrength(7) << p::DataRepresentation(ids(1));
+    assigned = listed;
+    EXPECT(assigned.policy<p::DataRepresentation>().value() == ids(2) &&
+               assigned.policy<p::OwnershipStrength>().value() == 7,
+           "dwqos = tqos: the first element, the writer's own policies stay");
+    sub::qos::DataReaderQos assigned_reader;
+    assigned_reader = listed;
+    EXPECT(assigned_reader.policy<p::DataRepresentation>().value() == ids(2, 0), "drqos = tqos");
+
+    topic::qos::TopicQos empty;
+    empty << p::DataRepresentation(p::DataRepresentationIdSeq());
+    EXPECT(pub::qos::DataWriterQos(empty).policy<p::DataRepresentation>().value() == ids(0),
+           "an empty list is XCDR for a writer");
+    EXPECT(sub::qos::DataReaderQos(empty).policy<p::DataRepresentation>().value() == ids(0),
+           "an empty list is XCDR for a reader");
+
+    const topic::qos::TopicQos unset;
+    EXPECT(!pub::qos::DataWriterQos(unset).policy<p::DataRepresentation>().is_set() &&
+               !sub::qos::DataReaderQos(unset).policy<p::DataRepresentation>().is_set(),
+           "a list the Topic leaves unset stays unset");
+}
+
 int main(int argc, char** argv) {
 #define RUN(fn) do { std::cerr << "[smoke] " #fn " start\n" << std::flush; fn(); std::cerr << "[smoke] " #fn " done\n" << std::flush; } while (0)
 #if !ZERODDS_CXX11
@@ -3989,6 +4234,15 @@ int main(int argc, char** argv) {
         return failures;
     }
 #endif  // ZERODDS_CXX11
+    if (argc > 1 && std::string(argv[1]) == "endpoint-qos-from-topic") {
+        // CTest `dcps_2_2_2_4_1_5_the_default_endpoint_qos_takes_the_topic_qos_with_endpoint_qos_from_topic`:
+        // the environment sets ZERODDS_ENDPOINT_QOS_FROM_TOPIC=1.
+        RUN(dcps_2_2_2_4_1_5_endpoint_qos_placeholders_with_endpoint_qos_from_topic);
+        if (failures == 0) {
+            std::cout << "OK — the endpoint QoS tests with dcps.endpoint_qos_from_topic passed.\n";
+        }
+        return failures;
+    }
     RUN(psmcxx_7_6_default_qos_matches_the_specification);
     RUN(psmcxx_7_6_1_qos_composition);
     RUN(psmcxx_7_5_6_duration_sentinel_conversion_and_overflow);
@@ -4044,6 +4298,8 @@ int main(int argc, char** argv) {
     RUN(psmcxx_2_1_ignore_ends_a_match);
     RUN(psmcxx_2_1_builtin_topic_readers);
     RUN(psmcxx_2_1_builtin_topic_values_arrive);
+    RUN(dcps_2_2_2_4_1_5_endpoint_qos_placeholders_and_the_default);
+    RUN(xtypes_7_6_3_1_1_a_qos_from_a_topic_qos_takes_its_data_representation);
 #undef RUN
 
     if (failures == 0) {

@@ -26,5 +26,22 @@ LD_LIBRARY_PATH=target/debug python3 tests/integration/with_domains.py 1 -- \
 
 The merge job `merge-cs` (`ci/integration_scenarios.py`) runs them when a file
 under `crates/cs` or `crates/zerodds-c-api` changes, each test by name
-(`ci/foreign_tests.py`). The C# wire runtime has its self-test in
+(`ci/foreign_tests.py`). The test of the runtime setting
+`dcps.endpoint_qos_from_topic` (`EndpointQosTests`) runs itself as a child
+`dotnet test` of the test assembly, once without `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`
+and once with it; it finds `dotnet` through `DOTNET_HOST_PATH`, the running
+host or `PATH`.
+
+## Endpoint QoS
+
+`ZeroDDS.Qos.DataWriterQosPlaceholder` and `DataReaderQosPlaceholder` are the
+`qos` of an endpoint's creation that names no QoS (DDS 1.4 §2.3.3,
+§2.2.2.4.1.5, §2.2.2.5.2.5): `.Default` (DATAWRITER_QOS_DEFAULT, also a
+constructor without QoS or with `null`) is the default the Publisher or
+Subscriber holds (`Get/SetDefaultDataWriterQos`, `Get/SetDefaultDataReaderQos`),
+with the runtime setting `dcps.endpoint_qos_from_topic` (env
+`ZERODDS_ENDPOINT_QOS_FROM_TOPIC`) that default with the Topic QoS copied over
+it; `.UseTopicQos` is that default with the Topic QoS copied over it, always.
+A `DataWriterQos` / `DataReaderQos` is taken as it is. `GetQos` / `SetQos`
+read and set an endpoint's QoS. The C# wire runtime has its self-test in
 `runtime/csharp/run-tests.sh` (job `integration-bindings-dotnet`).

@@ -241,7 +241,16 @@ classification: **STANDARD**.
   placed as above; a DomainParticipant dedicated to the port holds both.
 - The DataWriter and the DataReader take their QoS from the connector's
   profile, and so does a topic the connector creates. A topic that exists
-  is held to the profile as said under the connectors.
+  is held to the profile as said under the connectors. Where the profile
+  has no `datawriter_qos` / `datareader_qos` for the topic (also without a
+  profile), the DataWriter / DataReader is created with
+  `DATAWRITER_QOS_DEFAULT` / `DATAREADER_QOS_DEFAULT`: the default the
+  Publisher / Subscriber it is placed in holds, with the runtime setting
+  `dcps.endpoint_qos_from_topic` the Topic QoS copied over it (DDS 1.4
+  §2.2.2.4.1.5, §2.2.2.5.2.5). The HISTORY kind of the pattern applies
+  where the profile does not set HISTORY. A port configured on its own
+  (`configuration_complete` of a subscribing port) takes a
+  `DataReaderQos` or one of these placeholders.
 - `Container::remove` deletes the defaults the container and its
   components created, after the connectors were removed. While a port has
   its DataReader or DataWriter in a default Publisher or Subscriber, or in

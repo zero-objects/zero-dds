@@ -85,29 +85,60 @@ Wall-Clock-Zeit über `zerodds_dcps::get_current_time()` in einen
 **Spec:** §2.3 — `create`/`delete_datawriter`, `lookup_datawriter`,
 `suspend`/`resume_publications`, `begin`/`end_coherent_changes`,
 `wait_for_acknowledgments`, `get`/`set_qos`, `get`/`set_default_datawriter_qos`,
-`copy_from_topic_qos`, `delete_contained_entities`, `get_participant`.
+`copy_from_topic_qos`, `delete_contained_entities`, `get_participant`;
+das `qos`-Argument von `create_datawriter` mit NULL, `DATAWRITER_QOS_DEFAULT`
+und `DATAWRITER_QOS_USE_TOPIC_QOS` (`zerodds_datawriter_qos_default`,
+`zerodds_datawriter_qos_use_topic_qos`, Makros
+`ZERODDS_DATAWRITER_QOS_DEFAULT`, `ZERODDS_DATAWRITER_QOS_USE_TOPIC_QOS`).
 
 **Repo:** `crates/zerodds-c-api/src/publisher_ffi.rs` + `extra_ffi.rs`
-(`pub_copy_from_topic_qos`, QoS-Konvertierung).
+(`pub_copy_from_topic_qos`, QoS-Konvertierung);
+`crates/zerodds-c-api/src/qos_ffi.rs::{zerodds_datawriter_qos_default, zerodds_datawriter_qos_use_topic_qos, dw_qos_arg}`;
+die Makros in `crates/zerodds-c-api/include/zerodds.h`.
 
 **Tests:** `publisher_ffi::tests::capi_2_3_create_delete_datawriter_roundtrip`,
 `capi_2_3_lookup_datawriter_finds_existing`, `capi_2_3_pub_suspend_resume_clean`,
 `capi_2_3_dw_get_topic_publisher_roundtrip`;
 `crates/zerodds-c-api/tests/presentation.rs::a_coherent_set_is_taken_whole_once_its_last_end_closes_it`,
 `a_writer_created_inside_an_open_set_joins_it`,
-`a_group_coherent_set_spans_the_writers_and_holds_them`.
+`a_group_coherent_set_spans_the_writers_and_holds_them`;
+`crates/zerodds-c-api/tests/endpoint_qos_from_topic_c.rs::dcps_2_2_2_4_1_5_null_and_the_default_placeholder_follow_endpoint_qos_from_topic`,
+`crates/zerodds-c-api/tests/endpoint_qos_from_topic_c.rs::dcps_2_2_2_4_1_5_the_placeholders_are_fixed_distinct_addresses`,
+`crates/zerodds-c-api/tests/endpoint_qos_from_topic_c.rs::dcps_2_2_2_4_1_15_the_placeholders_in_set_qos_and_set_default_qos`,
+`crates/zerodds-c-api/tests/endpoint_qos_from_topic_c.rs::dcps_2_2_2_4_1_17_copy_from_topic_qos_over_the_default_is_use_topic_qos`.
 
-**Status:** done
+**Status:** done — das `qos`-Argument von `zerodds_pub_create_datawriter`,
+`_typed`, `_typed_wire` und `zerodds_pub_create_builtin_datawriter` löst die
+Regel von `zerodds-dcps` auf (`EndpointQosArg::resolve`, DDS 1.4
+§2.2.2.4.1.5): eine QoS gilt, wie sie ist; NULL und `DATAWRITER_QOS_DEFAULT`
+sind der Default, den der Publisher beim Aufruf hält, mit
+`dcps.endpoint_qos_from_topic` dieser Default mit der Topic-QoS darüber;
+`DATAWRITER_QOS_USE_TOPIC_QOS` ist Letzteres unter beiden Einstellungen. Die
+Platzhalter sind feste Adressen, die der Aufruf vergleicht.
+`zerodds_pub_set_default_datawriter_qos` nimmt `DATAWRITER_QOS_DEFAULT` wie
+NULL und weist `DATAWRITER_QOS_USE_TOPIC_QOS` mit `ZERODDS_BAD_PARAMETER` ab.
+`zerodds_pub_copy_from_topic_qos` kopiert über
+`zerodds_dcps::Publisher::copy_from_topic_qos` (§2.2.2.4.1.17): ohne
+TOPIC_DATA, von DATA_REPRESENTATION das erste Element der Liste des Topic, eine
+leere Liste ist XCDR (XTypes 1.3 §7.6.3.1.1); ein Platzhalter als Ziel ist
+`ZERODDS_BAD_PARAMETER`. Der Test des Setting läuft in je einem Kindprozess
+ohne und mit `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`.
 
 ### §2.4 Subscriber
 
 **Spec:** §2.4 — `create`/`delete_datareader`, `lookup_datareader`,
 `begin`/`end_access`, `get_datareaders`, `notify_datareaders`, `get`/`set_qos`,
 `get`/`set_default_datareader_qos`, `copy_from_topic_qos`,
-`delete_contained_entities`, `get_participant`.
+`delete_contained_entities`, `get_participant`; das `qos`-Argument von
+`create_datareader` mit NULL, `DATAREADER_QOS_DEFAULT` und
+`DATAREADER_QOS_USE_TOPIC_QOS` (`zerodds_datareader_qos_default`,
+`zerodds_datareader_qos_use_topic_qos`, Makros
+`ZERODDS_DATAREADER_QOS_DEFAULT`, `ZERODDS_DATAREADER_QOS_USE_TOPIC_QOS`).
 
 **Repo:** `crates/zerodds-c-api/src/subscriber_ffi.rs` + `extra_ffi.rs`
-(`sub_copy_from_topic_qos`, QoS-Konvertierung).
+(`sub_copy_from_topic_qos`, QoS-Konvertierung);
+`crates/zerodds-c-api/src/qos_ffi.rs::{zerodds_datareader_qos_default, zerodds_datareader_qos_use_topic_qos, dr_qos_arg}`;
+die Makros in `crates/zerodds-c-api/include/zerodds.h`.
 
 **Tests:** `subscriber_ffi::tests::capi_2_4_create_delete_datareader`,
 `capi_2_4_lookup_datareader_finds_existing`;
@@ -115,11 +146,25 @@ Wall-Clock-Zeit über `zerodds_dcps::get_current_time()` in einen
 (begin_access und end_access);
 `crates/zerodds-c-api/src/listener_ffi.rs::tests::notify_datareaders_calls_on_data_available_once_per_change`,
 `crates/zerodds-c-api/src/subscriber_ffi.rs::tests::get_datareaders_lists_the_readers_with_samples_in_the_states`,
-`sub_get_datareaders_reports_the_total`.
+`sub_get_datareaders_reports_the_total`;
+`crates/zerodds-c-api/tests/endpoint_qos_from_topic_c.rs::dcps_2_2_2_4_1_5_null_and_the_default_placeholder_follow_endpoint_qos_from_topic`,
+`crates/zerodds-c-api/tests/endpoint_qos_from_topic_c.rs::dcps_2_2_2_4_1_5_the_placeholders_are_fixed_distinct_addresses`,
+`crates/zerodds-c-api/tests/endpoint_qos_from_topic_c.rs::dcps_2_2_2_4_1_15_the_placeholders_in_set_qos_and_set_default_qos`,
+`crates/zerodds-c-api/tests/endpoint_qos_from_topic_c.rs::dcps_2_2_2_4_1_17_copy_from_topic_qos_over_the_default_is_use_topic_qos`.
 
 **Status:** done — `get_datareaders` nimmt die drei Zustandsmasken und listet
 unter GROUP mit `ordered_access` einen Reader je Sample (DDS 1.4
-§2.2.2.5.2.10); die Reihenfolge ist nicht getestet.
+§2.2.2.5.2.10); die Reihenfolge ist nicht getestet. Das `qos`-Argument von
+`zerodds_sub_create_datareader`, `_kind`, `_typed`, `_typed_wire`,
+`_with_cft` und `zerodds_sub_create_builtin_datareader` folgt der Regel aus
+§2.3 (§2.2.2.5.2.5), mit dem Default des Subscriber; bei einer
+ContentFilteredTopic gilt die QoS des verbundenen Topic.
+`zerodds_sub_set_default_datareader_qos` nimmt `DATAREADER_QOS_DEFAULT` wie
+NULL und weist `DATAREADER_QOS_USE_TOPIC_QOS` mit `ZERODDS_BAD_PARAMETER` ab.
+`zerodds_sub_copy_from_topic_qos` kopiert über
+`zerodds_dcps::Subscriber::copy_from_topic_qos` (§2.2.2.5.2.17): ohne
+TOPIC_DATA, DATA_REPRESENTATION als ganze Liste des Topic, eine leere Liste
+ist XCDR; ein Platzhalter als Ziel ist `ZERODDS_BAD_PARAMETER`.
 
 ### §2.5 Topic
 
@@ -166,9 +211,12 @@ denselben CDR-Body zero-copy aus dem Segment. Loan-State auf
 `capi_2_6_dw_get_key_value_reports_the_needed_length`, `capi_2_6_dw_loan_message_then_commit_or_discard`;
 `shm_loan_e2e::capi_2_6_shm_loan_writer_to_reader_zero_copy`,
 `capi_2_6_shm_loan_runtime_path_writer_to_reader_zero_copy`,
-`capi_2_6_loan_without_shm_falls_back_to_heap`.
+`capi_2_6_loan_without_shm_falls_back_to_heap`;
+`crates/zerodds-c-api/tests/endpoint_qos_from_topic_c.rs::dcps_2_2_2_4_1_15_the_placeholders_in_set_qos_and_set_default_qos`.
 
-**Status:** done
+**Status:** done — `zerodds_dw_set_qos` nimmt `DATAWRITER_QOS_DEFAULT` wie
+NULL (der Default des Publisher) und weist `DATAWRITER_QOS_USE_TOPIC_QOS` mit
+`ZERODDS_BAD_PARAMETER` ab; der Platzhalter gehört nur zur Erzeugung.
 
 ### §2.7 DataReader
 
@@ -195,11 +243,14 @@ TransientLocal über `crates/dcps/src/durability_service.rs`.
 `crates/zerodds-c-api/src/subscriber_ffi.rs::tests::keep_last_keeps_the_newest_of_the_instance`,
 `a_best_effort_reader_over_its_instance_limit_evicts_the_oldest`,
 `a_reliable_reader_over_its_instance_limit_holds_the_sample_back`;
-`tests/reader_resource_limits.rs::a_reliable_c_reader_over_its_instance_limit_rejects_and_delivers_later`.
+`tests/reader_resource_limits.rs::a_reliable_c_reader_over_its_instance_limit_rejects_and_delivers_later`;
+`crates/zerodds-c-api/tests/endpoint_qos_from_topic_c.rs::dcps_2_2_2_4_1_15_the_placeholders_in_set_qos_and_set_default_qos`.
 
 **Status:** done — HISTORY `KEEP_LAST` und RESOURCE_LIMITS
 `max_samples`/`max_samples_per_instance` wie im typisierten Reader (DDS 1.4
-§2.2.3.18, §2.2.3.19); angewandt war nur `max_instances`.
+§2.2.3.18, §2.2.3.19); angewandt war nur `max_instances`. `zerodds_dr_set_qos`
+nimmt `DATAREADER_QOS_DEFAULT` wie NULL (der Default des Subscriber) und weist
+`DATAREADER_QOS_USE_TOPIC_QOS` mit `ZERODDS_BAD_PARAMETER` ab.
 
 ---
 
@@ -582,9 +633,12 @@ echtes Same-Host-Zero-Copy plus eine blockierende Raw-Readiness-Quelle.
 
 **Repo:** `crates/zerodds-c-api/src/multitopic_ffi.rs`: `zerodds_topic_set_type_objects`, `zerodds_dp_create_multitopic`, `zerodds_dp_delete_multitopic`, `zerodds_multitopic_set_parameters`, `zerodds_sub_create_multitopic_reader`, `zerodds_multitopic_reader_read`, `zerodds_multitopic_reader_read_ex` (nach Instanz, mit Zustandsmasken, `max_samples` und Abfrage), `zerodds_multitopic_samples_free`, `zerodds_multitopic_reader_destroy`.
 
-**Tests:** `multitopic_c::psmcxx_2_1_a_multitopic_joins_two_topics_and_is_not_deleted_while_a_reader_exists`.
+**Tests:** `crates/zerodds-c-api/tests/multitopic_c.rs::psmcxx_2_1_a_multitopic_joins_two_topics_and_is_not_deleted_while_a_reader_exists`.
 
-**Status:** done
+**Status:** done — `zerodds_sub_create_multitopic_reader` nimmt für NULL und
+`DATAREADER_QOS_DEFAULT` den Default des C-Subscriber; eine MultiTopic hat keine
+Topic-QoS, `dcps.endpoint_qos_from_topic` gilt dort nicht, und
+`DATAREADER_QOS_USE_TOPIC_QOS` ergibt NULL (DDS 1.4 §2.2.2.5.2.5).
 
 ---
 

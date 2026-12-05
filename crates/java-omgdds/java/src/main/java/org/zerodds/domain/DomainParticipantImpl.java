@@ -118,6 +118,13 @@ implements DomainParticipant {
      *  data they themselves publish. */
     boolean creatingBuiltin = false;
 
+    /**
+     * The setting {@code dcps.endpoint_qos_from_topic} as it stood when this participant was
+     * created ({@link org.zerodds.core.qos.EndpointQos#fromTopic}), as the Rust runtime reads its
+     * settings once per participant.
+     */
+    private final boolean endpointQosFromTopic;
+
     public DomainParticipantImpl(ServiceEnvironment environment,
             DomainParticipantFactoryImpl factory, int domainId,
             DomainParticipantQos qos, boolean autoEnable) {
@@ -125,6 +132,7 @@ implements DomainParticipant {
         this.factory = factory;
         this.domainId = domainId;
         this.qos = qos;
+        this.endpointQosFromTopic = org.zerodds.core.qos.EndpointQos.fromTopic(environment);
         this.defaultPublisherQos = PublisherQosImpl.defaults(environment);
         this.defaultSubscriberQos = SubscriberQosImpl.defaults(environment);
         this.defaultTopicQos = TopicQosImpl.defaults(environment);
@@ -140,6 +148,15 @@ implements DomainParticipant {
         if (autoEnable) {
             this.enabled = true;
         }
+    }
+
+    /**
+     * Whether a DataWriter or DataReader of this participant created without a QoS takes the
+     * Topic QoS over the default of its Publisher or Subscriber (DDS 1.4 §2.2.2.4.1.5,
+     * §2.2.2.5.2.5; the setting {@code dcps.endpoint_qos_from_topic}).
+     */
+    public boolean endpointQosFromTopic() {
+        return endpointQosFromTopic;
     }
 
     // --- Create Publisher (§7.4.2) -----------------------------------------

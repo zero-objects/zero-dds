@@ -506,7 +506,20 @@ Cache::the_subscriber}` und
 `crates/dlrl/src/cache/home.rs::ObjectHome::{get_topic_name,
 get_all_topic_names}`; DataWriter und DataReader eines Topics über
 `lookup_datawriter`/`lookup_datareader` von Publisher und Subscriber
-mit dem Topic-Namen. Die DataReader werden RELIABLE erzeugt. Publisher
+mit dem Topic-Namen. DataWriter und DataReader entstehen mit
+`DATAWRITER_QOS_DEFAULT` / `DATAREADER_QOS_DEFAULT` (DDS 1.4
+§2.2.2.4.1.5, §2.2.2.5.2.5): mit dem Default, den Publisher und
+Subscriber halten und den die Anwendung vor `register_all_for_pubsub`
+setzen kann. `crates/dlrl/src/cache/mod.rs::CacheFactory::create_cache`
+setzt den Default-DataReader-QoS des Subscriber auf RELIABLE, sonst den
+Default von DDS; ohne weitere Einstellung sind die DataReader also
+RELIABLE wie zuvor. Unter der Einstellung `dcps.endpoint_qos_from_topic`
+liegt die Topic-QoS über diesem Default und gilt, RELIABILITY
+eingeschlossen: ohne eine Topic-QoS mit RELIABLE (`set_topic_qos`) sind
+DataWriter und DataReader BEST_EFFORT, der Default eines Topic in DDS.
+Ohne die Einstellung erreicht die Topic-QoS DataWriter und DataReader
+nicht. Zuvor übergab `register_all_for_pubsub` `DataWriterQos::default()`
+und einen RELIABLE `DataReaderQos::default()` als Werte. Publisher
 und Subscriber entstehen nicht aktiviert
 (`crates/dcps/src/participant.rs::DomainParticipant::{create_disabled_publisher,
 create_disabled_subscriber}`) und werden erst in
@@ -533,6 +546,10 @@ dlrl_8_1_5_3_two_attributes_of_one_object_take_different_qos,
 dlrl_8_1_5_1_a_related_graph_arrives_in_one_update_round}`;
 `crates/dcps/tests/create_disabled_group.rs::dcps_2_2_3_20_a_publisher_and_subscriber_created_disabled_take_presentation_before_enable`;
 grün auf dem Linux-Testhost.
+Zu den Default-QoS der Endpunkte, dort noch nicht gelaufen:
+`crates/dlrl/tests/cache.rs::{dlrl_8_1_5_3_the_endpoints_have_the_default_qos_of_publisher_and_subscriber,
+dlrl_8_1_5_3_the_topic_qos_reaches_the_endpoints_with_endpoint_qos_from_topic,
+dlrl_8_1_5_3_with_endpoint_qos_from_topic_a_default_topic_makes_the_endpoints_best_effort}`.
 
 **Status:** done
 

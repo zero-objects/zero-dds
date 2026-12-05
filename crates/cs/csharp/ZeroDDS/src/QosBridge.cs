@@ -49,6 +49,17 @@ public sealed class NativeQosScope : IDisposable
         return (arr, (UIntPtr)names.Count);
     }
 
+    /// <summary>
+    /// <paramref name="bytes"/> octets of unmanaged memory for a C API getter
+    /// to copy USER_DATA, TOPIC_DATA or GROUP_DATA into; freed on Dispose.
+    /// </summary>
+    internal IntPtr Alloc(int bytes)
+    {
+        IntPtr p = Marshal.AllocHGlobal(bytes);
+        _unmanaged.Add(p);
+        return p;
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -451,4 +462,156 @@ public static class QosBridge
             GroupData = Bytes(q.GroupData.Value, scope),
         };
     }
+
+    // ------------------------------------------------------------------
+    // C API → ZeroDDS.Qos: what get_qos and get_default_*_qos return
+    // (DDS 1.4 §2.2.2.1.1.2, §2.2.2.4.1.16, §2.2.2.5.2.16).
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// The DataWriter QoS a C API getter (<c>zerodds_dw_get_qos</c>,
+    /// <c>zerodds_pub_get_default_datawriter_qos</c>) writes to the address it
+    /// is given. The getter copies USER_DATA, TOPIC_DATA and GROUP_DATA into
+    /// buffers of the caller's and answers OUT_OF_RESOURCES with the length it
+    /// needs for the first one that does not fit; each such one gets a buffer
+    /// of that length and the getter runs again. PARTITION points at strings
+    /// the entity holds until its next get_qos; they are copied at once.
+    /// DATA_REPRESENTATION, PROPERTY and DATA_TAGS have no member in
+    /// <see cref="DataWriterQos"/> and are not read.
+    /// </summary>
+    internal static unsafe DataWriterQos ReadDataWriterQos(Func<IntPtr, int> get, string what)
+    {
+        using var scope = new NativeQosScope();
+        var native = default(NativeDataWriterQos);
+        // One more call per data policy at most.
+        for (int attempt = 0; ; attempt++)
+        {
+            int rc = get((IntPtr)(&native));
+            if (rc == ZeroDDS.Native.OutOfResources && attempt < 3
+                && (Grow(ref native.UserData, scope) | Grow(ref native.TopicData, scope)
+                    | Grow(ref native.GroupData, scope)))
+            {
+                continue;
+            }
+            StatusCheck.Check(rc, what);
+            return FromNative(native);
+        }
+    }
+
+    /// <summary>The reader counterpart of <see cref="ReadDataWriterQos"/>.</summary>
+    internal static unsafe DataReaderQos ReadDataReaderQos(Func<IntPtr, int> get, string what)
+    {
+        using var scope = new NativeQosScope();
+        var native = default(NativeDataReaderQos);
+        for (int attempt = 0; ; attempt++)
+        {
+            int rc = get((IntPtr)(&native));
+            if (rc == ZeroDDS.Native.OutOfResources && attempt < 3
+                && (Grow(ref native.UserData, scope) | Grow(ref native.TopicData, scope)
+                    | Grow(ref native.GroupData, scope)))
+            {
+                continue;
+            }
+            StatusCheck.Check(rc, what);
+            return FromNative(native);
+        }
+    }
+
+    /// A data policy the getter reported a length for and no buffer: gives it
+    /// a buffer of that length. False when it has one or needs none.
+    private static bool Grow(ref NativeBytesData data, NativeQosScope scope)
+    {
+        if (data.Value != IntPtr.Zero || data.ValueLen == UIntPtr.Zero) return false;
+        data.Value = scope.Alloc((int)(uint)data.ValueLen);
+        return true;
+    }
+
+    private static Duration D(NativeDuration d) => new(d.Sec, d.Nanosec);
+
+    private static byte[] BytesOf(NativeBytesData d)
+    {
+        int len = (int)(uint)d.ValueLen;
+        if (len == 0 || d.Value == IntPtr.Zero) return Array.Empty<byte>();
+        var bytes = new byte[len];
+        Marshal.Copy(d.Value, bytes, 0, len);
+        return bytes;
+    }
+
+    private static PartitionPolicy PartitionOf(NativePartition p)
+    {
+        var policy = new PartitionPolicy();
+        int count = (int)(uint)p.NamesLen;
+        for (int i = 0; i < count && p.Names != IntPtr.Zero; i++)
+        {
+            IntPtr s = Marshal.ReadIntPtr(p.Names, i * IntPtr.Size);
+            policy.Names.Add(Marshal.PtrToStringUTF8(s) ?? string.Empty);
+        }
+        return policy;
+    }
+
+    private static ReliabilityPolicy ReliabilityOf(NativeReliability p) =>
+        new((ReliabilityKind)p.Kind, D(p.MaxBlockingTime));
+
+    private static LivelinessPolicy LivelinessOf(NativeLiveliness p) =>
+        new((LivelinessKind)p.Kind, D(p.LeaseDuration));
+
+    private static PresentationPolicy PresentationOf(NativePresentation p) =>
+        new((PresentationAccessScopeKind)p.AccessScope, p.CoherentAccess, p.OrderedAccess);
+
+    private static HistoryPolicy HistoryOf(NativeHistory p) => new((HistoryKind)p.Kind, p.Depth);
+
+    private static ResourceLimitsPolicy ResourceLimitsOf(NativeResourceLimits p) =>
+        new(p.MaxSamples, p.MaxInstances, p.MaxSamplesPerInstance);
+
+    internal static DataWriterQos FromNative(in NativeDataWriterQos n) => new()
+    {
+        Reliability = ReliabilityOf(n.Reliability),
+        Durability = new DurabilityPolicy((DurabilityKind)n.Durability.Kind),
+        DurabilityService = new DurabilityServicePolicy(
+            D(n.DurabilityService.ServiceCleanupDelay),
+            (HistoryKind)n.DurabilityService.HistoryKind,
+            n.DurabilityService.HistoryDepth,
+            n.DurabilityService.MaxSamples,
+            n.DurabilityService.MaxInstances,
+            n.DurabilityService.MaxSamplesPerInstance),
+        Deadline = new DeadlinePolicy(D(n.Deadline.Period)),
+        LatencyBudget = new LatencyBudgetPolicy(D(n.LatencyBudget.Duration)),
+        Liveliness = LivelinessOf(n.Liveliness),
+        DestinationOrder = new DestinationOrderPolicy((DestinationOrderKind)n.DestinationOrder.Kind),
+        Lifespan = new LifespanPolicy(D(n.Lifespan.Duration)),
+        Ownership = new OwnershipPolicy((OwnershipKind)n.Ownership.Kind),
+        OwnershipStrength = new OwnershipStrengthPolicy(n.OwnershipStrength.Value),
+        Partition = PartitionOf(n.Partition),
+        Presentation = PresentationOf(n.Presentation),
+        History = HistoryOf(n.History),
+        ResourceLimits = ResourceLimitsOf(n.ResourceLimits),
+        TransportPriority = new TransportPriorityPolicy(n.TransportPriority.Value),
+        WriterDataLifecycle = new WriterDataLifecyclePolicy(
+            n.WriterDataLifecycle.AutodisposeUnregisteredInstances),
+        UserData = new UserDataPolicy { Value = BytesOf(n.UserData) },
+        TopicData = new TopicDataPolicy { Value = BytesOf(n.TopicData) },
+        GroupData = new GroupDataPolicy { Value = BytesOf(n.GroupData) },
+    };
+
+    internal static DataReaderQos FromNative(in NativeDataReaderQos n) => new()
+    {
+        Reliability = ReliabilityOf(n.Reliability),
+        Durability = new DurabilityPolicy((DurabilityKind)n.Durability.Kind),
+        Deadline = new DeadlinePolicy(D(n.Deadline.Period)),
+        LatencyBudget = new LatencyBudgetPolicy(D(n.LatencyBudget.Duration)),
+        Liveliness = LivelinessOf(n.Liveliness),
+        DestinationOrder = new DestinationOrderPolicy((DestinationOrderKind)n.DestinationOrder.Kind),
+        Ownership = new OwnershipPolicy((OwnershipKind)n.Ownership.Kind),
+        Partition = PartitionOf(n.Partition),
+        Presentation = PresentationOf(n.Presentation),
+        History = HistoryOf(n.History),
+        ResourceLimits = ResourceLimitsOf(n.ResourceLimits),
+        TimeBasedFilter = new TimeBasedFilterPolicy(D(n.TimeBasedFilter.MinimumSeparation)),
+        ReaderDataLifecycle = new ReaderDataLifecyclePolicy(
+            D(n.ReaderDataLifecycle.AutopurgeNoWriterSamplesDelay),
+            D(n.ReaderDataLifecycle.AutopurgeDisposedSamplesDelay)),
+        UserData = new UserDataPolicy { Value = BytesOf(n.UserData) },
+        TopicData = new TopicDataPolicy { Value = BytesOf(n.TopicData) },
+        GroupData = new GroupDataPolicy { Value = BytesOf(n.GroupData) },
+    };
 }

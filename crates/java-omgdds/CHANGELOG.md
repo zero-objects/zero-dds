@@ -18,6 +18,23 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `Publisher.copyFromTopicQos` and `Subscriber.copyFromTopicQos` copy the policies of the rule of
+  the Rust runtime (`copy_topic_qos_to_writer` / `copy_topic_qos_to_reader`,
+  `org.zerodds.core.qos.EndpointQos.copyTopicQos`): a writer takes the first element of the
+  Topic's DATA_REPRESENTATION, a reader the whole list (DDS-XTypes 1.3 §7.6.3.1.1), where both
+  took the whole list; an empty list is the single element XCDR, where it was copied empty; and
+  TYPE_CONSISTENCY_ENFORCEMENT, which "applies to DataReaders" (§7.6.3.4) and is no member of the
+  TopicQos of Annex D, is no longer copied (DDS-Java-PSM 1.0 marks it as a policy of Topic,
+  DataWriter and DataReader).
+- A `null` QoS of `Publisher.createDataWriter(Topic, DataWriterQos)` and
+  `Subscriber.createDataReader(TopicDescription, DataReaderQos)` is DATAWRITER_QOS_DEFAULT /
+  DATAREADER_QOS_DEFAULT, as the overload without a QoS (with `dcps.endpoint_qos_from_topic`
+  included): DDS-Java-PSM 1.0 gives the parameter as "An instance of DataWriterQos or null". The
+  same holds for the overloads with listener and statuses and for the ZeroDDS forms
+  `PublisherImpl.createDataWriter(Topic, TopicTypeSupport, DataWriterQos)` and
+  `SubscriberImpl.createDataReader(TopicDescription, TopicTypeSupport, DataReaderQos)`. A `null`
+  QoS was refused with `IllegalArgumentException`; `NullArgumentTest` counts the parameter as one
+  the PSM gives a meaning.
 - The tests by B3 (projector #5603, "Rules"): 940 to 741. Gone: round trips of the own encoder
   and decoder, checks of the own design without a clause, and tests another one already checks
   (`Xcdr2WireVectorsTest` checked what the self-test of `runtime/java` checks, which
@@ -62,6 +79,18 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - `RtpsParticipant`'s `Reliability.maxBlockingTime` default is 100 ms (DDS 1.4 2.2.3.14).
 
 ### Added
+- The setting `dcps.endpoint_qos_from_topic` of the Rust runtime (GitHub #75): a DataWriter or
+  DataReader created without a QoS (`createDataWriter(Topic)`, `createDataReader(TopicDescription)`,
+  DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5) has the default of its Publisher or Subscriber with the
+  Topic QoS copied over it, as `copyFromTopicQos(getDefaultDataWriterQos(), topic.getQos())`
+  gives it; a reader of a ContentFilteredTopic takes the QoS of the related Topic, a reader of a
+  MultiTopic the default alone. A QoS given is taken as it is. Read when a participant is
+  created: the entry `zerodds.dcps.endpoint_qos_from_topic` of the map given to
+  `ServiceEnvironment.createInstance` (`ServiceEnvironmentImpl(Map)`, DDS-Java-PSM 1.0 §7.3.1),
+  else the system property of that name, else the environment variable
+  `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`; `true` (a `Boolean`) or the text `1` or `true` in any case
+  is on; default off. Without it the default is the Publisher's or Subscriber's alone, as before.
+  Tests: `EndpointQosFromTopicTest`.
 - `DataWriterImpl.writeSerializedIdentified` writes octets that are already the sample,
   `DataReaderImpl.takeSerialized` takes samples with the octets they arrived as
   (`SampleImpl.serialized()`) for a type support that retains them

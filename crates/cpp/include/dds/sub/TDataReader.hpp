@@ -8,6 +8,7 @@
 
 
 #include "zerodds/psm/cxx.hpp"
+#include "zerodds/psm/endpoint_qos.hpp"
 #include <stdint.h>
 
 #include <memory>
@@ -72,6 +73,17 @@ public:
         this->listener(listener, mask);
     }
 
+    /// With `zerodds::psm::DATAREADER_QOS_DEFAULT` or
+    /// `zerodds::psm::DATAREADER_QOS_USE_TOPIC_QOS` (DDS 1.4 §2.2.2.5.2.5,
+    /// zerodds/psm/endpoint_qos.hpp), and optionally a listener.
+    TDataReader(const Subscriber& sub, const ::dds::topic::Topic<T>& topic,
+               const ::zerodds::psm::DataReaderQosPlaceholder& qos,
+               DataReaderListener<T>* listener = nullptr,
+               const ::dds::core::status::StatusMask& mask = ::dds::core::status::StatusMask::all())
+        : BASE_T(::zerodds::cxx::make_shared<DELEGATE_T>(sub, topic, qos)) {
+        this->listener(listener, mask);
+    }
+
     // CFT-aware constructors (Spec §7.8) — binds the reader to a
     // ContentFilteredTopic so its filter expression is evaluated on every
     // take/read. Templated on the CFT type to avoid a hard include cycle;
@@ -84,6 +96,15 @@ public:
 
     template <typename CftT>
     TDataReader(const Subscriber& sub, const CftT& cft, const ::dds::sub::qos::DataReaderQos& qos,
+               DataReaderListener<T>* listener = nullptr,
+               const ::dds::core::status::StatusMask& mask = ::dds::core::status::StatusMask::all())
+        : BASE_T(::zerodds::cxx::make_shared<DELEGATE_T>(sub, cft, qos)) {
+        this->listener(listener, mask);
+    }
+
+    template <typename CftT>
+    TDataReader(const Subscriber& sub, const CftT& cft,
+               const ::zerodds::psm::DataReaderQosPlaceholder& qos,
                DataReaderListener<T>* listener = nullptr,
                const ::dds::core::status::StatusMask& mask = ::dds::core::status::StatusMask::all())
         : BASE_T(::zerodds::cxx::make_shared<DELEGATE_T>(sub, cft, qos)) {

@@ -28,6 +28,11 @@ export {
   DURATION_ZERO, DURATION_INFINITE,
   defaultDataWriterQos, defaultDataReaderQos, defaultPublisherQos,
   defaultSubscriberQos, defaultTopicQos,
+  // The `qos` of an endpoint's creation (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5, §2.3.3)
+  type DataWriterQosArg, type DataReaderQosArg,
+  type DataWriterQosPlaceholder, type DataReaderQosPlaceholder,
+  DATAWRITER_QOS_DEFAULT, DATAWRITER_QOS_USE_TOPIC_QOS,
+  DATAREADER_QOS_DEFAULT, DATAREADER_QOS_USE_TOPIC_QOS,
 } from "./dds.js";
 
 /// Domain runtime.

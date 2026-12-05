@@ -167,47 +167,108 @@ impl TopicQos {
         *self == Self::default()
     }
 
-    /// The policies of the Topic onto the QoS of an endpoint that has not
-    /// stated its own yet.
-    pub fn apply_to(&self, qos: &mut EndpointQos) {
+    /// This Topic QoS as the DDS side has it: the policies the Topic states
+    /// over the defaults of a Topic (DDS 1.4 §2.2.3, `TopicQos::default()`:
+    /// RELIABILITY BEST_EFFORT among them). TOPIC_DATA is not part of it; an
+    /// endpoint announces the TOPIC_DATA of its Topic whatever its QoS
+    /// ([`endpoint_for_topic`]).
+    fn to_dcps(&self) -> zerodds_dcps::TopicQos {
+        use crate::daemon::dcps_bridge::{durability_kind, ownership_kind, qos_duration};
+        let mut out = zerodds_dcps::TopicQos::default();
         if let Some(v) = self.reliable {
-            qos.reliable = v;
+            out.reliability.kind = if v {
+                zerodds_qos::ReliabilityKind::Reliable
+            } else {
+                zerodds_qos::ReliabilityKind::BestEffort
+            };
         }
         if let Some(v) = self.durability {
-            qos.durability = v;
+            out.durability.kind = durability_kind(v);
         }
         if let Some(v) = self.history {
-            qos.history = v;
+            out.history = history_policy(v);
         }
         if let Some(v) = self.deadline {
-            qos.deadline = v;
+            out.deadline.period = qos_duration(v);
         }
         if let Some(v) = self.lifespan {
-            qos.lifespan = v;
+            out.lifespan.duration = qos_duration(v);
         }
         if let Some(v) = self.exclusive_ownership {
-            qos.exclusive_ownership = v;
+            out.ownership.kind = ownership_kind(v);
         }
         if let Some(v) = self.liveliness {
-            qos.liveliness = v;
+            out.liveliness = v;
         }
         if let Some(v) = self.latency_budget {
-            qos.latency_budget = v;
+            out.latency_budget = v;
         }
         if let Some(v) = self.destination_order {
-            qos.destination_order = v;
+            out.destination_order = v;
         }
         if let Some(v) = self.transport_priority {
-            qos.transport_priority = v;
+            out.transport_priority.value = v;
         }
         if let Some(v) = self.durability_service {
-            qos.durability_service = v;
+            out.durability_service = v;
         }
         if let Some(v) = self.resource_limits {
-            qos.resource_limits = v;
+            out.resource_limits = v;
         }
-        if let Some(v) = &self.topic_data {
-            qos.topic_data.clone_from(v);
+        out
+    }
+
+    /// `DATAWRITER_QOS_DEFAULT` / `DATAREADER_QOS_DEFAULT` under the setting
+    /// `dcps.endpoint_qos_from_topic`: `qos`, the default of an endpoint of
+    /// `role`, with this Topic QoS copied over it by the rule of the runtime
+    /// ([`zerodds_dcps::EndpointQosArg::resolve`], `copy_from_topic_qos`,
+    /// DDS 1.4 §2.2.2.4.1.17, §2.2.2.5.2.17). A DataWriter takes DURABILITY,
+    /// DURABILITY_SERVICE, DEADLINE, LATENCY_BUDGET, LIVELINESS, RELIABILITY,
+    /// DESTINATION_ORDER, HISTORY, RESOURCE_LIMITS, TRANSPORT_PRIORITY,
+    /// LIFESPAN and OWNERSHIP from the Topic, a DataReader those of them it
+    /// has; every other member of `qos` stays.
+    pub fn copy_over(&self, role: EndpointRole, qos: &mut EndpointQos) {
+        let topic = self.to_dcps();
+        match role {
+            EndpointRole::Writer => {
+                let resolved = zerodds_dcps::EndpointQosArg::<zerodds_dcps::DataWriterQos>::Default
+                    .resolve(|| writer_qos(qos), || topic, true);
+                take_policies(
+                    qos,
+                    Policies {
+                        reliability: resolved.reliability,
+                        durability: resolved.durability,
+                        history: resolved.history,
+                        deadline: resolved.deadline,
+                        ownership: resolved.ownership,
+                        liveliness: resolved.liveliness,
+                        latency_budget: resolved.latency_budget,
+                        destination_order: resolved.destination_order,
+                        resource_limits: resolved.resource_limits,
+                    },
+                );
+                qos.lifespan = std_duration(resolved.lifespan.duration);
+                qos.transport_priority = resolved.transport_priority.value;
+                qos.durability_service = resolved.durability_service;
+            }
+            EndpointRole::Reader => {
+                let resolved = zerodds_dcps::EndpointQosArg::<zerodds_dcps::DataReaderQos>::Default
+                    .resolve(|| reader_qos(qos), || topic, true);
+                take_policies(
+                    qos,
+                    Policies {
+                        reliability: resolved.reliability,
+                        durability: resolved.durability,
+                        history: resolved.history,
+                        deadline: resolved.deadline,
+                        ownership: resolved.ownership,
+                        liveliness: resolved.liveliness,
+                        latency_budget: resolved.latency_budget,
+                        destination_order: resolved.destination_order,
+                        resource_limits: resolved.resource_limits,
+                    },
+                );
+            }
         }
     }
 
@@ -295,6 +356,12 @@ pub struct EndpointDescription {
     /// QoS: the DDS defaults for the role, overridden by what the
     /// representation carries.
     pub qos: EndpointQos,
+    /// Whether the representation states QoS: a QoS profile it names, a
+    /// policy, the QoS member of the binary form. One that states none is
+    /// created with `DATAWRITER_QOS_DEFAULT` / `DATAREADER_QOS_DEFAULT`
+    /// (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5), one that states QoS with the
+    /// value it gives ([`endpoint_for_topic`]).
+    pub qos_stated: bool,
     /// Elements the representation carries that the agent does not apply,
     /// by their path in the XML (`qos/publishMode`).
     pub not_applied: Vec<String>,
@@ -993,16 +1060,50 @@ pub fn endpoint(
     big_endian: bool,
     profiles: &AgentProfiles,
 ) -> Result<EndpointDescription, ReprError> {
-    endpoint_for_topic(variant, role, big_endian, profiles, None)
+    endpoint_for_topic(variant, role, big_endian, profiles, None, false)
 }
 
-/// As [`endpoint`], for an endpoint of a Topic that states QoS of its own:
-/// the policies of the Topic are the defaults of the endpoint, and whatever
-/// the endpoint's representation states overrides them.
+/// As [`endpoint`], for an endpoint of a Topic with the QoS `topic_qos`
+/// (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5):
+///
+/// * a representation that states QoS ([`EndpointDescription::qos_stated`])
+///   is the value it gives: the DDS defaults of the role with what it states
+///   over them, nothing of the Topic;
+/// * one that states none is `DATAWRITER_QOS_DEFAULT` /
+///   `DATAREADER_QOS_DEFAULT`: the defaults of the role (an XRCE Publisher
+///   or Subscriber holds no default QoS of its own endpoints), and with
+///   `from_topic` (the setting `dcps.endpoint_qos_from_topic` of the agent's
+///   runtime) those defaults with the Topic QoS copied over them,
+///   [`TopicQos::copy_over`].
+///
+/// The TOPIC_DATA of the Topic is that of its endpoints in either case
+/// (DDS 1.4 §2.2.5: the built-in topic data of an endpoint carries the
+/// `topic_data` of its Topic); a QoS profile of the endpoint that states one
+/// overrides it.
 ///
 /// # Errors
 /// As [`endpoint`].
 pub fn endpoint_for_topic(
+    variant: &ObjectVariant,
+    role: EndpointRole,
+    big_endian: bool,
+    profiles: &AgentProfiles,
+    topic_qos: Option<&TopicQos>,
+    from_topic: bool,
+) -> Result<EndpointDescription, ReprError> {
+    let mut out = endpoint_as_stated(variant, role, big_endian, profiles, topic_qos)?;
+    if let Some(t) = topic_qos
+        && from_topic
+        && !out.qos_stated
+    {
+        t.copy_over(role, &mut out.qos);
+    }
+    Ok(out)
+}
+
+/// The endpoint as its representation states it, over the defaults of the
+/// role and the TOPIC_DATA of `topic_qos`.
+fn endpoint_as_stated(
     variant: &ObjectVariant,
     role: EndpointRole,
     big_endian: bool,
@@ -1013,14 +1114,15 @@ pub fn endpoint_for_topic(
         EndpointRole::Writer => EndpointQos::writer_default(),
         EndpointRole::Reader => EndpointQos::reader_default(),
     };
-    if let Some(t) = topic_qos {
-        t.apply_to(&mut defaults);
+    if let Some(data) = topic_qos.and_then(|t| t.topic_data.as_ref()) {
+        defaults.topic_data.clone_from(data);
     }
     let mut out = EndpointDescription {
         topic: None,
         type_name: None,
         keyed: None,
         qos: defaults,
+        qos_stated: false,
         not_applied: Vec::new(),
     };
     let tag = match role {
@@ -1054,6 +1156,7 @@ pub fn endpoint_for_topic(
                 Ok(b) => {
                     out.topic = Some(TopicRef::Name(b.topic_name));
                     if let Some(q) = &b.qos {
+                        out.qos_stated = true;
                         apply_endpoint_binary(q, b.bit1_is_keep_all, role, &mut out.qos)?;
                     }
                     return Ok(out);
@@ -1067,16 +1170,17 @@ pub fn endpoint_for_topic(
                 let mut r = Cdr::new(bytes, big_endian);
                 let topic = TopicRef::Object(r.object_id()?);
                 let mut qos = out.qos.clone();
-                if r.bool()? {
+                let stated = r.bool()?;
+                if stated {
                     endpoint_qos_from_binary(&mut r, role, &mut qos)?;
                 }
                 r.finish(match role {
                     EndpointRole::Writer => "OBJK_DataWriter_Binary",
                     EndpointRole::Reader => "OBJK_DataReader_Binary",
                 })?;
-                Ok::<_, ReprError>((topic, qos))
+                Ok::<_, ReprError>((topic, qos, stated))
             })();
-            let (topic, qos) = eprosima.map_err(|e| {
+            let (topic, qos, stated) = eprosima.map_err(|e| {
                 ReprError::Malformed(format!(
                     "{}; as the eProsima structure: {}",
                     spec.message(),
@@ -1085,6 +1189,7 @@ pub fn endpoint_for_topic(
             })?;
             out.topic = Some(topic);
             out.qos = qos;
+            out.qos_stated = stated;
             Ok(out)
         }
     }
@@ -1499,6 +1604,7 @@ fn endpoint_from_xml(
         let resolved = profiles
             .qos_profile(reference)
             .map_err(ReprError::Unresolved)?;
+        out.qos_stated = true;
         apply_qos_profile(reference, &resolved, role, out)?;
     }
     vendor_qos_profile_ref(el, profiles)?;
@@ -1506,6 +1612,7 @@ fn endpoint_from_xml(
         let resolved = profiles
             .qos_profile(reference)
             .map_err(ReprError::Unresolved)?;
+        out.qos_stated = true;
         apply_qos_profile(reference, &resolved, role, out)?;
     }
     if let Some(raw) = el.attribute("topic_ref") {
@@ -1530,6 +1637,7 @@ fn endpoint_from_xml(
         );
     }
     if let Some(kind) = el.attribute("reliability") {
+        out.qos_stated = true;
         out.qos.reliable = reliability(kind)?;
     }
     // Element form.
@@ -1538,6 +1646,7 @@ fn endpoint_from_xml(
             "topic" => topic_element(child, out)?,
             "qos" => {
                 for policy in &child.children {
+                    out.qos_stated = true;
                     qos_policy(policy, role, out)?;
                 }
             }
@@ -1547,11 +1656,13 @@ fn endpoint_from_xml(
             "datawriter_qos" | "data_writer_qos" if role == EndpointRole::Writer => {
                 let reference = child.attribute("base_name").unwrap_or("(inline)");
                 let resolved = profiles.qos_element(child).map_err(ReprError::Unresolved)?;
+                out.qos_stated = true;
                 apply_qos_profile(reference, &resolved, role, out)?;
             }
             "datareader_qos" | "data_reader_qos" if role == EndpointRole::Reader => {
                 let reference = child.attribute("base_name").unwrap_or("(inline)");
                 let resolved = profiles.qos_element(child).map_err(ReprError::Unresolved)?;
+                out.qos_stated = true;
                 apply_qos_profile(reference, &resolved, role, out)?;
             }
             // §7.7.3.11.1: "<content_filter name=…><expression>…</expression>".
@@ -1590,7 +1701,10 @@ fn topic_element(el: &XmlElement, out: &mut EndpointDescription) -> Result<(), R
                     }
                 });
             }
-            "historyQos" => out.qos.history = history(child)?,
+            "historyQos" => {
+                out.qos_stated = true;
+                out.qos.history = history(child)?;
+            }
             other => out.not_applied.push(format!("topic/{other}")),
         }
     }
@@ -1797,6 +1911,129 @@ fn apply_qos_profile(
             .map(|p| format!("qos_profile `{reference}`/{p}")),
     );
     Ok(())
+}
+
+/// HISTORY as the DDS side has it.
+fn history_policy(h: History) -> zerodds_qos::HistoryQosPolicy {
+    match h {
+        History::KeepLast(depth) => zerodds_qos::HistoryQosPolicy {
+            kind: zerodds_qos::HistoryKind::KeepLast,
+            depth: i32::try_from(depth).unwrap_or(i32::MAX),
+        },
+        History::KeepAll => zerodds_qos::HistoryQosPolicy {
+            kind: zerodds_qos::HistoryKind::KeepAll,
+            ..zerodds_qos::HistoryQosPolicy::default()
+        },
+    }
+}
+
+/// The policies of `qos` that `copy_from_topic_qos` can replace, as the
+/// DataWriterQos the DDS side has; every other member is the default.
+fn writer_qos(qos: &EndpointQos) -> zerodds_dcps::DataWriterQos {
+    use crate::daemon::dcps_bridge::qos_duration;
+    let p = policies(qos);
+    zerodds_dcps::DataWriterQos {
+        reliability: p.reliability,
+        durability: p.durability,
+        history: p.history,
+        deadline: p.deadline,
+        ownership: p.ownership,
+        liveliness: p.liveliness,
+        latency_budget: p.latency_budget,
+        destination_order: p.destination_order,
+        resource_limits: p.resource_limits,
+        lifespan: zerodds_qos::LifespanQosPolicy {
+            duration: qos_duration(qos.lifespan),
+        },
+        transport_priority: zerodds_qos::TransportPriorityQosPolicy {
+            value: qos.transport_priority,
+        },
+        durability_service: qos.durability_service,
+        ..zerodds_dcps::DataWriterQos::default()
+    }
+}
+
+/// As [`writer_qos`], the DataReaderQos.
+fn reader_qos(qos: &EndpointQos) -> zerodds_dcps::DataReaderQos {
+    let p = policies(qos);
+    zerodds_dcps::DataReaderQos {
+        reliability: p.reliability,
+        durability: p.durability,
+        history: p.history,
+        deadline: p.deadline,
+        ownership: p.ownership,
+        liveliness: p.liveliness,
+        latency_budget: p.latency_budget,
+        destination_order: p.destination_order,
+        resource_limits: p.resource_limits,
+        ..zerodds_dcps::DataReaderQos::default()
+    }
+}
+
+/// The policies `copy_from_topic_qos` can replace on a DataWriter and on a
+/// DataReader alike.
+struct Policies {
+    reliability: zerodds_qos::ReliabilityQosPolicy,
+    durability: zerodds_qos::DurabilityQosPolicy,
+    history: zerodds_qos::HistoryQosPolicy,
+    deadline: zerodds_qos::DeadlineQosPolicy,
+    ownership: zerodds_qos::OwnershipQosPolicy,
+    liveliness: zerodds_qos::LivelinessQosPolicy,
+    latency_budget: zerodds_qos::LatencyBudgetQosPolicy,
+    destination_order: zerodds_qos::DestinationOrderQosPolicy,
+    resource_limits: zerodds_qos::ResourceLimitsQosPolicy,
+}
+
+fn policies(qos: &EndpointQos) -> Policies {
+    use crate::daemon::dcps_bridge::{durability_kind, ownership_kind, qos_duration};
+    Policies {
+        reliability: zerodds_qos::ReliabilityQosPolicy {
+            kind: if qos.reliable {
+                zerodds_qos::ReliabilityKind::Reliable
+            } else {
+                zerodds_qos::ReliabilityKind::BestEffort
+            },
+            max_blocking_time: qos_duration(qos.max_blocking_time),
+        },
+        durability: zerodds_qos::DurabilityQosPolicy {
+            kind: durability_kind(qos.durability),
+        },
+        history: history_policy(qos.history),
+        deadline: zerodds_qos::DeadlineQosPolicy {
+            period: qos_duration(qos.deadline),
+        },
+        ownership: zerodds_qos::OwnershipQosPolicy {
+            kind: ownership_kind(qos.exclusive_ownership),
+        },
+        liveliness: qos.liveliness,
+        latency_budget: qos.latency_budget,
+        destination_order: qos.destination_order,
+        resource_limits: qos.resource_limits,
+    }
+}
+
+/// `p` into the members of `qos` that hold these policies.
+fn take_policies(qos: &mut EndpointQos, p: Policies) {
+    qos.reliable = p.reliability.kind == zerodds_qos::ReliabilityKind::Reliable;
+    qos.max_blocking_time = std_duration(p.reliability.max_blocking_time);
+    qos.durability = match p.durability.kind {
+        zerodds_qos::DurabilityKind::Volatile => Durability::Volatile,
+        zerodds_qos::DurabilityKind::TransientLocal => Durability::TransientLocal,
+        zerodds_qos::DurabilityKind::Transient => Durability::Transient,
+        zerodds_qos::DurabilityKind::Persistent => Durability::Persistent,
+    };
+    qos.history = match p.history.kind {
+        zerodds_qos::HistoryKind::KeepAll => History::KeepAll,
+        zerodds_qos::HistoryKind::KeepLast => {
+            History::KeepLast(u32::try_from(p.history.depth).unwrap_or(1).max(1))
+        }
+    };
+    qos.deadline = std_duration(p.deadline.period);
+    qos.exclusive_ownership = p.ownership.kind == zerodds_qos::OwnershipKind::Exclusive;
+    qos.liveliness = p.liveliness;
+    qos.latency_budget = p.latency_budget;
+    qos.destination_order = p.destination_order;
+    qos.resource_limits = p.resource_limits;
 }
 
 /// A QoS duration as a `core::time::Duration`; `None` for INFINITE.
@@ -3109,10 +3346,12 @@ mod tests {
     }
 
     /// The QoS of a Topic (`<topic_qos base_name=…>` of DDS-XML, `qos_profile`)
-    /// is what its endpoints take where they state nothing, TOPIC_DATA among
-    /// it; the endpoint's own representation wins. The policies the runtime
-    /// takes (LIVELINESS, LATENCY_BUDGET, DESTINATION_ORDER, TRANSPORT_PRIORITY,
-    /// DURABILITY_SERVICE) reach the endpoint from a profile.
+    /// is read, TOPIC_DATA among it. Under `dcps.endpoint_qos_from_topic` an
+    /// endpoint that states no QoS takes it (DATA*_QOS_DEFAULT as
+    /// *_QOS_USE_TOPIC_QOS, DDS 1.4 §2.2.2.4.1.5); one that states QoS takes
+    /// none of it. The policies the runtime takes (LIVELINESS, LATENCY_BUDGET,
+    /// DESTINATION_ORDER, TRANSPORT_PRIORITY, DURABILITY_SERVICE) reach the
+    /// endpoint from a profile.
     #[test]
     fn xrce_7_1_the_qos_of_a_topic_is_the_default_of_its_endpoints() {
         let mut profiles = AgentProfiles::default();
@@ -3155,15 +3394,18 @@ mod tests {
             false,
             &profiles,
             Some(&t.qos),
+            true,
         )
         .unwrap();
+        assert!(!r.qos_stated);
         assert!(
             r.qos.reliable,
             "the Topic's RELIABLE over the reader default"
         );
         assert_eq!(r.qos.history, History::KeepAll);
         assert_eq!(r.qos.topic_data, vec![1, 2, 3]);
-        // A writer that states BEST_EFFORT keeps it.
+        // A writer that states BEST_EFFORT is the value it states: nothing of
+        // the Topic but its TOPIC_DATA.
         let w = super::endpoint_for_topic(
             &ObjectVariant::ByXmlString(
                 "<data_writer topic_ref=\"0x0102\" reliability=\"BEST_EFFORT\"/>".into(),
@@ -3172,10 +3414,13 @@ mod tests {
             false,
             &profiles,
             Some(&t.qos),
+            true,
         )
         .unwrap();
+        assert!(w.qos_stated);
         assert!(!w.qos.reliable);
-        assert_eq!(w.qos.durability, Durability::TransientLocal);
+        assert_eq!(w.qos.durability, Durability::Volatile);
+        assert_eq!(w.qos.topic_data, vec![1, 2, 3]);
         // The policies of the runtime from a profile.
         let w = super::endpoint(
             &ObjectVariant::ByXmlString(
@@ -3196,6 +3441,156 @@ mod tests {
             zerodds_qos::DestinationOrderKind::BySourceTimestamp
         );
         assert!(w.not_applied.is_empty(), "{:?}", w.not_applied);
+    }
+
+    /// A Topic that states DEADLINE and DURABILITY (and TOPIC_DATA).
+    fn deadline_topic() -> TopicQos {
+        TopicQos {
+            deadline: Some(Some(Duration::from_secs(7))),
+            durability: Some(Durability::TransientLocal),
+            topic_data: Some(vec![4, 5]),
+            ..TopicQos::default()
+        }
+    }
+
+    /// DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5 without `dcps.endpoint_qos_from_topic`:
+    /// an endpoint whose representation states no QoS is DATA*_QOS_DEFAULT,
+    /// the defaults of its role, and takes no policy of its Topic; it
+    /// announces the Topic's TOPIC_DATA.
+    #[test]
+    fn xrce_7_7_3_10_without_the_setting_an_endpoint_stating_no_qos_has_the_defaults_of_its_role() {
+        let profiles = AgentProfiles::default();
+        let topic = deadline_topic();
+        for (role, xml) in [
+            (EndpointRole::Writer, "<data_writer topic_ref=\"0x0102\"/>"),
+            (EndpointRole::Reader, "<data_reader topic_ref=\"0x0102\"/>"),
+        ] {
+            let e = super::endpoint_for_topic(
+                &ObjectVariant::ByXmlString(xml.into()),
+                role,
+                false,
+                &profiles,
+                Some(&topic),
+                false,
+            )
+            .unwrap();
+            assert!(!e.qos_stated);
+            let mut expected = match role {
+                EndpointRole::Writer => EndpointQos::writer_default(),
+                EndpointRole::Reader => EndpointQos::reader_default(),
+            };
+            expected.topic_data = vec![4, 5];
+            assert_eq!(e.qos, expected, "{role:?}");
+        }
+    }
+
+    /// With `dcps.endpoint_qos_from_topic` an endpoint that states no QoS has
+    /// the defaults of its role with the whole Topic QoS copied over them
+    /// (`EndpointQosArg::resolve`): the policies the Topic states, and the
+    /// Topic's defaults for the others — a writer of a Topic that states no
+    /// RELIABILITY is BEST_EFFORT, the RELIABILITY default of a Topic (DDS 1.4
+    /// §2.2.3.14). OWNERSHIP_STRENGTH and USER_DATA stay the endpoint's.
+    #[test]
+    fn xrce_7_7_3_10_with_the_setting_an_endpoint_stating_no_qos_takes_the_topic_qos() {
+        let profiles = AgentProfiles::default();
+        let topic = deadline_topic();
+        let w = super::endpoint_for_topic(
+            &ObjectVariant::ByXmlString("<data_writer topic_ref=\"0x0102\"/>".into()),
+            EndpointRole::Writer,
+            false,
+            &profiles,
+            Some(&topic),
+            true,
+        )
+        .unwrap();
+        assert_eq!(w.qos.deadline, Some(Duration::from_secs(7)));
+        assert_eq!(w.qos.durability, Durability::TransientLocal);
+        assert!(
+            !w.qos.reliable,
+            "the Topic's default RELIABILITY is BEST_EFFORT"
+        );
+        assert_eq!(w.qos.history, History::KeepLast(1));
+        assert_eq!(w.qos.max_blocking_time, Some(Duration::from_millis(100)));
+        assert_eq!(w.qos.lifespan, None);
+        assert_eq!(w.qos.topic_data, vec![4, 5]);
+        assert_eq!(w.qos.ownership_strength, 0);
+        let r = super::endpoint_for_topic(
+            &ObjectVariant::ByXmlString("<data_reader topic_ref=\"0x0102\"/>".into()),
+            EndpointRole::Reader,
+            false,
+            &profiles,
+            Some(&topic),
+            true,
+        )
+        .unwrap();
+        assert_eq!(r.qos.deadline, Some(Duration::from_secs(7)));
+        assert_eq!(r.qos.durability, Durability::TransientLocal);
+        assert!(!r.qos.reliable);
+        // A Topic that states RELIABLE and KEEP_ALL.
+        let reliable = TopicQos {
+            reliable: Some(true),
+            history: Some(History::KeepAll),
+            ..TopicQos::default()
+        };
+        let w = super::endpoint_for_topic(
+            &ObjectVariant::ByXmlString("<data_writer topic_ref=\"0x0102\"/>".into()),
+            EndpointRole::Writer,
+            false,
+            &profiles,
+            Some(&reliable),
+            true,
+        )
+        .unwrap();
+        assert!(w.qos.reliable);
+        assert_eq!(w.qos.history, History::KeepAll);
+        assert_eq!(w.qos.deadline, None);
+    }
+
+    /// A representation that states QoS is the value it gives, with or
+    /// without the setting: the XML attribute, a `<qos>` policy, a profile,
+    /// the QoS member of the binary form. The binary form of Annex A without
+    /// its optional QoS states none.
+    #[test]
+    fn xrce_7_7_3_10_a_representation_that_states_qos_is_taken_as_it_is() {
+        let profiles = AgentProfiles::default();
+        let topic = deadline_topic();
+        for xml in [
+            "<data_writer topic_ref=\"0x0102\" reliability=\"RELIABLE\"/>",
+            "<data_writer topic_ref=\"0x0102\"><qos><ownershipStrength><value>3</value>\
+             </ownershipStrength></qos></data_writer>",
+            "<data_writer topic_ref=\"0x0102\"><data_writer_qos><deadline><period><sec>2</sec>\
+             </period></deadline></data_writer_qos></data_writer>",
+        ] {
+            let w = super::endpoint_for_topic(
+                &ObjectVariant::ByXmlString(xml.into()),
+                EndpointRole::Writer,
+                false,
+                &profiles,
+                Some(&topic),
+                true,
+            )
+            .unwrap();
+            assert!(w.qos_stated, "{xml}");
+            assert_eq!(w.qos.durability, Durability::Volatile, "{xml}");
+            assert_ne!(w.qos.deadline, Some(Duration::from_secs(7)), "{xml}");
+        }
+        // Annex B.2.6: OBJK_DataWriter_Binary of Annex A (DHEADER 12, the
+        // name, no qos member).
+        let mut bytes = vec![12, 0, 0, 0, 7, 0, 0, 0];
+        bytes.extend_from_slice(b"Square\0");
+        bytes.push(0);
+        let w = super::endpoint_for_topic(
+            &ObjectVariant::InBinary(bytes),
+            EndpointRole::Writer,
+            false,
+            &profiles,
+            Some(&topic),
+            true,
+        )
+        .unwrap();
+        assert_eq!(w.topic, Some(TopicRef::Name("Square".into())));
+        assert!(!w.qos_stated);
+        assert_eq!(w.qos.deadline, Some(Duration::from_secs(7)));
     }
 
     /// The QoS of a DomainParticipant definition in XML

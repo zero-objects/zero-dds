@@ -50,6 +50,27 @@ typedef struct zerodds_ZeroDdsQueryCondition zerodds_ZeroDdsQueryCondition;
  */
 #define ZERODDS_BLOCKING_INFINITE UINT64_MAX
 
+/*
+ * DATAWRITER_QOS_DEFAULT, DATAWRITER_QOS_USE_TOPIC_QOS, DATAREADER_QOS_DEFAULT
+ * and DATAREADER_QOS_USE_TOPIC_QOS (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5): QoS
+ * objects whose address, passed as the `qos` of a
+ * zerodds_pub_create_datawriter* or zerodds_sub_create_datareader* call,
+ * stands for the placeholder, as in the C APIs of other DDS implementations:
+ *
+ *   zerodds_pub_create_datawriter(pub, topic, &ZERODDS_DATAWRITER_QOS_USE_TOPIC_QOS);
+ *
+ * Only the address counts: a copy of the object is no placeholder, and the
+ * object is not to be read or written. NULL stays DATAWRITER_QOS_DEFAULT /
+ * DATAREADER_QOS_DEFAULT. zerodds_datawriter_qos_default(),
+ * zerodds_datawriter_qos_use_topic_qos(), zerodds_datareader_qos_default() and
+ * zerodds_datareader_qos_use_topic_qos() return the same addresses, for
+ * bindings that call the library through a foreign function interface.
+ */
+#define ZERODDS_DATAWRITER_QOS_DEFAULT (*zerodds_datawriter_qos_default())
+#define ZERODDS_DATAWRITER_QOS_USE_TOPIC_QOS (*zerodds_datawriter_qos_use_topic_qos())
+#define ZERODDS_DATAREADER_QOS_DEFAULT (*zerodds_datareader_qos_default())
+#define ZERODDS_DATAREADER_QOS_USE_TOPIC_QOS (*zerodds_datareader_qos_use_topic_qos())
+
 
 #ifndef ZERODDS_H
 #define ZERODDS_H
@@ -4522,10 +4543,13 @@ int zerodds_pub_get_qos(struct zerodds_ZeroDdsPublisher *pub_,
                         struct zerodds_ZeroDdsPublisherQos *out);
 
 /**
- * Pub set_default_datawriter_qos.
+ * Pub set_default_datawriter_qos (DDS 1.4 §2.2.2.4.1.15). NULL and
+ * `zerodds_datawriter_qos_default()` (`DATAWRITER_QOS_DEFAULT`) reset the
+ * default to the initial DataWriter QoS; `zerodds_datawriter_qos_use_topic_qos()`
+ * is `ZERODDS_BAD_PARAMETER`.
  *
  * # Safety
- * `pub_` valid.
+ * `pub_` valid; `qos` NULL, a placeholder or a readable QoS.
  */
 int zerodds_pub_set_default_datawriter_qos(struct zerodds_ZeroDdsPublisher *pub_,
                                            const struct zerodds_ZeroDdsDataWriterQos *qos);
@@ -4540,11 +4564,22 @@ int zerodds_pub_get_default_datawriter_qos(struct zerodds_ZeroDdsPublisher *pub_
                                            struct zerodds_ZeroDdsDataWriterQos *out);
 
 /**
- * Pub copy_from_topic_qos: copies the policies from TopicQos into
- * the DataWriterQos `history`/`durability`/`reliability`/etc. in place.
+ * Pub copy_from_topic_qos (DDS 1.4 §2.2.2.4.1.17): the policies a Topic
+ * and a DataWriter both carry, taken from `tqos` into `dwqos_inout`, by the
+ * rule `DATAWRITER_QOS_USE_TOPIC_QOS` follows
+ * (`zerodds_dcps::Publisher::copy_from_topic_qos`): DURABILITY,
+ * DURABILITY_SERVICE, DEADLINE, LATENCY_BUDGET, LIVELINESS, RELIABILITY,
+ * DESTINATION_ORDER, HISTORY, RESOURCE_LIMITS, TRANSPORT_PRIORITY, LIFESPAN,
+ * OWNERSHIP and DATA_REPRESENTATION, of which a writer takes the first
+ * element of the Topic's list, an empty list being XCDR (XTypes 1.3
+ * §7.6.3.1.1). TOPIC_DATA is not copied: a writer that leaves its own
+ * empty announces the Topic's. The pointer fields of `dwqos_inout`
+ * (PARTITION, USER_DATA, TOPIC_DATA, GROUP_DATA, PROPERTY, DATA_TAGS) are
+ * left as they are.
  *
  * # Safety
- * Both pointers valid.
+ * `dwqos_inout` readable and writable, `tqos` readable; neither a
+ * placeholder of `zerodds_datawriter_qos_default()` and its kin.
  */
 int zerodds_pub_copy_from_topic_qos(struct zerodds_ZeroDdsPublisher *_pub,
                                     struct zerodds_ZeroDdsDataWriterQos *dwqos_inout,
@@ -4568,10 +4603,13 @@ int zerodds_sub_set_qos(struct zerodds_ZeroDdsSubscriber *sub,
 int zerodds_sub_get_qos(struct zerodds_ZeroDdsSubscriber *sub, zerodds_ZeroDdsSubscriberQos *out);
 
 /**
- * Sub set_default_datareader_qos.
+ * Sub set_default_datareader_qos (DDS 1.4 §2.2.2.5.2.15). NULL and
+ * `zerodds_datareader_qos_default()` (`DATAREADER_QOS_DEFAULT`) reset the
+ * default to the initial DataReader QoS; `zerodds_datareader_qos_use_topic_qos()`
+ * is `ZERODDS_BAD_PARAMETER`.
  *
  * # Safety
- * `sub` valid.
+ * `sub` valid; `qos` NULL, a placeholder or a readable QoS.
  */
 int zerodds_sub_set_default_datareader_qos(struct zerodds_ZeroDdsSubscriber *sub,
                                            const struct zerodds_ZeroDdsDataReaderQos *qos);
@@ -4586,20 +4624,30 @@ int zerodds_sub_get_default_datareader_qos(struct zerodds_ZeroDdsSubscriber *sub
                                            struct zerodds_ZeroDdsDataReaderQos *out);
 
 /**
- * Sub copy_from_topic_qos.
+ * Sub copy_from_topic_qos (DDS 1.4 §2.2.2.5.2.17), by the rule
+ * `DATAREADER_QOS_USE_TOPIC_QOS` follows
+ * (`zerodds_dcps::Subscriber::copy_from_topic_qos`): DURABILITY, DEADLINE,
+ * LATENCY_BUDGET, LIVELINESS, RELIABILITY, DESTINATION_ORDER, HISTORY,
+ * RESOURCE_LIMITS, OWNERSHIP and DATA_REPRESENTATION, the Topic's whole
+ * list, an empty list being XCDR (XTypes 1.3 §7.6.3.1.1). TOPIC_DATA is
+ * not copied, as for the writer; the pointer fields of `drqos_inout` are
+ * left as they are.
  *
  * # Safety
- * Both pointers valid.
+ * `drqos_inout` readable and writable, `tqos` readable; neither a
+ * placeholder.
  */
 int zerodds_sub_copy_from_topic_qos(struct zerodds_ZeroDdsSubscriber *_sub,
                                     struct zerodds_ZeroDdsDataReaderQos *drqos_inout,
                                     const struct zerodds_ZeroDdsTopicQos *tqos);
 
 /**
- * DataWriter set_qos.
+ * DataWriter set_qos. NULL and `zerodds_datawriter_qos_default()`
+ * (`DATAWRITER_QOS_DEFAULT`) are the Publisher's default DataWriter QoS;
+ * `zerodds_datawriter_qos_use_topic_qos()` is `ZERODDS_BAD_PARAMETER`.
  *
  * # Safety
- * `dw` valid.
+ * `dw` valid; `qos` NULL, a placeholder or a readable QoS.
  */
 int zerodds_dw_set_qos(struct zerodds_ZeroDdsDataWriter *dw,
                        const struct zerodds_ZeroDdsDataWriterQos *qos);
@@ -4614,10 +4662,12 @@ int zerodds_dw_get_qos(struct zerodds_ZeroDdsDataWriter *dw,
                        struct zerodds_ZeroDdsDataWriterQos *out);
 
 /**
- * DataReader set_qos.
+ * DataReader set_qos. NULL and `zerodds_datareader_qos_default()`
+ * (`DATAREADER_QOS_DEFAULT`) are the Subscriber's default DataReader QoS;
+ * `zerodds_datareader_qos_use_topic_qos()` is `ZERODDS_BAD_PARAMETER`.
  *
  * # Safety
- * `dr` valid.
+ * `dr` valid; `qos` NULL, a placeholder or a readable QoS.
  */
 int zerodds_dr_set_qos(struct zerodds_ZeroDdsDataReader *dr,
                        const struct zerodds_ZeroDdsDataReaderQos *qos);
@@ -5332,10 +5382,13 @@ int zerodds_multitopic_set_parameters(struct zerodds_ZeroDdsMultiTopic *mt,
 
 /**
  * `create_datareader` on a MultiTopic (DDS 1.4 §2.2.2.5.2.5): a reader of the result type.
- * `qos` NULL is the subscriber's default QoS. NULL on failure.
+ * `qos` NULL or `zerodds_datareader_qos_default()` (`DATAREADER_QOS_DEFAULT`) is the default
+ * DataReader QoS of `sub` at the call; a MultiTopic has no Topic QoS, so
+ * `dcps.endpoint_qos_from_topic` does not apply and `zerodds_datareader_qos_use_topic_qos()`
+ * (`DATAREADER_QOS_USE_TOPIC_QOS`) gives NULL. NULL on failure.
  *
  * # Safety
- * `sub` and `mt` are live handles of one participant, `qos` NULL or readable.
+ * `sub` and `mt` are live handles of one participant, `qos` NULL, a placeholder or readable.
  */
 struct zerodds_ZeroDdsMultiTopicReader *zerodds_sub_create_multitopic_reader(struct zerodds_ZeroDdsSubscriber *sub,
                                                                              struct zerodds_ZeroDdsMultiTopic *mt,
@@ -5885,10 +5938,16 @@ int zerodds_pub_wait_for_acknowledgments(struct zerodds_ZeroDdsPublisher *pub_,
                                          uint64_t timeout_ms);
 
 /**
- * Creates a DataWriter over the topic.
+ * Creates a DataWriter over the topic (DDS 1.4 §2.2.2.4.1.5). `qos` is a
+ * QoS, taken as it is; NULL or `zerodds_datawriter_qos_default()`
+ * (`DATAWRITER_QOS_DEFAULT`): the Publisher's default DataWriter QoS, with
+ * `dcps.endpoint_qos_from_topic` set that default with the Topic QoS copied
+ * over it; `zerodds_datawriter_qos_use_topic_qos()`
+ * (`DATAWRITER_QOS_USE_TOPIC_QOS`): that default with the Topic QoS copied
+ * over it.
  *
  * # Safety
- * `pub_`, `topic` valid; `qos` may be NULL (default = pub.default_dw_qos).
+ * `pub_`, `topic` valid; `qos` NULL, a placeholder or a readable QoS.
  */
 struct zerodds_ZeroDdsDataWriter *zerodds_pub_create_datawriter(struct zerodds_ZeroDdsPublisher *pub_,
                                                                 struct zerodds_ZeroDdsTopic *topic,
@@ -6179,6 +6238,67 @@ int zerodds_dw_get_offered_incompatible_qos_status(struct zerodds_ZeroDdsDataWri
  */
 int zerodds_dw_get_publication_matched_status(struct zerodds_ZeroDdsDataWriter *dw,
                                               struct zerodds_ZeroDdsPublicationMatchedStatus *out);
+
+/**
+ * `DATAWRITER_QOS_DEFAULT` (DDS 1.4 §2.2.2.4.1.5): passed as the `qos` of
+ * `zerodds_pub_create_datawriter` and its `_typed` / `_typed_wire` /
+ * `zerodds_pub_create_builtin_datawriter` variants, the DataWriter gets the
+ * default DataWriter QoS its Publisher holds at the call, as with NULL;
+ * with `dcps.endpoint_qos_from_topic` set, that default with the Topic QoS
+ * copied over it. Passed to `zerodds_dw_set_qos` or
+ * `zerodds_pub_set_default_datawriter_qos`, it means what NULL means there.
+ *
+ * The same address on every call, for the life of the process; the object
+ * behind it is no QoS and is not to be read or written. In C the header's
+ * `ZERODDS_DATAWRITER_QOS_DEFAULT` names it (`&ZERODDS_DATAWRITER_QOS_DEFAULT`).
+ */
+const struct zerodds_ZeroDdsDataWriterQos *zerodds_datawriter_qos_default(void);
+
+/**
+ * `DATAWRITER_QOS_USE_TOPIC_QOS` (DDS 1.4 §2.2.2.4.1.5): passed as the
+ * `qos` of `zerodds_pub_create_datawriter` and its variants, the DataWriter
+ * gets the default DataWriter QoS its Publisher holds at the call with the
+ * Topic QoS copied over it (`copy_from_topic_qos`, §2.2.2.4.1.17),
+ * whatever `dcps.endpoint_qos_from_topic` says. `zerodds_dw_set_qos` and
+ * `zerodds_pub_set_default_datawriter_qos` refuse it with
+ * `ZERODDS_BAD_PARAMETER`.
+ *
+ * As [`zerodds_datawriter_qos_default`]: a fixed address, compared, never
+ * read. In C `&ZERODDS_DATAWRITER_QOS_USE_TOPIC_QOS`.
+ */
+const struct zerodds_ZeroDdsDataWriterQos *zerodds_datawriter_qos_use_topic_qos(void);
+
+/**
+ * `DATAREADER_QOS_DEFAULT` (DDS 1.4 §2.2.2.5.2.5): passed as the `qos` of
+ * `zerodds_sub_create_datareader` and its `_kind` / `_typed` /
+ * `_typed_wire` / `_with_cft` / `zerodds_sub_create_builtin_datareader` /
+ * `zerodds_sub_create_multitopic_reader` variants, the DataReader gets the
+ * default DataReader QoS its Subscriber holds at the call, as with NULL;
+ * with `dcps.endpoint_qos_from_topic` set, that default with the Topic QoS
+ * (of a ContentFilteredTopic: its related Topic's) copied over it. A reader
+ * on a MultiTopic takes the default alone. Passed to `zerodds_dr_set_qos`
+ * or `zerodds_sub_set_default_datareader_qos`, it means what NULL means
+ * there.
+ *
+ * As [`zerodds_datawriter_qos_default`]: a fixed address, compared, never
+ * read. In C `&ZERODDS_DATAREADER_QOS_DEFAULT`.
+ */
+const struct zerodds_ZeroDdsDataReaderQos *zerodds_datareader_qos_default(void);
+
+/**
+ * `DATAREADER_QOS_USE_TOPIC_QOS` (DDS 1.4 §2.2.2.5.2.5): the default
+ * DataReader QoS the Subscriber holds at the call with the Topic QoS (of a
+ * ContentFilteredTopic: its related Topic's) copied over it
+ * (`copy_from_topic_qos`, §2.2.2.5.2.17), whatever
+ * `dcps.endpoint_qos_from_topic` says. A MultiTopic has no Topic QoS:
+ * `zerodds_sub_create_multitopic_reader` returns NULL for it.
+ * `zerodds_dr_set_qos` and `zerodds_sub_set_default_datareader_qos` refuse
+ * it with `ZERODDS_BAD_PARAMETER`.
+ *
+ * As [`zerodds_datawriter_qos_default`]: a fixed address, compared, never
+ * read. In C `&ZERODDS_DATAREADER_QOS_USE_TOPIC_QOS`.
+ */
+const struct zerodds_ZeroDdsDataReaderQos *zerodds_datareader_qos_use_topic_qos(void);
 
 /**
  * Creates a provider from the QoS libraries the URI `uri` names (`file:`, `data:`, `http:`, `https:`);
@@ -6718,8 +6838,16 @@ int zerodds_sub_notify_datareaders(struct zerodds_ZeroDdsSubscriber *sub);
  * take path resolves an instance per distinct payload instead of the single
  * instance a keyless topic has (DDS 1.4 §2.2.1.2.2).
  *
+ * `qos` (DDS 1.4 §2.2.2.5.2.5) is a QoS, taken as it is; NULL or
+ * `zerodds_datareader_qos_default()` (`DATAREADER_QOS_DEFAULT`): the
+ * Subscriber's default DataReader QoS, with `dcps.endpoint_qos_from_topic`
+ * set that default with the Topic QoS copied over it;
+ * `zerodds_datareader_qos_use_topic_qos()` (`DATAREADER_QOS_USE_TOPIC_QOS`):
+ * that default with the Topic QoS copied over it. The other `zerodds_sub_create_datareader*` calls read `qos` the
+ * same way.
+ *
  * # Safety
- * `sub`, `topic` valid; `qos` may be NULL.
+ * `sub`, `topic` valid; `qos` NULL, a placeholder or a readable QoS.
  */
 struct zerodds_ZeroDdsDataReader *zerodds_sub_create_datareader(struct zerodds_ZeroDdsSubscriber *sub,
                                                                 struct zerodds_ZeroDdsTopic *topic,
@@ -6789,10 +6917,12 @@ struct zerodds_ZeroDdsDataReader *zerodds_sub_create_datareader_typed_wire(struc
 /**
  * Creates a DataReader on a ContentFilteredTopic.
  * On every `take`/`read` the filter expression is evaluated
- * (Spec §2.2.2.3.3 + §2.2.2.5.2.5).
+ * (Spec §2.2.2.3.3 + §2.2.2.5.2.5). `qos` as for
+ * [`zerodds_sub_create_datareader`], the Topic QoS being the related
+ * Topic's.
  *
  * # Safety
- * `sub`, `cft` valid; `qos` may be NULL.
+ * `sub`, `cft` valid; `qos` NULL, a placeholder or a readable QoS.
  */
 struct zerodds_ZeroDdsDataReader *zerodds_sub_create_datareader_with_cft(struct zerodds_ZeroDdsSubscriber *sub,
                                                                          struct zerodds_ZeroDdsContentFilteredTopic *cft,

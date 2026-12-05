@@ -5,7 +5,7 @@
 use alloc::sync::Arc;
 
 use zerodds_dcps::{
-    ContentFilteredTopic, DataReaderQos, DdsType, DdsTypeRow, Result, Subscriber, Topic,
+    ContentFilteredTopic, DataReaderQos, DdsType, EndpointQosArg, Result, Subscriber, Topic,
 };
 
 use crate::AsyncDataReader;
@@ -23,14 +23,18 @@ impl AsyncSubscriber {
         }
     }
 
-    /// Creates a DataReader.
+    /// Creates a DataReader, as [`Subscriber::create_datareader`]: `qos` is
+    /// a [`DataReaderQos`] value, [`crate::DATAREADER_QOS_DEFAULT`] (the
+    /// subscriber's default, or with `dcps.endpoint_qos_from_topic` the Topic
+    /// QoS over it) or [`crate::DATAREADER_QOS_USE_TOPIC_QOS`] (DDS 1.4
+    /// §2.2.2.5.2.5).
     ///
     /// # Errors
     /// Same as `Subscriber::create_datareader`.
     pub fn create_datareader<T: DdsType + Send + Sync + 'static>(
         &self,
         topic: &Topic<T>,
-        qos: DataReaderQos,
+        qos: impl Into<EndpointQosArg<DataReaderQos>>,
     ) -> Result<AsyncDataReader<T>> {
         let reader = self.inner.create_datareader::<T>(topic, qos)?;
         Ok(AsyncDataReader::from_sync(reader))
@@ -42,12 +46,14 @@ impl AsyncSubscriber {
     /// [`zerodds_dcps::DataReader::with_filter`] (DDS 1.4 §2.2.2.5.4
     /// `ContentFilteredTopic`).
     ///
+    /// `qos` as in [`Self::create_datareader`].
+    ///
     /// # Errors
     /// Same as `Subscriber::create_datareader`.
     pub fn create_datareader_filtered<T, F>(
         &self,
         topic: &Topic<T>,
-        qos: DataReaderQos,
+        qos: impl Into<EndpointQosArg<DataReaderQos>>,
         filter: F,
     ) -> Result<AsyncDataReader<T>>
     where
@@ -62,21 +68,23 @@ impl AsyncSubscriber {
     }
 
     /// Creates a content-filtered DataReader from a [`ContentFilteredTopic`]
-    /// (SQL subset). Only samples for which the filter expression evaluates true
-    /// are delivered. The async counterpart of the sync CFT reader path.
+    /// (SQL subset), as [`Subscriber::create_datareader_with_cft`]: the
+    /// reader announces the filter in its SEDP subscription
+    /// (`PID_CONTENT_FILTER_PROPERTY`), delivers only the samples the
+    /// expression accepts with the parameters current at delivery, and holds
+    /// the ContentFilteredTopic, so that `delete_contentfilteredtopic`
+    /// refuses while the reader exists (DDS 1.4 §2.2.2.2.1.8). `qos` as in
+    /// [`Self::create_datareader`], the Topic QoS being that of the related
+    /// topic.
     ///
     /// # Errors
-    /// Same as `Subscriber::create_datareader`.
+    /// Same as `Subscriber::create_datareader_with_cft`.
     pub fn create_datareader_cft<T: DdsType + Send + Sync + 'static>(
         &self,
         cft: &ContentFilteredTopic<T>,
-        qos: DataReaderQos,
+        qos: impl Into<EndpointQosArg<DataReaderQos>>,
     ) -> Result<AsyncDataReader<T>> {
-        let cft = cft.clone();
-        let reader = self
-            .inner
-            .create_datareader::<T>(cft.get_related_topic(), qos)?
-            .with_filter(move |s: &T| cft.evaluate(&DdsTypeRow::new(s)).unwrap_or(false));
+        let reader = self.inner.create_datareader_with_cft::<T>(cft, qos)?;
         Ok(AsyncDataReader::from_sync(reader))
     }
 

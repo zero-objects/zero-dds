@@ -31,6 +31,7 @@ set(ZERODDS_CXX_HEADERS
     "${CMAKE_CURRENT_SOURCE_DIR}/include/dds/core/Exception.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/zerodds/psm/Fixed.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/zerodds/psm/check_status.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/zerodds/psm/endpoint_qos.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/zerodds/psm/handle_seq.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/zerodds/psm/expression_parameters.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/zerodds/psm/type_support.hpp"
@@ -131,6 +132,14 @@ if(ZERODDS_BUILD_TESTS)
                  COMMAND builtin_data_endpoints)
         add_test(NAME xtypes_7_6_5_the_type_supports_of_the_built_in_types_name_and_register_their_types
                  COMMAND builtin_type_support)
+        # DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5 with the runtime setting dcps.endpoint_qos_from_topic:
+        # the endpoint QoS test of the smoke program once more, with the variable set for this
+        # process alone.
+        add_test(NAME dcps_2_2_2_4_1_5_the_default_endpoint_qos_takes_the_topic_qos_with_endpoint_qos_from_topic
+                 COMMAND smoke_dds_psm endpoint-qos-from-topic)
+        set_tests_properties(
+            dcps_2_2_2_4_1_5_the_default_endpoint_qos_takes_the_topic_qos_with_endpoint_qos_from_topic
+            PROPERTIES ENVIRONMENT "ZERODDS_ENDPOINT_QOS_FROM_TOPIC=1")
     endif()
 
     # The smoke program under the sanitizers, where the compiler has them and no sanitizer is

@@ -708,6 +708,15 @@ pub struct SessionEngineConfig {
     /// [`Self::client_active_window`] (`heartbeat.silent_client: send`). By
     /// default (`false`, `suppress`) they do not, as §8.3.5.12 expects.
     pub heartbeat_to_silent_client: bool,
+    /// The setting `dcps.endpoint_qos_from_topic` of the agent's runtime
+    /// (`RuntimeConfig::endpoint_qos_from_topic`, env
+    /// `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`): a DataWriter or DataReader whose
+    /// representation states no QoS has the defaults of its role with the
+    /// QoS of its Topic copied over them, as `*_QOS_USE_TOPIC_QOS` has it
+    /// (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5). By default (`false`) it has the
+    /// defaults alone, as `*_QOS_DEFAULT` has it
+    /// (`entity_repr::endpoint_for_topic`).
+    pub endpoint_qos_from_topic: bool,
 }
 
 impl Default for SessionEngineConfig {
@@ -736,6 +745,7 @@ impl Default for SessionEngineConfig {
             heartbeat_period: zerodds_xrce::reliable::DEFAULT_HEARTBEAT_PERIOD,
             client_active_window: DEFAULT_CLIENT_ACTIVE_WINDOW,
             heartbeat_to_silent_client: false,
+            endpoint_qos_from_topic: false,
         }
     }
 }
@@ -2830,10 +2840,13 @@ impl<P: DdsPort> SessionEngine<P> {
                     .and_then(|p| self.participants_of.get(&(client, p)).copied());
                 let topic =
                     self.resolve_topic(client, description.topic.as_ref(), container_participant)?;
-                // The QoS of the Topic is what the endpoint takes where its
-                // own representation states nothing.
+                // DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5: a representation that
+                // states no QoS is DATAWRITER_QOS_DEFAULT /
+                // DATAREADER_QOS_DEFAULT, with the Topic QoS copied over it
+                // under `dcps.endpoint_qos_from_topic`; the endpoint carries
+                // the TOPIC_DATA of its Topic either way.
                 if let Some(known) = self.topics.get(&(client, topic))
-                    && !known.qos.is_empty()
+                    && (self.config.endpoint_qos_from_topic || known.qos.topic_data.is_some())
                 {
                     description = entity_repr::endpoint_for_topic(
                         variant,
@@ -2841,6 +2854,7 @@ impl<P: DdsPort> SessionEngine<P> {
                         big_endian,
                         &self.profiles,
                         Some(&known.qos),
+                        self.config.endpoint_qos_from_topic,
                     )?;
                 }
                 if let (Some(named), Some(known)) = (
@@ -7479,6 +7493,9 @@ mod tests {
         enabled: Vec<crate::daemon::dds_port::ObjectKey>,
         /// Whether `enable` fails.
         fail_enable: bool,
+        /// The QoS of each DataWriter (`true`) or DataReader (`false`)
+        /// created, in order.
+        endpoint_qos: Vec<(bool, crate::daemon::dds_port::EndpointQos)>,
     }
 
     impl DdsPort for TypeRecordingPort {
@@ -7538,6 +7555,7 @@ mod tests {
             publisher: crate::daemon::dds_port::ObjectKey,
             qos: crate::daemon::dds_port::EndpointQos,
         ) -> Result<(), DdsPortError> {
+            self.endpoint_qos.push((true, qos.clone()));
             self.inner.create_writer(key, topic, publisher, qos)
         }
         fn create_reader(
@@ -7547,6 +7565,7 @@ mod tests {
             subscriber: crate::daemon::dds_port::ObjectKey,
             qos: crate::daemon::dds_port::EndpointQos,
         ) -> Result<(), DdsPortError> {
+            self.endpoint_qos.push((false, qos.clone()));
             self.inner.create_reader(key, topic, subscriber, qos)
         }
         fn write(
@@ -7605,6 +7624,90 @@ mod tests {
         }
         fn unregister_client(&mut self, client_key: [u8; CLIENT_KEY_LEN]) {
             self.inner.unregister_client(client_key);
+        }
+    }
+
+    /// DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5 through the session: a DataWriter
+    /// and a DataReader whose representations state no QoS have the defaults
+    /// of their role; with `endpoint_qos_from_topic` (the runtime setting
+    /// `dcps.endpoint_qos_from_topic`) the QoS of their Topic over them.
+    #[test]
+    fn xrce_7_7_3_10_endpoints_stating_no_qos_take_the_topic_qos_only_under_the_setting() {
+        for from_topic in [false, true] {
+            let mut e = SessionEngine::new(
+                TypeRecordingPort::default(),
+                SessionEngineConfig {
+                    endpoint_qos_from_topic: from_topic,
+                    ..test_config()
+                },
+            );
+            let client = [0x3A; CLIENT_KEY_LEN];
+            let now = Duration::ZERO;
+            e.handle_message(
+                None,
+                &bootstrap_header(),
+                &[create_client_sm(client, 0x81, XRCE_VERSION)],
+                now,
+            );
+            let topic = ObjectId::new(0x003, ObjectKind::Topic).unwrap();
+            let creates = [
+                (
+                    participant_oid(),
+                    "<dds><participant><domain_id>0</domain_id></participant></dds>".to_string(),
+                ),
+                (
+                    topic,
+                    "<dds><topic name=\"Sq\" type_name=\"T\"><topic_qos>\
+                     <deadline><period><sec>7</sec><nanosec>0</nanosec></period></deadline>\
+                     <durability><kind>TRANSIENT_LOCAL_DURABILITY_QOS</kind></durability>\
+                     </topic_qos></topic></dds>"
+                        .to_string(),
+                ),
+                (publisher_oid(), String::new()),
+                (subscriber_oid(), String::new()),
+                (
+                    ObjectId::new(0x005, ObjectKind::DataWriter).unwrap(),
+                    format!("<data_writer topic_ref=\"0x{:04x}\"/>", topic.raw()),
+                ),
+                (
+                    ObjectId::new(0x006, ObjectKind::DataReader).unwrap(),
+                    format!("<data_reader topic_ref=\"0x{:04x}\"/>", topic.raw()),
+                ),
+            ];
+            for (oid, xml) in &creates {
+                e.handle_message(
+                    Some(client),
+                    &session_header(),
+                    &[create_object_sm(*oid, xml, CreationMode::default())],
+                    now,
+                );
+            }
+            let refused: Vec<_> = e
+                .drain_events()
+                .into_iter()
+                .filter(|ev| matches!(ev, SessionEvent::CreateRefused { .. }))
+                .collect();
+            assert!(refused.is_empty(), "{refused:?}");
+            let created = e.dds_port_mut().endpoint_qos.clone();
+            assert_eq!(created.len(), 2, "{created:?}");
+            for (writer, qos) in created {
+                if from_topic {
+                    assert_eq!(qos.deadline, Some(Duration::from_secs(7)));
+                    assert_eq!(
+                        qos.durability,
+                        crate::daemon::dds_port::Durability::TransientLocal
+                    );
+                    // the RELIABILITY default of a Topic, BEST_EFFORT
+                    assert!(!qos.reliable);
+                } else {
+                    let default = if writer {
+                        crate::daemon::dds_port::EndpointQos::writer_default()
+                    } else {
+                        crate::daemon::dds_port::EndpointQos::reader_default()
+                    };
+                    assert_eq!(qos, default, "writer: {writer}");
+                }
+            }
         }
     }
 

@@ -255,6 +255,28 @@ element is empty" (delete every contained entity of that kind) —
 literally what the spec's own sentence ("if the
 …ObjectRepresentation specifies a set of contained entities") asks for.
 
+**Repo:** the QoS of an entity the gateway creates (§7.4.3.1, §7.4.4.1,
+§7.4.4.5, §7.4.5.1, §7.4.6.1: "optionally Qos"): `create_data_writer`
+and `create_data_reader` of `crates/web/src/bridge.rs::DdsBackend` take
+the `datawriterObjectRepresentation` / `datareaderObjectRepresentation`
+as `body`; REST and SOAP pass the call's body through
+(`crates/webdds-bridge/src/rest_service.rs`,
+`crates/webdds-bridge/src/soap_service.rs`). A representation that names
+a `<qos>` or `<qos_profile>` gives a QoS value, those policies over the
+defaults of DDS (DDS-XML 1.0 §7.2.3), taken as it is. One that names
+neither creates the entity with the placeholder of DDS 1.4 §2.3.3
+(`PARTICIPANT_QOS_DEFAULT`, `PUBLISHER_QOS_DEFAULT`,
+`SUBSCRIBER_QOS_DEFAULT`, `DATAWRITER_QOS_DEFAULT`,
+`DATAREADER_QOS_DEFAULT`; `create_topic` takes no QoS and creates with
+`TOPIC_QOS_DEFAULT`): the default the Publisher or Subscriber holds, for
+an endpoint under `dcps.endpoint_qos_from_topic` with the Topic QoS over
+it (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5;
+`crates/webdds-bridge/src/gateway.rs` `writer_qos_arg`, `reader_qos_arg`).
+The same holds for nested `<data_writers>`/`<data_readers>`. DDS-WEB has
+no counterpart of `*_QOS_USE_TOPIC_QOS`. Before, `create_data_writer`/
+`create_data_reader` took no QoS, and every entity without `<qos>` was
+created with `DataWriterQos::default()` etc., a value.
+
 **Tests:** `crates/webdds-bridge/src/qos_update.rs::tests` (incl.
 `qos_profile_reference_resolves_a_stored_profile`,
 `qos_profile_reference_to_an_unknown_profile_is_a_bad_request`,
@@ -267,6 +289,10 @@ literally what the spec's own sentence ("if the
 update_participant_creates_and_reconciles_contained_entities` (real DCPS
 entities, offline domain: create -> reconcile -> leave-untouched, full
 cycle).
+`crates/webdds-bridge/src/gateway.rs::tests::dds_web_7_4_5_1_a_data_writer_without_qos_has_the_publishers_default`,
+`crates/webdds-bridge/src/gateway.rs::tests::dds_web_7_4_6_1_a_data_reader_without_qos_has_the_subscribers_default`
+(the Publisher's or Subscriber's default without `<qos>`, in the REST/SOAP
+body and in nested elements; a `<qos>` is the value).
 
 **Tests:** `crates/web/src/bridge.rs::tests::{enforce_permit_allows_call,
 enforce_deny_returns_forbidden,

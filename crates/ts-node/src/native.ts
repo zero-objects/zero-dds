@@ -87,8 +87,14 @@ const lib = koffi.load(LIBRARY_PATH);
 // the binding branches on are mirrored here.
 export const ZeroDdsStatus = {
   Ok: 0,
+  /// DDS RETCODE_BAD_PARAMETER, among others for `*_QOS_USE_TOPIC_QOS`
+  /// given to `set_qos` / `set_default_*_qos`.
+  BadParameter: -6,
   /// No sample currently available (DDS RETCODE_NO_DATA).
   NoData: -7,
+  /// DDS RETCODE_OUT_OF_RESOURCES; a QoS getter answers it when a
+  /// USER_DATA, TOPIC_DATA or GROUP_DATA buffer of the caller's is short.
+  OutOfResources: -8,
 } as const;
 
 // Opaque-Pointer-Aliase.
@@ -671,3 +677,70 @@ export const zerodds_dr_return_loan = lib.func(
 );
 // ANY_* state masks (Spec §2.2.2.5.4): pass 0 = "any" in this C-API.
 export const STATE_ANY = 0;
+
+// ---- DATAWRITER_QOS_DEFAULT & co. (DDS 1.4 §2.3.3, §2.2.2.4.1.5, §2.2.2.5.2.5) ----
+// Fixed addresses the create, set_qos and set_default_*_qos calls compare
+// their `qos` argument against; the object behind them is no QoS and is not
+// read. NULL is DATAWRITER_QOS_DEFAULT / DATAREADER_QOS_DEFAULT as well. They
+// are passed through the `const void* qos` declarations above and below.
+export const zerodds_datawriter_qos_default = lib.func(
+  "const void* zerodds_datawriter_qos_default()",
+);
+export const zerodds_datawriter_qos_use_topic_qos = lib.func(
+  "const void* zerodds_datawriter_qos_use_topic_qos()",
+);
+export const zerodds_datareader_qos_default = lib.func(
+  "const void* zerodds_datareader_qos_default()",
+);
+export const zerodds_datareader_qos_use_topic_qos = lib.func(
+  "const void* zerodds_datareader_qos_use_topic_qos()",
+);
+
+// A reader of a ContentFilteredTopic with a QoS struct (the `const void*`
+// declaration above takes NULL or a placeholder).
+export const zerodds_sub_create_datareader_with_cft_qos = lib.func(
+  "ZeroDdsDataReader* zerodds_sub_create_datareader_with_cft(ZeroDdsSubscriber* sub, ZeroDdsContentFilteredTopic* cft, ZeroDdsDataReaderQos* qos)",
+);
+
+// ---- get_qos / set_qos and the factories' default QoS ----
+// The getters write into a QoS struct buffer of the caller's: they copy
+// USER_DATA, TOPIC_DATA and GROUP_DATA into buffers the struct names and
+// point PARTITION, PROPERTY and DATA_TAGS at memory of the entity's. The
+// setters are declared twice, like the creates: `const void*` for a
+// placeholder, a struct pointer for a QoS buffer.
+export const zerodds_pub_get_default_datawriter_qos = lib.func(
+  "int zerodds_pub_get_default_datawriter_qos(ZeroDdsPublisher* pub, ZeroDdsDataWriterQos* out)",
+);
+export const zerodds_pub_set_default_datawriter_qos = lib.func(
+  "int zerodds_pub_set_default_datawriter_qos(ZeroDdsPublisher* pub, const void* qos)",
+);
+export const zerodds_pub_set_default_datawriter_qos_qos = lib.func(
+  "int zerodds_pub_set_default_datawriter_qos(ZeroDdsPublisher* pub, ZeroDdsDataWriterQos* qos)",
+);
+export const zerodds_sub_get_default_datareader_qos = lib.func(
+  "int zerodds_sub_get_default_datareader_qos(ZeroDdsSubscriber* sub, ZeroDdsDataReaderQos* out)",
+);
+export const zerodds_sub_set_default_datareader_qos = lib.func(
+  "int zerodds_sub_set_default_datareader_qos(ZeroDdsSubscriber* sub, const void* qos)",
+);
+export const zerodds_sub_set_default_datareader_qos_qos = lib.func(
+  "int zerodds_sub_set_default_datareader_qos(ZeroDdsSubscriber* sub, ZeroDdsDataReaderQos* qos)",
+);
+export const zerodds_dw_get_qos = lib.func(
+  "int zerodds_dw_get_qos(ZeroDdsDataWriter* dw, ZeroDdsDataWriterQos* out)",
+);
+export const zerodds_dw_set_qos = lib.func(
+  "int zerodds_dw_set_qos(ZeroDdsDataWriter* dw, const void* qos)",
+);
+export const zerodds_dw_set_qos_qos = lib.func(
+  "int zerodds_dw_set_qos(ZeroDdsDataWriter* dw, ZeroDdsDataWriterQos* qos)",
+);
+export const zerodds_dr_get_qos = lib.func(
+  "int zerodds_dr_get_qos(ZeroDdsDataReader* dr, ZeroDdsDataReaderQos* out)",
+);
+export const zerodds_dr_set_qos = lib.func(
+  "int zerodds_dr_set_qos(ZeroDdsDataReader* dr, const void* qos)",
+);
+export const zerodds_dr_set_qos_qos = lib.func(
+  "int zerodds_dr_set_qos(ZeroDdsDataReader* dr, ZeroDdsDataReaderQos* qos)",
+);

@@ -90,6 +90,17 @@ public:
         track(sub, topic.name());
     }
 
+    /// With `zerodds::psm::DATAREADER_QOS_DEFAULT` or
+    /// `zerodds::psm::DATAREADER_QOS_USE_TOPIC_QOS` (DDS 1.4 §2.2.2.5.2.5,
+    /// zerodds/psm/endpoint_qos.hpp), and optionally a listener.
+    DataReader(const Subscriber& sub, const ::dds::topic::Topic<T>& topic,
+               const ::zerodds::psm::DataReaderQosPlaceholder& qos,
+               DataReaderListener<T>* listener = nullptr,
+               const ::dds::core::status::StatusMask& mask = ::dds::core::status::StatusMask::all())
+        : BASE_T(sub, topic, qos, listener, mask) {
+        track(sub, topic.name());
+    }
+
     /// A reader of a ContentFilteredTopic (Spec §7.8): the filter is evaluated on every
     /// read and take. Templated on the topic type to avoid a hard include cycle; any
     /// `dds::topic::ContentFilteredTopic<T>` works.
@@ -100,6 +111,18 @@ public:
 
     template <typename CftT>
     DataReader(const Subscriber& sub, const CftT& cft, const ::dds::sub::qos::DataReaderQos& qos,
+               DataReaderListener<T>* listener = nullptr,
+               const ::dds::core::status::StatusMask& mask = ::dds::core::status::StatusMask::all())
+        : BASE_T(sub, cft, qos, listener, mask) {
+        track(sub, cft.name());
+    }
+
+    /// On a ContentFilteredTopic the placeholder takes the related Topic's QoS; a MultiTopic
+    /// has none and refuses `zerodds::psm::DATAREADER_QOS_USE_TOPIC_QOS`
+    /// (`dds::core::InvalidArgumentError`).
+    template <typename CftT>
+    DataReader(const Subscriber& sub, const CftT& cft,
+               const ::zerodds::psm::DataReaderQosPlaceholder& qos,
                DataReaderListener<T>* listener = nullptr,
                const ::dds::core::status::StatusMask& mask = ::dds::core::status::StatusMask::all())
         : BASE_T(sub, cft, qos, listener, mask) {

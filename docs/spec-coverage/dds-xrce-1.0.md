@@ -478,7 +478,7 @@ Topic may be published or subscribed to on any DDS with any QoS."
 
 **Tests:** `crates/xrce-agent/src/daemon/entity_repr.rs::tests::xrce_7_1_the_qos_of_a_topic_is_the_default_of_its_endpoints`, `crates/xrce-agent/src/daemon/entity_repr.rs::tests::xrce_7_1_the_qos_of_an_xml_participant_is_applied`, `crates/xrce-agent/src/daemon/entity_repr.rs::tests::xrce_7_1_a_participant_qos_profile_reference_is_applied`, `crates/xrce-agent/src/daemon/dcps_bridge.rs::tests::xrce_7_1_a_participant_qos_is_applied_to_the_participant`
 
-**Status:** done — jede Policy, die die DDS-Entität hat, wird angewandt: am Endpunkt RELIABILITY, DURABILITY, DURABILITY_SERVICE, HISTORY, DEADLINE, LATENCY_BUDGET, LIFESPAN, LIVELINESS, OWNERSHIP, OWNERSHIP_STRENGTH, DESTINATION_ORDER, TRANSPORT_PRIORITY, TIME_BASED_FILTER, PARTITION, USER_DATA, TOPIC_DATA, RESOURCE_LIMITS; am Publisher und Subscriber PARTITION, GROUP_DATA, PRESENTATION, ENTITY_FACTORY; am Topic als Vorgabe seiner Endpunkte (`TopicQos`); am DomainParticipant USER_DATA (eigene Runtime) und ENTITY_FACTORY, aus dem `qos_profile_reference` der Binärform und aus `<domain_participant_qos>` der XML-Form (0b67c04800c, 3906abf91b8). Was die Runtime nicht kann, wird nicht angenommen und ignoriert: `STATUS_ERR_INCOMPATIBLE`, es sei denn `unsupported_qos: ignore` (Einstellung für die Profildateien anderer Hersteller).
+**Status:** done — jede Policy, die die DDS-Entität hat, wird angewandt: am Endpunkt RELIABILITY, DURABILITY, DURABILITY_SERVICE, HISTORY, DEADLINE, LATENCY_BUDGET, LIFESPAN, LIVELINESS, OWNERSHIP, OWNERSHIP_STRENGTH, DESTINATION_ORDER, TRANSPORT_PRIORITY, TIME_BASED_FILTER, PARTITION, USER_DATA, TOPIC_DATA, RESOURCE_LIMITS; am Publisher und Subscriber PARTITION, GROUP_DATA, PRESENTATION, ENTITY_FACTORY; am Topic (`TopicQos`), dessen Policies ein Endpunkt ohne eigene QoS nur unter `dcps.endpoint_qos_from_topic` übernimmt (§7.7.3.7.2); am DomainParticipant USER_DATA (eigene Runtime) und ENTITY_FACTORY, aus dem `qos_profile_reference` der Binärform und aus `<domain_participant_qos>` der XML-Form (0b67c04800c, 3906abf91b8). Was die Runtime nicht kann, wird nicht angenommen und ignoriert: `STATUS_ERR_INCOMPATIBLE`, es sei denn `unsupported_qos: ignore` (Einstellung für die Profildateien anderer Hersteller).
 ### §7.1 QoS, die der Agent nicht anwenden kann
 **Spec:** §7.1, S. 17 — wie oben.
 
@@ -1981,11 +1981,15 @@ known to the XRCE Agent."
 **Spec:** §7.7.3.7.2, S. 34 — "The string_representation may reference XRCE Types or
 QosProfiles already known to the XRCE Agent."
 
-**Repo:** `crates/xrce-agent/src/daemon/entity_repr.rs` (`TopicQos`, `topic_from_xml`, `endpoint_for_topic`); `crates/xrce-agent/src/daemon/session.rs` (`plan_dds_create`)
+**Repo:** `crates/xrce-agent/src/daemon/entity_repr.rs` (`TopicQos`, `TopicQos::copy_over`, `EndpointDescription::qos_stated`, `topic_from_xml`, `endpoint_for_topic`); `crates/xrce-agent/src/daemon/session.rs` (`plan_dds_create`, `SessionEngineConfig::endpoint_qos_from_topic`); `crates/xrce-agent/src/daemon/server.rs`
 
-**Tests:** `crates/xrce-agent/src/daemon/entity_repr.rs::tests::xrce_7_1_the_qos_of_a_topic_is_the_default_of_its_endpoints`
+**Tests:** `crates/xrce-agent/src/daemon/entity_repr.rs::tests::xrce_7_1_the_qos_of_a_topic_is_the_default_of_its_endpoints`,
+`crates/xrce-agent/src/daemon/entity_repr.rs::tests::xrce_7_7_3_10_without_the_setting_an_endpoint_stating_no_qos_has_the_defaults_of_its_role`,
+`crates/xrce-agent/src/daemon/entity_repr.rs::tests::xrce_7_7_3_10_with_the_setting_an_endpoint_stating_no_qos_takes_the_topic_qos`,
+`crates/xrce-agent/src/daemon/entity_repr.rs::tests::xrce_7_7_3_10_a_representation_that_states_qos_is_taken_as_it_is`,
+`crates/xrce-agent/src/daemon/session.rs::tests::xrce_7_7_3_10_endpoints_stating_no_qos_take_the_topic_qos_only_under_the_setting`
 
-**Status:** done — `<topic_qos base_name=…>` und `qos_profile`/`qos_profile_ref` des `<topic>` werden gelesen; was das Topic sagt, ist die Vorgabe der Endpunkte, die für es angelegt werden (DDS 1.4 §2.2.2.3.1), die Darstellung des Endpunkts selbst hat Vorrang; TOPIC_DATA gehört dazu. 3906abf91b8.
+**Status:** done — `<topic_qos base_name=…>` und `qos_profile`/`qos_profile_ref` des `<topic>` werden gelesen, TOPIC_DATA eingeschlossen. Ein Endpunkt, dessen Darstellung keine QoS nennt, ist `DATAWRITER_QOS_DEFAULT` / `DATAREADER_QOS_DEFAULT` (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5): die Vorgaben seiner Rolle, keine Policy des Topic. Unter der Einstellung `dcps.endpoint_qos_from_topic` der Runtime des Agent (Umgebung `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`) liegt über diesen Vorgaben die ganze QoS des Topic nach der Regel der Runtime (`zerodds_dcps::EndpointQosArg::resolve`, `copy_from_topic_qos`), die Vorgaben des Topic eingeschlossen: ein Writer eines Topic ohne RELIABILITY ist BEST_EFFORT. Ein Endpunkt, der QoS nennt (ein QosProfile, eine Policy, das QoS-Member der Binärform), ist der Wert, den er nennt, über den Vorgaben seiner Rolle, mit und ohne Einstellung ohne Policy des Topic. Die TOPIC_DATA des Topic kündigen seine Endpunkte immer an (DDS 1.4 §2.2.5). Zuvor (3906abf91b8) waren die Policies, die ein Topic nannte, die Vorgabe jedes seiner Endpunkte, unter den Policies des Endpunkts; `crates/xrce-agent/CHANGELOG.md` führt die Änderung als BREAKING.
 ### §7.7.3.7.3 OBJK_Topic_Binary
 
 **Spec:** §7.7.3.7.3, S. 34 — "struct OBJK_Topic_Binary { string<256>

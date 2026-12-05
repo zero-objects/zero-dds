@@ -54,10 +54,14 @@ pub use subscriber::AsyncSubscriber;
 pub use writer::{AsyncDataWriter, PublicationMatchedStream};
 
 // Re-exports of the sync types the caller still needs.
+pub use zerodds_dcps::runtime::RuntimeConfig;
 pub use zerodds_dcps::status::{PublicationMatchedStatus, SubscriptionMatchedStatus};
 pub use zerodds_dcps::{
-    DataReaderQos, DataWriterQos, DdsError, DdsType, DomainParticipantQos, InstanceHandle,
-    PublisherQos, Result, SubscriberQos, Topic, TopicQos,
+    DATAREADER_QOS_DEFAULT, DATAREADER_QOS_USE_TOPIC_QOS, DATAWRITER_QOS_DEFAULT,
+    DATAWRITER_QOS_USE_TOPIC_QOS, DataReaderQos, DataWriterQos, DdsError, DdsType,
+    DomainParticipantQos, EndpointQosArg, InstanceHandle, PARTICIPANT_QOS_DEFAULT,
+    PUBLISHER_QOS_DEFAULT, PublisherQos, QosArg, Result, SUBSCRIBER_QOS_DEFAULT, SubscriberQos,
+    TOPIC_QOS_DEFAULT, Topic, TopicQos,
 };
 
 /// Runtime-agnostic sleep helper. Polls until deadline; wakeup

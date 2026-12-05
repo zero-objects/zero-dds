@@ -85,14 +85,17 @@ setzt `RuntimeConfig { tick_period: 20 ms, spdp_period: 100 ms }`.
 `contains_entity`, `get_discovered_{topics,participants}`.
 
 **Repo:** `crates/py/src/ffi.rs` (`PyParticipant`) — zusätzlich
-`create_keyed_topic` und `create_bytes_contentfilteredtopic`;
-die vier `ignore_*` und `contains_entity` nehmen den `u64` einer
-`InstanceHandle`.
+`create_keyed_topic`, `create_bytes_contentfilteredtopic` und
+`set_default_topic_qos` / `get_default_topic_qos`; die
+`create_*_topic` nehmen ein optionales `qos` (`TopicQos` oder
+`TOPIC_QOS_DEFAULT`). Die vier `ignore_*` und `contains_entity` nehmen den
+`u64` einer `InstanceHandle`.
 
 **Tests:** `crates/py/python/tests/test_participant_ignore.py::py_1_2_2_ignore_participant_unknown_handle_is_silent`,
 `crates/py/python/tests/test_participant_ignore.py::py_1_2_2_contains_entity_false_for_unknown_handle`,
 `crates/py/python/tests/test_participant_ignore.py::py_1_2_2_get_discovered_participants_offline_is_empty`,
-`crates/py/python/tests/test_participant_ignore.py::py_1_2_2_assert_liveliness_offline_does_not_raise`
+`crates/py/python/tests/test_participant_ignore.py::py_1_2_2_assert_liveliness_offline_does_not_raise`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_2_topic_takes_a_topic_qos_or_the_participants_default`
 
 **Status:** done
 
@@ -129,11 +132,16 @@ Type-Name = `"ShapeType"`.
 `create_bytes_writer(topic)`, `create_shape_writer(topic)`.
 
 **Repo:** `crates/py/src/ffi.rs` (`PyPublisher`) — dazu die
-`*_with_qos`-Varianten aus §6.2 und `create_keyed_writer`.
+`*_with_qos`-Varianten aus §6.2, `create_keyed_writer`,
+`create_descriptor_writer` und `set_default_datawriter_qos` /
+`get_default_datawriter_qos`; jedes `create_*_writer` nimmt ein optionales
+`qos` (§2.3).
 
 **Tests:** `crates/py/python/tests/test_smoke.py::py_1_2_1_pub_sub_roundtrip_live`,
 `crates/py/python/tests/test_qos.py::py_1_2_5_create_bytes_writer_with_qos_offline`,
-`crates/py/python/tests/test_qos.py::py_1_2_5_create_shape_writer_with_qos_offline`
+`crates/py/python/tests/test_qos.py::py_1_2_5_create_shape_writer_with_qos_offline`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_set_default_datawriter_qos_resets_with_the_placeholder`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_get_default_datawriter_qos_is_a_copy`
 
 **Status:** done
 
@@ -143,12 +151,15 @@ Type-Name = `"ShapeType"`.
 `create_bytes_reader(topic)`, `create_shape_reader(topic)`.
 
 **Repo:** `crates/py/src/ffi.rs` (`PySubscriber`) — dazu die
-`*_with_qos`-Varianten, `create_keyed_reader` und
-`create_bytes_reader_cft` für den Content-Filter aus §2.2.2.5.4.
+`*_with_qos`-Varianten, `create_keyed_reader`, `create_descriptor_reader`,
+`create_bytes_reader_cft` für den Content-Filter aus §2.2.2.5.4 und
+`set_default_datareader_qos` / `get_default_datareader_qos`; jedes
+`create_*_reader` nimmt ein optionales `qos` (§2.3).
 
 **Tests:** `crates/py/python/tests/test_smoke.py::py_1_2_3_bytes_topic_and_reader_are_creatable_offline`,
 `crates/py/python/tests/test_qos.py::py_1_2_6_create_bytes_reader_with_qos_offline`,
-`crates/py/python/tests/test_qos_lifecycle_surface.py::py_1_2_6_content_filtered_topic_filters_samples`
+`crates/py/python/tests/test_qos_lifecycle_surface.py::py_1_2_6_content_filtered_topic_filters_samples`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_reader_without_qos_takes_the_subscribers_default`
 
 **Status:** done
 
@@ -274,8 +285,11 @@ vorliegt (Spec §2.2.2.4.2.4).
 und `IdlTopic`/`IdlWriter`/`IdlReader` aus `topic.py`.
 
 **Repo:** `crates/py/python/zerodds/__init__.py` — re-exportiert die
-PyClasses samt `__version__`, die Module `sample_state`, `view_state`,
-`instance_state` und `IdlTopic`/`IdlWriter`/`IdlReader` aus `topic.py`.
+PyClasses samt `__version__`, die fünf QoS-Platzhalter `TOPIC_QOS_DEFAULT`,
+`DATAWRITER_QOS_DEFAULT`, `DATAWRITER_QOS_USE_TOPIC_QOS`,
+`DATAREADER_QOS_DEFAULT`, `DATAREADER_QOS_USE_TOPIC_QOS`, die Module
+`sample_state`, `view_state`, `instance_state` und
+`IdlTopic`/`IdlWriter`/`IdlReader` aus `topic.py`.
 Fehlt
 das Erweiterungsmodul, setzt `_CORE_AVAILABLE = False` und die
 PyClasses werden zu Platzhaltern, die beim Instanziieren einen
@@ -284,7 +298,8 @@ bleiben ohne Rust-Build benutzbar.
 
 **Tests:** `crates/py/python/tests/test_smoke.py::py_1_1_version_exposed`,
 `crates/py/python/tests/test_conditions.py::py_1_2_12_guard_condition_via_outer_namespace`,
-`crates/py/python/tests/test_docs.py::py_1_3_1_api_rst_documents_every_extension_class`
+`crates/py/python/tests/test_docs.py::py_1_3_1_api_rst_documents_every_extension_class`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_placeholders_are_module_constants`
 
 **Status:** done
 
@@ -418,12 +433,18 @@ Das Löschen hängt am Python-GC: `PyParticipant` hält den
 **Repo:** `crates/py/src/ffi.rs` (`PyParticipant`) — alle zwölf.
 `get_domain_id` ist das Property `domain_id`, `create_topic` sind die
 drei getypten Konstruktoren `create_bytes_topic`,
-`create_shape_topic` und `create_keyed_topic`.
+`create_shape_topic` und `create_keyed_topic`. Ihr `qos` ist ein
+`TopicQos` oder `TOPIC_QOS_DEFAULT` (auch `None`: der Default, den der
+Participant hält, DDS 1.4 §2.2.2.2.1.5); dazu `set_default_topic_qos` /
+`get_default_topic_qos` (§2.2.2.2.1.24/25). `create_publisher` und
+`create_subscriber` nehmen `PUBLISHER_QOS_DEFAULT` /
+`SUBSCRIBER_QOS_DEFAULT`.
 
 **Tests:** `crates/py/python/tests/test_participant_ignore.py::py_2_2_ignore_topic_unknown_handle_is_silent`,
 `crates/py/python/tests/test_participant_ignore.py::py_2_2_ignore_publication_unknown_handle_is_silent`,
 `crates/py/python/tests/test_participant_ignore.py::py_2_2_ignore_subscription_unknown_handle_is_silent`,
-`crates/py/python/tests/test_participant_ignore.py::py_2_2_get_discovered_topics_offline_is_empty`
+`crates/py/python/tests/test_participant_ignore.py::py_2_2_get_discovered_topics_offline_is_empty`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_2_topic_takes_a_topic_qos_or_the_participants_default`
 
 **Status:** done
 
@@ -435,10 +456,37 @@ drei getypten Konstruktoren `create_bytes_topic`,
 `sub.create_{bytes,shape}_reader(topic)`.
 
 **Repo:** `crates/py/src/ffi.rs` (`PyPublisher`, `PySubscriber`) —
-je Topic-Typ ein Konstruktor, jeweils mit `*_with_qos`-Variante.
+je Topic-Typ ein Konstruktor, jeweils mit `*_with_qos`-Variante;
+`crates/py/src/qos.rs` (`writer_qos_arg`, `reader_qos_arg`,
+`writer_default_arg`, `reader_default_arg`, `PyQosPlaceholder`). Das `qos`
+jedes `create_*_writer` / `create_*_reader` (DDS 1.4 §2.2.2.4.1.5,
+§2.2.2.5.2.5): weggelassen, `None` oder `*_QOS_DEFAULT` ist der Default, den
+Publisher oder Subscriber beim Aufruf hält; `*_QOS_USE_TOPIC_QOS` dieser
+Default mit der Topic-QoS darüber, bei einem `BytesContentFilteredTopic` der
+des verbundenen Topic; ein `DataWriterQos` / `DataReaderQos` dieser Wert.
+Mit `dcps.endpoint_qos_from_topic` nimmt der Default die Topic-QoS wie
+`*_QOS_USE_TOPIC_QOS`. Aufgelöst wird über
+`zerodds_dcps::EndpointQosArg::resolve`, die Regel der Rust-API. Ein
+Platzhalter der anderen Seite wirft `ValueError`, jedes andere Objekt
+`TypeError`; `set_default_datawriter_qos` / `set_default_datareader_qos`
+weisen `*_USE_TOPIC_QOS` mit `ValueError` ab, `*_QOS_DEFAULT` setzt den
+Default zurück.
 
 **Tests:** `crates/py/python/tests/test_qos.py::py_2_3_create_shape_reader_with_qos_offline`,
-`crates/py/python/tests/test_smoke.py::py_1_2_1_pub_sub_roundtrip_live`
+`crates/py/python/tests/test_smoke.py::py_1_2_1_pub_sub_roundtrip_live`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_placeholder_has_no_constructor`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_topic_deadline_reaches_an_endpoint_with_use_topic_qos`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_writer_without_qos_takes_the_publishers_default`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_writer_with_a_qos_value_takes_it_as_it_is`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_writer_use_topic_qos_copies_the_topic_qos`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_writer_qos_refuses_a_reader_placeholder_and_other_objects`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_set_default_datawriter_qos_resets_with_the_placeholder`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_reader_without_qos_takes_the_subscribers_default`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_reader_use_topic_qos_copies_the_topic_qos`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_reader_of_a_content_filtered_topic_takes_the_related_topic`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_endpoint_qos_from_topic_makes_the_default_take_the_topic_qos`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_without_endpoint_qos_from_topic_the_default_stays`,
+`crates/py/tests/contract_dcps.rs::dcps_2_2_2_4_1_5_a_descriptor_endpoint_resolves_its_qos_as_create_datawriter_does`
 
 **Status:** done
 
@@ -453,12 +501,14 @@ je Topic-Typ ein Konstruktor, jeweils mit `*_with_qos`-Variante.
 **Repo:** `crates/py/src/ffi.rs` (`PyBytesWriter`, `PyShapeWriter`,
 `PyKeyedWriter`) — `get_matched_subscriptions` ist
 `matched_subscription_count`, die drei Status-Getter liefern die
-Tupel der Spec-Struktur.
+Tupel der Spec-Struktur. `get_qos()` liefert ein `DataWriterQos` (auch
+`DescriptorWriter` und `IdlWriter`).
 
 **Tests:** `crates/py/python/tests/test_writer_lifecycle.py::py_2_4_dispose_does_not_raise`,
 `crates/py/python/tests/test_writer_lifecycle.py::py_2_4_unregister_instance_does_not_raise`,
 `crates/py/python/tests/test_status_getters.py::py_2_4_matched_subscription_count_zero_offline`,
-`crates/py/python/tests/test_qos_lifecycle_surface.py::py_2_4_keyed_register_instance_returns_real_handle`
+`crates/py/python/tests/test_qos_lifecycle_surface.py::py_2_4_keyed_register_instance_returns_real_handle`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_writer_with_a_qos_value_takes_it_as_it_is`
 
 **Status:** done
 
@@ -473,11 +523,13 @@ und `wait_for_historical_data` bewusst weggelassen.
 `PyKeyedReader`). Über die Spec-Liste hinaus liegen
 `read_with_info` und `take_with_info` an, die je Sample die
 `SampleInfo` mitliefern — `read` ohne `SampleInfo` bleibt weg, wie die
-Spec es sagt.
+Spec es sagt. `get_qos()` liefert ein `DataReaderQos` (auch
+`DescriptorReader` und `IdlReader`).
 
 **Tests:** `crates/py/python/tests/test_qos_lifecycle_surface.py::py_1_2_8_bytes_take_with_info_returns_sample_info`,
 `crates/py/python/tests/test_status_getters.py::py_1_2_8_subscription_matched_status_shape`,
-`crates/py/python/tests/test_smoke.py::py_1_2_1_pub_sub_roundtrip_live`
+`crates/py/python/tests/test_smoke.py::py_1_2_1_pub_sub_roundtrip_live`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_reader_use_topic_qos_copies_the_topic_qos`
 
 **Status:** done
 
@@ -570,11 +622,12 @@ Deskriptor.
 `tests/_generated/` als IDL plus ihr unveränderter `zerodds-idlc`-Output,
 die eigenen Tests der Laufzeit in `runtime/python/tests/`.
 
-**Repo:** siebzehn Dateien in `crates/py/python/tests/` — darunter
+**Repo:** achtzehn Dateien in `crates/py/python/tests/` — darunter
 `test_smoke.py` (sieben Tests), `test_idl.py` (vierundvierzig
 Testfunktionen über den generierten Fixtures), `test_idl_topic.py`,
-`test_qos.py`, `test_qos_lifecycle_surface.py`, `test_status_getters.py`,
-`test_writer_lifecycle.py`, `test_participant_ignore.py`,
+`test_qos.py`, `test_qos_lifecycle_surface.py`,
+`crates/py/python/tests/test_qos_placeholders.py`, `test_status_getters.py`, `test_writer_lifecycle.py`,
+`test_participant_ignore.py`,
 `test_conditions.py`, `test_read_conditions.py`, `test_listener.py`,
 `test_aio.py`, `test_loader_smoke.py`,
 `test_loader_declares_extensibility.py`, `test_multiproc.py`,
@@ -598,12 +651,16 @@ Spec-Compliance wird pytest-seitig verifiziert.
 
 **Repo:** `crates/py/src/lib.rs` — die vier Module `ffi`, `qos`,
 `listener` und `conditions` hängen an `#[cfg(feature =
-"extension-module")]`. Es gibt kein `tests/`-Verzeichnis im Crate; der
-einzige Rust-Test ist `dcps_re_export_compiles`, der prüft, dass
-`zerodds-dcps` als Abhängigkeit erreichbar ist. Jede Aussage dieser
-Coverage über Verhalten steht auf einem pytest-Fall.
+"extension-module")]`. In `src/` steht ein Rust-Test,
+`dcps_re_export_compiles`, der prüft, dass `zerodds-dcps` als Abhängigkeit
+erreichbar ist. `crates/py/tests/contract_dcps.rs` ist der Vertragstest
+gegen `zerodds-dcps` (elf Tests): er prüft, was die Module `ffi`, `qos`,
+`listener` und `conditions` von `zerodds-dcps` benutzen, ohne das
+Erweiterungsmodul. Aussagen über das Verhalten der Python-API stehen auf
+pytest-Fällen.
 
-**Tests:** `crates/py/src/lib.rs::dcps_re_export_compiles`
+**Tests:** `crates/py/src/lib.rs::dcps_re_export_compiles`,
+`crates/py/tests/contract_dcps.rs::dcps_2_2_2_4_1_5_a_descriptor_endpoint_resolves_its_qos_as_create_datawriter_does`
 
 **Status:** done
 
@@ -722,12 +779,20 @@ mit dem generierten Code kodieren und dekodieren.
 **Repo:** `crates/py/python/zerodds/topic.py` (`IdlTopic`, `IdlWriter`,
 `IdlReader`) über `DescriptorTopic`/`DescriptorWriter`/`DescriptorReader`;
 der Konstruktor weist alles ausser einem `TopicDescriptor` ab, und
-`IdlTopic.type_name` kommt aus dem Deskriptor.
+`IdlTopic.type_name` kommt aus dem Deskriptor. `IdlTopic` nimmt ein
+optionales `qos` (`TopicQos` oder `TOPIC_QOS_DEFAULT`), `create_writer` /
+`create_reader` das `qos` aus §2.3. `create_descriptor_writer` /
+`create_descriptor_reader` in `crates/py/src/ffi.rs` lösen es mit
+`EndpointQosArg::resolve` auf und setzen DATA_REPRESENTATION darüber auf die
+Repräsentation des Deskriptors: der generierte Codec führt genau diese
+(XCDR1 oder XCDR2), weder ein Default noch die Topic-QoS ändert sie.
 
 **Tests:** `crates/py/python/tests/test_idl_topic.py::py_1_3_2_idl_topic_rejects_a_non_topic_descriptor`,
 `::py_1_3_2_idl_topic_exposes_type_name_from_the_descriptor`,
 `::py_1_3_2_idl_writer_encodes_and_reader_decodes_roundtrip`,
-`::py_1_3_2_idl_writer_rejects_wrong_type`, `::py_1_3_2_idl_writer_passthrough_status`
+`::py_1_3_2_idl_writer_rejects_wrong_type`, `::py_1_3_2_idl_writer_passthrough_status`,
+`crates/py/python/tests/test_qos_placeholders.py::py_6_1_descriptor_endpoints_resolve_the_qos_and_keep_their_representation`,
+`crates/py/tests/contract_dcps.rs::dcps_2_2_2_4_1_5_a_descriptor_endpoint_resolves_its_qos_as_create_datawriter_does`
 
 **Status:** done
 
@@ -747,13 +812,25 @@ WriterDataLifecycle, TimeBasedFilter, ReaderDataLifecycle, UserData,
 TopicData, GroupData, je auf der Seite, auf der DDS 1.4 §2.2.3 sie
 führt. Ein unbekannter Kind-String wird als `ValueError` abgewiesen
 statt still auf einen Default zu fallen. Die
-`create_*_with_qos`-Konstruktoren liegen in `crates/py/src/ffi.rs`.
+`create_*_with_qos`-Konstruktoren liegen in `crates/py/src/ffi.rs` und
+nehmen das `qos` aus §2.3 (einen QoS oder einen Platzhalter derselben
+Seite). Dazu `PyTopicQos` (`TopicQos`, DDS 1.4 §2.2.2.3.2) mit Settern für
+die Policies, die `copy_from_topic_qos` kopiert: DURABILITY,
+DURABILITY_SERVICE, DEADLINE, LATENCY_BUDGET, LIVELINESS, RELIABILITY,
+DESTINATION_ORDER, HISTORY, RESOURCE_LIMITS, TRANSPORT_PRIORITY, LIFESPAN,
+OWNERSHIP, TOPIC_DATA und DATA_REPRESENTATION, und `PyQosPlaceholder`
+(`QosPlaceholder`, ohne Konstruktor) mit den fünf Modulkonstanten aus DDS
+1.4 §2.3.3. Eine Klasse `PublisherQos`, `SubscriberQos` oder
+`DomainParticipantQos` hat die Bindung nicht.
 
 **Tests:** `crates/py/python/tests/test_qos.py::py_6_2_writer_qos_defaults`,
 `crates/py/python/tests/test_qos.py::py_6_2_writer_qos_setters_with_durations`,
 `crates/py/python/tests/test_qos.py::py_6_2_reader_qos_full_setter_chain`,
 `crates/py/python/tests/test_qos.py::py_6_2_writer_qos_rejects_unknown_reliability_kind`,
-`crates/py/python/tests/test_qos.py::py_1_2_5_create_bytes_writer_with_qos_offline`
+`crates/py/python/tests/test_qos.py::py_1_2_5_create_bytes_writer_with_qos_offline`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_2_topic_takes_a_topic_qos_or_the_participants_default`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_placeholders_are_module_constants`,
+`crates/py/python/tests/test_qos_placeholders.py::py_2_3_placeholder_has_no_constructor`
 
 **Status:** done
 

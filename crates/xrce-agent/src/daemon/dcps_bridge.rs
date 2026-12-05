@@ -295,7 +295,7 @@ impl CompiledReadFilter {
 
 /// A QoS duration; `None` is DDS `DURATION_INFINITE`, and so is a finite
 /// one past the 32-bit seconds range (more than 68 years).
-fn qos_duration(d: Option<std::time::Duration>) -> zerodds_qos::Duration {
+pub(crate) fn qos_duration(d: Option<std::time::Duration>) -> zerodds_qos::Duration {
     let Some(d) = d else {
         return zerodds_qos::Duration::INFINITE;
     };
@@ -308,7 +308,7 @@ fn qos_duration(d: Option<std::time::Duration>) -> zerodds_qos::Duration {
     }
 }
 
-fn durability_kind(d: Durability) -> zerodds_qos::DurabilityKind {
+pub(crate) fn durability_kind(d: Durability) -> zerodds_qos::DurabilityKind {
     match d {
         Durability::Volatile => zerodds_qos::DurabilityKind::Volatile,
         Durability::TransientLocal => zerodds_qos::DurabilityKind::TransientLocal,
@@ -317,7 +317,7 @@ fn durability_kind(d: Durability) -> zerodds_qos::DurabilityKind {
     }
 }
 
-fn ownership_kind(exclusive: bool) -> zerodds_qos::OwnershipKind {
+pub(crate) fn ownership_kind(exclusive: bool) -> zerodds_qos::OwnershipKind {
     if exclusive {
         zerodds_qos::OwnershipKind::Exclusive
     } else {

@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "zerodds/psm/check_status.hpp"
+#include "zerodds/psm/endpoint_qos.hpp"
 #include "dds/core/detail/borrow.hpp"
 #include <map>
 #include <memory>
@@ -200,12 +201,20 @@ public:
     DataReaderDelegate(const ::dds::sub::Subscriber& sub, const ::dds::topic::Topic<T>& topic);
     DataReaderDelegate(const ::dds::sub::Subscriber& sub, const ::dds::topic::Topic<T>& topic,
                        const ::dds::sub::qos::DataReaderQos& qos);
+    /// With DATAREADER_QOS_DEFAULT or DATAREADER_QOS_USE_TOPIC_QOS, which the C API resolves.
+    DataReaderDelegate(const ::dds::sub::Subscriber& sub, const ::dds::topic::Topic<T>& topic,
+                       const ::zerodds::psm::DataReaderQosPlaceholder& qos);
     // CFT-aware constructors.
     template <typename CftT>
     DataReaderDelegate(const ::dds::sub::Subscriber& sub, const CftT& cft);
     template <typename CftT>
     DataReaderDelegate(const ::dds::sub::Subscriber& sub, const CftT& cft,
                        const ::dds::sub::qos::DataReaderQos& qos);
+    /// On a ContentFilteredTopic the placeholder takes the related Topic's QoS; a MultiTopic
+    /// has none and refuses DATAREADER_QOS_USE_TOPIC_QOS (InvalidArgumentError).
+    template <typename CftT>
+    DataReaderDelegate(const ::dds::sub::Subscriber& sub, const CftT& cft,
+                       const ::zerodds::psm::DataReaderQosPlaceholder& qos);
     /// Borrow constructor for listener bridge — does not own the handle.
     explicit DataReaderDelegate(zerodds_ZeroDdsDataReader* h);
     ~DataReaderDelegate();
@@ -404,6 +413,21 @@ inline DataReaderDelegate<T>::DataReaderDelegate(const ::dds::sub::Subscriber& s
     init(sub, topic->native_handle(), topic->type_name(), &native);
 }
 
+template <typename T>
+inline DataReaderDelegate<T>::DataReaderDelegate(const ::dds::sub::Subscriber& sub,
+                                                 const ::dds::topic::Topic<T>& topic,
+                                                 const ::zerodds::psm::DataReaderQosPlaceholder& qos)
+    : sub_(::dds::core::null),
+      description_(topic),
+      handle_(0),
+      joined_(0),
+      owns_(true),
+      listener_reg_(0),
+      listener_(0),
+      closed_(false) {
+    init(sub, topic->native_handle(), topic->type_name(), qos.native());
+}
+
 // CFT-aware constructors.
 template <typename T>
 template <typename CftT>
@@ -438,6 +462,30 @@ inline DataReaderDelegate<T>::DataReaderDelegate(const ::dds::sub::Subscriber& s
     sub_ = sub;
     const zerodds_ZeroDdsDataReaderQos native = ::dds::core::detail::to_native(qos);
     create_from(sub, cft, &native,
+                ::zerodds::cxx::integral_constant<bool, is_multitopic<CftT>::value>());
+}
+
+template <typename T>
+template <typename CftT>
+inline DataReaderDelegate<T>::DataReaderDelegate(const ::dds::sub::Subscriber& sub,
+                                                 const CftT& cft,
+                                                 const ::zerodds::psm::DataReaderQosPlaceholder& qos)
+    : sub_(::dds::core::null),
+      description_(cft),
+      handle_(0),
+      joined_(0),
+      owns_(true),
+      listener_reg_(0),
+      listener_(0),
+      closed_(false) {
+    // DDS 1.4 §2.2.2.5.2.5: a MultiTopic has no Topic QoS to take.
+    if (is_multitopic<CftT>::value && qos.use_topic_qos != 0) {
+        throw ::dds::core::InvalidArgumentError(
+            "DataReaderDelegate::create (MultiTopic): DATAREADER_QOS_USE_TOPIC_QOS, a MultiTopic "
+            "has no Topic QoS");
+    }
+    sub_ = sub;
+    create_from(sub, cft, qos.native(),
                 ::zerodds::cxx::integral_constant<bool, is_multitopic<CftT>::value>());
 }
 

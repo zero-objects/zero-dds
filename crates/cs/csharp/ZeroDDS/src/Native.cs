@@ -462,4 +462,47 @@ internal static class Native
 
     [DllImport(LibName, EntryPoint = "zerodds_sub_create_datareader_with_cft")]
     public static extern IntPtr SubCreateDataReaderWithCft(IntPtr sub, IntPtr cft, IntPtr qos);
+
+    // ====== DATAWRITER_QOS_DEFAULT & co. (DDS 1.4 §2.3.3) ======
+    // Fixed addresses the create, set_qos and set_default_*_qos calls compare
+    // the `qos` argument against; the object behind them is no QoS and is not
+    // read. NULL is DATAWRITER_QOS_DEFAULT / DATAREADER_QOS_DEFAULT as well.
+    [DllImport(LibName, EntryPoint = "zerodds_datawriter_qos_default")]
+    public static extern IntPtr DataWriterQosDefault();
+
+    [DllImport(LibName, EntryPoint = "zerodds_datawriter_qos_use_topic_qos")]
+    public static extern IntPtr DataWriterQosUseTopicQos();
+
+    [DllImport(LibName, EntryPoint = "zerodds_datareader_qos_default")]
+    public static extern IntPtr DataReaderQosDefault();
+
+    [DllImport(LibName, EntryPoint = "zerodds_datareader_qos_use_topic_qos")]
+    public static extern IntPtr DataReaderQosUseTopicQos();
+
+    // ====== QoS of the endpoints and the defaults of their factories ======
+    // `qos` is a QosBridge.NativeData*Qos or one of the addresses above; `out`
+    // a QosBridge.NativeData*Qos the call fills (QosBridge.Read*Qos).
+    [DllImport(LibName, EntryPoint = "zerodds_pub_set_default_datawriter_qos")]
+    public static extern int PubSetDefaultDatawriterQos(IntPtr pub, IntPtr qos);
+
+    [DllImport(LibName, EntryPoint = "zerodds_pub_get_default_datawriter_qos")]
+    public static extern int PubGetDefaultDatawriterQos(IntPtr pub, IntPtr qosOut);
+
+    [DllImport(LibName, EntryPoint = "zerodds_sub_set_default_datareader_qos")]
+    public static extern int SubSetDefaultDatareaderQos(IntPtr sub, IntPtr qos);
+
+    [DllImport(LibName, EntryPoint = "zerodds_sub_get_default_datareader_qos")]
+    public static extern int SubGetDefaultDatareaderQos(IntPtr sub, IntPtr qosOut);
+
+    [DllImport(LibName, EntryPoint = "zerodds_dw_set_qos")]
+    public static extern int DwSetQos(IntPtr dw, IntPtr qos);
+
+    [DllImport(LibName, EntryPoint = "zerodds_dw_get_qos")]
+    public static extern int DwGetQos(IntPtr dw, IntPtr qosOut);
+
+    [DllImport(LibName, EntryPoint = "zerodds_dr_set_qos")]
+    public static extern int DrSetQos(IntPtr dr, IntPtr qos);
+
+    [DllImport(LibName, EntryPoint = "zerodds_dr_get_qos")]
+    public static extern int DrGetQos(IntPtr dr, IntPtr qosOut);
 }

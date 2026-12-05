@@ -122,6 +122,54 @@ export interface TopicQos {
   ownership: OwnershipPolicy;
 }
 
+// ---- The special values of an endpoint's `qos` argument (DDS 1.4 §2.3.3) ----
+
+/// DATAWRITER_QOS_DEFAULT (DDS 1.4 §2.3.3, §2.2.2.4.1.5). As the `qos` of a
+/// DataWriter's creation (`Publisher.createTypedWriter`,
+/// `createBytesWriter`, `DataWriter.create`) the writer gets the default
+/// DataWriter QoS its Publisher holds at the call, as with no `qos`; with the
+/// runtime setting `dcps.endpoint_qos_from_topic` (environment
+/// `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`) that default with the Topic QoS copied
+/// over it. `Publisher.setDefaultDataWriterQos` takes it for the initial
+/// default, `DataWriter.setQos` for the Publisher's default.
+export const DATAWRITER_QOS_DEFAULT: unique symbol = Symbol("DATAWRITER_QOS_DEFAULT");
+/// DATAWRITER_QOS_USE_TOPIC_QOS (DDS 1.4 §2.3.3, §2.2.2.4.1.5): the default
+/// DataWriter QoS the Publisher holds at the call with the Topic QoS copied
+/// over it, whatever `dcps.endpoint_qos_from_topic` says. `setQos` and
+/// `setDefaultDataWriterQos` refuse it (BAD_PARAMETER).
+export const DATAWRITER_QOS_USE_TOPIC_QOS: unique symbol = Symbol("DATAWRITER_QOS_USE_TOPIC_QOS");
+/// DATAREADER_QOS_DEFAULT (DDS 1.4 §2.3.3, §2.2.2.5.2.5): the reader
+/// counterpart of {@link DATAWRITER_QOS_DEFAULT}; the Subscriber's default
+/// DataReader QoS, with `dcps.endpoint_qos_from_topic` that default with the
+/// Topic QoS (of a ContentFilteredTopic: its related Topic's) copied over it.
+export const DATAREADER_QOS_DEFAULT: unique symbol = Symbol("DATAREADER_QOS_DEFAULT");
+/// DATAREADER_QOS_USE_TOPIC_QOS (DDS 1.4 §2.3.3, §2.2.2.5.2.5): the
+/// Subscriber's default DataReader QoS with the Topic QoS (of a
+/// ContentFilteredTopic: its related Topic's) copied over it, always.
+export const DATAREADER_QOS_USE_TOPIC_QOS: unique symbol = Symbol("DATAREADER_QOS_USE_TOPIC_QOS");
+
+/// The `qos` of a DataWriter's creation that names no QoS.
+export type DataWriterQosPlaceholder =
+  typeof DATAWRITER_QOS_DEFAULT | typeof DATAWRITER_QOS_USE_TOPIC_QOS;
+/// The `qos` of a DataReader's creation that names no QoS.
+export type DataReaderQosPlaceholder =
+  typeof DATAREADER_QOS_DEFAULT | typeof DATAREADER_QOS_USE_TOPIC_QOS;
+
+/// The C API's address for a writer placeholder
+/// (`zerodds_datawriter_qos_default()` / `_use_topic_qos()`), passed through
+/// a `const void* qos` parameter; compared there, never read.
+export function writerQosPlaceholderAddress(qos: DataWriterQosPlaceholder): unknown {
+  if (qos === DATAWRITER_QOS_DEFAULT) return N.zerodds_datawriter_qos_default();
+  if (qos === DATAWRITER_QOS_USE_TOPIC_QOS) return N.zerodds_datawriter_qos_use_topic_qos();
+  throw new TypeError(`not a DataWriter QoS placeholder: ${String(qos)}`);
+}
+/// The reader counterpart of {@link writerQosPlaceholderAddress}.
+export function readerQosPlaceholderAddress(qos: DataReaderQosPlaceholder): unknown {
+  if (qos === DATAREADER_QOS_DEFAULT) return N.zerodds_datareader_qos_default();
+  if (qos === DATAREADER_QOS_USE_TOPIC_QOS) return N.zerodds_datareader_qos_use_topic_qos();
+  throw new TypeError(`not a DataReader QoS placeholder: ${String(qos)}`);
+}
+
 // ---- Spec-default factories ----
 
 /// RELIABLE is the writer/reader default in this binding (matches the implicit
@@ -245,9 +293,9 @@ function live(p: LivelinessPolicy) {
 }
 
 /// Encodes a {@link DataWriterQos} into a `ZeroDdsDataWriterQos` buffer.
-/// `partition` (the owning Publisher's PARTITION names) is copied onto the
-/// writer QoS partition slot because the C-FFI matcher reads PARTITION off the
-/// endpoint QoS, not the Publisher (DDS 1.4 §2.2.3.13 propagation).
+/// `partition` fills the writer QoS's own PARTITION slot; left empty, as the
+/// binding leaves it, the C API announces the writer in its Publisher's
+/// partitions (DDS 1.4 §2.2.3.13).
 export function buildDataWriterQosBuffer(
   q: DataWriterQos,
   scope: QosScope,
@@ -282,9 +330,9 @@ export function buildDataWriterQosBuffer(
 }
 
 /// Encodes a {@link DataReaderQos} into a `ZeroDdsDataReaderQos` buffer.
-/// `partition` (the owning Subscriber's PARTITION names) is copied onto the
-/// reader QoS partition slot (DDS 1.4 §2.2.3.13 propagation; the C-FFI matcher
-/// reads PARTITION off the endpoint QoS).
+/// `partition` fills the reader QoS's own PARTITION slot; left empty, as the
+/// binding leaves it, the C API announces the reader in its Subscriber's
+/// partitions (DDS 1.4 §2.2.3.13).
 export function buildDataReaderQosBuffer(
   q: DataReaderQos,
   scope: QosScope,
@@ -353,4 +401,84 @@ export function buildTopicQosBuffer(q: TopicQos, scope: QosScope): Buffer {
     data_representation: DEFAULT_DATA_REPRESENTATION,
   });
   return buf;
+}
+
+// ---- C API -> QoS records: what get_qos and get_default_*_qos return ----
+
+/// A QoS struct as `koffi.decode` gives it.
+type DecodedQos = Record<string, any>;
+
+function durationFromC(d: { sec: number; nanosec: number }): Duration {
+  return { sec: Number(d.sec), nanosec: Number(d.nanosec) };
+}
+function reliabilityFromC(p: DecodedQos): ReliabilityPolicy {
+  return { kind: Number(p.kind) as ReliabilityKind, maxBlockingTime: durationFromC(p.max_blocking_time) };
+}
+function livelinessFromC(p: DecodedQos): LivelinessPolicy {
+  return { kind: Number(p.kind) as LivelinessKind, leaseDuration: durationFromC(p.lease_duration) };
+}
+
+/// The policies of a decoded `ZeroDdsDataWriterQos` that {@link DataWriterQos}
+/// carries (DDS 1.4 §2.2.2.1.1.2 get_qos, §2.2.2.4.1.16).
+export function dataWriterQosFromC(c: DecodedQos): DataWriterQos {
+  return {
+    reliability: reliabilityFromC(c.reliability),
+    durability: { kind: Number(c.durability.kind) as DurabilityKind },
+    history: { kind: Number(c.history.kind) as HistoryKind, depth: Number(c.history.depth) },
+    deadline: { period: durationFromC(c.deadline.period) },
+    liveliness: livelinessFromC(c.liveliness),
+    ownership: { kind: Number(c.ownership.kind) as OwnershipKind },
+    ownershipStrength: { value: Number(c.ownership_strength.value) },
+  };
+}
+
+/// The policies of a decoded `ZeroDdsDataReaderQos` that {@link DataReaderQos}
+/// carries (DDS 1.4 §2.2.2.1.1.2 get_qos, §2.2.2.5.2.16).
+export function dataReaderQosFromC(c: DecodedQos): DataReaderQos {
+  return {
+    reliability: reliabilityFromC(c.reliability),
+    durability: { kind: Number(c.durability.kind) as DurabilityKind },
+    history: { kind: Number(c.history.kind) as HistoryKind, depth: Number(c.history.depth) },
+    deadline: { period: durationFromC(c.deadline.period) },
+    liveliness: livelinessFromC(c.liveliness),
+    ownership: { kind: Number(c.ownership.kind) as OwnershipKind },
+  };
+}
+
+/// Runs a C API QoS getter on a zeroed buffer of `struct` and decodes what
+/// it wrote. The getter copies USER_DATA, TOPIC_DATA and GROUP_DATA into
+/// buffers the struct names and answers OUT_OF_RESOURCES with the length it
+/// needs for the first one that does not fit; each such one gets a buffer of
+/// that length and the getter runs again. Returns the status of the last call
+/// and, on success, the decoded struct.
+export function readQos(
+  struct: typeof N.DataWriterQosStruct,
+  get: (out: Buffer) => number,
+): { status: number; qos: DecodedQos | null } {
+  const buf = Buffer.alloc(koffi.sizeof(struct));
+  const held: unknown[] = [];
+  try {
+    for (let attempt = 0; ; attempt++) {
+      const status = get(buf);
+      if (status === N.ZeroDdsStatus.Ok) {
+        return { status, qos: koffi.decode(buf, struct) as DecodedQos };
+      }
+      if (status !== N.ZeroDdsStatus.OutOfResources || attempt >= 3) return { status, qos: null };
+      const c = koffi.decode(buf, struct) as DecodedQos;
+      let grown = false;
+      for (const field of ["user_data", "topic_data", "group_data"]) {
+        const len = Number(c[field].value_len);
+        if (c[field].value === null && len > 0) {
+          const p = koffi.alloc("uint8_t", len);
+          held.push(p);
+          c[field] = { value: p, value_len: len };
+          grown = true;
+        }
+      }
+      if (!grown) return { status, qos: null };
+      koffi.encode(buf, struct, c);
+    }
+  } finally {
+    for (const p of held) koffi.free(p);
+  }
 }

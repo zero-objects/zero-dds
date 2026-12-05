@@ -1074,3 +1074,77 @@ fn dds4ccm_7_4_1_a_listener_called_at_the_connection_may_use_the_connector() {
     connector.remove().unwrap();
     source.remove().unwrap();
 }
+
+/// §7.4.3: the profile "should contain all values for initializing DDS
+/// Entities". A DataWriter or DataReader of a topic for which it has no
+/// `datawriter_qos` / `datareader_qos` is created with
+/// `DATAWRITER_QOS_DEFAULT` / `DATAREADER_QOS_DEFAULT` (DDS 1.4
+/// §2.2.2.4.1.5, §2.2.2.5.2.5): the default of the Publisher or Subscriber
+/// it is placed in, with the HISTORY kind of the pattern (§7.3.3, KEEP_ALL
+/// for `DDS_Event`). A container of the profile is a value: the policies
+/// it names over the defaults of DDS.
+#[test]
+fn dds4ccm_7_4_3_an_endpoint_without_qos_in_the_profile_has_the_default_of_its_group() {
+    use zerodds_dcps::qos::HistoryKind;
+    use zerodds_qos::Duration;
+
+    let d = Deployment::new();
+    let deadline = Duration::from_secs(3);
+    let named = profile(
+        "<datawriter_qos>\
+           <reliability><kind>RELIABLE_RELIABILITY_QOS</kind></reliability>\
+         </datawriter_qos>\
+         <datareader_qos>\
+           <reliability><kind>RELIABLE_RELIABILITY_QOS</kind></reliability>\
+         </datareader_qos>",
+    );
+
+    let source = d.publisher();
+    let first = d.event("Dds4CcmDefaultFirst", "");
+    let first_writer = first.supplier(&source).unwrap();
+    let publisher = first_writer.dds_entity().get_publisher();
+    let mut writer_default = publisher.get_default_datawriter_qos();
+    writer_default.deadline.period = deadline;
+    publisher
+        .set_default_datawriter_qos(writer_default)
+        .unwrap();
+    let second = d.event("Dds4CcmDefaultSecond", "");
+    let second_writer = second.supplier(&source).unwrap();
+    let in_publisher = second_writer.dds_entity().get_publisher();
+    assert_eq!(
+        in_publisher.get_default_datawriter_qos().deadline.period,
+        deadline,
+        "the Publisher both writers are placed in"
+    );
+    let qos = second_writer.dds_entity().qos();
+    assert_eq!(qos.deadline.period, deadline);
+    assert_eq!(qos.history.kind, HistoryKind::KeepAll);
+    let third = d.event("Dds4CcmDefaultNamed", &named);
+    let named_writer = third.supplier(&source).unwrap();
+    let qos = named_writer.dds_entity().qos();
+    assert_eq!(qos.deadline.period, Duration::INFINITE);
+    assert_eq!(qos.history.kind, HistoryKind::KeepAll);
+
+    let sink = d.subscriber();
+    let first_port = DdsGet::<Track>::new();
+    first.pull_consumer(&sink, &first_port).unwrap();
+    let subscriber = first_port.dds_entity().unwrap().get_subscriber();
+    let mut reader_default = subscriber.get_default_datareader_qos();
+    reader_default.deadline.period = deadline;
+    subscriber
+        .set_default_datareader_qos(reader_default)
+        .unwrap();
+    let second_port = DdsGet::<Track>::new();
+    second.pull_consumer(&sink, &second_port).unwrap();
+    let qos = second_port.dds_entity().unwrap().qos();
+    assert_eq!(qos.deadline.period, deadline);
+    assert_eq!(qos.history.kind, HistoryKind::KeepAll);
+    let named_port = DdsGet::<Track>::new();
+    third.pull_consumer(&sink, &named_port).unwrap();
+    let qos = named_port.dds_entity().unwrap().qos();
+    assert_eq!(qos.deadline.period, Duration::INFINITE);
+
+    for connector in [first, second, third] {
+        connector.remove().unwrap();
+    }
+}

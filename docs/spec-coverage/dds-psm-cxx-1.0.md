@@ -1098,14 +1098,26 @@ DataWriterListener, mask: StatusKind []): DataWriter; delete_datawriter
 (a_datawriter: DataWriter): ReturnCode_t"
 
 **Repo:** `crates/cpp/include/dds/pub/DataWriter.hpp::DataWriter::DataWriter`,
-`crates/cpp/include/dds/pub/detail/DataWriterDelegate.hpp`
+`crates/cpp/include/dds/pub/detail/DataWriterDelegate.hpp`,
+`crates/cpp/include/zerodds/psm/endpoint_qos.hpp::{DataWriterQosPlaceholder, DATAWRITER_QOS_DEFAULT, DATAWRITER_QOS_USE_TOPIC_QOS}`
 
 **Tests:** `crates/cpp/tests/smoke_dds_psm.cpp::psmcxx_2_1_writer_reader_lifecycle`,
 `crates/cpp/tests/smoke_dds_psm.cpp::psmcxx_2_1_entities_are_created_with_qos_listener_and_mask`,
-`crates/cpp/tests/smoke_dds_psm.cpp::psmcxx_2_1_publisher_subscriber_datawriter_api`
+`crates/cpp/tests/smoke_dds_psm.cpp::psmcxx_2_1_publisher_subscriber_datawriter_api`,
+`crates/cpp/tests/smoke_dds_psm.cpp::dcps_2_2_2_4_1_5_endpoint_qos_placeholders_and_the_default`,
+`crates/cpp/CMakeLists.txt::dcps_2_2_2_4_1_5_the_default_endpoint_qos_takes_the_topic_qos_with_endpoint_qos_from_topic`
 
 **Status:** `done` — `DataWriter<T>(pub, topic[, qos[, listener, mask]])` erzeugt,
-`close()` oder die Zerstörung löscht.
+`close()` oder die Zerstörung löscht. Ohne QoS bekommt der Writer den Default des
+Publisher, mit `dcps.endpoint_qos_from_topic` diesen Default mit der Topic-QoS darüber
+(DDS 1.4 §2.2.2.4.1.5; die C-API löst NULL nach der Regel von `zerodds-dcps` auf).
+Zusätzlich, ohne Gegenstück in DDS-PSM-Cxx 1.0, nimmt der Konstruktor
+`zerodds::psm::DATAWRITER_QOS_DEFAULT` (wie ohne QoS) und
+`zerodds::psm::DATAWRITER_QOS_USE_TOPIC_QOS` (der Default mit der Topic-QoS darüber,
+unter beiden Einstellungen), optional mit Listener und Maske; die Platzhalter sind keine
+`DataWriterQos`. Der CTest-Lauf
+`dcps_2_2_2_4_1_5_the_default_endpoint_qos_takes_the_topic_qos_with_endpoint_qos_from_topic`
+führt den Test mit `ZERODDS_ENDPOINT_QOS_FROM_TOPIC=1` aus.
 
 ### §2.1 Publisher: lookup_datawriter
 
@@ -1214,12 +1226,20 @@ Publisher — "copy_from_topic_qos (inout: a_datawriter_qos: QosPolicy [],
 a_topic_qos: QosPolicy []): ReturnCode_t"
 
 **Repo:**
-`crates/cpp/include/dds/pub/qos/DataWriterQos.hpp::DataWriterQos::DataWriterQos`
+`crates/cpp/include/dds/pub/qos/DataWriterQos.hpp::{DataWriterQos, take_topic_qos}`
 
-**Tests:** `crates/cpp/tests/smoke_dds_psm.cpp::psmcxx_7_6_1_qos_composition`
+**Tests:** `crates/cpp/tests/smoke_dds_psm.cpp::psmcxx_7_6_1_qos_composition`,
+`crates/cpp/tests/smoke_dds_psm.cpp::xtypes_7_6_3_1_1_a_qos_from_a_topic_qos_takes_its_data_representation`,
+`crates/cpp/tests/smoke_dds_psm.cpp::dcps_2_2_2_4_1_5_endpoint_qos_placeholders_and_the_default`
 
 **Status:** `done` — `DataWriterQos(topic_qos)` baut die Writer-QoS aus der Topic-QoS
-(Konstruktor aus einer anderen QoS-Art); `psmcxx_7_6_1_qos_composition` prüft die Übernahme.
+(Konstruktor aus einer anderen QoS-Art), `dwqos = topic_qos` legt die Topic-QoS über eine
+vorhandene; `psmcxx_7_6_1_qos_composition` prüft die Übernahme. Beide nehmen
+DATA_REPRESENTATION wie `zerodds_pub_copy_from_topic_qos` und
+`DATAWRITER_QOS_USE_TOPIC_QOS`: das erste Element der Liste des Topic, eine leere Liste
+ist XCDR, eine ungesetzte Liste bleibt ungesetzt (DDS-XTypes 1.3 §7.6.3.1.1). Ein Writer
+mit `dwqos = pub.default_writer_qos(); dwqos = topic.qos();` hat die QoS eines Writer mit
+`DATAWRITER_QOS_USE_TOPIC_QOS`.
 
 ### §2.1 PublisherListener
 
@@ -1608,17 +1628,29 @@ a_listener: DataReaderListener, mask: StatusKind []): DataReader;
 delete_datareader (a_datareader: DataReader): ReturnCode_t"
 
 **Repo:** `crates/cpp/include/dds/sub/DataReader.hpp::DataReader::DataReader`,
-`crates/cpp/include/dds/sub/detail/DataReaderDelegate.hpp`
+`crates/cpp/include/dds/sub/TDataReader.hpp::TDataReader`,
+`crates/cpp/include/dds/sub/detail/DataReaderDelegate.hpp`,
+`crates/cpp/include/zerodds/psm/endpoint_qos.hpp::{DataReaderQosPlaceholder, DATAREADER_QOS_DEFAULT, DATAREADER_QOS_USE_TOPIC_QOS}`
 
 **Tests:** `crates/cpp/tests/smoke_dds_psm.cpp::psmcxx_2_1_writer_reader_lifecycle`,
 `crates/cpp/tests/smoke_dds_psm.cpp::psmcxx_2_1_entities_are_created_with_qos_listener_and_mask`,
 `crates/cpp/tests/smoke_dds_psm.cpp::psmcxx_2_1_publisher_subscriber_datawriter_api`,
-`crates/cpp/tests/smoke_dds_psm.cpp::psmcxx_2_1_contentfilteredtopic_lifecycle`
+`crates/cpp/tests/smoke_dds_psm.cpp::psmcxx_2_1_contentfilteredtopic_lifecycle`,
+`crates/cpp/tests/smoke_dds_psm.cpp::dcps_2_2_2_4_1_5_endpoint_qos_placeholders_and_the_default`,
+`crates/cpp/CMakeLists.txt::dcps_2_2_2_4_1_5_the_default_endpoint_qos_takes_the_topic_qos_with_endpoint_qos_from_topic`,
+`crates/cpp/tests/generated/CMakeLists.txt::dcps_b_2_a_multitopic_joins_two_generated_topics_for_a_data_reader`
 
 **Status:** `done` — `DataReader<T>(sub, topic_description[, qos[, listener, mask]])`
 erzeugt, `close()` oder die Zerstörung löscht. Eine ContentFilteredTopic als
 Beschreibung ist möglich; ein Filter auf Felder eines Typs ohne Typinformation
-(`ByteSeq`) wird abgelehnt, statt alle Samples ungefiltert durchzulassen.
+(`ByteSeq`) wird abgelehnt, statt alle Samples ungefiltert durchzulassen. Ohne QoS
+bekommt der Reader den Default des Subscriber, mit `dcps.endpoint_qos_from_topic` diesen
+Default mit der Topic-QoS darüber, auf einer ContentFilteredTopic der des verbundenen
+Topic (DDS 1.4 §2.2.2.5.2.5). Zusätzlich, ohne Gegenstück in DDS-PSM-Cxx 1.0, nimmt der
+Konstruktor `zerodds::psm::DATAREADER_QOS_DEFAULT` und
+`zerodds::psm::DATAREADER_QOS_USE_TOPIC_QOS`, für Topic, ContentFilteredTopic und
+MultiTopic; auf einer MultiTopic, die keine Topic-QoS hat, wirft
+`DATAREADER_QOS_USE_TOPIC_QOS` `dds::core::InvalidArgumentError`.
 
 ### §2.1 Subscriber: lookup_datareader
 
@@ -1721,9 +1753,14 @@ a_topic_qos: QosPolicy []): ReturnCode_t"
 **Repo:**
 `crates/cpp/include/dds/sub/qos/DataReaderQos.hpp::DataReaderQos::DataReaderQos`
 
-**Tests:** `crates/cpp/tests/smoke_dds_psm.cpp::psmcxx_7_6_1_qos_composition`
+**Tests:** `crates/cpp/tests/smoke_dds_psm.cpp::psmcxx_7_6_1_qos_composition`,
+`crates/cpp/tests/smoke_dds_psm.cpp::xtypes_7_6_3_1_1_a_qos_from_a_topic_qos_takes_its_data_representation`
 
-**Status:** `done` — `DataReaderQos(topic_qos)` baut die Reader-QoS aus der Topic-QoS.
+**Status:** `done` — `DataReaderQos(topic_qos)` baut die Reader-QoS aus der Topic-QoS,
+`drqos = topic_qos` legt sie über eine vorhandene. DATA_REPRESENTATION wie
+`zerodds_sub_copy_from_topic_qos` und `DATAREADER_QOS_USE_TOPIC_QOS`: die ganze Liste des
+Topic, eine leere Liste ist XCDR, eine ungesetzte bleibt ungesetzt (DDS-XTypes 1.3
+§7.6.3.1.1).
 
 ### §2.1 SubscriberListener: on_data_on_readers
 

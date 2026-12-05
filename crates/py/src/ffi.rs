@@ -36,9 +36,9 @@ use zerodds_dcps::sample::Sample;
 use zerodds_dcps::sample_info::{InstanceStateKind, SampleStateKind, ViewStateKind};
 use zerodds_dcps::serialized_type::{SerializedSample, SerializedTypeSupport};
 use zerodds_dcps::{
-    DataReader, DataReaderQos, DataWriter, DataWriterQos, DdsError, DomainParticipant,
-    DomainParticipantFactory, DomainParticipantQos, Publisher, PublisherQos, RawBytes, Subscriber,
-    SubscriberQos, Topic, TopicQos,
+    DataReader, DataReaderQos, DataWriter, DdsError, DomainParticipant, DomainParticipantFactory,
+    EndpointQosArg, PARTICIPANT_QOS_DEFAULT, PUBLISHER_QOS_DEFAULT, Publisher, RawBytes,
+    SUBSCRIBER_QOS_DEFAULT, Subscriber, Topic,
 };
 use zerodds_wire::{Endianness, Reader, Writer};
 
@@ -52,6 +52,16 @@ fn dds_err_to_py(e: DdsError) -> PyErr {
         DdsError::Timeout => PyTimeoutError::new_err("dds timeout"),
         other => PyRuntimeError::new_err(format!("{other:?}")),
     }
+}
+
+/// `dcps.endpoint_qos_from_topic` of the runtime of `participant`
+/// (`RuntimeConfig::endpoint_qos_from_topic`); `false` without a runtime,
+/// as for an offline participant.
+fn endpoint_qos_from_topic(participant: Option<DomainParticipant>) -> bool {
+    participant
+        .as_ref()
+        .and_then(DomainParticipant::runtime)
+        .is_some_and(|rt| rt.config.endpoint_qos_from_topic)
 }
 
 /// Converts a `Vec<Sample<RawBytes>>` into a Python `list[(bytes, SampleInfo)]`.
@@ -189,14 +199,14 @@ impl PyFactory {
     /// Offline participant (no UDP bind) — ideal for unit tests.
     fn create_participant_offline(&self, domain_id: i32) -> PyParticipant {
         let p = DomainParticipantFactory::instance()
-            .create_participant_offline(domain_id, DomainParticipantQos::default());
+            .create_participant_offline(domain_id, PARTICIPANT_QOS_DEFAULT);
         PyParticipant { inner: p }
     }
 
     /// Live participant with UDP + SPDP/SEDP.
     fn create_participant(&self, domain_id: i32) -> PyResult<PyParticipant> {
         let p = DomainParticipantFactory::instance()
-            .create_participant(domain_id, DomainParticipantQos::default())
+            .create_participant(domain_id, PARTICIPANT_QOS_DEFAULT)
             .map_err(dds_err_to_py)?;
         Ok(PyParticipant { inner: p })
     }
@@ -210,7 +220,7 @@ impl PyFactory {
                 .map_err(|e| PyRuntimeError::new_err(e.to_string()))?
         };
         let p = DomainParticipantFactory::instance()
-            .create_participant_with_config(domain_id, DomainParticipantQos::default(), cfg)
+            .create_participant_with_config(domain_id, PARTICIPANT_QOS_DEFAULT, cfg)
             .map_err(dds_err_to_py)?;
         Ok(PyParticipant { inner: p })
     }
@@ -220,6 +230,14 @@ impl PyFactory {
 // DomainParticipant
 // =============================================================================
 
+/// DomainParticipant (DDS 1.4 §2.2.2.2.1). The QoS argument of the
+/// `create_*_topic` methods (§2.2.2.2.1.5): `qos` omitted, `None` or
+/// `TOPIC_QOS_DEFAULT` is the default Topic QoS the participant holds
+/// (`set_default_topic_qos`); a `TopicQos` is taken as it is. A topic of
+/// that name and type the participant has already is returned with the QoS
+/// it has. Publishers and subscribers are created with
+/// `PUBLISHER_QOS_DEFAULT` / `SUBSCRIBER_QOS_DEFAULT`: the binding has no
+/// `PublisherQos` or `SubscriberQos` class.
 #[pyclass(name = "DomainParticipant", module = "zerodds_py")]
 struct PyParticipant {
     inner: DomainParticipant,
@@ -227,6 +245,10 @@ struct PyParticipant {
 
 #[pymethods]
 impl PyParticipant {
+    /// A topic of a type from a generated `TopicDescriptor` (CompleteTypeObject,
+    /// key, extensibility); `qos` as for `create_bytes_topic`.
+    #[pyo3(signature = (name, type_name, type_objects, keyed, extensibility, representation, qos=None))]
+    #[allow(clippy::too_many_arguments)]
     fn create_descriptor_topic(
         &self,
         name: &str,
@@ -235,7 +257,9 @@ impl PyParticipant {
         keyed: bool,
         extensibility: u8,
         representation: u8,
+        qos: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<PyDescriptorTopic> {
+        let qos = crate::qos::topic_qos_arg(qos)?;
         if !matches!(representation, 0 | 2) {
             return Err(pyo3::exceptions::PyValueError::new_err(
                 "representation must be DDS 0 or 2",
@@ -254,7 +278,7 @@ impl PyParticipant {
         .map_err(pyo3::exceptions::PyValueError::new_err)?;
         let inner = self
             .inner
-            .create_serialized_topic(name, TopicQos::default(), Arc::clone(&support))
+            .create_serialized_topic(name, qos, Arc::clone(&support))
             .map_err(dds_err_to_py)?;
         Ok(PyDescriptorTopic {
             inner,
@@ -279,20 +303,30 @@ impl PyParticipant {
 
     /// Bytes topic (type name `zerodds::RawBytes`). For untyped
     /// payload transfer.
-    fn create_bytes_topic(&self, name: &str) -> PyResult<PyBytesTopic> {
+    #[pyo3(signature = (name, qos=None))]
+    fn create_bytes_topic(
+        &self,
+        name: &str,
+        qos: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<PyBytesTopic> {
         let topic = self
             .inner
-            .create_topic::<RawBytes>(name, TopicQos::default())
+            .create_topic::<RawBytes>(name, crate::qos::topic_qos_arg(qos)?)
             .map_err(dds_err_to_py)?;
         Ok(PyBytesTopic { inner: topic })
     }
 
     /// ShapesDemo topic (type name `ShapeType`). For interop tests
     /// against Cyclone/Fast-DDS ShapesDemo.
-    fn create_shape_topic(&self, name: &str) -> PyResult<PyShapeTopic> {
+    #[pyo3(signature = (name, qos=None))]
+    fn create_shape_topic(
+        &self,
+        name: &str,
+        qos: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<PyShapeTopic> {
         let topic = self
             .inner
-            .create_topic::<ShapeType>(name, TopicQos::default())
+            .create_topic::<ShapeType>(name, crate::qos::topic_qos_arg(qos)?)
             .map_err(dds_err_to_py)?;
         Ok(PyShapeTopic { inner: topic })
     }
@@ -300,23 +334,47 @@ impl PyParticipant {
     /// Keyed conformance topic (`conformance::Reading`, keyed by `id`).
     /// For behavioral keyed-lifecycle demonstration (dispose/unregister +
     /// `take_with_info` instance_state).
-    fn create_keyed_topic(&self, name: &str) -> PyResult<PyKeyedTopic> {
+    #[pyo3(signature = (name, qos=None))]
+    fn create_keyed_topic(
+        &self,
+        name: &str,
+        qos: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<PyKeyedTopic> {
         let topic = self
             .inner
-            .create_topic::<KeyedReading>(name, TopicQos::default())
+            .create_topic::<KeyedReading>(name, crate::qos::topic_qos_arg(qos)?)
             .map_err(dds_err_to_py)?;
         Ok(PyKeyedTopic { inner: topic })
     }
 
+    /// DDS 1.4 §2.2.2.2.1.24 `set_default_topic_qos`: the QoS a topic
+    /// created with `TOPIC_QOS_DEFAULT` (or without QoS) gets.
+    /// `TOPIC_QOS_DEFAULT` resets it to the DDS default. Raises
+    /// `RuntimeError` for an inconsistent QoS.
+    fn set_default_topic_qos(&self, qos: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.inner
+            .set_default_topic_qos(crate::qos::topic_qos_arg(Some(qos))?)
+            .map_err(dds_err_to_py)
+    }
+
+    /// DDS 1.4 §2.2.2.2.1.25 `get_default_topic_qos`: a copy.
+    fn get_default_topic_qos(&self) -> crate::qos::PyTopicQos {
+        crate::qos::PyTopicQos::from_qos(self.inner.get_default_topic_qos())
+    }
+
+    /// `create_publisher` with `PUBLISHER_QOS_DEFAULT` (DDS 1.4
+    /// §2.2.2.2.1.5).
     fn create_publisher(&self) -> PyPublisher {
         PyPublisher {
-            inner: Arc::new(self.inner.create_publisher(PublisherQos::default())),
+            inner: Arc::new(self.inner.create_publisher(PUBLISHER_QOS_DEFAULT)),
         }
     }
 
+    /// `create_subscriber` with `SUBSCRIBER_QOS_DEFAULT` (DDS 1.4
+    /// §2.2.2.2.1.7).
     fn create_subscriber(&self) -> PySubscriber {
         PySubscriber {
-            inner: Arc::new(self.inner.create_subscriber(SubscriberQos::default())),
+            inner: Arc::new(self.inner.create_subscriber(SUBSCRIBER_QOS_DEFAULT)),
         }
     }
 
@@ -449,6 +507,10 @@ struct PyBytesTopic {
 
 #[pymethods]
 impl PyBytesTopic {
+    /// DDS 1.4 §2.2.2.1.1.2 `get_qos`: the QoS the topic has, a copy.
+    fn get_qos(&self) -> crate::qos::PyTopicQos {
+        crate::qos::PyTopicQos::from_qos(self.inner.qos())
+    }
     #[getter]
     fn name(&self) -> String {
         self.inner.name().to_string()
@@ -466,6 +528,10 @@ struct PyShapeTopic {
 
 #[pymethods]
 impl PyShapeTopic {
+    /// DDS 1.4 §2.2.2.1.1.2 `get_qos`: the QoS the topic has, a copy.
+    fn get_qos(&self) -> crate::qos::PyTopicQos {
+        crate::qos::PyTopicQos::from_qos(self.inner.qos())
+    }
     #[getter]
     fn name(&self) -> String {
         self.inner.name().to_string()
@@ -480,6 +546,13 @@ impl PyShapeTopic {
 // Publisher + Subscriber
 // =============================================================================
 
+/// Publisher (DDS 1.4 §2.2.2.4.1). The QoS argument of the
+/// `create_*_writer` methods (§2.2.2.4.1.5): `qos` omitted or `None` is
+/// `DATAWRITER_QOS_DEFAULT`, the default this Publisher holds
+/// (`set_default_datawriter_qos`); `DATAWRITER_QOS_USE_TOPIC_QOS` that
+/// default with the Topic QoS copied over it; a `DataWriterQos` is taken as
+/// it is. With the runtime setting `dcps.endpoint_qos_from_topic` the
+/// default takes the Topic QoS as `DATAWRITER_QOS_USE_TOPIC_QOS` does.
 #[pyclass(name = "Publisher", module = "zerodds_py")]
 struct PyPublisher {
     inner: Arc<Publisher>,
@@ -487,11 +560,22 @@ struct PyPublisher {
 
 #[pymethods]
 impl PyPublisher {
-    fn create_descriptor_writer(&self, topic: &PyDescriptorTopic) -> PyResult<PyDescriptorWriter> {
-        let qos = DataWriterQos {
-            data_representation: Some(vec![i16::from(topic.representation)]),
-            ..DataWriterQos::default()
-        };
+    /// A writer of a type from a generated `TopicDescriptor`. Its
+    /// DATA_REPRESENTATION is the one representation the descriptor's codec
+    /// implements (XCDR1 or XCDR2), over every QoS argument; the other
+    /// policies are those of the argument.
+    #[pyo3(signature = (topic, qos=None))]
+    fn create_descriptor_writer(
+        &self,
+        topic: &PyDescriptorTopic,
+        qos: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<PyDescriptorWriter> {
+        let mut qos = crate::qos::writer_qos_arg(qos)?.resolve(
+            || self.inner.get_default_datawriter_qos(),
+            || topic.inner.qos(),
+            endpoint_qos_from_topic(self.inner.get_participant()),
+        );
+        qos.data_representation = Some(vec![i16::from(topic.representation)]);
         let inner = Arc::new(
             self.inner
                 .create_datawriter(&topic.inner, qos)
@@ -503,53 +587,63 @@ impl PyPublisher {
             representation: topic.representation,
         })
     }
-    fn create_bytes_writer(&self, topic: &PyBytesTopic) -> PyResult<PyBytesWriter> {
+
+    #[pyo3(signature = (topic, qos=None))]
+    fn create_bytes_writer(
+        &self,
+        topic: &PyBytesTopic,
+        qos: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<PyBytesWriter> {
         let w = self
             .inner
-            .create_datawriter::<RawBytes>(&topic.inner, DataWriterQos::default())
+            .create_datawriter::<RawBytes>(&topic.inner, crate::qos::writer_qos_arg(qos)?)
             .map_err(dds_err_to_py)?;
         Ok(PyBytesWriter { inner: Arc::new(w) })
     }
 
-    fn create_shape_writer(&self, topic: &PyShapeTopic) -> PyResult<PyShapeWriter> {
+    #[pyo3(signature = (topic, qos=None))]
+    fn create_shape_writer(
+        &self,
+        topic: &PyShapeTopic,
+        qos: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<PyShapeWriter> {
         let w = self
             .inner
-            .create_datawriter::<ShapeType>(&topic.inner, DataWriterQos::default())
+            .create_datawriter::<ShapeType>(&topic.inner, crate::qos::writer_qos_arg(qos)?)
             .map_err(dds_err_to_py)?;
         Ok(PyShapeWriter { inner: Arc::new(w) })
     }
 
-    /// §6.2 — explicit QoS selection. Spec: DDS 1.4 §2.2.2.4.1.5.
+    /// §6.2 — explicit QoS selection: a `DataWriterQos`,
+    /// `DATAWRITER_QOS_DEFAULT` or `DATAWRITER_QOS_USE_TOPIC_QOS`. Spec:
+    /// DDS 1.4 §2.2.2.4.1.5.
     fn create_bytes_writer_with_qos(
         &self,
         topic: &PyBytesTopic,
-        qos: &crate::qos::PyDataWriterQos,
+        qos: &Bound<'_, PyAny>,
     ) -> PyResult<PyBytesWriter> {
-        let w = self
-            .inner
-            .create_datawriter::<RawBytes>(&topic.inner, qos.cloned_inner())
-            .map_err(dds_err_to_py)?;
-        Ok(PyBytesWriter { inner: Arc::new(w) })
+        self.create_bytes_writer(topic, Some(qos))
     }
 
     /// §6.2 — explicit QoS selection for ShapeType topics.
     fn create_shape_writer_with_qos(
         &self,
         topic: &PyShapeTopic,
-        qos: &crate::qos::PyDataWriterQos,
+        qos: &Bound<'_, PyAny>,
     ) -> PyResult<PyShapeWriter> {
-        let w = self
-            .inner
-            .create_datawriter::<ShapeType>(&topic.inner, qos.cloned_inner())
-            .map_err(dds_err_to_py)?;
-        Ok(PyShapeWriter { inner: Arc::new(w) })
+        self.create_shape_writer(topic, Some(qos))
     }
 
     /// Keyed conformance writer (`conformance::Reading`).
-    fn create_keyed_writer(&self, topic: &PyKeyedTopic) -> PyResult<PyKeyedWriter> {
+    #[pyo3(signature = (topic, qos=None))]
+    fn create_keyed_writer(
+        &self,
+        topic: &PyKeyedTopic,
+        qos: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<PyKeyedWriter> {
         let w = self
             .inner
-            .create_datawriter::<KeyedReading>(&topic.inner, DataWriterQos::default())
+            .create_datawriter::<KeyedReading>(&topic.inner, crate::qos::writer_qos_arg(qos)?)
             .map_err(dds_err_to_py)?;
         Ok(PyKeyedWriter { inner: Arc::new(w) })
     }
@@ -558,16 +652,34 @@ impl PyPublisher {
     fn create_keyed_writer_with_qos(
         &self,
         topic: &PyKeyedTopic,
-        qos: &crate::qos::PyDataWriterQos,
+        qos: &Bound<'_, PyAny>,
     ) -> PyResult<PyKeyedWriter> {
-        let w = self
-            .inner
-            .create_datawriter::<KeyedReading>(&topic.inner, qos.cloned_inner())
-            .map_err(dds_err_to_py)?;
-        Ok(PyKeyedWriter { inner: Arc::new(w) })
+        self.create_keyed_writer(topic, Some(qos))
+    }
+
+    /// DDS 1.4 §2.2.2.4.1.15 `set_default_datawriter_qos`: the QoS a
+    /// writer created with `DATAWRITER_QOS_DEFAULT` (or without QoS) gets.
+    /// `DATAWRITER_QOS_DEFAULT` resets it to the DDS default. Raises
+    /// `RuntimeError` for an inconsistent QoS, `ValueError` for
+    /// `DATAWRITER_QOS_USE_TOPIC_QOS`.
+    fn set_default_datawriter_qos(&self, qos: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.inner
+            .set_default_datawriter_qos(crate::qos::writer_default_arg(qos)?)
+            .map_err(dds_err_to_py)
+    }
+
+    /// DDS 1.4 §2.2.2.4.1.16 `get_default_datawriter_qos`: a copy.
+    fn get_default_datawriter_qos(&self) -> crate::qos::PyDataWriterQos {
+        crate::qos::PyDataWriterQos::from_qos(self.inner.get_default_datawriter_qos())
     }
 }
 
+/// Subscriber (DDS 1.4 §2.2.2.5.2). The QoS argument of the
+/// `create_*_reader` methods (§2.2.2.5.2.5), as for `Publisher`: `qos`
+/// omitted or `None` is `DATAREADER_QOS_DEFAULT`,
+/// `DATAREADER_QOS_USE_TOPIC_QOS` the default with the Topic QoS copied over
+/// it, a `DataReaderQos` that value. For a reader of a
+/// `BytesContentFilteredTopic` the Topic is its related topic.
 #[pyclass(name = "Subscriber", module = "zerodds_py")]
 struct PySubscriber {
     inner: Arc<Subscriber>,
@@ -575,11 +687,21 @@ struct PySubscriber {
 
 #[pymethods]
 impl PySubscriber {
-    fn create_descriptor_reader(&self, topic: &PyDescriptorTopic) -> PyResult<PyDescriptorReader> {
-        let qos = DataReaderQos {
-            data_representation: Some(vec![i16::from(topic.representation)]),
-            ..DataReaderQos::default()
-        };
+    /// A reader of a type from a generated `TopicDescriptor`; its
+    /// DATA_REPRESENTATION is the descriptor's, as for
+    /// `Publisher.create_descriptor_writer`.
+    #[pyo3(signature = (topic, qos=None))]
+    fn create_descriptor_reader(
+        &self,
+        topic: &PyDescriptorTopic,
+        qos: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<PyDescriptorReader> {
+        let mut qos = crate::qos::reader_qos_arg(qos)?.resolve(
+            || self.inner.get_default_datareader_qos(),
+            || topic.inner.qos(),
+            endpoint_qos_from_topic(self.inner.get_participant()),
+        );
+        qos.data_representation = Some(vec![i16::from(topic.representation)]);
         let inner = Arc::new(
             self.inner
                 .create_datareader(&topic.inner, qos)
@@ -591,73 +713,85 @@ impl PySubscriber {
             representation: topic.representation,
         })
     }
-    fn create_bytes_reader(&self, topic: &PyBytesTopic) -> PyResult<PyBytesReader> {
+
+    #[pyo3(signature = (topic, qos=None))]
+    fn create_bytes_reader(
+        &self,
+        topic: &PyBytesTopic,
+        qos: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<PyBytesReader> {
         let r = self
             .inner
-            .create_datareader::<RawBytes>(&topic.inner, DataReaderQos::default())
+            .create_datareader::<RawBytes>(&topic.inner, crate::qos::reader_qos_arg(qos)?)
             .map_err(dds_err_to_py)?;
         Ok(PyBytesReader { inner: Arc::new(r) })
     }
 
-    fn create_shape_reader(&self, topic: &PyShapeTopic) -> PyResult<PyShapeReader> {
+    #[pyo3(signature = (topic, qos=None))]
+    fn create_shape_reader(
+        &self,
+        topic: &PyShapeTopic,
+        qos: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<PyShapeReader> {
         let r = self
             .inner
-            .create_datareader::<ShapeType>(&topic.inner, DataReaderQos::default())
+            .create_datareader::<ShapeType>(&topic.inner, crate::qos::reader_qos_arg(qos)?)
             .map_err(dds_err_to_py)?;
         Ok(PyShapeReader { inner: Arc::new(r) })
     }
 
-    /// §6.2 — explicit QoS selection. Spec: DDS 1.4 §2.2.2.5.1.5.
+    /// §6.2 — explicit QoS selection: a `DataReaderQos`,
+    /// `DATAREADER_QOS_DEFAULT` or `DATAREADER_QOS_USE_TOPIC_QOS`. Spec:
+    /// DDS 1.4 §2.2.2.5.2.5.
     fn create_bytes_reader_with_qos(
         &self,
         topic: &PyBytesTopic,
-        qos: &crate::qos::PyDataReaderQos,
+        qos: &Bound<'_, PyAny>,
     ) -> PyResult<PyBytesReader> {
-        let r = self
-            .inner
-            .create_datareader::<RawBytes>(&topic.inner, qos.cloned_inner())
-            .map_err(dds_err_to_py)?;
-        Ok(PyBytesReader { inner: Arc::new(r) })
+        self.create_bytes_reader(topic, Some(qos))
     }
 
     /// §6.2 — explicit QoS selection for ShapeType topics.
     fn create_shape_reader_with_qos(
         &self,
         topic: &PyShapeTopic,
-        qos: &crate::qos::PyDataReaderQos,
+        qos: &Bound<'_, PyAny>,
     ) -> PyResult<PyShapeReader> {
-        let r = self
-            .inner
-            .create_datareader::<ShapeType>(&topic.inner, qos.cloned_inner())
-            .map_err(dds_err_to_py)?;
-        Ok(PyShapeReader { inner: Arc::new(r) })
+        self.create_shape_reader(topic, Some(qos))
     }
 
     /// Spec §2.2.2.5.4 — creates a DataReader on a
     /// `BytesContentFilteredTopic`. The reader applies the topic's Python
     /// predicate to every sample in `take()`/`read()`; samples for which
     /// the predicate returns `False` are discarded.
+    #[pyo3(signature = (cft, qos=None))]
     fn create_bytes_reader_cft(
         &self,
         cft: &PyBytesContentFilteredTopic,
+        qos: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<PyBytesReader> {
-        self.create_bytes_reader_cft_with_qos_impl(cft, DataReaderQos::default())
+        self.create_bytes_reader_cft_with_qos_impl(cft, crate::qos::reader_qos_arg(qos)?)
     }
 
-    /// As `create_bytes_reader_cft`, with explicit DataReaderQos.
+    /// As `create_bytes_reader_cft`, with an explicit QoS argument.
     fn create_bytes_reader_cft_with_qos(
         &self,
         cft: &PyBytesContentFilteredTopic,
-        qos: &crate::qos::PyDataReaderQos,
+        qos: &Bound<'_, PyAny>,
     ) -> PyResult<PyBytesReader> {
-        self.create_bytes_reader_cft_with_qos_impl(cft, qos.cloned_inner())
+        self.create_bytes_reader_cft(cft, Some(qos))
     }
 
     /// Keyed conformance reader (`conformance::Reading`).
-    fn create_keyed_reader(&self, topic: &PyKeyedTopic) -> PyResult<PyKeyedReader> {
+    #[pyo3(signature = (topic, qos=None))]
+    fn create_keyed_reader(
+        &self,
+        topic: &PyKeyedTopic,
+        qos: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<PyKeyedReader> {
         let r = self
             .inner
-            .create_datareader::<KeyedReading>(&topic.inner, DataReaderQos::default())
+            .create_datareader::<KeyedReading>(&topic.inner, crate::qos::reader_qos_arg(qos)?)
             .map_err(dds_err_to_py)?;
         Ok(PyKeyedReader { inner: Arc::new(r) })
     }
@@ -666,13 +800,22 @@ impl PySubscriber {
     fn create_keyed_reader_with_qos(
         &self,
         topic: &PyKeyedTopic,
-        qos: &crate::qos::PyDataReaderQos,
+        qos: &Bound<'_, PyAny>,
     ) -> PyResult<PyKeyedReader> {
-        let r = self
-            .inner
-            .create_datareader::<KeyedReading>(&topic.inner, qos.cloned_inner())
-            .map_err(dds_err_to_py)?;
-        Ok(PyKeyedReader { inner: Arc::new(r) })
+        self.create_keyed_reader(topic, Some(qos))
+    }
+
+    /// DDS 1.4 §2.2.2.5.2.15 `set_default_datareader_qos`, as
+    /// `Publisher.set_default_datawriter_qos`.
+    fn set_default_datareader_qos(&self, qos: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.inner
+            .set_default_datareader_qos(crate::qos::reader_default_arg(qos)?)
+            .map_err(dds_err_to_py)
+    }
+
+    /// DDS 1.4 §2.2.2.5.2.16 `get_default_datareader_qos`: a copy.
+    fn get_default_datareader_qos(&self) -> crate::qos::PyDataReaderQos {
+        crate::qos::PyDataReaderQos::from_qos(self.inner.get_default_datareader_qos())
     }
 }
 
@@ -680,12 +823,14 @@ impl PySubscriber {
     fn create_bytes_reader_cft_with_qos_impl(
         &self,
         cft: &PyBytesContentFilteredTopic,
-        qos: DataReaderQos,
+        qos: EndpointQosArg<DataReaderQos>,
     ) -> PyResult<PyBytesReader> {
         // Clone the Python predicate into the filter closure. The closure
         // re-acquires the GIL on each sample (it runs on the take path,
         // where the GIL was released via `py.detach`).
         let predicate: Py<PyAny> = Python::attach(|py| cft.predicate.clone_ref(py));
+        // The Topic of the QoS argument is the related topic (DDS 1.4
+        // §2.2.2.5.2.5): the reader reads it, with the filter of its own.
         let r = self
             .inner
             .create_datareader::<RawBytes>(&cft.related, qos)
@@ -716,6 +861,10 @@ struct PyBytesWriter {
 
 #[pymethods]
 impl PyBytesWriter {
+    /// DDS 1.4 §2.2.2.1.1.2 `get_qos`: the QoS the writer has, a copy.
+    fn get_qos(&self) -> crate::qos::PyDataWriterQos {
+        crate::qos::PyDataWriterQos::from_qos(self.inner.qos())
+    }
     /// Writes bytes as a sample. The GIL is released during the send.
     fn write(&self, py: Python<'_>, data: &[u8]) -> PyResult<()> {
         let sample = RawBytes::new(data.to_vec());
@@ -844,6 +993,10 @@ struct PyDescriptorTopic {
 
 #[pymethods]
 impl PyDescriptorTopic {
+    /// DDS 1.4 §2.2.2.1.1.2 `get_qos`: the QoS the topic has, a copy.
+    fn get_qos(&self) -> crate::qos::PyTopicQos {
+        crate::qos::PyTopicQos::from_qos(self.inner.qos())
+    }
     #[getter]
     fn type_name(&self) -> &str {
         self.inner.type_name()
@@ -937,6 +1090,10 @@ fn descriptor_timeout(seconds: f64) -> PyResult<Duration> {
 
 #[pymethods]
 impl PyDescriptorWriter {
+    /// DDS 1.4 §2.2.2.1.1.2 `get_qos`: the QoS the writer has, a copy.
+    fn get_qos(&self) -> crate::qos::PyDataWriterQos {
+        crate::qos::PyDataWriterQos::from_qos(self.inner.qos())
+    }
     fn write(&self, py: Python<'_>, body: &[u8]) -> PyResult<()> {
         let sample = self
             .support
@@ -1024,6 +1181,10 @@ struct PyDescriptorReader {
 
 #[pymethods]
 impl PyDescriptorReader {
+    /// DDS 1.4 §2.2.2.1.1.2 `get_qos`: the QoS the reader has, a copy.
+    fn get_qos(&self) -> crate::qos::PyDataReaderQos {
+        crate::qos::PyDataReaderQos::from_qos(self.inner.qos())
+    }
     fn take_with_info<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
         let samples = py
             .detach(|| self.inner.take_with_info())
@@ -1084,6 +1245,10 @@ struct PyBytesReader {
 
 #[pymethods]
 impl PyBytesReader {
+    /// DDS 1.4 §2.2.2.1.1.2 `get_qos`: the QoS the reader has, a copy.
+    fn get_qos(&self) -> crate::qos::PyDataReaderQos {
+        crate::qos::PyDataReaderQos::from_qos(self.inner.qos())
+    }
     /// Takes all available samples as `list[bytes]`.
     fn take<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
         let reader = Arc::clone(&self.inner);
@@ -1263,6 +1428,10 @@ struct PyShapeWriter {
 
 #[pymethods]
 impl PyShapeWriter {
+    /// DDS 1.4 §2.2.2.1.1.2 `get_qos`: the QoS the writer has, a copy.
+    fn get_qos(&self) -> crate::qos::PyDataWriterQos {
+        crate::qos::PyDataWriterQos::from_qos(self.inner.qos())
+    }
     fn write(&self, py: Python<'_>, shape: &PyShape) -> PyResult<()> {
         let sample: ShapeType = shape.into();
         let writer = Arc::clone(&self.inner);
@@ -1357,6 +1526,10 @@ struct PyShapeReader {
 
 #[pymethods]
 impl PyShapeReader {
+    /// DDS 1.4 §2.2.2.1.1.2 `get_qos`: the QoS the reader has, a copy.
+    fn get_qos(&self) -> crate::qos::PyDataReaderQos {
+        crate::qos::PyDataReaderQos::from_qos(self.inner.qos())
+    }
     fn take<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
         let reader = Arc::clone(&self.inner);
         let samples = py.detach(|| reader.take()).map_err(dds_err_to_py)?;
@@ -1637,6 +1810,10 @@ struct PyKeyedTopic {
 
 #[pymethods]
 impl PyKeyedTopic {
+    /// DDS 1.4 §2.2.2.1.1.2 `get_qos`: the QoS the topic has, a copy.
+    fn get_qos(&self) -> crate::qos::PyTopicQos {
+        crate::qos::PyTopicQos::from_qos(self.inner.qos())
+    }
     #[getter]
     fn name(&self) -> String {
         self.inner.name().to_string()
@@ -1654,6 +1831,10 @@ struct PyKeyedWriter {
 
 #[pymethods]
 impl PyKeyedWriter {
+    /// DDS 1.4 §2.2.2.1.1.2 `get_qos`: the QoS the writer has, a copy.
+    fn get_qos(&self) -> crate::qos::PyDataWriterQos {
+        crate::qos::PyDataWriterQos::from_qos(self.inner.qos())
+    }
     fn write(&self, py: Python<'_>, sample: &PyKeyedReading) -> PyResult<()> {
         let s: KeyedReading = sample.into();
         let writer = Arc::clone(&self.inner);
@@ -1737,6 +1918,10 @@ struct PyKeyedReader {
 
 #[pymethods]
 impl PyKeyedReader {
+    /// DDS 1.4 §2.2.2.1.1.2 `get_qos`: the QoS the reader has, a copy.
+    fn get_qos(&self) -> crate::qos::PyDataReaderQos {
+        crate::qos::PyDataReaderQos::from_qos(self.inner.qos())
+    }
     /// `take_with_info` — returns `list[(KeyedReading, SampleInfo)]`.
     /// `info.instance_state` reflects the per-key lifecycle:
     /// `Alive` / `NotAliveDisposed` / `NotAliveNoWriters`.
@@ -1891,6 +2076,12 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyWaitSet>()?;
     m.add_class::<crate::qos::PyDataWriterQos>()?;
     m.add_class::<crate::qos::PyDataReaderQos>()?;
+    m.add_class::<crate::qos::PyTopicQos>()?;
+    m.add_class::<crate::qos::PyQosPlaceholder>()?;
+    // DDS 1.4 §2.3.3 — TOPIC_QOS_DEFAULT, DATAWRITER_QOS_DEFAULT,
+    // DATAWRITER_QOS_USE_TOPIC_QOS, DATAREADER_QOS_DEFAULT,
+    // DATAREADER_QOS_USE_TOPIC_QOS.
+    crate::qos::add_placeholders(m)?;
     m.add_class::<crate::listener::PyDataWriterListener>()?;
     m.add_class::<crate::listener::PyDataReaderListener>()?;
     m.add_class::<crate::conditions::PyReadCondition>()?;

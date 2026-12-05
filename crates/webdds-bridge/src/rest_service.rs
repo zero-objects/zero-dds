@@ -336,7 +336,7 @@ fn route_to_outcome(
             publisher,
         } => {
             let topic = body_text_field(body, "topic_name").unwrap_or_default();
-            Outcome::Backend(gw.create_data_writer(app, participant, publisher, &topic))
+            Outcome::Backend(gw.create_data_writer(app, participant, publisher, &topic, body))
         }
         RestRoute::UpdateDataWriter {
             app,
@@ -364,7 +364,7 @@ fn route_to_outcome(
             subscriber,
         } => {
             let topic = body_text_field(body, "topic_name").unwrap_or_default();
-            Outcome::Backend(gw.create_data_reader(app, participant, subscriber, &topic))
+            Outcome::Backend(gw.create_data_reader(app, participant, subscriber, &topic, body))
         }
         RestRoute::UpdateDataReader {
             app,

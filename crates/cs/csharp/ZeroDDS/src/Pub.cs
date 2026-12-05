@@ -16,7 +16,6 @@ public sealed class Publisher : IDisposable
 {
     private IntPtr _handle;
     private readonly IntPtr _participant;
-    private readonly System.Collections.Generic.List<string> _partition = new();
     private bool _disposed;
 
     /// <summary>Constructs via a Participant.</summary>
@@ -27,11 +26,14 @@ public sealed class Publisher : IDisposable
         if (_handle == IntPtr.Zero) throw new DdsError("Publisher::create failed");
     }
 
-    /// <summary>Constructs with explicit QoS (Spec §2.2.2.2.1.6).</summary>
+    /// <summary>
+    /// Constructs with explicit QoS (Spec §2.2.2.2.1.6). Its PARTITION
+    /// (§2.2.3.13) is the Publisher's: the C API announces a writer that names
+    /// no partition of its own in the Publisher's partitions.
+    /// </summary>
     public Publisher(DomainParticipant dp, ZeroDDS.Qos.PublisherQos qos)
     {
         _participant = dp.Handle;
-        if (qos.Partition?.Names is { Count: > 0 }) _partition.AddRange(qos.Partition.Names);
         using var scope = new ZeroDDS.QosBridge.NativeQosScope();
         var native = ZeroDDS.QosBridge.QosBridge.ToNative(qos, scope);
         unsafe { _handle = Native.DpCreatePublisher(_participant, (IntPtr)(&native)); }
@@ -42,10 +44,40 @@ public sealed class Publisher : IDisposable
     public IntPtr Handle => _handle;
 
     /// <summary>
-    /// The PARTITION names this Publisher was created with (Spec §2.2.3.10).
-    /// Writers created on it inherit these names unless they set their own.
+    /// The default DataWriter QoS (Spec §2.2.2.4.1.16
+    /// <c>get_default_datawriter_qos</c>): what a DataWriter created without a
+    /// QoS or with <see cref="ZeroDDS.Qos.DataWriterQosPlaceholder.Default"/>
+    /// starts from.
     /// </summary>
-    internal System.Collections.Generic.IReadOnlyList<string> PartitionNames => _partition;
+    public ZeroDDS.Qos.DataWriterQos GetDefaultDataWriterQos() =>
+        ZeroDDS.QosBridge.QosBridge.ReadDataWriterQos(
+            p => Native.PubGetDefaultDatawriterQos(_handle, p), "Publisher::GetDefaultDataWriterQos");
+
+    /// <summary>
+    /// Sets the default DataWriter QoS (Spec §2.2.2.4.1.15
+    /// <c>set_default_datawriter_qos</c>); writers created afterwards without
+    /// a QoS of their own start from it.
+    /// </summary>
+    public void SetDefaultDataWriterQos(ZeroDDS.Qos.DataWriterQos qos)
+    {
+        using var scope = new ZeroDDS.QosBridge.NativeQosScope();
+        var native = ZeroDDS.QosBridge.QosBridge.ToNative(qos, scope);
+        unsafe
+        {
+            StatusCheck.Check(Native.PubSetDefaultDatawriterQos(_handle, (IntPtr)(&native)),
+                "Publisher::SetDefaultDataWriterQos");
+        }
+    }
+
+    /// <summary>
+    /// <see cref="ZeroDDS.Qos.DataWriterQosPlaceholder.Default"/> sets the
+    /// default back to the initial DataWriter QoS (Spec §2.2.2.4.1.15);
+    /// <see cref="ZeroDDS.Qos.DataWriterQosPlaceholder.UseTopicQos"/> names no
+    /// QoS without a Topic and is refused (<see cref="InvalidArgumentException"/>).
+    /// </summary>
+    public void SetDefaultDataWriterQos(ZeroDDS.Qos.DataWriterQosPlaceholder qos) =>
+        StatusCheck.Check(Native.PubSetDefaultDatawriterQos(_handle, qos.Address),
+            "Publisher::SetDefaultDataWriterQos(" + qos + ")");
 
     /// <summary>Suspend.</summary>
     public void Suspend() =>
@@ -80,42 +112,49 @@ public sealed class DataWriter<T> : IDisposable
     private readonly ITopicTraits<T> _traits;
     private bool _disposed;
 
-    /// <summary>Constructs via Pub + Topic.</summary>
+    /// <summary>
+    /// Constructs with no QoS: DATAWRITER_QOS_DEFAULT (Spec §2.2.2.4.1.5), as
+    /// <see cref="DataWriter{T}(Publisher, Topic{T}, ZeroDDS.Qos.DataWriterQosPlaceholder)"/>
+    /// with <see cref="ZeroDDS.Qos.DataWriterQosPlaceholder.Default"/>.
+    /// </summary>
     public DataWriter(Publisher pub, Topic<T> topic)
+        : this(pub, topic, ZeroDDS.Qos.DataWriterQosPlaceholder.Default) { }
+
+    /// <summary>
+    /// Constructs with explicit QoS (Spec §2.2.2.4.1.5), taken as it is; null
+    /// is DATAWRITER_QOS_DEFAULT. A QoS that names no PARTITION leaves the
+    /// writer in the Publisher's partitions (§2.2.3.13), which the C API
+    /// applies.
+    /// </summary>
+    public DataWriter(Publisher pub, Topic<T> topic, ZeroDDS.Qos.DataWriterQos? qos)
     {
         _publisher = pub.Handle;
-        // PARTITION (Spec §2.2.3.10) is a Publisher-level policy that writers
-        // inherit. The C-FFI applies partition off the writer QoS, so when the
-        // Publisher carries a partition we materialise a default writer QoS that
-        // carries it forward (otherwise the writer lands in the default partition
-        // and would wrongly match readers in other partitions).
-        if (pub.PartitionNames.Count > 0)
+        if (qos is null)
         {
-            var qos = new ZeroDDS.Qos.DataWriterQos();
-            qos.Partition.Names.AddRange(pub.PartitionNames);
+            _handle = CreateHandle(_publisher, topic, ZeroDDS.Qos.DataWriterQosPlaceholder.Default.Address);
+        }
+        else
+        {
             using var scope = new ZeroDDS.QosBridge.NativeQosScope();
             var native = ZeroDDS.QosBridge.QosBridge.ToNative(qos, scope);
             unsafe { _handle = CreateHandle(_publisher, topic, (IntPtr)(&native)); }
         }
-        else
-        {
-            _handle = CreateHandle(_publisher, topic, IntPtr.Zero);
-        }
-        if (_handle == IntPtr.Zero) throw new DdsError("DataWriter::create failed");
+        if (_handle == IntPtr.Zero) throw new DdsError("DataWriter::create with QoS failed");
         _traits = topic.Traits;
     }
 
-    /// <summary>Constructs with explicit QoS (Spec §2.2.2.4.1.5).</summary>
-    public DataWriter(Publisher pub, Topic<T> topic, ZeroDDS.Qos.DataWriterQos qos)
+    /// <summary>
+    /// Constructs with DATAWRITER_QOS_DEFAULT or DATAWRITER_QOS_USE_TOPIC_QOS
+    /// (Spec §2.2.2.4.1.5, see <see cref="ZeroDDS.Qos.DataWriterQosPlaceholder"/>):
+    /// the default DataWriter QoS the Publisher holds now, with the Topic QoS
+    /// copied over it for USE_TOPIC_QOS (and for DEFAULT under the runtime
+    /// setting <c>dcps.endpoint_qos_from_topic</c>). The C API resolves both.
+    /// </summary>
+    public DataWriter(Publisher pub, Topic<T> topic, ZeroDDS.Qos.DataWriterQosPlaceholder qos)
     {
         _publisher = pub.Handle;
-        // Inherit the Publisher's PARTITION when the writer QoS does not set one.
-        if (qos.Partition.Names.Count == 0 && pub.PartitionNames.Count > 0)
-            qos.Partition.Names.AddRange(pub.PartitionNames);
-        using var scope = new ZeroDDS.QosBridge.NativeQosScope();
-        var native = ZeroDDS.QosBridge.QosBridge.ToNative(qos, scope);
-        unsafe { _handle = CreateHandle(_publisher, topic, (IntPtr)(&native)); }
-        if (_handle == IntPtr.Zero) throw new DdsError("DataWriter::create with QoS failed");
+        _handle = CreateHandle(_publisher, topic, qos.Address);
+        if (_handle == IntPtr.Zero) throw new DdsError("DataWriter::create with " + qos + " failed");
         _traits = topic.Traits;
     }
 
@@ -164,6 +203,34 @@ public sealed class DataWriter<T> : IDisposable
 
     /// <summary>Native handle.</summary>
     public IntPtr Handle => _handle;
+
+    /// <summary>The QoS the writer has (Spec §2.2.2.1.1.2 <c>get_qos</c>).</summary>
+    public ZeroDDS.Qos.DataWriterQos GetQos() =>
+        ZeroDDS.QosBridge.QosBridge.ReadDataWriterQos(
+            p => Native.DwGetQos(_handle, p), "DataWriter::GetQos");
+
+    /// <summary>
+    /// Sets the writer's QoS (Spec §2.2.2.1.1.1 <c>set_qos</c>); a policy that
+    /// is immutable once the writer is enabled raises
+    /// <see cref="ImmutablePolicyException"/> when it changes.
+    /// </summary>
+    public void SetQos(ZeroDDS.Qos.DataWriterQos qos)
+    {
+        using var scope = new ZeroDDS.QosBridge.NativeQosScope();
+        var native = ZeroDDS.QosBridge.QosBridge.ToNative(qos, scope);
+        unsafe
+        {
+            StatusCheck.Check(Native.DwSetQos(_handle, (IntPtr)(&native)), "DataWriter::SetQos");
+        }
+    }
+
+    /// <summary>
+    /// <see cref="ZeroDDS.Qos.DataWriterQosPlaceholder.Default"/> sets the
+    /// Publisher's default DataWriter QoS; USE_TOPIC_QOS belongs to the
+    /// creation alone and is refused (<see cref="InvalidArgumentException"/>).
+    /// </summary>
+    public void SetQos(ZeroDDS.Qos.DataWriterQosPlaceholder qos) =>
+        StatusCheck.Check(Native.DwSetQos(_handle, qos.Address), "DataWriter::SetQos(" + qos + ")");
 
     /// <summary>Writes a sample instance.</summary>
     public void Write(T sample)

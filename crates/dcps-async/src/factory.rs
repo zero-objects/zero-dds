@@ -2,7 +2,8 @@
 // Copyright 2026 ZeroDDS Contributors
 //! AsyncDomainParticipantFactory — singleton wrapper.
 
-use zerodds_dcps::{DomainParticipantFactory, DomainParticipantQos, Result};
+use zerodds_dcps::runtime::RuntimeConfig;
+use zerodds_dcps::{DomainParticipantFactory, DomainParticipantQos, QosArg, Result};
 
 use crate::AsyncDomainParticipant;
 
@@ -42,16 +43,36 @@ impl AsyncDomainParticipantFactory {
         Ok(AsyncDomainParticipant::from_sync(p))
     }
 
-    /// Like `create_participant` but with custom QoS.
+    /// Like `create_participant` but with custom QoS: a
+    /// [`DomainParticipantQos`] value or [`crate::PARTICIPANT_QOS_DEFAULT`],
+    /// as in `DomainParticipantFactory::create_participant`.
     ///
     /// # Errors
     /// As `DomainParticipantFactory::create_participant`.
     pub fn create_participant_with_qos(
         &self,
         domain_id: i32,
-        qos: DomainParticipantQos,
+        qos: impl Into<QosArg<DomainParticipantQos>>,
     ) -> Result<AsyncDomainParticipant> {
         let p = self.inner.create_participant(domain_id, qos)?;
+        Ok(AsyncDomainParticipant::from_sync(p))
+    }
+
+    /// Like [`Self::create_participant_with_qos`] with the runtime settings
+    /// given as a [`RuntimeConfig`] instead of read from the standard paths,
+    /// as `DomainParticipantFactory::create_participant_with_config`.
+    ///
+    /// # Errors
+    /// As `DomainParticipantFactory::create_participant_with_config`.
+    pub fn create_participant_with_config(
+        &self,
+        domain_id: i32,
+        qos: impl Into<QosArg<DomainParticipantQos>>,
+        config: RuntimeConfig,
+    ) -> Result<AsyncDomainParticipant> {
+        let p = self
+            .inner
+            .create_participant_with_config(domain_id, qos, config)?;
         Ok(AsyncDomainParticipant::from_sync(p))
     }
 }
@@ -71,8 +92,13 @@ impl AsyncDomainParticipantFactory {
     /// The spawned task observes shutdown via the runtime stop flag and returns
     /// when the participant is dropped — no explicit join needed.
     ///
+    /// The runtime settings are read from the standard paths, as
+    /// `DomainParticipantFactory::create_participant` reads them
+    /// (`RuntimeConfig::from_standard_paths`).
+    ///
     /// # Errors
-    /// As [`zerodds_dcps::DomainParticipantFactory::create_participant_with_config`].
+    /// `DdsError::Configuration` if the settings do not load; else as
+    /// [`zerodds_dcps::DomainParticipantFactory::create_participant_with_config`].
     pub fn spawn_in_tokio(
         &self,
         domain_id: i32,
@@ -81,21 +107,43 @@ impl AsyncDomainParticipantFactory {
         self.spawn_in_tokio_with_qos(domain_id, DomainParticipantQos::default(), handle)
     }
 
-    /// Like [`Self::spawn_in_tokio`] but with explicit participant QoS.
+    /// Like [`Self::spawn_in_tokio`] but with explicit participant QoS: a
+    /// [`DomainParticipantQos`] value or [`crate::PARTICIPANT_QOS_DEFAULT`].
     ///
     /// # Errors
-    /// As [`zerodds_dcps::DomainParticipantFactory::create_participant_with_config`].
+    /// As [`Self::spawn_in_tokio`].
     pub fn spawn_in_tokio_with_qos(
         &self,
         domain_id: i32,
-        qos: DomainParticipantQos,
+        qos: impl Into<QosArg<DomainParticipantQos>>,
         handle: &tokio::runtime::Handle,
     ) -> Result<AsyncDomainParticipant> {
-        let config = zerodds_dcps::runtime::RuntimeConfig {
-            user_data: qos.user_data.value.clone(),
+        let settings = RuntimeConfig::from_standard_paths().map_err(|error| {
+            zerodds_dcps::DdsError::Configuration {
+                message: error.to_string(),
+            }
+        })?;
+        self.spawn_in_tokio_with_config(domain_id, qos, settings, handle)
+    }
+
+    /// Like [`Self::spawn_in_tokio_with_qos`] with the runtime settings given
+    /// as a [`RuntimeConfig`]; its `external_tick` is set, the tick loop
+    /// being the task on `handle`.
+    ///
+    /// # Errors
+    /// As [`zerodds_dcps::DomainParticipantFactory::create_participant_with_config`].
+    pub fn spawn_in_tokio_with_config(
+        &self,
+        domain_id: i32,
+        qos: impl Into<QosArg<DomainParticipantQos>>,
+        config: RuntimeConfig,
+        handle: &tokio::runtime::Handle,
+    ) -> Result<AsyncDomainParticipant> {
+        let config = RuntimeConfig {
             external_tick: true,
-            ..zerodds_dcps::runtime::RuntimeConfig::default()
+            ..config
         };
+        // `create_participant_with_config` takes PID_USER_DATA from the QoS.
         let p = self
             .inner
             .create_participant_with_config(domain_id, qos, config)?;

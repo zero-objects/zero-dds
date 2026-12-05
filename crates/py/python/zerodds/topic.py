@@ -43,7 +43,9 @@ class IdlTopic(Generic[T]):
     and Java's ``ZdTypeSupports.Support_<tag>`` provide.
     """
 
-    def __init__(self, participant: Any, name: str, descriptor: Any) -> None:
+    def __init__(self, participant: Any, name: str, descriptor: Any, qos: Any = None) -> None:
+        """``qos`` is a ``TopicQos`` or ``TOPIC_QOS_DEFAULT`` (also ``None``,
+        the default the participant holds; DDS 1.4 §2.2.2.2.1.5)."""
         from zerodds_wire.topic_descriptor import TopicDescriptor
 
         if not isinstance(descriptor, TopicDescriptor):
@@ -62,6 +64,7 @@ class IdlTopic(Generic[T]):
             descriptor.keyed,
             descriptor.extensibility,
             descriptor.representation,
+            qos,
         )
         self._name = name
 
@@ -81,11 +84,33 @@ class IdlTopic(Generic[T]):
     def descriptor(self) -> Any:
         return self._descriptor
 
-    def create_writer(self, publisher: Any) -> IdlWriter[T]:
-        return IdlWriter(publisher.create_descriptor_writer(self._bytes_topic), self._descriptor)
+    def get_qos(self) -> Any:
+        """The ``TopicQos`` the topic has (DDS 1.4 §2.2.2.1.1.2)."""
+        return self._bytes_topic.get_qos()
 
-    def create_reader(self, subscriber: Any) -> IdlReader[T]:
-        return IdlReader(subscriber.create_descriptor_reader(self._bytes_topic), self._descriptor)
+    def create_writer(self, publisher: Any, qos: Any = None) -> IdlWriter[T]:
+        """A writer of the topic in ``publisher``.
+
+        ``qos`` is a ``DataWriterQos``, ``DATAWRITER_QOS_DEFAULT`` (also
+        ``None``, the default the Publisher holds) or
+        ``DATAWRITER_QOS_USE_TOPIC_QOS`` (DDS 1.4 §2.2.2.4.1.5). The
+        DATA_REPRESENTATION is the descriptor's in every case.
+        """
+        return IdlWriter(
+            publisher.create_descriptor_writer(self._bytes_topic, qos),
+            self._descriptor,
+        )
+
+    def create_reader(self, subscriber: Any, qos: Any = None) -> IdlReader[T]:
+        """A reader of the topic in ``subscriber``; ``qos`` as for
+        :meth:`create_writer`, with ``DataReaderQos``,
+        ``DATAREADER_QOS_DEFAULT`` and ``DATAREADER_QOS_USE_TOPIC_QOS``
+        (DDS 1.4 §2.2.2.5.2.5).
+        """
+        return IdlReader(
+            subscriber.create_descriptor_reader(self._bytes_topic, qos),
+            self._descriptor,
+        )
 
 
 class IdlWriter(Generic[T]):
@@ -122,6 +147,10 @@ class IdlWriter(Generic[T]):
     def offered_deadline_missed_status(self) -> tuple:
         return self._inner.offered_deadline_missed_status()
 
+    def get_qos(self) -> Any:
+        """The ``DataWriterQos`` the writer has (DDS 1.4 §2.2.2.1.1.2)."""
+        return self._inner.get_qos()
+
 
 class IdlReader(Generic[T]):
     """Reader that decodes each taken sample through the generated descriptor."""
@@ -153,6 +182,10 @@ class IdlReader(Generic[T]):
 
     def requested_deadline_missed_status(self) -> tuple:
         return self._inner.requested_deadline_missed_status()
+
+    def get_qos(self) -> Any:
+        """The ``DataReaderQos`` the reader has (DDS 1.4 §2.2.2.1.1.2)."""
+        return self._inner.get_qos()
 
 
 __all__ = [

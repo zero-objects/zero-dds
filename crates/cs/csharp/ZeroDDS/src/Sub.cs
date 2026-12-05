@@ -37,7 +37,6 @@ public sealed class Subscriber : IDisposable
 {
     private IntPtr _handle;
     private readonly IntPtr _participant;
-    private readonly List<string> _partition = new();
     private bool _disposed;
 
     public Subscriber(DomainParticipant dp)
@@ -47,11 +46,14 @@ public sealed class Subscriber : IDisposable
         if (_handle == IntPtr.Zero) throw new DdsError("Subscriber::create failed");
     }
 
-    /// <summary>Constructs with explicit QoS (Spec §2.2.2.2.1.7).</summary>
+    /// <summary>
+    /// Constructs with explicit QoS (Spec §2.2.2.2.1.7). Its PARTITION
+    /// (§2.2.3.13) is the Subscriber's: the C API announces a reader that
+    /// names no partition of its own in the Subscriber's partitions.
+    /// </summary>
     public Subscriber(DomainParticipant dp, ZeroDDS.Qos.SubscriberQos qos)
     {
         _participant = dp.Handle;
-        if (qos.Partition?.Names is { Count: > 0 }) _partition.AddRange(qos.Partition.Names);
         using var scope = new ZeroDDS.QosBridge.NativeQosScope();
         var native = ZeroDDS.QosBridge.QosBridge.ToNative(qos, scope);
         unsafe { _handle = Native.DpCreateSubscriber(_participant, (IntPtr)(&native)); }
@@ -61,10 +63,40 @@ public sealed class Subscriber : IDisposable
     public IntPtr Handle => _handle;
 
     /// <summary>
-    /// The PARTITION names this Subscriber was created with (Spec §2.2.3.10).
-    /// Readers created on it inherit these names unless they set their own.
+    /// The default DataReader QoS (Spec §2.2.2.5.2.16
+    /// <c>get_default_datareader_qos</c>): what a DataReader created without a
+    /// QoS or with <see cref="ZeroDDS.Qos.DataReaderQosPlaceholder.Default"/>
+    /// starts from.
     /// </summary>
-    internal IReadOnlyList<string> PartitionNames => _partition;
+    public ZeroDDS.Qos.DataReaderQos GetDefaultDataReaderQos() =>
+        ZeroDDS.QosBridge.QosBridge.ReadDataReaderQos(
+            p => Native.SubGetDefaultDatareaderQos(_handle, p), "Subscriber::GetDefaultDataReaderQos");
+
+    /// <summary>
+    /// Sets the default DataReader QoS (Spec §2.2.2.5.2.15
+    /// <c>set_default_datareader_qos</c>); readers created afterwards without
+    /// a QoS of their own start from it.
+    /// </summary>
+    public void SetDefaultDataReaderQos(ZeroDDS.Qos.DataReaderQos qos)
+    {
+        using var scope = new ZeroDDS.QosBridge.NativeQosScope();
+        var native = ZeroDDS.QosBridge.QosBridge.ToNative(qos, scope);
+        unsafe
+        {
+            StatusCheck.Check(Native.SubSetDefaultDatareaderQos(_handle, (IntPtr)(&native)),
+                "Subscriber::SetDefaultDataReaderQos");
+        }
+    }
+
+    /// <summary>
+    /// <see cref="ZeroDDS.Qos.DataReaderQosPlaceholder.Default"/> sets the
+    /// default back to the initial DataReader QoS (Spec §2.2.2.5.2.15);
+    /// <see cref="ZeroDDS.Qos.DataReaderQosPlaceholder.UseTopicQos"/> is
+    /// refused (<see cref="InvalidArgumentException"/>).
+    /// </summary>
+    public void SetDefaultDataReaderQos(ZeroDDS.Qos.DataReaderQosPlaceholder qos) =>
+        StatusCheck.Check(Native.SubSetDefaultDatareaderQos(_handle, qos.Address),
+            "Subscriber::SetDefaultDataReaderQos(" + qos + ")");
 
     public void Dispose()
     {
@@ -109,37 +141,49 @@ public sealed class DataReader<T> : IDisposable
     private const uint SampleStateNotRead = 2;
     private const uint StateAny = 0;
 
+    /// <summary>
+    /// Constructs with no QoS: DATAREADER_QOS_DEFAULT (Spec §2.2.2.5.2.5), as
+    /// <see cref="DataReader{T}(Subscriber, Topic{T}, ZeroDDS.Qos.DataReaderQosPlaceholder)"/>
+    /// with <see cref="ZeroDDS.Qos.DataReaderQosPlaceholder.Default"/>.
+    /// </summary>
     public DataReader(Subscriber sub, Topic<T> topic)
+        : this(sub, topic, ZeroDDS.Qos.DataReaderQosPlaceholder.Default) { }
+
+    /// <summary>
+    /// Constructs with explicit QoS (Spec §2.2.2.5.2.5), taken as it is; null
+    /// is DATAREADER_QOS_DEFAULT. A QoS that names no PARTITION leaves the
+    /// reader in the Subscriber's partitions (§2.2.3.13), which the C API
+    /// applies.
+    /// </summary>
+    public DataReader(Subscriber sub, Topic<T> topic, ZeroDDS.Qos.DataReaderQos? qos)
     {
         _subscriber = sub.Handle;
-        // PARTITION (Spec §2.2.3.10) is a Subscriber-level policy that readers
-        // inherit; the C-FFI reads it off the reader QoS, so carry it forward.
-        if (sub.PartitionNames.Count > 0)
+        if (qos is null)
         {
-            var qos = new ZeroDDS.Qos.DataReaderQos();
-            qos.Partition.Names.AddRange(sub.PartitionNames);
+            _handle = CreateHandle(_subscriber, topic, ZeroDDS.Qos.DataReaderQosPlaceholder.Default.Address);
+        }
+        else
+        {
             using var scope = new ZeroDDS.QosBridge.NativeQosScope();
             var native = ZeroDDS.QosBridge.QosBridge.ToNative(qos, scope);
             unsafe { _handle = CreateHandle(_subscriber, topic, (IntPtr)(&native)); }
         }
-        else
-        {
-            _handle = CreateHandle(_subscriber, topic, IntPtr.Zero);
-        }
-        if (_handle == IntPtr.Zero) throw new DdsError("DataReader::create failed");
+        if (_handle == IntPtr.Zero) throw new DdsError("DataReader::create with QoS failed");
         _traits = topic.Traits;
     }
 
-    /// <summary>Constructs with explicit QoS (Spec §2.2.2.5.1.5).</summary>
-    public DataReader(Subscriber sub, Topic<T> topic, ZeroDDS.Qos.DataReaderQos qos)
+    /// <summary>
+    /// Constructs with DATAREADER_QOS_DEFAULT or DATAREADER_QOS_USE_TOPIC_QOS
+    /// (Spec §2.2.2.5.2.5, see <see cref="ZeroDDS.Qos.DataReaderQosPlaceholder"/>):
+    /// the default DataReader QoS the Subscriber holds now, with the Topic QoS
+    /// copied over it for USE_TOPIC_QOS (and for DEFAULT under the runtime
+    /// setting <c>dcps.endpoint_qos_from_topic</c>). The C API resolves both.
+    /// </summary>
+    public DataReader(Subscriber sub, Topic<T> topic, ZeroDDS.Qos.DataReaderQosPlaceholder qos)
     {
         _subscriber = sub.Handle;
-        if (qos.Partition.Names.Count == 0 && sub.PartitionNames.Count > 0)
-            qos.Partition.Names.AddRange(sub.PartitionNames);
-        using var scope = new ZeroDDS.QosBridge.NativeQosScope();
-        var native = ZeroDDS.QosBridge.QosBridge.ToNative(qos, scope);
-        unsafe { _handle = CreateHandle(_subscriber, topic, (IntPtr)(&native)); }
-        if (_handle == IntPtr.Zero) throw new DdsError("DataReader::create with QoS failed");
+        _handle = CreateHandle(_subscriber, topic, qos.Address);
+        if (_handle == IntPtr.Zero) throw new DdsError("DataReader::create with " + qos + " failed");
         _traits = topic.Traits;
     }
 
@@ -187,24 +231,40 @@ public sealed class DataReader<T> : IDisposable
     /// <summary>
     /// Constructs a reader on a <see cref="ContentFilteredTopic{T}"/>: on every
     /// take, the filter expression is evaluated and only matching samples are
-    /// delivered (Spec §2.2.2.3.3 + §2.2.2.5.2.5).
+    /// delivered (Spec §2.2.2.3.3 + §2.2.2.5.2.5). No QoS is
+    /// DATAREADER_QOS_DEFAULT.
     /// </summary>
     public DataReader(Subscriber sub, ContentFilteredTopic<T> cft)
+        : this(sub, cft, ZeroDDS.Qos.DataReaderQosPlaceholder.Default) { }
+
+    /// <summary>CFT reader with explicit QoS, taken as it is; null is DATAREADER_QOS_DEFAULT.</summary>
+    public DataReader(Subscriber sub, ContentFilteredTopic<T> cft, ZeroDDS.Qos.DataReaderQos? qos)
     {
         _subscriber = sub.Handle;
-        _handle = Native.SubCreateDataReaderWithCft(_subscriber, cft.Handle, IntPtr.Zero);
-        if (_handle == IntPtr.Zero) throw new DdsError("DataReader::create on CFT failed");
+        if (qos is null)
+        {
+            _handle = Native.SubCreateDataReaderWithCft(_subscriber, cft.Handle,
+                ZeroDDS.Qos.DataReaderQosPlaceholder.Default.Address);
+        }
+        else
+        {
+            using var scope = new ZeroDDS.QosBridge.NativeQosScope();
+            var native = ZeroDDS.QosBridge.QosBridge.ToNative(qos, scope);
+            unsafe { _handle = Native.SubCreateDataReaderWithCft(_subscriber, cft.Handle, (IntPtr)(&native)); }
+        }
+        if (_handle == IntPtr.Zero) throw new DdsError("DataReader::create on CFT with QoS failed");
         _traits = cft.Traits;
     }
 
-    /// <summary>CFT reader with explicit QoS.</summary>
-    public DataReader(Subscriber sub, ContentFilteredTopic<T> cft, ZeroDDS.Qos.DataReaderQos qos)
+    /// <summary>
+    /// CFT reader with DATAREADER_QOS_DEFAULT or DATAREADER_QOS_USE_TOPIC_QOS
+    /// (Spec §2.2.2.5.2.5): the Topic QoS is that of the related Topic.
+    /// </summary>
+    public DataReader(Subscriber sub, ContentFilteredTopic<T> cft, ZeroDDS.Qos.DataReaderQosPlaceholder qos)
     {
         _subscriber = sub.Handle;
-        using var scope = new ZeroDDS.QosBridge.NativeQosScope();
-        var native = ZeroDDS.QosBridge.QosBridge.ToNative(qos, scope);
-        unsafe { _handle = Native.SubCreateDataReaderWithCft(_subscriber, cft.Handle, (IntPtr)(&native)); }
-        if (_handle == IntPtr.Zero) throw new DdsError("DataReader::create on CFT with QoS failed");
+        _handle = Native.SubCreateDataReaderWithCft(_subscriber, cft.Handle, qos.Address);
+        if (_handle == IntPtr.Zero) throw new DdsError("DataReader::create on CFT with " + qos + " failed");
         _traits = cft.Traits;
     }
 
@@ -233,6 +293,34 @@ public sealed class DataReader<T> : IDisposable
     }
 
     public IntPtr Handle => _handle;
+
+    /// <summary>The QoS the reader has (Spec §2.2.2.1.1.2 <c>get_qos</c>).</summary>
+    public ZeroDDS.Qos.DataReaderQos GetQos() =>
+        ZeroDDS.QosBridge.QosBridge.ReadDataReaderQos(
+            p => Native.DrGetQos(_handle, p), "DataReader::GetQos");
+
+    /// <summary>
+    /// Sets the reader's QoS (Spec §2.2.2.1.1.1 <c>set_qos</c>); a policy that
+    /// is immutable once the reader is enabled raises
+    /// <see cref="ImmutablePolicyException"/> when it changes.
+    /// </summary>
+    public void SetQos(ZeroDDS.Qos.DataReaderQos qos)
+    {
+        using var scope = new ZeroDDS.QosBridge.NativeQosScope();
+        var native = ZeroDDS.QosBridge.QosBridge.ToNative(qos, scope);
+        unsafe
+        {
+            StatusCheck.Check(Native.DrSetQos(_handle, (IntPtr)(&native)), "DataReader::SetQos");
+        }
+    }
+
+    /// <summary>
+    /// <see cref="ZeroDDS.Qos.DataReaderQosPlaceholder.Default"/> sets the
+    /// Subscriber's default DataReader QoS; USE_TOPIC_QOS belongs to the
+    /// creation alone and is refused (<see cref="InvalidArgumentException"/>).
+    /// </summary>
+    public void SetQos(ZeroDDS.Qos.DataReaderQosPlaceholder qos) =>
+        StatusCheck.Check(Native.DrSetQos(_handle, qos.Address), "DataReader::SetQos(" + qos + ")");
 
     /// <summary>Take samples.</summary>
     public List<Sample<T>> Take(int maxSamples = 0)

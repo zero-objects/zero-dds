@@ -12,6 +12,7 @@
 #include "zerodds/psm/cxx.hpp"
 #include "dds/core/TEntityQos.hpp"
 #include "dds/core/policy/CorePolicy.hpp"
+#include "dds/topic/qos/TopicQos.hpp"
 
 namespace dds {
 namespace sub {
@@ -40,7 +41,29 @@ public:
     /// Takes the policies of another QoS kind, the Topic's among them.
     template <typename D>
     DataReaderQos(const ::dds::core::TEntityQos<D>& qos) : BASE_T(qos) {}
+    /// The Topic QoS over the DataReader's defaults, as `copy_from_topic_qos` (DDS 1.4
+    /// §2.2.2.5.2.17) and DATAREADER_QOS_USE_TOPIC_QOS take it: the policies a Topic and a
+    /// DataReader both carry, DATA_REPRESENTATION the Topic's whole list, an empty list being
+    /// XCDR (DDS-XTypes 1.3 §7.6.3.1.1).
+    DataReaderQos(const ::dds::topic::qos::TopicQos& tqos) : BASE_T(tqos) { empty_list_is_xcdr(); }
     using BASE_T::operator=;
+    /// `drqos = topic.qos()`: the Topic QoS over this QoS, as the constructor from a TopicQos.
+    DataReaderQos& operator=(const ::dds::topic::qos::TopicQos& tqos) {
+        BASE_T::operator=(tqos);
+        empty_list_is_xcdr();
+        return *this;
+    }
+
+private:
+    /// The rule of zerodds_sub_copy_from_topic_qos (zerodds-dcps `copy_topic_qos_to_reader`)
+    /// for DATA_REPRESENTATION: an empty list given is the single element XCDR.
+    void empty_list_is_xcdr() {
+        namespace p = ::dds::core::policy;
+        const p::DataRepresentation& list = policy<p::DataRepresentation>();
+        if (list.is_set() && list.value().empty()) {
+            policy(p::DataRepresentation(p::DataRepresentationIdSeq(1, p::DataRepresentationId(0))));
+        }
+    }
 };
 
 } // namespace qos

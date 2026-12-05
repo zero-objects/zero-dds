@@ -412,6 +412,16 @@ of the Publisher or Subscriber with the Topic QoS copied over it (DDS 1.4
 \(sc2.2.2.4.1.5, \(sc2.2.2.5.2.5). A QoS given to the call as a value is taken as
 it is; a reader of a MultiTopic keeps the default. Default false, the
 specification's DATAWRITER_QOS_DEFAULT.
+It applies wherever a DataWriter or DataReader is created on an
+application's behalf without a QoS value: the Rust API (zerodds-dcps,
+zerodds-dcps-async), the C API (a NULL QoS) and the bindings over it (C++,
+C#, TypeScript node), Python, the Java stack (also as the system property
+zerodds.dcps.endpoint_qos_from_topic or an entry of the ServiceEnvironment
+map), DLRL caches, DDS4CCM ports without an endpoint QoS in their profile,
+WebDDS endpoints without QoS, and endpoints an XRCE client creates without
+QoS. Bridges and services that take their endpoint QoS from their own
+configuration (routing, durability, recording, the protocol bridges) do not
+read it.
 .RB [ ZERODDS_ENDPOINT_QOS_FROM_TOPIC ]
 .SS writer
 .TP

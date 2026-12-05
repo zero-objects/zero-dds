@@ -610,21 +610,7 @@ impl Publisher {
         dw_qos: &mut DataWriterQos,
         topic_qos: &crate::qos::TopicQos,
     ) -> Result<()> {
-        dw_qos.durability = topic_qos.durability;
-        dw_qos.durability_service = topic_qos.durability_service;
-        dw_qos.deadline = topic_qos.deadline;
-        dw_qos.latency_budget = topic_qos.latency_budget;
-        dw_qos.liveliness = topic_qos.liveliness;
-        dw_qos.reliability = topic_qos.reliability;
-        dw_qos.destination_order = topic_qos.destination_order;
-        dw_qos.history = topic_qos.history;
-        dw_qos.resource_limits = topic_qos.resource_limits;
-        dw_qos.transport_priority = topic_qos.transport_priority;
-        dw_qos.lifespan = topic_qos.lifespan;
-        dw_qos.ownership = topic_qos.ownership;
-        // §7.6.3.1.1: the first element of the Topic's list applies to writers.
-        dw_qos.data_representation =
-            crate::qos::writer_representation_of_topic(topic_qos.data_representation.as_deref());
+        crate::qos::copy_topic_qos_to_writer(dw_qos, topic_qos);
         Ok(())
     }
 
@@ -671,17 +657,11 @@ impl Publisher {
     ) -> Result<DataWriter<T>> {
         #[cfg(feature = "std")]
         self.inner.entity_state.check_not_deleted()?;
-        let qos = match qos.into() {
-            EndpointQosArg::Value(qos) => qos,
-            EndpointQosArg::Default if !self.endpoint_qos_from_topic() => {
-                self.get_default_datawriter_qos()
-            }
-            EndpointQosArg::Default | EndpointQosArg::UseTopicQos => {
-                let mut qos = self.get_default_datawriter_qos();
-                Self::copy_from_topic_qos(&mut qos, &crate::entity::Entity::get_qos(topic))?;
-                qos
-            }
-        };
+        let qos = qos.into().resolve(
+            || self.get_default_datawriter_qos(),
+            || crate::entity::Entity::get_qos(topic),
+            self.endpoint_qos_from_topic(),
+        );
         #[cfg(feature = "std")]
         self.inner.check_writers_may_change()?;
         // DDS 1.4 §2.2.2.4.1.5: "If the Topic was created from a different

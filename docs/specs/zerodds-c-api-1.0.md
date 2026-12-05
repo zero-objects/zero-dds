@@ -144,7 +144,46 @@ int zerodds_pub_copy_from_topic_qos(
     zerodds_Publisher* pub, zerodds_DataWriterQos* dwqos_inout, const zerodds_TopicQos* tqos);
 int zerodds_pub_delete_contained_entities(zerodds_Publisher* pub);
 zerodds_DomainParticipant* zerodds_pub_get_participant(zerodds_Publisher* pub);
+
+// DATAWRITER_QOS_DEFAULT and DATAWRITER_QOS_USE_TOPIC_QOS (DDS 1.4 §2.2.2.4.1.5)
+const zerodds_DataWriterQos* zerodds_datawriter_qos_default(void);
+const zerodds_DataWriterQos* zerodds_datawriter_qos_use_topic_qos(void);
+#define ZERODDS_DATAWRITER_QOS_DEFAULT       (*zerodds_datawriter_qos_default())
+#define ZERODDS_DATAWRITER_QOS_USE_TOPIC_QOS (*zerodds_datawriter_qos_use_topic_qos())
 ```
+
+The `qos` argument of `zerodds_pub_create_datawriter` (and of its
+`_typed`, `_typed_wire` and `zerodds_pub_create_builtin_datawriter`
+variants) has the three meanings of DDS 1.4 §2.2.2.4.1.5. The call resolves
+it by the rule of `zerodds-dcps` (`EndpointQosArg::resolve`), the rule of
+every ZeroDDS binding:
+
+- a QoS: taken as it is;
+- NULL or `&ZERODDS_DATAWRITER_QOS_DEFAULT`: the default DataWriter QoS the
+  Publisher holds at the call; with the runtime setting
+  `dcps.endpoint_qos_from_topic` (environment
+  `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`, zerodds.yaml(5)) that default with the
+  Topic QoS copied over it;
+- `&ZERODDS_DATAWRITER_QOS_USE_TOPIC_QOS`: that default with the Topic QoS
+  copied over it, with or without the setting.
+
+A placeholder is a fixed address that the call compares; the object behind
+it is no QoS and is neither read nor written, and a copy of it is no
+placeholder. The macros call the functions, so no data symbol is imported
+from the library; a binding over a foreign function interface calls the
+functions. `zerodds_pub_set_default_datawriter_qos` takes NULL and
+`DATAWRITER_QOS_DEFAULT` as the initial DataWriter QoS and refuses
+`DATAWRITER_QOS_USE_TOPIC_QOS` with `ZERODDS_BAD_PARAMETER` (-6).
+
+`zerodds_pub_copy_from_topic_qos` (DDS 1.4 §2.2.2.4.1.17) copies what
+`DATAWRITER_QOS_USE_TOPIC_QOS` copies (`zerodds_dcps::Publisher::copy_from_topic_qos`):
+DURABILITY, DURABILITY_SERVICE, DEADLINE, LATENCY_BUDGET, LIVELINESS,
+RELIABILITY, DESTINATION_ORDER, HISTORY, RESOURCE_LIMITS, TRANSPORT_PRIORITY,
+LIFESPAN, OWNERSHIP and DATA_REPRESENTATION, of which a writer takes the
+first element of the Topic's list, an empty list being XCDR (DDS-XTypes 1.3
+§7.6.3.1.1). TOPIC_DATA is not copied; the pointer fields of `dwqos_inout`
+(PARTITION, USER_DATA, TOPIC_DATA, GROUP_DATA, PROPERTY, DATA_TAGS) stay as
+they are. A placeholder as `dwqos_inout` is `ZERODDS_BAD_PARAMETER`.
 
 ### §2.4 Subscriber
 
@@ -167,7 +206,33 @@ int zerodds_sub_copy_from_topic_qos(
     zerodds_Subscriber* sub, zerodds_DataReaderQos* drqos_inout, const zerodds_TopicQos* tqos);
 int zerodds_sub_delete_contained_entities(zerodds_Subscriber* sub);
 zerodds_DomainParticipant* zerodds_sub_get_participant(zerodds_Subscriber* sub);
+
+// DATAREADER_QOS_DEFAULT and DATAREADER_QOS_USE_TOPIC_QOS (DDS 1.4 §2.2.2.5.2.5)
+const zerodds_DataReaderQos* zerodds_datareader_qos_default(void);
+const zerodds_DataReaderQos* zerodds_datareader_qos_use_topic_qos(void);
+#define ZERODDS_DATAREADER_QOS_DEFAULT       (*zerodds_datareader_qos_default())
+#define ZERODDS_DATAREADER_QOS_USE_TOPIC_QOS (*zerodds_datareader_qos_use_topic_qos())
 ```
+
+The `qos` argument of `zerodds_sub_create_datareader` (and of its `_kind`,
+`_typed`, `_typed_wire`, `_with_cft` and
+`zerodds_sub_create_builtin_datareader` variants) follows the rule of §2.3
+with the Subscriber's default DataReader QoS (DDS 1.4 §2.2.2.5.2.5); for a
+reader on a ContentFilteredTopic the Topic QoS is that of the related Topic.
+`zerodds_sub_create_multitopic_reader` takes the Subscriber's default for
+NULL and `DATAREADER_QOS_DEFAULT`, without `dcps.endpoint_qos_from_topic`,
+and returns NULL for `DATAREADER_QOS_USE_TOPIC_QOS`: a MultiTopic has no
+Topic QoS. `zerodds_sub_set_default_datareader_qos` takes NULL and
+`DATAREADER_QOS_DEFAULT` as the initial DataReader QoS and refuses
+`DATAREADER_QOS_USE_TOPIC_QOS` with `ZERODDS_BAD_PARAMETER` (-6).
+
+`zerodds_sub_copy_from_topic_qos` (DDS 1.4 §2.2.2.5.2.17) copies what
+`DATAREADER_QOS_USE_TOPIC_QOS` copies (`zerodds_dcps::Subscriber::copy_from_topic_qos`):
+DURABILITY, DEADLINE, LATENCY_BUDGET, LIVELINESS, RELIABILITY,
+DESTINATION_ORDER, HISTORY, RESOURCE_LIMITS, OWNERSHIP and
+DATA_REPRESENTATION, the Topic's whole list, an empty list being XCDR.
+TOPIC_DATA and the pointer fields of `drqos_inout` stay as they are; a
+placeholder as `drqos_inout` is `ZERODDS_BAD_PARAMETER`.
 
 ### §2.5 Topic
 
@@ -215,7 +280,11 @@ int zerodds_dw_discard_loan(zerodds_DataWriter* dw, uint8_t* ptr, uintptr_t len)
 int zerodds_dw_wait_for_matched(zerodds_DataWriter* dw, int min, uint64_t timeout_ms);
 ```
 
-`zerodds_dw_set_qos` and `zerodds_dr_set_qos` follow the column
+`zerodds_dw_set_qos` and `zerodds_dr_set_qos` take NULL and
+`DATAWRITER_QOS_DEFAULT` / `DATAREADER_QOS_DEFAULT` as the default the
+Publisher or Subscriber holds; `DATAWRITER_QOS_USE_TOPIC_QOS` /
+`DATAREADER_QOS_USE_TOPIC_QOS` belongs to the creation alone and is
+refused with `ZERODDS_BAD_PARAMETER` (-6). They follow the column
 "Changeable" of DDS 1.4 §2.2.3: a change to an immutable
 policy (DURABILITY, RELIABILITY, HISTORY, RESOURCE_LIMITS, OWNERSHIP,
 LIVELINESS, DESTINATION_ORDER, PRESENTATION, DURABILITY_SERVICE,
@@ -658,6 +727,7 @@ The authoritative item status is kept in the coverage audit
 - Publisher + DataWriter: 24 functions (8 Pub + 16 DW) ✅
 - Subscriber + DataReader: 24 functions (8 Sub + 16 DR) ✅
 - QoS: 22 structures + 7 conversion functions ✅
+- Endpoint QoS placeholders (`DATAWRITER_QOS_DEFAULT`, `DATAWRITER_QOS_USE_TOPIC_QOS`, `DATAREADER_QOS_DEFAULT`, `DATAREADER_QOS_USE_TOPIC_QOS`): 4 functions + 4 macros ✅
 - Conditions + WaitSet: 12 functions ✅
 - Built-in Topics: 5 functions ✅
 - Listener: 6 structures + 12 set/get functions, **API surface only, no active wireup** ⚠️

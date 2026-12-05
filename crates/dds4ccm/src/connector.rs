@@ -46,8 +46,8 @@ use zerodds_dcps::error::return_code;
 use zerodds_dcps::listener::ArcTopicListener;
 use zerodds_dcps::qos::HistoryKind;
 use zerodds_dcps::{
-    DataWriter, DdsError, DdsType, DomainId, DomainParticipant, InstanceHandle, Publisher,
-    Subscriber, Topic,
+    DataReaderQos, DataWriter, DataWriterQos, DdsError, DdsType, DomainId, DomainParticipant,
+    EndpointQosArg, InstanceHandle, Publisher, Subscriber, Topic,
 };
 use zerodds_dlrl::metamodel::DlrlException;
 use zerodds_types::TypeIdentifier;
@@ -467,6 +467,35 @@ impl DdsTopicBase {
     }
 }
 
+/// `dcps.endpoint_qos_from_topic` of the runtime of `participant`
+/// (`RuntimeConfig::endpoint_qos_from_topic`); `false` without a runtime.
+fn endpoint_qos_from_topic(participant: &DomainParticipant) -> bool {
+    participant
+        .runtime()
+        .is_some_and(|rt| rt.config.endpoint_qos_from_topic)
+}
+
+/// The QoS of the DataReader of a port in `subscriber` on `topic`: the
+/// `datareader_qos` of the profile for `topic_name`, without one the QoS
+/// of `DATAREADER_QOS_DEFAULT` (DDS 1.4 §2.2.2.5.2.5); the HISTORY kind of
+/// the pattern where the profile does not set it.
+fn reader_qos_of_pattern<T: DdsType>(
+    profile: &Profile,
+    topic_name: &str,
+    history: HistoryKind,
+    subscriber: &Subscriber,
+    topic: &Topic<T>,
+    participant: &DomainParticipant,
+) -> DataReaderQos {
+    profile.datareader_qos_of_pattern(topic_name, history, || {
+        EndpointQosArg::<DataReaderQos>::Default.resolve(
+            || subscriber.get_default_datareader_qos(),
+            || topic.qos(),
+            endpoint_qos_from_topic(participant),
+        )
+    })
+}
+
 /// Where a fragment is placed: its Publisher or Subscriber, the
 /// DomainParticipant of that and the topic of the connector in it, with
 /// the profile and the topic name of the connector.
@@ -771,7 +800,9 @@ impl<T: DdsType + Send + Sync + 'static> Fragments<T> {
         })
     }
 
-    /// The DataWriter of a publishing port placed at `at`.
+    /// The DataWriter of a publishing port placed at `at`. Without a
+    /// `datawriter_qos` in the profile it has the QoS of
+    /// `DATAWRITER_QOS_DEFAULT` (DDS 1.4 §2.2.2.4.1.5).
     fn writer_at(
         &self,
         at: &Placed<'_, Publisher, T>,
@@ -779,7 +810,13 @@ impl<T: DdsType + Send + Sync + 'static> Fragments<T> {
     ) -> Result<DataWriter<T>, ConnectorError> {
         let qos = at
             .profile
-            .datawriter_qos_of_pattern(&at.topic_name, self.history);
+            .datawriter_qos_of_pattern(&at.topic_name, self.history, || {
+                EndpointQosArg::<DataWriterQos>::Default.resolve(
+                    || at.group.get_default_datawriter_qos(),
+                    || at.topic.qos(),
+                    endpoint_qos_from_topic(&at.participant),
+                )
+            });
         let writer = at.group.create_datawriter::<T>(&at.topic, qos)?;
         let (publisher, of_publisher) = (Arc::clone(&at.group), writer.clone());
         created.push(move |_| Ok(publisher.delete_datawriter(&of_publisher)?));
@@ -802,8 +839,14 @@ impl<T: DdsType + Send + Sync + 'static> Fragments<T> {
                 &at.participant,
                 &at.group,
                 &at.topic,
-                at.profile
-                    .datareader_qos_of_pattern(&at.topic_name, self.history),
+                EndpointQosArg::Value(reader_qos_of_pattern(
+                    at.profile,
+                    &at.topic_name,
+                    self.history,
+                    &at.group,
+                    &at.topic,
+                    &at.participant,
+                )),
                 self.base.error_listener(),
                 component.thread_pool()?,
             )?;
@@ -838,7 +881,7 @@ impl<T: DdsType + Send + Sync + 'static> Fragments<T> {
         if !is_global_scope {
             return Ok(DdsUpdate::new(writer, self.base.error_listener()));
         }
-        let (subscriber, topic) = if at.dedicated_participant {
+        let (subscriber, topic, participant) = if at.dedicated_participant {
             // §7.4.3: "specific entities dedicated to the 'non-compatible'
             // port". The DomainParticipant dedicated to the port holds
             // both of its entities, the DataReader in a Subscriber
@@ -847,16 +890,21 @@ impl<T: DdsType + Send + Sync + 'static> Fragments<T> {
             let subscriber = Arc::new(Subscriber::create(&at.participant, requested)?);
             let dedicated = Arc::clone(&subscriber);
             created.push(move |_| Ok(dedicated.delete()?));
-            (subscriber, at.topic.clone())
+            (subscriber, at.topic.clone(), at.participant.clone())
         } else {
             // A default DomainParticipant suits the port: the Subscriber
             // is found as for a subscribing port.
             let beside = self.place::<Subscriber>(component, created)?;
-            (beside.group, beside.topic)
+            (beside.group, beside.topic, beside.participant)
         };
-        let qos = at
-            .profile
-            .datareader_qos_of_pattern(&at.topic_name, self.history);
+        let qos = reader_qos_of_pattern(
+            at.profile,
+            &at.topic_name,
+            self.history,
+            &subscriber,
+            &topic,
+            &participant,
+        );
         let observer = subscriber.create_datareader(&topic, qos)?;
         let of_subscriber = observer.clone();
         created.push(move |_| Ok(subscriber.delete_datareader(&of_subscriber)?));

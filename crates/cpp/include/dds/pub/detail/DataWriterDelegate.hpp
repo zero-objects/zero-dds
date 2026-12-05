@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "zerodds/psm/check_status.hpp"
+#include "zerodds/psm/endpoint_qos.hpp"
 #include "dds/core/detail/borrow.hpp"
 #include <map>
 #include <string>
@@ -73,6 +74,9 @@ public:
     DataWriterDelegate(const ::dds::pub::Publisher& pub, const ::dds::topic::Topic<T>& topic);
     DataWriterDelegate(const ::dds::pub::Publisher& pub, const ::dds::topic::Topic<T>& topic,
                        const ::dds::pub::qos::DataWriterQos& qos);
+    /// With DATAWRITER_QOS_DEFAULT or DATAWRITER_QOS_USE_TOPIC_QOS, which the C API resolves.
+    DataWriterDelegate(const ::dds::pub::Publisher& pub, const ::dds::topic::Topic<T>& topic,
+                       const ::zerodds::psm::DataWriterQosPlaceholder& qos);
     /// Borrow constructor for listener bridge — does not own the handle.
     explicit DataWriterDelegate(zerodds_ZeroDdsDataWriter* h);
     ~DataWriterDelegate();
@@ -282,6 +286,23 @@ inline DataWriterDelegate<T>::DataWriterDelegate(const ::dds::pub::Publisher& pu
       closed_(false) {
     zerodds_ZeroDdsDataWriterQos native = ::dds::core::detail::to_native(qos);
     init(pub, topic, &native);
+}
+
+template <typename T>
+inline DataWriterDelegate<T>::DataWriterDelegate(const ::dds::pub::Publisher& pub,
+                                                 const ::dds::topic::Topic<T>& topic,
+                                                 const ::zerodds::psm::DataWriterQosPlaceholder& qos)
+    : pub_(::dds::core::null),
+      topic_(::dds::core::null),
+      handle_(0),
+      owns_(true),
+      listener_reg_(0),
+      listener_(0),
+      qos_(),
+      samples_mutex_(),
+      samples_(),
+      closed_(false) {
+    init(pub, topic, qos.native());
 }
 
 template <typename T>

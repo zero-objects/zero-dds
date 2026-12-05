@@ -62,6 +62,18 @@ npm test
 - **`Publisher`** / **`DataWriter<T>`** — Pub-Side
 - **`Subscriber`** / **`DataReader<T>`** — Sub-Side
 - **`GuardCondition`** / **`WaitSet`** — Conditions
+- **`DATAWRITER_QOS_DEFAULT`**, **`DATAWRITER_QOS_USE_TOPIC_QOS`**,
+  **`DATAREADER_QOS_DEFAULT`**, **`DATAREADER_QOS_USE_TOPIC_QOS`** — the
+  `qos` of an endpoint's creation that names no QoS (DDS 1.4 §2.3.3,
+  §2.2.2.4.1.5, §2.2.2.5.2.5). No `qos` is `*_QOS_DEFAULT`: the default the
+  Publisher or Subscriber holds (`getDefaultDataWriterQos` /
+  `setDefaultDataWriterQos`, `getDefaultDataReaderQos` /
+  `setDefaultDataReaderQos`), with the runtime setting
+  `dcps.endpoint_qos_from_topic` (env `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`)
+  that default with the Topic QoS copied over it. `*_QOS_USE_TOPIC_QOS` is
+  that default with the Topic QoS copied over it, always. A QoS record is
+  taken as it is. `DataWriter.getQos` / `setQos`, `DataReader.getQos` /
+  `setQos` read and set an endpoint's QoS.
 - **Legacy:** `Runtime` / `Writer` / `Reader` (type-erased path)
 
 ## Stability

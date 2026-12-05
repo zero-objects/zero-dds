@@ -261,3 +261,87 @@ public sealed class DataReaderQos
     public TopicDataPolicy TopicData { get; set; } = new();
     public GroupDataPolicy GroupData { get; set; } = new();
 }
+
+// ======================================================================
+// The special values of an endpoint's `qos` argument (DDS 1.4 §2.3.3)
+// ======================================================================
+
+/// <summary>
+/// DATAWRITER_QOS_DEFAULT and DATAWRITER_QOS_USE_TOPIC_QOS (DDS 1.4 §2.3.3):
+/// the two values of a DataWriter's <c>qos</c> argument that name no QoS
+/// (§2.2.2.4.1.5). <see cref="Default"/> gives the writer the default
+/// DataWriter QoS its Publisher holds at the call, as a constructor without a
+/// QoS does; with the runtime setting <c>dcps.endpoint_qos_from_topic</c>
+/// (environment <c>ZERODDS_ENDPOINT_QOS_FROM_TOPIC</c>) that default with the
+/// Topic QoS copied over it. <see cref="UseTopicQos"/> gives it that default
+/// with the Topic QoS copied over it, whatever the setting says. A
+/// <see cref="DataWriterQos"/> is taken as it is.
+/// <c>Publisher.SetDefaultDataWriterQos</c> and <c>DataWriter.SetQos</c>
+/// take <see cref="Default"/> for the initial default and the Publisher's
+/// default and refuse <see cref="UseTopicQos"/>
+/// (<see cref="Core.InvalidArgumentException"/>).
+/// </summary>
+public readonly record struct DataWriterQosPlaceholder
+{
+    private DataWriterQosPlaceholder(bool useTopicQos) => IsUseTopicQos = useTopicQos;
+
+    /// <summary>DATAWRITER_QOS_DEFAULT; <c>default(DataWriterQosPlaceholder)</c> is the same.</summary>
+    public static DataWriterQosPlaceholder Default => default;
+
+    /// <summary>DATAWRITER_QOS_USE_TOPIC_QOS.</summary>
+    public static DataWriterQosPlaceholder UseTopicQos => new(true);
+
+    /// <summary>Whether this is DATAWRITER_QOS_USE_TOPIC_QOS.</summary>
+    public bool IsUseTopicQos { get; }
+
+    /// <summary>
+    /// The address the C API names it by, <c>zerodds_datawriter_qos_default()</c>
+    /// or <c>zerodds_datawriter_qos_use_topic_qos()</c>: compared there, never read.
+    /// </summary>
+    internal IntPtr Address => IsUseTopicQos
+        ? ZeroDDS.Native.DataWriterQosUseTopicQos()
+        : ZeroDDS.Native.DataWriterQosDefault();
+
+    /// <summary>The DDS 1.4 §2.3.3 name.</summary>
+    public override string ToString() =>
+        IsUseTopicQos ? "DATAWRITER_QOS_USE_TOPIC_QOS" : "DATAWRITER_QOS_DEFAULT";
+}
+
+/// <summary>
+/// DATAREADER_QOS_DEFAULT and DATAREADER_QOS_USE_TOPIC_QOS (DDS 1.4 §2.3.3),
+/// the reader counterparts of <see cref="DataWriterQosPlaceholder"/>
+/// (§2.2.2.5.2.5): <see cref="Default"/> is the default DataReader QoS the
+/// Subscriber holds at the call, with <c>dcps.endpoint_qos_from_topic</c> that
+/// default with the Topic QoS copied over it; <see cref="UseTopicQos"/> that
+/// default with the Topic QoS copied over it, always. For a reader of a
+/// ContentFilteredTopic the Topic QoS is that of its related Topic.
+/// <c>Subscriber.SetDefaultDataReaderQos</c> and <c>DataReader.SetQos</c>
+/// take <see cref="Default"/> for the initial default and the Subscriber's
+/// default and refuse <see cref="UseTopicQos"/>
+/// (<see cref="Core.InvalidArgumentException"/>).
+/// </summary>
+public readonly record struct DataReaderQosPlaceholder
+{
+    private DataReaderQosPlaceholder(bool useTopicQos) => IsUseTopicQos = useTopicQos;
+
+    /// <summary>DATAREADER_QOS_DEFAULT; <c>default(DataReaderQosPlaceholder)</c> is the same.</summary>
+    public static DataReaderQosPlaceholder Default => default;
+
+    /// <summary>DATAREADER_QOS_USE_TOPIC_QOS.</summary>
+    public static DataReaderQosPlaceholder UseTopicQos => new(true);
+
+    /// <summary>Whether this is DATAREADER_QOS_USE_TOPIC_QOS.</summary>
+    public bool IsUseTopicQos { get; }
+
+    /// <summary>
+    /// The address the C API names it by, <c>zerodds_datareader_qos_default()</c>
+    /// or <c>zerodds_datareader_qos_use_topic_qos()</c>: compared there, never read.
+    /// </summary>
+    internal IntPtr Address => IsUseTopicQos
+        ? ZeroDDS.Native.DataReaderQosUseTopicQos()
+        : ZeroDDS.Native.DataReaderQosDefault();
+
+    /// <summary>The DDS 1.4 §2.3.3 name.</summary>
+    public override string ToString() =>
+        IsUseTopicQos ? "DATAREADER_QOS_USE_TOPIC_QOS" : "DATAREADER_QOS_DEFAULT";
+}

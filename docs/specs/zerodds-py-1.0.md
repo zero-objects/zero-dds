@@ -125,7 +125,11 @@ and provides the module `zerodds_py` (imported from Python as
 | `GuardCondition`, `WaitSet` | §2.2.2.6.3, §2.2.2.6.1 |
 
 In addition, the QoS, listener and condition classes from `src/qos.rs`,
-`src/listener.rs` and `src/conditions.rs` (§6).
+`src/listener.rs` and `src/conditions.rs` (§6): among them `DataWriterQos`,
+`DataReaderQos`, `TopicQos` and `QosPlaceholder`, whose five instances are the
+module constants `TOPIC_QOS_DEFAULT`, `DATAWRITER_QOS_DEFAULT`,
+`DATAWRITER_QOS_USE_TOPIC_QOS`, `DATAREADER_QOS_DEFAULT` and
+`DATAREADER_QOS_USE_TOPIC_QOS` (DDS 1.4 §2.3.3; §2.3, §6.2).
 
 All PyClass methods convert `DdsError` via
 `dds_err_to_py` (line 41) into `RuntimeError`. Blocking calls release
@@ -188,9 +192,10 @@ Mapping DDS 1.4 §2.2.2 → Python counterpart.
 | Spec | Python |
 |---|---|
 | `get_domain_id()` | `p.domain_id` (property) |
-| `create_topic(name, type, qos, listener, mask)` | `p.create_bytes_topic(name)` / `p.create_shape_topic(name)` |
-| `create_publisher(qos, listener, mask)` | `p.create_publisher()` |
-| `create_subscriber(qos, listener, mask)` | `p.create_subscriber()` |
+| `create_topic(name, type, qos, listener, mask)` | `p.create_bytes_topic(name, qos=None)` / `p.create_shape_topic(name, qos=None)` / `p.create_keyed_topic(name, qos=None)`; `qos` is a `TopicQos` or `TOPIC_QOS_DEFAULT` (also `None`: the default the participant holds) |
+| `set_default_topic_qos(qos)` / `get_default_topic_qos()` | `p.set_default_topic_qos(qos)` (`TopicQos` or `TOPIC_QOS_DEFAULT`) / `p.get_default_topic_qos() -> TopicQos` (a copy) |
+| `create_publisher(qos, listener, mask)` | `p.create_publisher()` — `PUBLISHER_QOS_DEFAULT` |
+| `create_subscriber(qos, listener, mask)` | `p.create_subscriber()` — `SUBSCRIBER_QOS_DEFAULT` |
 | `assert_liveliness()` | `p.assert_liveliness()` |
 | `ignore_participant(handle)` | `p.ignore_participant(handle: int)` |
 | `ignore_topic(handle)` | `p.ignore_topic(handle: int)` |
@@ -204,8 +209,29 @@ Mapping DDS 1.4 §2.2.2 → Python counterpart.
 
 | Spec | Python |
 |---|---|
-| `Publisher.create_datawriter(topic, qos, listener, mask)` | `pub.create_bytes_writer(topic)` / `pub.create_shape_writer(topic)` |
-| `Subscriber.create_datareader(topic, qos, listener, mask)` | `sub.create_bytes_reader(topic)` / `sub.create_shape_reader(topic)` |
+| `Publisher.create_datawriter(topic, qos, listener, mask)` | `pub.create_bytes_writer(topic, qos=None)` / `pub.create_shape_writer(topic, qos=None)` / `pub.create_keyed_writer(topic, qos=None)` |
+| `Subscriber.create_datareader(topic, qos, listener, mask)` | `sub.create_bytes_reader(topic, qos=None)` / `sub.create_shape_reader(topic, qos=None)` / `sub.create_keyed_reader(topic, qos=None)` / `sub.create_bytes_reader_cft(cft, qos=None)` |
+| `Publisher.set_default_datawriter_qos(qos)` / `get_default_datawriter_qos()` | `pub.set_default_datawriter_qos(qos)` / `pub.get_default_datawriter_qos() -> DataWriterQos` (a copy) |
+| `Subscriber.set_default_datareader_qos(qos)` / `get_default_datareader_qos()` | `sub.set_default_datareader_qos(qos)` / `sub.get_default_datareader_qos() -> DataReaderQos` (a copy) |
+
+The `qos` argument of every `create_*_writer` / `create_*_reader` (DDS 1.4
+§2.2.2.4.1.5, §2.2.2.5.2.5):
+
+- omitted, `None` or `DATAWRITER_QOS_DEFAULT` / `DATAREADER_QOS_DEFAULT`: the
+  default QoS the Publisher or Subscriber holds at the call;
+- `DATAWRITER_QOS_USE_TOPIC_QOS` / `DATAREADER_QOS_USE_TOPIC_QOS`: that
+  default with the Topic QoS copied over it (`copy_from_topic_qos`), for a
+  reader of a `BytesContentFilteredTopic` the QoS of its related topic;
+- a `DataWriterQos` / `DataReaderQos`: that QoS as it is.
+
+With the runtime setting `dcps.endpoint_qos_from_topic`
+(`ZERODDS_ENDPOINT_QOS_FROM_TOPIC`) the default takes the Topic QoS as
+`*_USE_TOPIC_QOS` does. The binding resolves the argument with
+`zerodds_dcps::EndpointQosArg::resolve`, the rule of the Rust API. A
+placeholder of the other side raises `ValueError`, any other object
+`TypeError`. `set_default_datawriter_qos` / `set_default_datareader_qos` take a
+QoS or `*_QOS_DEFAULT`, which resets the default (§2.2.2.4.1.15,
+§2.2.2.5.2.15); `*_USE_TOPIC_QOS` raises `ValueError` there.
 
 ### §2.4 DataWriter (DDS 1.4 §2.2.2.4.2)
 
@@ -220,6 +246,7 @@ Mapping DDS 1.4 §2.2.2 → Python counterpart.
 | `get_publication_matched_status()` | `writer.publication_matched_status() -> (total_count, total_count_change, current_count, current_count_change, last_subscription_handle)` |
 | `get_liveliness_lost_status()` | `writer.liveliness_lost_status() -> (total_count, total_count_change)` |
 | `get_offered_deadline_missed_status()` | `writer.offered_deadline_missed_status() -> (total_count, total_count_change)` |
+| `get_qos()` | `writer.get_qos() -> DataWriterQos` (also `KeyedWriter`, `DescriptorWriter`, `IdlWriter`) |
 
 Additionally: `wait_for_matched_subscription(count, timeout_secs)` as a
 sync helper.
@@ -235,6 +262,7 @@ sync helper.
 | `get_subscription_matched_status()` | `reader.subscription_matched_status() -> tuple` |
 | `get_sample_lost_status()` | `reader.sample_lost_status() -> (total_count, total_count_change)` |
 | `get_requested_deadline_missed_status()` | `reader.requested_deadline_missed_status() -> tuple` |
+| `get_qos()` | `reader.get_qos() -> DataReaderQos` (also `KeyedReader`, `DescriptorReader`, `IdlReader`) |
 
 Additionally: `wait_for_data(timeout_secs)` and
 `wait_for_matched_publication(count, timeout_secs)`.
@@ -351,13 +379,27 @@ default QoS surface.
 
 - **§6.1 `IdlTopic`**: `IdlTopic[T]` with `IdlWriter`/`IdlReader` over
   `DescriptorTopic`/`DescriptorWriter`/`DescriptorReader`, encoded with
-  the generated code (§3). Implementation:
+  the generated code (§3). `IdlTopic(participant, name, descriptor,
+  qos=None)` takes a `TopicQos` or `TOPIC_QOS_DEFAULT`;
+  `create_writer(publisher, qos=None)` / `create_reader(subscriber,
+  qos=None)` take the QoS argument of §2.3. The descriptor endpoints resolve
+  it first and set DATA_REPRESENTATION to the descriptor's representation
+  over it: the generated codec implements that one representation, so
+  neither a default nor the Topic QoS changes it. Implementation:
   `crates/py/python/zerodds/topic.py`.
 - **§6.2 QoS builder**: PyClass `DataWriterQos` /
   `DataReaderQos` with setters for all 22 policies from DDS 1.4
   §2.2.3, plus `Publisher.create_*_writer_with_qos` /
-  `Subscriber.create_*_reader_with_qos`. Implementation:
-  `crates/py/src/qos.rs`.
+  `Subscriber.create_*_reader_with_qos`, which take the QoS argument of
+  §2.3 (a QoS or a placeholder of the same side). PyClass `TopicQos`
+  (DDS 1.4 §2.2.2.3.2) with setters for the policies `copy_from_topic_qos`
+  copies: DURABILITY, DURABILITY_SERVICE, DEADLINE, LATENCY_BUDGET,
+  LIVELINESS, RELIABILITY, DESTINATION_ORDER, HISTORY, RESOURCE_LIMITS,
+  TRANSPORT_PRIORITY, LIFESPAN, OWNERSHIP, TOPIC_DATA and
+  DATA_REPRESENTATION. PyClass `QosPlaceholder` (no constructor) with the
+  five module constants of DDS 1.4 §2.3.3. The binding has no
+  `PublisherQos`, `SubscriberQos` or `DomainParticipantQos` class.
+  Implementation: `crates/py/src/qos.rs`.
 - **§6.3 AsyncIO API**: `zerodds.aio.AsyncBytesWriter`,
   `AsyncBytesReader`, `AsyncShapeWriter`, `AsyncShapeReader`,
   `AsyncWaitSet`. Blocking calls run via the

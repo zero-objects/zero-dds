@@ -2310,6 +2310,96 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Changed
 
+- **The QoS argument of create_datawriter / create_datareader means the
+  same in every interface** (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5; GitHub
+  #75). A QoS value is taken as it is; `*_QOS_DEFAULT`, or no QoS, is the
+  default the Publisher or Subscriber holds at the call, with
+  `dcps.endpoint_qos_from_topic` that default with the Topic QoS copied
+  over it; `*_QOS_USE_TOPIC_QOS` is the latter always, for a reader on a
+  ContentFilteredTopic with the related Topic's QoS. One rule,
+  `zerodds_dcps::EndpointQosArg::resolve` (with `copy_from_topic_qos`), is
+  used by the Rust API and every binding that creates endpoints on an
+  application's behalf; until now the setting reached only the Rust API.
+  - C API: NULL resolves by the rule (it was the C entity's default alone);
+    new placeholders `zerodds_datawriter_qos_default()`,
+    `zerodds_datawriter_qos_use_topic_qos()`, `zerodds_datareader_qos_*()`
+    and the macros `ZERODDS_DATA{WRITER,READER}_QOS_{DEFAULT,USE_TOPIC_QOS}`;
+    a MultiTopic reader refuses USE_TOPIC_QOS and takes the C subscriber's
+    default; `zerodds_pub/sub_copy_from_topic_qos` copy the policies of the
+    rule (no TOPIC_DATA; DATA_REPRESENTATION by DDS-XTypes 1.3 §7.6.3.1.1).
+  - C++: `zerodds::psm::DATAWRITER_QOS_DEFAULT`, `…_USE_TOPIC_QOS` and the
+    reader counterparts with new DataWriter/DataReader constructors;
+    `DataWriterQos(const TopicQos&)` / `DataReaderQos(const TopicQos&)`
+    take DATA_REPRESENTATION by the rule.
+  - Python: module constants `DATAWRITER_QOS_DEFAULT`,
+    `DATAWRITER_QOS_USE_TOPIC_QOS`, `DATAREADER_QOS_*`, `TOPIC_QOS_DEFAULT`;
+    `TopicQos`; `set/get_default_datawriter_qos`, `…_datareader_qos`,
+    `…_topic_qos`; `get_qos()` on endpoints and topics. Endpoints created
+    without QoS passed `DataWriterQos::default()` as a value, so neither a
+    Publisher/Subscriber default nor the setting applied.
+  - Java stack: `createDataWriter(Topic)`, `createDataReader(…)` and a
+    `null` QoS follow the setting (ServiceEnvironment map entry or system
+    property `zerodds.dcps.endpoint_qos_from_topic`, or the environment);
+    `copyFromTopicQos` copies the policies of the rule (no
+    TYPE_CONSISTENCY_ENFORCEMENT; DATA_REPRESENTATION by §7.6.3.1.1).
+  - C#: `DataWriterQosPlaceholder` / `DataReaderQosPlaceholder` (`.Default`,
+    `.UseTopicQos`) with new DataWriter/DataReader constructors; a `null`
+    QoS is DEFAULT; `Get/SetDefaultDataWriterQos`, `Get/SetDefaultDataReaderQos`,
+    `GetQos/SetQos`. TypeScript node: `DATAWRITER_QOS_DEFAULT`,
+    `DATAWRITER_QOS_USE_TOPIC_QOS`, `DATAREADER_QOS_*` (unique symbols),
+    `get/setDefaultDataWriterQos`, `getQos/setQos`, a `qos` for
+    `createFilteredReader`. Both built a fresh QoS value for an endpoint of
+    a Publisher/Subscriber with PARTITION, which bypassed the default and the
+    setting; the C API applies the group's PARTITION itself, so that value
+    is gone. In TS such a reader was RELIABLE and is now the C default.
+  - `zerodds-rs` re-exports `QosArg`, `EndpointQosArg` and the eight
+    constants; DLRL creates its endpoints with `*_QOS_DEFAULT` (readers
+    RELIABLE through the subscriber's default); DDS4CCM ports without an
+    endpoint QoS in their profile take `*_QOS_DEFAULT`; WebDDS endpoints
+    without QoS take `*_QOS_DEFAULT`.
+- **BREAKING (`zerodds-xrce-agent`): an endpoint an XRCE client creates
+  without QoS no longer takes the policies of its Topic** unless
+  `dcps.endpoint_qos_from_topic` is set; an endpoint that states some
+  policies never takes them (DDS 1.4 §2.2.2.4.1.5). Since 3906abf91b8 the
+  Topic's policies were the defaults of every endpoint of it. Migration:
+  set `dcps.endpoint_qos_from_topic: true` or state the policies on the
+  endpoint.
+- **BREAKING (`zerodds-web`, implementors of `DdsBackend`):**
+  `create_data_writer` / `create_data_reader` take the object
+  representation as `body: &[u8]`; a `<qos>` or `<qos_profile>` in a REST
+  or SOAP create is now the endpoint's QoS (DDS-WEB 1.0 §7.4.5.1,
+  §7.4.6.1), where it was ignored.
+- **BREAKING (`zerodds-dcps-async`, type inference only): the QoS
+  arguments of the sync API** (GitHub #75, PR #78). `AsyncPublisher::create_datawriter` takes
+  `impl Into<EndpointQosArg<DataWriterQos>>`;
+  `AsyncSubscriber::create_datareader`, `create_datareader_filtered` and
+  `create_datareader_cft` take `impl Into<EndpointQosArg<DataReaderQos>>`;
+  `AsyncDomainParticipant::create_topic`, `create_publisher`,
+  `create_subscriber` and `AsyncDomainParticipantFactory::
+  create_participant_with_qos` / `spawn_in_tokio_with_qos` take
+  `impl Into<QosArg<…>>`. `DATAWRITER_QOS_USE_TOPIC_QOS`,
+  `DATAREADER_QOS_USE_TOPIC_QOS`, the `*_QOS_DEFAULT` constants and
+  `dcps.endpoint_qos_from_topic` now reach async endpoints; the crate
+  re-exports them with `EndpointQosArg`, `QosArg` and `RuntimeConfig`. A
+  QoS value compiles as before; an argument whose type was inferred from
+  the parameter (`Default::default()`, `x.into()`) no longer names one
+  type. Migration: name it (`DataWriterQos::default()`).
+  `AsyncSubscriber::create_datareader_cft` is
+  `Subscriber::create_datareader_with_cft`: the reader announces its
+  filter in SEDP and holds the ContentFilteredTopic, where it read the
+  related topic with a filter of its own; on a ContentFilteredTopic of a
+  registered filter class (`create_contentfilteredtopic_with_class`) that
+  reader delivered nothing, `evaluate` answering `BadParameter` for such a
+  class. `spawn_in_tokio` reads the runtime settings from the standard
+  paths, as `create_participant` does, where it started from
+  `RuntimeConfig::default()`: a system file that does not load now fails
+  the call with `DdsError::Configuration`, and `ZERODDS_*` variables apply.
+  `spawn_in_tokio_with_config(domain, qos, RuntimeConfig::default(),
+  handle)` keeps the former behaviour. New:
+  `AsyncDomainParticipantFactory::create_participant_with_config`,
+  `spawn_in_tokio_with_config`. Tests:
+  `crates/dcps-async/tests/endpoint_qos_from_topic.rs`,
+  `crates/dcps-async/tests/spawn_in_tokio_settings.rs`.
 - **BREAKING (`zerodds-derive`): `derive(WireRepr)` with
   `#[wire(idl = "string")]` reads through `FromStr` instead of
   `TryFrom<&str>`** (GitHub #68, #69). zerodds-derive 1.0.0-rc.7.2 on

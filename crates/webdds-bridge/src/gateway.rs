@@ -19,6 +19,20 @@
 //! directly (the same encode/decode the type's `SerializedTypeSupport`
 //! uses internally) plus `SerializedTypeSupport::read_body` for
 //! validation and key-hash derivation before a write.
+//!
+//! The QoS of an entity the gateway creates (DDS-WEB 1.0 §7.4.3.1,
+//! §7.4.4.1, §7.4.4.5, §7.4.5.1, §7.4.6.1: "optionally Qos"): a
+//! representation that names a `<qos>` or a `<qos_profile>` gives a QoS
+//! value, the policies it names over the defaults of DDS (DDS-XML 1.0
+//! §7.2.3: an element left out has the default of the DDS specification),
+//! taken as it is. One that names neither, and `create_topic`, which takes
+//! no QoS, create the entity with the placeholder of DDS 1.4 §2.3.3:
+//! `PARTICIPANT_QOS_DEFAULT`, `TOPIC_QOS_DEFAULT`, `PUBLISHER_QOS_DEFAULT`,
+//! `SUBSCRIBER_QOS_DEFAULT`, `DATAWRITER_QOS_DEFAULT`,
+//! `DATAREADER_QOS_DEFAULT` — the default the factory holds, and for an
+//! endpoint with `dcps.endpoint_qos_from_topic` that default with the
+//! Topic QoS copied over it (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5). DDS-WEB
+//! has no counterpart of `*_QOS_USE_TOPIC_QOS`.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -30,8 +44,9 @@ use zerodds_dcps::serialized_type::SerializedSample;
 use zerodds_dcps::topic::Topic;
 use zerodds_dcps::{
     Condition, DataReader, DataReaderQos, DataWriter, DataWriterQos, DomainParticipant,
-    DomainParticipantFactory, DomainParticipantQos, Entity, Publisher, PublisherQos, ReadCondition,
-    Subscriber, SubscriberQos, TopicQos, WaitSet,
+    DomainParticipantFactory, DomainParticipantQos, EndpointQosArg, Entity,
+    PARTICIPANT_QOS_DEFAULT, PUBLISHER_QOS_DEFAULT, Publisher, PublisherQos, QosArg, ReadCondition,
+    SUBSCRIBER_QOS_DEFAULT, Subscriber, SubscriberQos, TOPIC_QOS_DEFAULT, WaitSet,
 };
 use zerodds_web::bridge::{BackendError, BackendResult, DdsBackend};
 use zerodds_wire_codec::ProbeRequest;
@@ -457,10 +472,13 @@ impl DdsBackend for Gateway {
             let app = apps
                 .get_mut(app_name)
                 .ok_or_else(|| BackendError::NotFound(app_name.to_string()))?;
-            let mut qos = DomainParticipantQos::default();
-            if let Some(eq) = &qos_eq {
-                qos = crate::qos_update::participant_qos_from(eq, qos);
-            }
+            let qos = match &qos_eq {
+                Some(eq) => QosArg::Value(crate::qos_update::participant_qos_from(
+                    eq,
+                    DomainParticipantQos::default(),
+                )),
+                None => PARTICIPANT_QOS_DEFAULT,
+            };
             let participant = DomainParticipantFactory::instance()
                 .create_participant(
                     i32::try_from(domain_id).map_err(|_| {
@@ -609,7 +627,7 @@ impl DdsBackend for Gateway {
                 .participant
                 .create_serialized_topic(
                     topic_name,
-                    TopicQos::default(),
+                    TOPIC_QOS_DEFAULT,
                     Arc::clone(&resolved.support),
                 )
                 .map_err(|e| BackendError::Internal(format!("{e:?}")))?;
@@ -716,11 +734,9 @@ impl DdsBackend for Gateway {
                 app.next_publisher
             };
             let part = participant_mut(apps, app_name, participant)?;
-            let mut qos = PublisherQos::default();
-            if let Some(eq) = &qos_eq {
-                qos = crate::qos_update::publisher_qos_from(eq, qos);
-            }
-            let publisher = part.participant.create_publisher(qos);
+            let publisher = part
+                .participant
+                .create_publisher(publisher_qos_arg(qos_eq.as_ref()));
             let name = format!("pub{app_entry_next}");
             let mut writers = BTreeMap::new();
             sync_data_writers(
@@ -848,11 +864,9 @@ impl DdsBackend for Gateway {
                 app.next_subscriber
             };
             let part = participant_mut(apps, app_name, participant)?;
-            let mut qos = SubscriberQos::default();
-            if let Some(eq) = &qos_eq {
-                qos = crate::qos_update::subscriber_qos_from(eq, qos);
-            }
-            let subscriber = part.participant.create_subscriber(qos);
+            let subscriber = part
+                .participant
+                .create_subscriber(subscriber_qos_arg(qos_eq.as_ref()));
             let name = format!("sub{app_entry_next}");
             let mut readers = BTreeMap::new();
             sync_data_readers(
@@ -964,7 +978,16 @@ impl DdsBackend for Gateway {
         participant: &str,
         publisher: &str,
         topic: &str,
+        body: &[u8],
     ) -> Result<BackendResult, BackendError> {
+        // Spec §7.4.5.1: "optionally Qos"; the profile's `topic_filter`s
+        // are evaluated against the writer's topic (§7.3.2.4.3).
+        let qos_eq = crate::qos_update::resolve_entity_qos_for_topic(
+            body,
+            &self.metadata,
+            EntityKind::DataWriter,
+            topic,
+        )?;
         self.with_apps(|apps| {
             let app_entry_next = {
                 let app = apps
@@ -989,7 +1012,7 @@ impl DdsBackend for Gateway {
                 .ok_or_else(|| BackendError::NotFound(publisher.to_string()))?;
             let writer = pub_entry
                 .publisher
-                .create_datawriter(&topic_handle, DataWriterQos::default())
+                .create_datawriter(&topic_handle, writer_qos_arg(qos_eq.as_ref()))
                 .map_err(|e| BackendError::Internal(format!("{e:?}")))?;
             let name = format!("dw{app_entry_next}");
             pub_entry
@@ -1097,7 +1120,15 @@ impl DdsBackend for Gateway {
         participant: &str,
         subscriber: &str,
         topic: &str,
+        body: &[u8],
     ) -> Result<BackendResult, BackendError> {
+        // Spec §7.4.6.1, as for `create_data_writer`.
+        let qos_eq = crate::qos_update::resolve_entity_qos_for_topic(
+            body,
+            &self.metadata,
+            EntityKind::DataReader,
+            topic,
+        )?;
         self.with_apps(|apps| {
             let app_entry_next = {
                 let app = apps
@@ -1122,7 +1153,7 @@ impl DdsBackend for Gateway {
                 .ok_or_else(|| BackendError::NotFound(subscriber.to_string()))?;
             let reader = sub_entry
                 .subscriber
-                .create_datareader(&topic_handle, DataReaderQos::default())
+                .create_datareader(&topic_handle, reader_qos_arg(qos_eq.as_ref()))
                 .map_err(|e| BackendError::Internal(format!("{e:?}")))?;
             let name = format!("dr{app_entry_next}");
             sub_entry.readers.insert(
@@ -1391,6 +1422,53 @@ impl DdsBackend for Gateway {
     }
 }
 
+/// The QoS argument of a Publisher the gateway creates: the policies a
+/// `<qos>` or `<qos_profile>` names over the defaults of DDS (DDS-XML 1.0
+/// §7.2.3), a value; `PUBLISHER_QOS_DEFAULT` when the representation names
+/// none (DDS 1.4 §2.2.2.2.1.5).
+fn publisher_qos_arg(qos: Option<&zerodds_xml::EntityQos>) -> QosArg<PublisherQos> {
+    qos.map_or(PUBLISHER_QOS_DEFAULT, |eq| {
+        QosArg::Value(crate::qos_update::publisher_qos_from(
+            eq,
+            PublisherQos::default(),
+        ))
+    })
+}
+
+/// [`publisher_qos_arg`] for a Subscriber (DDS 1.4 §2.2.2.2.1.7).
+fn subscriber_qos_arg(qos: Option<&zerodds_xml::EntityQos>) -> QosArg<SubscriberQos> {
+    qos.map_or(SUBSCRIBER_QOS_DEFAULT, |eq| {
+        QosArg::Value(crate::qos_update::subscriber_qos_from(
+            eq,
+            SubscriberQos::default(),
+        ))
+    })
+}
+
+/// The QoS argument of a DataWriter the gateway creates: the policies a
+/// `<qos>` or `<qos_profile>` names over the defaults of DDS, a value;
+/// `DATAWRITER_QOS_DEFAULT` when the representation names none — the
+/// Publisher's default, with `dcps.endpoint_qos_from_topic` the Topic QoS
+/// over it (DDS 1.4 §2.2.2.4.1.5).
+fn writer_qos_arg(qos: Option<&zerodds_xml::EntityQos>) -> EndpointQosArg<DataWriterQos> {
+    qos.map_or(EndpointQosArg::Default, |eq| {
+        EndpointQosArg::Value(crate::qos_update::writer_qos_from(
+            eq,
+            DataWriterQos::default(),
+        ))
+    })
+}
+
+/// [`writer_qos_arg`] for a DataReader (DDS 1.4 §2.2.2.5.2.5).
+fn reader_qos_arg(qos: Option<&zerodds_xml::EntityQos>) -> EndpointQosArg<DataReaderQos> {
+    qos.map_or(EndpointQosArg::Default, |eq| {
+        EndpointQosArg::Value(crate::qos_update::reader_qos_from(
+            eq,
+            DataReaderQos::default(),
+        ))
+    })
+}
+
 /// Reconciles `writers` (a `Publisher`'s contained `DataWriter`s)
 /// against `wanted` — Spec §7.4.4.8's rule for `update_publisher`,
 /// reused as-is by `create_publisher`/`create_participant` (an empty
@@ -1429,12 +1507,8 @@ fn sync_data_writers(
             let resolved = types.get(&type_name).ok_or_else(|| {
                 BackendError::Internal(format!("type `{type_name}` not resolved"))
             })?;
-            let mut qos = DataWriterQos::default();
-            if let Some(eq) = &w.qos {
-                qos = crate::qos_update::writer_qos_from(eq, qos);
-            }
             let writer = publisher
-                .create_datawriter(&topic_handle, qos)
+                .create_datawriter(&topic_handle, writer_qos_arg(w.qos.as_ref()))
                 .map_err(|e| BackendError::Internal(format!("{e:?}")))?;
             writers.insert(w.name.clone(), WriterEntry { writer, resolved });
         }
@@ -1474,12 +1548,8 @@ fn sync_data_readers(
             let resolved = types.get(&type_name).ok_or_else(|| {
                 BackendError::Internal(format!("type `{type_name}` not resolved"))
             })?;
-            let mut qos = DataReaderQos::default();
-            if let Some(eq) = &r.qos {
-                qos = crate::qos_update::reader_qos_from(eq, qos);
-            }
             let reader = subscriber
-                .create_datareader(&topic_handle, qos)
+                .create_datareader(&topic_handle, reader_qos_arg(r.qos.as_ref()))
                 .map_err(|e| BackendError::Internal(format!("{e:?}")))?;
             readers.insert(
                 r.name.clone(),
@@ -1521,11 +1591,7 @@ fn sync_publishers(
                 occ.into_mut()
             }
             std::collections::btree_map::Entry::Vacant(vac) => {
-                let mut qos = PublisherQos::default();
-                if let Some(eq) = &p.qos {
-                    qos = crate::qos_update::publisher_qos_from(eq, qos);
-                }
-                let publisher = participant.create_publisher(qos);
+                let publisher = participant.create_publisher(publisher_qos_arg(p.qos.as_ref()));
                 vac.insert(PublisherEntry {
                     publisher,
                     writers: BTreeMap::new(),
@@ -1571,11 +1637,7 @@ fn sync_subscribers(
                 occ.into_mut()
             }
             std::collections::btree_map::Entry::Vacant(vac) => {
-                let mut qos = SubscriberQos::default();
-                if let Some(eq) = &s.qos {
-                    qos = crate::qos_update::subscriber_qos_from(eq, qos);
-                }
-                let subscriber = participant.create_subscriber(qos);
+                let subscriber = participant.create_subscriber(subscriber_qos_arg(s.qos.as_ref()));
                 vac.insert(SubscriberEntry {
                     subscriber,
                     readers: BTreeMap::new(),
@@ -1738,7 +1800,7 @@ mod tests {
         };
         let publisher = p.rsplit('/').next().unwrap().to_string();
         let BackendResult::Created(p) = gw
-            .create_data_writer("app1", &participant, &publisher, "Sensor")
+            .create_data_writer("app1", &participant, &publisher, "Sensor", b"")
             .expect("writer")
         else {
             panic!()
@@ -1830,6 +1892,176 @@ mod tests {
         assert_eq!(pubs, vec!["pub2".to_string()]);
     }
 
+    /// A gateway with the type `M::Sensor`, an application `app1`, a
+    /// participant on `domain` and the topic `Sensor`; returns the
+    /// gateway and the participant's name.
+    fn gateway_with_sensor_topic(domain: u32) -> (Gateway, String) {
+        let path = idl_file("module M { @final struct Sensor { long value; }; };");
+        let mut types = BTreeMap::new();
+        types.insert(
+            "M::Sensor".to_string(),
+            crate::gateway::TypeSource::Idl(path),
+        );
+        let mut gw = Gateway::new(types, Arc::new(crate::metadata::MetadataStore::new()));
+        gw.create_application("app1").expect("app");
+        let BackendResult::Created(p) = gw
+            .create_participant("app1", domain, b"")
+            .expect("participant")
+        else {
+            panic!()
+        };
+        let participant = p.rsplit('/').next().unwrap().to_string();
+        gw.create_topic("app1", &participant, "Sensor", "M::Sensor")
+            .expect("topic");
+        (gw, participant)
+    }
+
+    /// The last path segment of a `Created` result.
+    fn created_name(result: Result<BackendResult, BackendError>) -> String {
+        let BackendResult::Created(p) = result.expect("created") else {
+            panic!()
+        };
+        p.rsplit('/').next().unwrap().to_string()
+    }
+
+    /// DDS-WEB 1.0 §7.4.5.1 / §7.4.4.7: a DataWriter whose representation
+    /// names no QoS — the REST/SOAP `create_data_writer` body and a
+    /// `<data_writers>` element without `<qos>` — is created with
+    /// `DATAWRITER_QOS_DEFAULT`, the default its Publisher holds (DDS 1.4
+    /// §2.2.2.4.1.5). One that names a `<qos>`, in either place, is that QoS
+    /// over the defaults of DDS (DDS-XML 1.0 §7.2.3), as it is.
+    #[test]
+    fn dds_web_7_4_5_1_a_data_writer_without_qos_has_the_publishers_default() {
+        let lease = zerodds_test_domains::lease_domain();
+        let domain = u32::try_from(lease.id()).unwrap();
+        let (mut gw, participant) = gateway_with_sensor_topic(domain);
+        let publisher = created_name(gw.create_publisher("app1", &participant, b""));
+        let mut keep_all = DataWriterQos::default();
+        keep_all.history.kind = zerodds_qos::HistoryKind::KeepAll;
+        gw.with_apps(|apps| {
+            participant_mut(apps, "app1", &participant)?.publishers[&publisher]
+                .publisher
+                .set_default_datawriter_qos(QosArg::Value(keep_all))
+                .map_err(|e| BackendError::Internal(format!("{e:?}")))
+        })
+        .unwrap();
+        let rest = created_name(gw.create_data_writer(
+            "app1",
+            &participant,
+            &publisher,
+            "Sensor",
+            b"<data_writer><topic_name>Sensor</topic_name></data_writer>",
+        ));
+        let rest_qos = created_name(gw.create_data_writer(
+            "app1",
+            &participant,
+            &publisher,
+            "Sensor",
+            b"<data_writer><topic_name>Sensor</topic_name>\
+              <qos><deadline><period><sec>2</sec><nanosec>0</nanosec></period></deadline></qos>\
+              </data_writer>",
+        ));
+        let qos_of = |gw: &Gateway, writer: &str| {
+            let apps = gw.apps.lock().unwrap();
+            participant_ref(&apps, "app1", &participant)
+                .unwrap()
+                .publishers[&publisher]
+                .writers[writer]
+                .writer
+                .get_qos()
+        };
+        let check = |gw: &Gateway, plain: &str, deadline: &str| {
+            assert_eq!(
+                qos_of(gw, plain).history.kind,
+                zerodds_qos::HistoryKind::KeepAll,
+                "{plain}"
+            );
+            let named = qos_of(gw, deadline);
+            assert_eq!(
+                named.history.kind,
+                zerodds_qos::HistoryKind::KeepLast,
+                "{deadline}"
+            );
+            assert_eq!(named.deadline.period, zerodds_qos::Duration::from_secs(2));
+        };
+        check(&gw, &rest, &rest_qos);
+        // §7.4.4.7: the update replaces the contained writers by those it
+        // names, the two created above included.
+        let body = b"<publisher><data_writers>\
+            <element><name>plain</name><topic_name>Sensor</topic_name></element>\
+            <element><name>deadline</name><topic_name>Sensor</topic_name>\
+            <qos><deadline><period><sec>2</sec><nanosec>0</nanosec></period></deadline></qos>\
+            </element></data_writers></publisher>";
+        gw.update_publisher("app1", &participant, &publisher, body)
+            .expect("contained writers");
+        check(&gw, "plain", "deadline");
+    }
+
+    /// DDS-WEB 1.0 §7.4.6.1: as for a DataWriter, a DataReader without
+    /// QoS is created with `DATAREADER_QOS_DEFAULT` (DDS 1.4
+    /// §2.2.2.5.2.5), one with a `<qos>` with that QoS.
+    #[test]
+    fn dds_web_7_4_6_1_a_data_reader_without_qos_has_the_subscribers_default() {
+        let lease = zerodds_test_domains::lease_domain();
+        let domain = u32::try_from(lease.id()).unwrap();
+        let (mut gw, participant) = gateway_with_sensor_topic(domain);
+        let subscriber = created_name(gw.create_subscriber("app1", &participant, b""));
+        let mut reliable = DataReaderQos::default();
+        reliable.reliability.kind = zerodds_qos::ReliabilityKind::Reliable;
+        gw.with_apps(|apps| {
+            participant_mut(apps, "app1", &participant)?.subscribers[&subscriber]
+                .subscriber
+                .set_default_datareader_qos(QosArg::Value(reliable))
+                .map_err(|e| BackendError::Internal(format!("{e:?}")))
+        })
+        .unwrap();
+        let rest =
+            created_name(gw.create_data_reader("app1", &participant, &subscriber, "Sensor", b""));
+        let rest_qos = created_name(gw.create_data_reader(
+            "app1",
+            &participant,
+            &subscriber,
+            "Sensor",
+            b"<data_reader><topic_name>Sensor</topic_name>\
+              <qos><deadline><period><sec>2</sec><nanosec>0</nanosec></period></deadline></qos>\
+              </data_reader>",
+        ));
+        let qos_of = |gw: &Gateway, reader: &str| {
+            let apps = gw.apps.lock().unwrap();
+            participant_ref(&apps, "app1", &participant)
+                .unwrap()
+                .subscribers[&subscriber]
+                .readers[reader]
+                .reader
+                .get_qos()
+        };
+        let check = |gw: &Gateway, plain: &str, deadline: &str| {
+            assert_eq!(
+                qos_of(gw, plain).reliability.kind,
+                zerodds_qos::ReliabilityKind::Reliable,
+                "{plain}"
+            );
+            let named = qos_of(gw, deadline);
+            assert_eq!(
+                named.reliability.kind,
+                zerodds_qos::ReliabilityKind::BestEffort,
+                "{deadline}"
+            );
+            assert_eq!(named.deadline.period, zerodds_qos::Duration::from_secs(2));
+        };
+        check(&gw, &rest, &rest_qos);
+        // §7.4.4.7: the update replaces the contained readers by those it
+        // names, the two created above included.
+        let body = b"<subscriber><data_readers>\
+            <element><name>plain</name><topic_name>Sensor</topic_name></element>\
+            <element><name>deadline</name><topic_name>Sensor</topic_name>\
+            <qos><deadline><period><sec>2</sec><nanosec>0</nanosec></period></deadline></qos>\
+            </element></data_readers></subscriber>";
+        gw.update_subscriber("app1", &participant, &subscriber, body)
+            .expect("contained readers");
+        check(&gw, "plain", "deadline");
+    }
+
     #[test]
     fn unknown_application_is_not_found() {
         let mut gw = Gateway::new(
@@ -1868,7 +2100,7 @@ mod tests {
             .create_participant(domain, zerodds_dcps::DomainParticipantQos::default())
             .expect("peer participant");
         let peer_topic = peer
-            .create_serialized_topic("Discovered", TopicQos::default(), resolved.support)
+            .create_serialized_topic("Discovered", TOPIC_QOS_DEFAULT, resolved.support)
             .expect("peer topic");
         let peer_publisher = peer.create_publisher(zerodds_dcps::PublisherQos::default());
         let _peer_writer = peer_publisher

@@ -49,11 +49,12 @@
 //! — Spec §7.4.4.8 rule for `update_publisher` reads the same way for
 //! its own QoS-vs-QosProfile case.
 //!
-//! `create_topic`/`create_publisher`/`create_subscriber`/
-//! `create_data_writer`/`create_data_reader`/`create_participant` take
-//! no QoS at all today (inline or by reference), so resolving one on
-//! `update_*` is a net addition, not a narrowing of what a client
-//! could already rely on — see the crate README "Open points".
+//! `create_participant`/`create_publisher`/`create_subscriber`/
+//! `create_data_writer`/`create_data_reader` resolve the QoS of their
+//! representation the same way and create the entity with it as a value,
+//! the policies it names over the defaults of DDS; a representation
+//! without one creates the entity with the `*_QOS_DEFAULT` placeholder
+//! (`crate::gateway`). `create_topic` takes no QoS.
 
 use zerodds_dcps::qos::{
     DataReaderQos, DataWriterQos, DomainParticipantQos, PublisherQos, SubscriberQos, TopicQos,

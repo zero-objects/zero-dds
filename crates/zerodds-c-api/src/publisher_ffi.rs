@@ -13,7 +13,7 @@ use core::slice;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use zerodds_dcps::qos::{DataWriterQos, DurabilityKind, ReliabilityKind};
+use zerodds_dcps::qos::{DataWriterQos, DurabilityKind, EndpointQosArg, ReliabilityKind};
 use zerodds_dcps::runtime::{DcpsRuntime, UserWriterConfig};
 use zerodds_rtps::wire_types::EntityId;
 use zerodds_rtps::writer_group::WriterGroup;
@@ -22,7 +22,7 @@ use crate::ZeroDdsStatus;
 use crate::entities::{
     ZeroDdsDataWriter, ZeroDdsDomainParticipant, ZeroDdsPublisher, ZeroDdsTopic,
 };
-use crate::qos_ffi::{ZeroDdsDataWriterQos, dw_qos_from_c};
+use crate::qos_ffi::{ZeroDdsDataWriterQos, dw_qos_arg};
 
 // ---------------------------------------------------------------------------
 // Publisher: lookup / participant / suspend / resume
@@ -317,10 +317,16 @@ pub unsafe extern "C" fn zerodds_pub_wait_for_acknowledgments(
 // Publisher → DataWriter
 // ---------------------------------------------------------------------------
 
-/// Creates a DataWriter over the topic.
+/// Creates a DataWriter over the topic (DDS 1.4 §2.2.2.4.1.5). `qos` is a
+/// QoS, taken as it is; NULL or `zerodds_datawriter_qos_default()`
+/// (`DATAWRITER_QOS_DEFAULT`): the Publisher's default DataWriter QoS, with
+/// `dcps.endpoint_qos_from_topic` set that default with the Topic QoS copied
+/// over it; `zerodds_datawriter_qos_use_topic_qos()`
+/// (`DATAWRITER_QOS_USE_TOPIC_QOS`): that default with the Topic QoS copied
+/// over it.
 ///
 /// # Safety
-/// `pub_`, `topic` valid; `qos` may be NULL (default = pub.default_dw_qos).
+/// `pub_`, `topic` valid; `qos` NULL, a placeholder or a readable QoS.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zerodds_pub_create_datawriter(
     pub_: *mut ZeroDdsPublisher,
@@ -346,14 +352,7 @@ pub unsafe extern "C" fn zerodds_pub_create_datawriter(
             None => return ptr::null_mut(),
         };
 
-        let qos: DataWriterQos = if qos.is_null() {
-            pp.default_dw_qos
-                .lock()
-                .map(|g| g.clone())
-                .unwrap_or_default()
-        } else {
-            dw_qos_from_c(qos)
-        };
+        let qos = writer_qos(pp, &*topic, &rt, dw_qos_arg(qos));
 
         // SAFETY: `pub_` and `topic` are the non-null handles checked above.
         new_datawriter(
@@ -490,14 +489,7 @@ unsafe fn create_datawriter_typed(
             None => return ptr::null_mut(),
         };
 
-        let mut qos: DataWriterQos = if qos.is_null() {
-            pp.default_dw_qos
-                .lock()
-                .map(|g| g.clone())
-                .unwrap_or_default()
-        } else {
-            dw_qos_from_c(qos)
-        };
+        let mut qos = writer_qos(pp, &*topic, &rt, dw_qos_arg(qos));
 
         if let Some((_, _, repr)) = wire {
             qos.data_representation = Some(alloc::vec![repr]);
@@ -507,6 +499,29 @@ unsafe fn create_datawriter_typed(
         let keyed = crate::type_object_keyed_from_bytes(&rt, bytes);
         new_datawriter(pub_, topic, rt, qos, type_identifier, wire, keyed)
     }
+}
+
+/// The QoS a DataWriter of `pp` on `topic` is created with (DDS 1.4
+/// §2.2.2.4.1.5): the rule every binding shares
+/// ([`EndpointQosArg::resolve`]), with the Publisher's default DataWriter
+/// QoS at the call, the Topic's QoS and the participant's
+/// `dcps.endpoint_qos_from_topic`.
+fn writer_qos(
+    pp: &ZeroDdsPublisher,
+    topic: &ZeroDdsTopic,
+    rt: &DcpsRuntime,
+    qos: EndpointQosArg<DataWriterQos>,
+) -> DataWriterQos {
+    qos.resolve(
+        || {
+            pp.default_dw_qos
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default()
+        },
+        || topic.qos.lock().map(|g| g.clone()).unwrap_or_default(),
+        rt.config.endpoint_qos_from_topic,
+    )
 }
 
 /// What both writer constructors share once the QoS and the type's identity

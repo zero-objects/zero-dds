@@ -382,6 +382,9 @@ pub fn start(
         heartbeat_period: std::time::Duration::from_millis(cfg.heartbeat_period_ms),
         client_active_window: std::time::Duration::from_millis(cfg.client_active_window_ms),
         heartbeat_to_silent_client: cfg.heartbeat_to_silent_client,
+        // A setting of the runtime (`dcps.endpoint_qos_from_topic`), read
+        // from the settings the runtime is configured with.
+        endpoint_qos_from_topic: runtime_config.endpoint_qos_from_topic,
         // The daemon's samples stay in its DataReaders; the queue of
         // `SessionEngine::submit_sample` keeps its library default.
         ..SessionEngineConfig::default()

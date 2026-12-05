@@ -343,7 +343,7 @@ CMake-Paket: Wurzel-`CMakeLists.txt` baut `zerodds-c-api` über cargo und instal
 
 - Kein Cargo-Paket. npm-Paket `@zerodds/node` 1.0.0-rc.7, FFI über `koffi` gegen `libzerodds`.
 - Bibliothekssuche (`src/native.ts:37-76`): `ZERODDS_LIB`, dann `target/{release,debug}/`, `target/<triple>/{release,debug}/`, `dist/runtimes/<platform>-<arch>/`, dann OS-Suchpfad.
-- Build/Test: `npm run build` (`tsc`), `npm test` (`test/smoke.test.ts`, `xcdr2-wire-vectors.test.ts`, `qos.test.ts`, `extensibility.test.ts`).
+- Build/Test: `npm run build` (`tsc`), `npm test` (`test/smoke.test.ts`, `xcdr2-wire-vectors.test.ts`, `qos.test.ts`, `extensibility.test.ts`, `generated-typesupport.test.ts`, `endpoint-qos.test.ts`).
 - API: `src/dds.ts`, `src/qos.ts`, `src/cdr/` (`Xcdr2Writer`, `Xcdr2Reader`, `DdsTopicType`).
 - Beispiel: `crates/ts-node/examples/topic-typed-smoke.ts` (`npx tsx …`, nur Wire-Ebene).
 

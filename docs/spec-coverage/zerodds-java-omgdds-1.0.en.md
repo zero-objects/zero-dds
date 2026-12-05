@@ -117,23 +117,30 @@ QosProfile.
 
 **Spec:** §2 — Publisher + DataWriter.
 
-**Repo:** `crates/java-omgdds/java/src/main/java/org/omg/dds/pub/Publisher.java` + `crates/java-omgdds/java/src/main/java/org/omg/dds/pub/DataWriter.java`.
+**Repo:** `crates/java-omgdds/java/src/main/java/org/omg/dds/pub/Publisher.java` + `crates/java-omgdds/java/src/main/java/org/omg/dds/pub/DataWriter.java` + `crates/java-omgdds/java/src/main/java/org/zerodds/pub/PublisherImpl.java` + `crates/java-omgdds/java/src/main/java/org/zerodds/core/qos/EndpointQos.java` + `crates/java-omgdds/java/src/main/java/org/zerodds/ServiceEnvironmentImpl.java` + `crates/java-omgdds/java/src/main/java/org/zerodds/domain/DomainParticipantImpl.java`.
 
 **Tests:** `crates/java-omgdds/java/src/test/java/org/omg/dds/PubSubLoopbackTest.java::javapsm_2_a_reader_takes_the_samples_of_a_writer_in_their_order`,
-`crates/java-omgdds/java/src/test/java/org/omg/dds/PubSubLoopbackTest.java::javaomgdds_1_2_every_reader_of_the_topic_receives_the_sample`.
+`crates/java-omgdds/java/src/test/java/org/omg/dds/PubSubLoopbackTest.java::javaomgdds_1_2_every_reader_of_the_topic_receives_the_sample`,
+`crates/java-omgdds/java/src/test/java/org/omg/dds/EndpointQosFromTopicTest.java::javaomgdds_2_4_with_endpoint_qos_from_topic_a_writer_created_without_qos_has_the_topic_qos_over_the_publisher_default`,
+`crates/java-omgdds/java/src/test/java/org/omg/dds/EndpointQosFromTopicTest.java::javaomgdds_2_4_with_endpoint_qos_from_topic_a_null_qos_is_the_default_with_the_topic_qos`,
+`crates/java-omgdds/java/src/test/java/org/omg/dds/EndpointQosFromTopicTest.java::javaomgdds_2_4_with_endpoint_qos_from_topic_a_qos_given_is_taken_as_it_is`,
+`crates/java-omgdds/java/src/test/java/org/omg/dds/EndpointQosFromTopicTest.java::javaomgdds_2_4_endpoint_qos_from_topic_is_read_from_the_environment_then_the_system_property`.
 
-**Status:** done
+**Status:** done — with the setting `dcps.endpoint_qos_from_topic` of the Rust runtime (GitHub #75). A DataWriter without a QoS (`createDataWriter(Topic)` or a `null` QoS, DATAWRITER_QOS_DEFAULT, DDS 1.4 §2.2.2.4.1.5) has with it the Publisher's default with the Topic QoS copied over it, as `copyFromTopicQos(getDefaultDataWriterQos(), topic.getQos())` gives it (`EndpointQos.writerDefault`, the rule of `EndpointQosArg::resolve` in `crates/dcps/src/qos.rs`); without it the default alone. A QoS passed is taken as it is. The participant reads the setting when it is created (`EndpointQos.fromTopic`): the entry `zerodds.dcps.endpoint_qos_from_topic` of the map given to `ServiceEnvironment.createInstance` (`ServiceEnvironmentImpl(Map)`, DDS-Java-PSM 1.0 §7.3.1), else the system property of that name, else the environment variable `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`. `true` as a `Boolean` or the text `1` or `true` in any case turns it on; default off. DATAWRITER_QOS_USE_TOPIC_QOS has no constant in DDS-Java-PSM 1.0; the pattern of the PSM is `createDataWriter(topic, publisher.copyFromTopicQos(publisher.getDefaultDataWriterQos(), topic.getQos()))`.
 
 ### §2.5 org.omg.dds.sub.*
 
 **Spec:** §2 — Subscriber + DataReader + Sample.
 
-**Repo:** `crates/java-omgdds/java/src/main/java/org/omg/dds/sub/Subscriber.java` + `crates/java-omgdds/java/src/main/java/org/omg/dds/sub/DataReader.java` + `crates/java-omgdds/java/src/main/java/org/omg/dds/sub/Sample.java`.
+**Repo:** `crates/java-omgdds/java/src/main/java/org/omg/dds/sub/Subscriber.java` + `crates/java-omgdds/java/src/main/java/org/omg/dds/sub/DataReader.java` + `crates/java-omgdds/java/src/main/java/org/omg/dds/sub/Sample.java` + `crates/java-omgdds/java/src/main/java/org/zerodds/sub/SubscriberImpl.java` + `crates/java-omgdds/java/src/main/java/org/zerodds/core/qos/EndpointQos.java`.
 
 **Tests:** `crates/java-omgdds/java/src/test/java/org/omg/dds/PubSubLoopbackTest.java::javapsm_2_read_returns_samples_without_removing`,
-`crates/java-omgdds/java/src/test/java/org/omg/dds/PubSubLoopbackTest.java::javapsm_2_a_closed_reader_is_no_subscription_of_the_writer_any_more`.
+`crates/java-omgdds/java/src/test/java/org/omg/dds/PubSubLoopbackTest.java::javapsm_2_a_closed_reader_is_no_subscription_of_the_writer_any_more`,
+`crates/java-omgdds/java/src/test/java/org/omg/dds/EndpointQosFromTopicTest.java::javaomgdds_2_5_with_endpoint_qos_from_topic_a_reader_created_without_qos_has_the_topic_qos_over_the_subscriber_default`,
+`crates/java-omgdds/java/src/test/java/org/omg/dds/EndpointQosFromTopicTest.java::javaomgdds_2_5_with_endpoint_qos_from_topic_a_reader_of_a_content_filtered_topic_has_the_qos_of_the_related_topic`,
+`crates/java-omgdds/java/src/test/java/org/omg/dds/EndpointQosFromTopicTest.java::javaomgdds_2_5_with_endpoint_qos_from_topic_a_reader_of_a_multi_topic_has_the_subscriber_default`.
 
-**Status:** done
+**Status:** done — a DataReader without a QoS (`createDataReader(TopicDescription)` or a `null` QoS, DATAREADER_QOS_DEFAULT, DDS 1.4 §2.2.2.5.2.5) has with the setting `dcps.endpoint_qos_from_topic` (see §2.4) the Subscriber's default with the Topic QoS copied over it (`EndpointQos.readerDefault`), for a ContentFilteredTopic the QoS of the related Topic. A MultiTopic has no Topic QoS; its reader has the default alone. Without the setting the default alone applies; a QoS passed is taken as it is.
 
 ### §2.6 org.omg.dds.core.policy.*
 

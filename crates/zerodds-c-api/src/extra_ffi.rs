@@ -41,9 +41,10 @@ use crate::entities::{
 use crate::ffi_helpers::{Borrowed, BytesIn, BytesOut, OutPtr, Owned, copy_list_out, status};
 use crate::qos_ffi::{
     ZeroDdsDataReaderQos, ZeroDdsDataWriterQos, ZeroDdsDomainParticipantQos, ZeroDdsPublisherQos,
-    ZeroDdsSubscriberQos, ZeroDdsTopicQos, dr_qos_from_c_checked, dw_qos_from_c, pub_qos_from_c,
-    sub_qos_from_c, topic_qos_from_c,
+    ZeroDdsSubscriberQos, ZeroDdsTopicQos, dr_qos_arg, dw_qos_arg, pub_qos_from_c, sub_qos_from_c,
+    topic_qos_from_c,
 };
+use zerodds_dcps::qos::EndpointQosArg;
 
 // ===========================================================================
 // DomainParticipant Misc (lookup_topicdescription, get_builtin_subscriber)
@@ -432,10 +433,13 @@ pub unsafe extern "C" fn zerodds_pub_get_qos(
     }
 }
 
-/// Pub set_default_datawriter_qos.
+/// Pub set_default_datawriter_qos (DDS 1.4 §2.2.2.4.1.15). NULL and
+/// `zerodds_datawriter_qos_default()` (`DATAWRITER_QOS_DEFAULT`) reset the
+/// default to the initial DataWriter QoS; `zerodds_datawriter_qos_use_topic_qos()`
+/// is `ZERODDS_BAD_PARAMETER`.
 ///
 /// # Safety
-/// `pub_` valid.
+/// `pub_` valid; `qos` NULL, a placeholder or a readable QoS.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zerodds_pub_set_default_datawriter_qos(
     pub_: *mut ZeroDdsPublisher,
@@ -447,10 +451,10 @@ pub unsafe extern "C" fn zerodds_pub_set_default_datawriter_qos(
     // SAFETY: see fn # Safety doc — pub_ NULL-checked above; qos NULL-tolerant.
     unsafe {
         let pp = &*pub_;
-        let new_qos = if qos.is_null() {
-            zerodds_dcps::qos::DataWriterQos::default()
-        } else {
-            dw_qos_from_c(qos)
+        let new_qos = match dw_qos_arg(qos) {
+            EndpointQosArg::Value(q) => q,
+            EndpointQosArg::Default => zerodds_dcps::qos::DataWriterQos::default(),
+            EndpointQosArg::UseTopicQos => return ZeroDdsStatus::BadParameter as c_int,
         };
         if let Ok(mut g) = pp.default_dw_qos.lock() {
             *g = new_qos;
@@ -483,37 +487,54 @@ pub unsafe extern "C" fn zerodds_pub_get_default_datawriter_qos(
     }
 }
 
-/// Pub copy_from_topic_qos: copies the policies from TopicQos into
-/// the DataWriterQos `history`/`durability`/`reliability`/etc. in place.
+/// Pub copy_from_topic_qos (DDS 1.4 §2.2.2.4.1.17): the policies a Topic
+/// and a DataWriter both carry, taken from `tqos` into `dwqos_inout`, by the
+/// rule `DATAWRITER_QOS_USE_TOPIC_QOS` follows
+/// (`zerodds_dcps::Publisher::copy_from_topic_qos`): DURABILITY,
+/// DURABILITY_SERVICE, DEADLINE, LATENCY_BUDGET, LIVELINESS, RELIABILITY,
+/// DESTINATION_ORDER, HISTORY, RESOURCE_LIMITS, TRANSPORT_PRIORITY, LIFESPAN,
+/// OWNERSHIP and DATA_REPRESENTATION, of which a writer takes the first
+/// element of the Topic's list, an empty list being XCDR (XTypes 1.3
+/// §7.6.3.1.1). TOPIC_DATA is not copied: a writer that leaves its own
+/// empty announces the Topic's. The pointer fields of `dwqos_inout`
+/// (PARTITION, USER_DATA, TOPIC_DATA, GROUP_DATA, PROPERTY, DATA_TAGS) are
+/// left as they are.
 ///
 /// # Safety
-/// Both pointers valid.
+/// `dwqos_inout` readable and writable, `tqos` readable; neither a
+/// placeholder of `zerodds_datawriter_qos_default()` and its kin.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zerodds_pub_copy_from_topic_qos(
     _pub: *mut ZeroDdsPublisher,
     dwqos_inout: *mut ZeroDdsDataWriterQos,
     tqos: *const ZeroDdsTopicQos,
 ) -> c_int {
-    if dwqos_inout.is_null() || tqos.is_null() {
+    if dwqos_inout.is_null() || tqos.is_null() || is_writer_placeholder(dwqos_inout) {
         return ZeroDdsStatus::BadParameter as c_int;
     }
-    // SAFETY: see fn # Safety doc — dwqos_inout+tqos NULL-checked above.
+    // SAFETY: see fn # Safety doc — both pointers NULL-checked above and no
+    // placeholder; the conversions copy what the pointer fields name.
     unsafe {
-        (*dwqos_inout).durability = (*tqos).durability;
-        (*dwqos_inout).deadline = (*tqos).deadline;
-        (*dwqos_inout).latency_budget = (*tqos).latency_budget;
-        (*dwqos_inout).liveliness = (*tqos).liveliness;
-        (*dwqos_inout).reliability = (*tqos).reliability;
-        (*dwqos_inout).destination_order = (*tqos).destination_order;
-        (*dwqos_inout).history = (*tqos).history;
-        (*dwqos_inout).resource_limits = (*tqos).resource_limits;
-        (*dwqos_inout).transport_priority = (*tqos).transport_priority;
-        (*dwqos_inout).lifespan = (*tqos).lifespan;
-        (*dwqos_inout).ownership = (*tqos).ownership;
-        (*dwqos_inout).topic_data = (*tqos).topic_data;
-        (*dwqos_inout).durability_service = (*tqos).durability_service;
+        let mut dw = crate::qos_ffi::dw_qos_from_c(dwqos_inout);
+        let topic = topic_qos_from_c(tqos);
+        if zerodds_dcps::Publisher::copy_from_topic_qos(&mut dw, &topic).is_err() {
+            return ZeroDdsStatus::Error as c_int;
+        }
+        status(crate::qos_ffi::dw_policies_to_c(&dw, &mut *dwqos_inout))
     }
-    ZeroDdsStatus::Ok as c_int
+}
+
+/// Whether `qos` is the object of `DATAWRITER_QOS_DEFAULT` or
+/// `DATAWRITER_QOS_USE_TOPIC_QOS`, which is not to be written.
+fn is_writer_placeholder(qos: *const ZeroDdsDataWriterQos) -> bool {
+    ptr::eq(qos, crate::qos_ffi::zerodds_datawriter_qos_default())
+        || ptr::eq(qos, crate::qos_ffi::zerodds_datawriter_qos_use_topic_qos())
+}
+
+/// The reader counterpart of [`is_writer_placeholder`].
+fn is_reader_placeholder(qos: *const ZeroDdsDataReaderQos) -> bool {
+    ptr::eq(qos, crate::qos_ffi::zerodds_datareader_qos_default())
+        || ptr::eq(qos, crate::qos_ffi::zerodds_datareader_qos_use_topic_qos())
 }
 
 /// Sub set/get QoS.
@@ -563,10 +584,13 @@ pub unsafe extern "C" fn zerodds_sub_get_qos(
     }
 }
 
-/// Sub set_default_datareader_qos.
+/// Sub set_default_datareader_qos (DDS 1.4 §2.2.2.5.2.15). NULL and
+/// `zerodds_datareader_qos_default()` (`DATAREADER_QOS_DEFAULT`) reset the
+/// default to the initial DataReader QoS; `zerodds_datareader_qos_use_topic_qos()`
+/// is `ZERODDS_BAD_PARAMETER`.
 ///
 /// # Safety
-/// `sub` valid.
+/// `sub` valid; `qos` NULL, a placeholder or a readable QoS.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zerodds_sub_set_default_datareader_qos(
     sub: *mut ZeroDdsSubscriber,
@@ -578,13 +602,11 @@ pub unsafe extern "C" fn zerodds_sub_set_default_datareader_qos(
     // SAFETY: see fn # Safety doc — sub NULL-checked above; qos NULL-tolerant.
     unsafe {
         let sb = &*sub;
-        let new_qos = if qos.is_null() {
-            zerodds_dcps::qos::DataReaderQos::default()
-        } else {
-            match dr_qos_from_c_checked(qos) {
-                Ok(q) => q,
-                Err(status) => return status as c_int,
-            }
+        let new_qos = match dr_qos_arg(qos) {
+            Ok(EndpointQosArg::Value(q)) => q,
+            Ok(EndpointQosArg::Default) => zerodds_dcps::qos::DataReaderQos::default(),
+            Ok(EndpointQosArg::UseTopicQos) => return ZeroDdsStatus::BadParameter as c_int,
+            Err(status) => return status as c_int,
         };
         if let Ok(mut g) = sb.default_dr_qos.lock() {
             *g = new_qos;
@@ -617,39 +639,48 @@ pub unsafe extern "C" fn zerodds_sub_get_default_datareader_qos(
     }
 }
 
-/// Sub copy_from_topic_qos.
+/// Sub copy_from_topic_qos (DDS 1.4 §2.2.2.5.2.17), by the rule
+/// `DATAREADER_QOS_USE_TOPIC_QOS` follows
+/// (`zerodds_dcps::Subscriber::copy_from_topic_qos`): DURABILITY, DEADLINE,
+/// LATENCY_BUDGET, LIVELINESS, RELIABILITY, DESTINATION_ORDER, HISTORY,
+/// RESOURCE_LIMITS, OWNERSHIP and DATA_REPRESENTATION, the Topic's whole
+/// list, an empty list being XCDR (XTypes 1.3 §7.6.3.1.1). TOPIC_DATA is
+/// not copied, as for the writer; the pointer fields of `drqos_inout` are
+/// left as they are.
 ///
 /// # Safety
-/// Both pointers valid.
+/// `drqos_inout` readable and writable, `tqos` readable; neither a
+/// placeholder.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zerodds_sub_copy_from_topic_qos(
     _sub: *mut ZeroDdsSubscriber,
     drqos_inout: *mut ZeroDdsDataReaderQos,
     tqos: *const ZeroDdsTopicQos,
 ) -> c_int {
-    if drqos_inout.is_null() || tqos.is_null() {
+    if drqos_inout.is_null() || tqos.is_null() || is_reader_placeholder(drqos_inout) {
         return ZeroDdsStatus::BadParameter as c_int;
     }
-    // SAFETY: see fn # Safety doc — drqos_inout+tqos NULL-checked above.
+    // SAFETY: see fn # Safety doc — both pointers NULL-checked above and no
+    // placeholder.
     unsafe {
-        (*drqos_inout).durability = (*tqos).durability;
-        (*drqos_inout).deadline = (*tqos).deadline;
-        (*drqos_inout).latency_budget = (*tqos).latency_budget;
-        (*drqos_inout).liveliness = (*tqos).liveliness;
-        (*drqos_inout).reliability = (*tqos).reliability;
-        (*drqos_inout).destination_order = (*tqos).destination_order;
-        (*drqos_inout).history = (*tqos).history;
-        (*drqos_inout).resource_limits = (*tqos).resource_limits;
-        (*drqos_inout).ownership = (*tqos).ownership;
-        (*drqos_inout).topic_data = (*tqos).topic_data;
+        let mut dr = match crate::qos_ffi::dr_qos_from_c_checked(drqos_inout) {
+            Ok(q) => q,
+            Err(code) => return code as c_int,
+        };
+        let topic = topic_qos_from_c(tqos);
+        if zerodds_dcps::Subscriber::copy_from_topic_qos(&mut dr, &topic).is_err() {
+            return ZeroDdsStatus::Error as c_int;
+        }
+        status(crate::qos_ffi::dr_policies_to_c(&dr, &mut *drqos_inout))
     }
-    ZeroDdsStatus::Ok as c_int
 }
 
-/// DataWriter set_qos.
+/// DataWriter set_qos. NULL and `zerodds_datawriter_qos_default()`
+/// (`DATAWRITER_QOS_DEFAULT`) are the Publisher's default DataWriter QoS;
+/// `zerodds_datawriter_qos_use_topic_qos()` is `ZERODDS_BAD_PARAMETER`.
 ///
 /// # Safety
-/// `dw` valid.
+/// `dw` valid; `qos` NULL, a placeholder or a readable QoS.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zerodds_dw_set_qos(
     dw: *mut ZeroDdsDataWriter,
@@ -662,10 +693,12 @@ pub unsafe extern "C" fn zerodds_dw_set_qos(
     // dwr.publisher from pub_create_datawriter.
     unsafe {
         let dwr = &*dw;
-        let new_qos = if qos.is_null() {
-            current_default(dwr.publisher.as_ref().map(|p| &p.default_dw_qos))
-        } else {
-            dw_qos_from_c(qos)
+        let new_qos = match dw_qos_arg(qos) {
+            EndpointQosArg::Value(q) => q,
+            EndpointQosArg::Default => {
+                current_default(dwr.publisher.as_ref().map(|p| &p.default_dw_qos))
+            }
+            EndpointQosArg::UseTopicQos => return ZeroDdsStatus::BadParameter as c_int,
         };
         let Ok(mut current) = dwr.qos.lock() else {
             return ZeroDdsStatus::PreconditionNotMet as c_int;
@@ -736,10 +769,12 @@ pub unsafe extern "C" fn zerodds_dw_get_qos(
     }
 }
 
-/// DataReader set_qos.
+/// DataReader set_qos. NULL and `zerodds_datareader_qos_default()`
+/// (`DATAREADER_QOS_DEFAULT`) are the Subscriber's default DataReader QoS;
+/// `zerodds_datareader_qos_use_topic_qos()` is `ZERODDS_BAD_PARAMETER`.
 ///
 /// # Safety
-/// `dr` valid.
+/// `dr` valid; `qos` NULL, a placeholder or a readable QoS.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zerodds_dr_set_qos(
     dr: *mut ZeroDdsDataReader,
@@ -752,13 +787,13 @@ pub unsafe extern "C" fn zerodds_dr_set_qos(
     // drr.subscriber from sub_create_datareader.
     unsafe {
         let drr = &*dr;
-        let new_qos = if qos.is_null() {
-            current_default(drr.subscriber.as_ref().map(|s| &s.default_dr_qos))
-        } else {
-            match dr_qos_from_c_checked(qos) {
-                Ok(q) => q,
-                Err(status) => return status as c_int,
+        let new_qos = match dr_qos_arg(qos) {
+            Ok(EndpointQosArg::Value(q)) => q,
+            Ok(EndpointQosArg::Default) => {
+                current_default(drr.subscriber.as_ref().map(|s| &s.default_dr_qos))
             }
+            Ok(EndpointQosArg::UseTopicQos) => return ZeroDdsStatus::BadParameter as c_int,
+            Err(status) => return status as c_int,
         };
         let Ok(mut current) = drr.qos.lock() else {
             return ZeroDdsStatus::PreconditionNotMet as c_int;

@@ -38,6 +38,27 @@ A minimal example
    for payload in reader.take():
        print(payload)
 
+QoS
+---
+
+A writer or reader created without QoS gets the default its Publisher or
+Subscriber holds (``DATAWRITER_QOS_DEFAULT`` / ``DATAREADER_QOS_DEFAULT``,
+DDS 1.4 §2.2.2.4.1.5); with the runtime setting ``dcps.endpoint_qos_from_topic``
+(``ZERODDS_ENDPOINT_QOS_FROM_TOPIC=1``) the Topic QoS is copied over that
+default. ``*_QOS_USE_TOPIC_QOS`` copies the Topic QoS over the default always;
+a ``DataWriterQos`` / ``DataReaderQos`` is taken as it is.
+
+.. code-block:: python
+
+   reliable = zerodds.DataReaderQos()
+   reliable.set_reliability("Reliable", 0.1)
+   subscriber.set_default_datareader_qos(reliable)
+
+   reader = subscriber.create_bytes_reader(topic)  # RELIABLE
+   same = subscriber.create_bytes_reader(topic, zerodds.DATAREADER_QOS_DEFAULT)
+   of_topic = subscriber.create_bytes_reader(topic, zerodds.DATAREADER_QOS_USE_TOPIC_QOS)
+   assert reader.get_qos().reliability_kind() == "Reliable"
+
 Dependency-free codec test
 -----------------------------
 

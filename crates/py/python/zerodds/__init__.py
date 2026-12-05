@@ -36,6 +36,11 @@ codec — there is no second, hand-written one to import here.
 try:
     from ._core import (  # noqa: F401
         __version__,
+        DATAREADER_QOS_DEFAULT,
+        DATAREADER_QOS_USE_TOPIC_QOS,
+        DATAWRITER_QOS_DEFAULT,
+        DATAWRITER_QOS_USE_TOPIC_QOS,
+        TOPIC_QOS_DEFAULT,
         BytesContentFilteredTopic,
         BytesReader,
         BytesTopic,
@@ -52,6 +57,7 @@ try:
         KeyedTopic,
         KeyedWriter,
         Publisher,
+        QosPlaceholder,
         QueryCondition,
         ReadCondition,
         SampleInfo,
@@ -60,6 +66,7 @@ try:
         ShapeTopic,
         ShapeWriter,
         Subscriber,
+        TopicQos,
         WaitSet,
     )
     from . import sample_state, view_state, instance_state  # noqa: F401
@@ -98,6 +105,10 @@ except ImportError as _core_err:  # pragma: no cover - only in dev-without-matur
     Shape = ShapeReader = ShapeTopic = ShapeWriter = _CoreStub  # type: ignore[assignment,misc]
     GuardCondition = WaitSet = _CoreStub  # type: ignore[assignment,misc]
     DataWriterQos = DataReaderQos = _CoreStub  # type: ignore[assignment,misc]
+    TopicQos = QosPlaceholder = _CoreStub  # type: ignore[assignment,misc]
+    TOPIC_QOS_DEFAULT = None  # type: ignore[assignment]
+    DATAWRITER_QOS_DEFAULT = DATAWRITER_QOS_USE_TOPIC_QOS = None  # type: ignore[assignment]
+    DATAREADER_QOS_DEFAULT = DATAREADER_QOS_USE_TOPIC_QOS = None  # type: ignore[assignment]
     DataWriterListener = DataReaderListener = _CoreStub  # type: ignore[assignment,misc]
     ReadCondition = QueryCondition = _CoreStub  # type: ignore[assignment,misc]
     sample_state = view_state = instance_state = None  # type: ignore[assignment]
@@ -118,17 +129,24 @@ __all__ = [
     "DataReaderQos",
     "DataWriterListener",
     "DataWriterQos",
+    "DATAREADER_QOS_DEFAULT",
+    "DATAREADER_QOS_USE_TOPIC_QOS",
+    "DATAWRITER_QOS_DEFAULT",
+    "DATAWRITER_QOS_USE_TOPIC_QOS",
     "DomainParticipant",
     "DomainParticipantFactory",
     "GuardCondition",
     "QueryCondition",
     "ReadCondition",
     "Publisher",
+    "QosPlaceholder",
     "Shape",
     "ShapeReader",
     "ShapeTopic",
     "ShapeWriter",
     "Subscriber",
+    "TOPIC_QOS_DEFAULT",
+    "TopicQos",
     "WaitSet",
     "IdlTopic",
     "IdlWriter",

@@ -85,6 +85,18 @@ public:
         this->listener(listener, mask);
     }
 
+    /// With `zerodds::psm::DATAWRITER_QOS_DEFAULT` or
+    /// `zerodds::psm::DATAWRITER_QOS_USE_TOPIC_QOS` (DDS 1.4 §2.2.2.4.1.5,
+    /// zerodds/psm/endpoint_qos.hpp), and optionally a listener.
+    DataWriter(const Publisher& pub, const ::dds::topic::Topic<T>& topic,
+               const ::zerodds::psm::DataWriterQosPlaceholder& qos,
+               DataWriterListener<T>* listener = 0,
+               const ::dds::core::status::StatusMask& mask = ::dds::core::status::StatusMask::all())
+        : BASE_T(::zerodds::cxx::make_shared<DELEGATE_T>(pub, topic, qos)) {
+        track(pub, topic.name());
+        this->listener(listener, mask);
+    }
+
     // Reference semantics: copy/assign share the delegate.
     /// The null DataWriter (`dds::core::null`, DDS-PSM-Cxx 1.0 §7.5.1.2).
     DataWriter(const ::dds::core::null_type&) ZERODDS_NOEXCEPT : BASE_T(DELEGATE_REF_T()) {}

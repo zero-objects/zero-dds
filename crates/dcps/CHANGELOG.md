@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), ver
 
 ### Added
 
+- `EndpointQosArg::<DataWriterQos>::resolve` and
+  `EndpointQosArg::<DataReaderQos>::resolve`: the QoS `create_datawriter` /
+  `create_datareader` creates an endpoint with, from the argument, the
+  default of the Publisher or Subscriber, the Topic QoS and
+  `dcps.endpoint_qos_from_topic` (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5).
+  `Publisher::create_datawriter`, `Subscriber::create_datareader(_with_cft)`
+  and the bindings that create endpoints on a user's behalf resolve through
+  it; `copy_from_topic_qos` of Publisher and Subscriber copies through the
+  same policy list.
 - `xtypes.beta` (environment `ZERODDS_XTYPES_BETA`, default `false`): the
   writer default of DDS-XTypes 1.4 Beta 1 (ptc/2026-02-06) §7.6.3.1.1. Read
   from the settings without `wire.data_representation_offer`, it makes

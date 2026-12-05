@@ -6,8 +6,8 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use zerodds_dcps::{
-    ContentFilteredTopic, DdsType, DomainParticipant, PublisherQos, Result, SubscriberQos, Topic,
-    TopicQos,
+    ContentFilteredTopic, DdsType, DomainParticipant, PublisherQos, QosArg, Result, SubscriberQos,
+    Topic, TopicQos,
 };
 
 use crate::{AsyncPublisher, AsyncSubscriber};
@@ -31,11 +31,17 @@ impl AsyncDomainParticipant {
         self.inner.domain_id()
     }
 
-    /// Creates a topic (data-only — no async operation).
+    /// Creates a topic (data-only — no async operation). `qos` is a
+    /// [`TopicQos`] value or [`crate::TOPIC_QOS_DEFAULT`], as in
+    /// `DomainParticipant::create_topic`.
     ///
     /// # Errors
     /// As `DomainParticipant::create_topic`.
-    pub fn create_topic<T: DdsType>(&self, name: &str, qos: TopicQos) -> Result<Topic<T>> {
+    pub fn create_topic<T: DdsType>(
+        &self,
+        name: &str,
+        qos: impl Into<QosArg<TopicQos>>,
+    ) -> Result<Topic<T>> {
         self.inner.create_topic::<T>(name, qos)
     }
 
@@ -62,15 +68,19 @@ impl AsyncDomainParticipant {
         )
     }
 
-    /// Creates a publisher.
+    /// Creates a publisher. `qos` is a [`PublisherQos`] value or
+    /// [`crate::PUBLISHER_QOS_DEFAULT`], as in
+    /// `DomainParticipant::create_publisher`.
     #[must_use]
-    pub fn create_publisher(&self, qos: PublisherQos) -> AsyncPublisher {
+    pub fn create_publisher(&self, qos: impl Into<QosArg<PublisherQos>>) -> AsyncPublisher {
         AsyncPublisher::from_sync(self.inner.create_publisher(qos))
     }
 
-    /// Creates a subscriber.
+    /// Creates a subscriber. `qos` is a [`SubscriberQos`] value or
+    /// [`crate::SUBSCRIBER_QOS_DEFAULT`], as in
+    /// `DomainParticipant::create_subscriber`.
     #[must_use]
-    pub fn create_subscriber(&self, qos: SubscriberQos) -> AsyncSubscriber {
+    pub fn create_subscriber(&self, qos: impl Into<QosArg<SubscriberQos>>) -> AsyncSubscriber {
         AsyncSubscriber::from_sync(self.inner.create_subscriber(qos))
     }
 

@@ -76,11 +76,29 @@ public class ServiceEnvironmentImpl extends ServiceEnvironment {
     public ServiceEnvironmentImpl() {
         // The SPI is created on first use: building it hands this object to the
         // factories, which must not happen before a subclass is initialized.
+        this.environment = Collections.emptyMap();
     }
 
-    /** The {@code Map} constructor {@link ServiceEnvironment#createInstance} looks for first. */
+    /**
+     * The {@code Map} constructor {@link ServiceEnvironment#createInstance} looks for first.
+     * {@code environment} holds the "name-value pairs to be provided to the concrete
+     * ServiceEnvironment subclass" (DDS-Java-PSM 1.0 §7.3.1); a ZeroDDS setting given there
+     * under its system-property name ({@code zerodds.dcps.endpoint_qos_from_topic}) applies to
+     * the participants of this environment and wins over the system property and the
+     * environment variable. {@code null} is an empty map.
+     */
     public ServiceEnvironmentImpl(Map<String, Object> environment) {
-        this();
+        this.environment = environment == null
+                ? Collections.<String, Object>emptyMap()
+                : Collections.unmodifiableMap(new java.util.HashMap<String, Object>(environment));
+    }
+
+    /** The name-value pairs this environment was created with. */
+    private final Map<String, Object> environment;
+
+    /** The value {@code name} has in the map this environment was created with, or {@code null}. */
+    public Object environmentProperty(String name) {
+        return environment.get(name);
     }
 
     private volatile ServiceProviderInterface spi;

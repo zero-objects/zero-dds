@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -13,7 +12,6 @@ import java.util.concurrent.TimeoutException;
 
 import org.omg.dds.core.DomainEntity;
 import org.omg.dds.core.Duration;
-import org.omg.dds.core.policy.QosPolicy;
 import org.omg.dds.core.QosProvider;
 import org.omg.dds.core.StatusCondition;
 import org.omg.dds.core.status.Status;
@@ -72,25 +70,33 @@ implements Publisher, DomainEntity<PublisherListener, PublisherQos> {
 
     // --- Create DataWriter (§7.6.2) ----------------------------------------
 
+    /**
+     * DDS 1.4 §2.2.2.4.1.5: the QoS policies are defaulted (DATAWRITER_QOS_DEFAULT), see
+     * {@link org.zerodds.core.qos.EndpointQos#writerDefault}.
+     */
     @Override
     public <TYPE> DataWriter<TYPE> createDataWriter(Topic<TYPE> topic) {
         org.zerodds.core.Args.require(topic, "topic");
-        return createDataWriter(topic, defaultDataWriterQos);
+        return createDataWriter(topic, codecOf(topic), null, null, null);
     }
 
+    /**
+     * DDS-Java-PSM 1.0 {@code Publisher.createDataWriter(Topic, DataWriterQos)}: {@code qos} is
+     * "An instance of DataWriterQos or null"; {@code null} is DATAWRITER_QOS_DEFAULT, as
+     * {@link #createDataWriter(Topic)}.
+     */
     @Override
     public <TYPE> DataWriter<TYPE> createDataWriter(Topic<TYPE> topic, DataWriterQos qos) {
         org.zerodds.core.Args.require(topic, "topic");
-        org.zerodds.core.Args.require(qos, "qos");
-        return createDataWriter(topic, codecOf(topic), qos);
+        return createDataWriter(topic, codecOf(topic), qos, null, null);
     }
 
+    /** {@code qos} {@code null} is DATAWRITER_QOS_DEFAULT, as for the overload without listener. */
     @Override
     public <TYPE> DataWriter<TYPE> createDataWriter(Topic<TYPE> topic, DataWriterQos qos,
             DataWriterListener<TYPE> listener,
             Collection<Class<? extends Status>> statuses) {
         org.zerodds.core.Args.require(topic, "topic");
-        org.zerodds.core.Args.require(qos, "qos");
         // the listener is set before the writer is enabled, so the matches made by
         // enable() reach it (DDS 1.4 §2.2.4.3.1)
         return createDataWriter(topic, codecOf(topic), qos, listener, statuses);
@@ -104,20 +110,25 @@ implements Publisher, DomainEntity<PublisherListener, PublisherQos> {
     public <TYPE> DataWriter<TYPE> createDataWriter(Topic<TYPE> topic,
             TopicTypeSupport<TYPE> typeSupport) {
         org.zerodds.core.Args.require(topic, "topic");
-        return createDataWriter(topic, typeSupport, defaultDataWriterQos);
+        return createDataWriter(topic, typeSupport, null, null, null);
     }
 
+    /** {@code writerQos} {@code null} is DATAWRITER_QOS_DEFAULT, as for the PSM forms. */
     public <TYPE> DataWriter<TYPE> createDataWriter(Topic<TYPE> topic,
             TopicTypeSupport<TYPE> typeSupport, DataWriterQos writerQos) {
         org.zerodds.core.Args.require(topic, "topic");
         return createDataWriter(topic, typeSupport, writerQos, null, null);
     }
 
+    /** {@code writerQos} {@code null}: none given, the default of {@link #defaultWriterQos}. */
     private <TYPE> DataWriter<TYPE> createDataWriter(Topic<TYPE> topic,
             TopicTypeSupport<TYPE> typeSupport, DataWriterQos writerQos,
             DataWriterListener<TYPE> listener, Collection<Class<? extends Status>> statuses) {
         ensureOpen();
         ensureTopicOpen(topic);
+        if (writerQos == null) {
+            writerQos = defaultWriterQos(topic);
+        }
         org.zerodds.core.qos.QosRules.checkConsistent(writerQos);
         DataWriterImpl<TYPE> dw = new DataWriterImpl<>(domainId, this, topic, typeSupport,
                 writerQos, partitions());
@@ -164,6 +175,23 @@ implements Publisher, DomainEntity<PublisherListener, PublisherQos> {
         if (parent instanceof org.zerodds.domain.DomainParticipantImpl) {
             ((org.zerodds.domain.DomainParticipantImpl) parent).livelinessAsserted();
         }
+    }
+
+    /**
+     * The QoS of a writer created without one (DDS 1.4 §2.2.2.4.1.5, DATAWRITER_QOS_DEFAULT): the
+     * default this Publisher holds now; with the setting {@code dcps.endpoint_qos_from_topic} of
+     * the participant that default with the Topic QoS copied over it, as
+     * DATAWRITER_QOS_USE_TOPIC_QOS has it ({@link org.zerodds.core.qos.EndpointQos}).
+     */
+    private DataWriterQos defaultWriterQos(Topic<?> topic) {
+        DataWriterQos defaults;
+        synchronized (this) {
+            defaults = defaultDataWriterQos;
+        }
+        boolean fromTopic = parent instanceof org.zerodds.domain.DomainParticipantImpl
+                && ((org.zerodds.domain.DomainParticipantImpl) parent).endpointQosFromTopic();
+        return org.zerodds.core.qos.EndpointQos.writerDefault(defaults,
+                fromTopic ? topic.getQos() : null, fromTopic);
     }
 
     /** The codec of the topic (§7.5.1: the topic defines the type). */
@@ -514,21 +542,16 @@ implements Publisher, DomainEntity<PublisherListener, PublisherQos> {
 
     /**
      * DDS 1.4 §2.2.2.4.1.17: the policies of the topic QoS replace the corresponding policies
-     * of the writer QoS, wherever the topic QoS has one a writer knows (the topic wins over
-     * what the writer QoS held, default or not). The result is not checked for consistency.
+     * of the writer QoS (the topic wins over what the writer QoS held, default or not); which
+     * policies those are, and the first element of DATA_REPRESENTATION, is
+     * {@link org.zerodds.core.qos.EndpointQos#copyTopicQos(DataWriterQos, TopicQos)}. The result
+     * is not checked for consistency.
      */
     @Override
     public DataWriterQos copyFromTopicQos(DataWriterQos dwQos, TopicQos tQos) {
         org.zerodds.core.Args.require(dwQos, "dwQos");
         org.zerodds.core.Args.require(tQos, "tQos");
-        DataWriterQos merged = dwQos;
-        for (Map.Entry<Class<? extends QosPolicy>, ? extends QosPolicy> entry
-                : org.zerodds.core.qos.QosCompatibility.wide(tQos).entrySet()) {
-            if (entry.getValue() instanceof QosPolicy.ForDataWriter) {
-                merged = merged.withPolicy((QosPolicy.ForDataWriter) entry.getValue());
-            }
-        }
-        return merged;
+        return org.zerodds.core.qos.EndpointQos.copyTopicQos(dwQos, tQos);
     }
 
     @Override

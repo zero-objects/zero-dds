@@ -5,8 +5,39 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `ZeroDDS.Qos.DataWriterQosPlaceholder` and `DataReaderQosPlaceholder`, each with `Default`
+  (DATAWRITER_QOS_DEFAULT / DATAREADER_QOS_DEFAULT) and `UseTopicQos`
+  (DATAWRITER_QOS_USE_TOPIC_QOS / DATAREADER_QOS_USE_TOPIC_QOS) of DDS 1.4 §2.3.3, passed to the
+  C API as `zerodds_datawriter_qos_default()` & co. New constructors
+  `DataWriter<T>(Publisher, Topic<T>, DataWriterQosPlaceholder)`,
+  `DataReader<T>(Subscriber, Topic<T>, DataReaderQosPlaceholder)` and
+  `DataReader<T>(Subscriber, ContentFilteredTopic<T>, DataReaderQosPlaceholder)` (§2.2.2.4.1.5,
+  §2.2.2.5.2.5): `Default` is the default the Publisher or Subscriber holds at the call, with the
+  runtime setting `dcps.endpoint_qos_from_topic` (env `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`) that
+  default with the Topic QoS copied over it; `UseTopicQos` is that default with the Topic QoS
+  (of a ContentFilteredTopic: the related Topic's) copied over it, always.
+- `Publisher.GetDefaultDataWriterQos` / `SetDefaultDataWriterQos` (§2.2.2.4.1.16, §2.2.2.4.1.15),
+  `Subscriber.GetDefaultDataReaderQos` / `SetDefaultDataReaderQos` (§2.2.2.5.2.16, §2.2.2.5.2.15),
+  `DataWriter<T>.GetQos` / `SetQos` and `DataReader<T>.GetQos` / `SetQos` (§2.2.2.1.1.1–2). The
+  setters take a QoS or a placeholder: `Default` sets the initial default, or for `SetQos` the
+  factory's default; `UseTopicQos` raises `InvalidArgumentException` (BAD_PARAMETER).
+- Tests: `EndpointQosTests` (USE_TOPIC_QOS and a QoS value on a topic, a ContentFilteredTopic and a
+  typed topic; the PARTITION case; the placeholders in `SetQos` / `SetDefault*Qos`; no QoS and
+  `Default` with and without the setting, in a child `dotnet test` per setting).
+
 ### Fixed
 
+- A DataWriter or DataReader created without a QoS under a Publisher or Subscriber with a
+  PARTITION got `new DataWriterQos()` / `new DataReaderQos()`, a QoS value: neither the
+  Publisher's or Subscriber's default QoS nor `dcps.endpoint_qos_from_topic` reached it. It is
+  created with `*_QOS_DEFAULT` now, as without a PARTITION. The binding no longer copies the
+  Publisher's or Subscriber's PARTITION onto an endpoint's QoS, nor into a `DataWriterQos` /
+  `DataReaderQos` the caller passed (that list was changed in place): the C API announces an
+  endpoint whose QoS names no partition in its Publisher's or Subscriber's (DDS 1.4 §2.2.3.13).
+- `new DataWriter<T>(pub, topic, (DataWriterQos?)null)` and the reader counterparts are
+  `*_QOS_DEFAULT`; they threw `NullReferenceException`.
 - A reader of a topic whose `ITopicTraits` declare no key (`IsKeyed`, new, default `true`) is
   created through `zerodds_sub_create_datareader_kind` without a key; before, every untyped reader
   was keyed and matched no writer of an unkeyed topic (DDSI-RTPS 2.5 §9.3.1.2, Table 9.1).

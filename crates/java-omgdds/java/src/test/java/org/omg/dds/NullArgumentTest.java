@@ -36,9 +36,13 @@ class NullArgumentTest {
 
     private static int counter;
 
-    /** Operations (name#parameter index) where DDS 1.4 or the PSM gives null a meaning. */
+    /**
+     * Operations (name#parameter index) where DDS 1.4 or the PSM gives null a meaning. The QoS of
+     * {@code createDataWriter} and {@code createDataReader} is "An instance of DataWriterQos or
+     * null" (DataReaderQos), DATA*_QOS_DEFAULT ({@code EndpointQosFromTopicTest}).
+     */
     private static final java.util.Set<String> MEANINGFUL = new java.util.HashSet<>(java.util.Arrays.asList(
-            "getKeyValue#0", "getKeyValue#1", "read#1", "take#1", "write#1", "write#2", "dispose#0", "dispose#1", "unregisterInstance#0",
+            "createDataWriter#1", "createDataReader#1", "getKeyValue#0", "getKeyValue#1", "read#1", "take#1", "write#1", "write#2", "dispose#0", "dispose#1", "unregisterInstance#0",
             "unregisterInstance#1", "registerInstance#1", "read#0", "take#0", "getCurrentTime#0",
             "lookupInstance#0", "lookupInstance#1", "select#0", "waitForConditions#0",
             "setListener#0", "setListener#1", "getMatchedSubscriptionData#0", "getMatchedPublicationData#0"));
