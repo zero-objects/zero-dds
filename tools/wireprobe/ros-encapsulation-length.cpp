@@ -9,7 +9,7 @@
 // so the question is settled without a template in the way.
 //
 // `std_msgs/msg/Byte` is exactly `@final struct { octet a; }`, the shape
-// `docs/peer-defects.md` uses for this field. The buffer is filled with
+// projector #10355 uses for this field. The buffer is filled with
 // `0xAA` first: anything the encoder did not write shows as `aa`.
 //
 // Result on the measurement host, ROS 2 Humble at

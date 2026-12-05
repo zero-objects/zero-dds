@@ -9,7 +9,7 @@
 //! the suite in the ZeroDDS fork (runs 42504601421 and 42504609519,
 //! `junit_typeid_report_to2`). Connext and CoreDX print one minimal hash,
 //! Cyclone and HDDS another (the trailing octet of
-//! `docs/omg-xtypes-issues.md` §C2); all four print the same complete one.
+//! projector #10338 §C2); all four print the same complete one.
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
@@ -81,12 +81,14 @@ const VENDORS: TypeObjectForm = TypeObjectForm {
     minimal_member_trailing_octet: false,
     minimal_type_flags_kept: true,
     hash_id_omitted: true,
+    union_branches_from_zero: false,
 };
 
 const VENDORS_RTI_CAMP: TypeObjectForm = TypeObjectForm {
     minimal_member_trailing_octet: true,
     minimal_type_flags_kept: true,
     hash_id_omitted: true,
+    union_branches_from_zero: false,
 };
 
 /// The minimal object of an `@autoid(HASH)` structure with the type flags

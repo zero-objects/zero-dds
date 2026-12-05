@@ -48,7 +48,7 @@ import java.math.BigInteger;
  * <h2>What is not here</h2>
  *
  * <p>Arithmetic. Nothing on the wire path needs it, and
- * {@code docs/float128-column.md} §6 says what adding it would take. A caller
+ * {@code projector #10384} §6 says what adding it would take. A caller
  * that wants to compute takes the {@link BigDecimal}, computes in it, and
  * comes back — which is slower than hardware and exactly as correct.
  */

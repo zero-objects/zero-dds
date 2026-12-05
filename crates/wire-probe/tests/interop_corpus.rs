@@ -136,7 +136,7 @@ const MODES: [Mode; 4] = [
 /// vendors reach it by different roads: Cyclone's `idlc` refuses to
 /// generate the type at all, and RTI's `DDS_LongDouble` is
 /// `struct { char bytes[16]; }` on Linux with no representation named
-/// for the sixteen octets. Both were measured; `docs/float128-column.md`
+/// for the sixteen octets. Both were measured; projector #10384
 /// §2 has the runs.
 const C_REFUSALS: &[&str] = &[
     "array-1d-bitset",

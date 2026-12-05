@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-opcua-bridge` with `zerodds-opcua-server`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-opcua-server`: `address_space::{
 //! AddressSpace, NodeClass, NodeMeta, reference_types}` and

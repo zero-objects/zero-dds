@@ -64,7 +64,7 @@ impl MinimalStructMember {
             // RTI Connext/CoreDX append one octet inside each minimal
             // aggregated member's DHEADER body; Cyclone/Fast DDS/HDDS do
             // not. XTypes 1.3 §7.3.4.5 leaves it open which camp's stream
-            // the EquivalenceHash is taken over; `docs/omg-xtypes-issues.md`
+            // the EquivalenceHash is taken over; projector #10338
             // §C2 records both. Off by default (Cyclone camp); the writer
             // carries the choice, set from the peer's dialect.
             if w.minimal_member_trailing_octet()

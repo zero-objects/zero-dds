@@ -406,7 +406,7 @@ probe_diagnostics_batch() {
 # IDL**.
 #
 # It is not a byte question, so no octet ledger holds it.
-# `docs/structural-review.md` had to reconstruct it by hand to find that
+# projector #10392 had to reconstruct it by hand to find that
 # five columns flatten an inherited struct and HDDS nests it, and that
 # two columns discard the IDL spelling of a member a keyword forced to
 # move — which §7.3.1.2.1.1 needs to compute a hashed member id.

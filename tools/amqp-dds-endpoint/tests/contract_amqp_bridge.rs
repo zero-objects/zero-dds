@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `amqp-dds-endpoint` with `zerodds-amqp-bridge`
-//! (internal/release/rc8-test-suite.md, "Crate tier"): the frame header,
+//! (projector #5601, "Crate tier"): the frame header,
 //! the described lists of the performatives and message sections, and the
 //! values the endpoint program reads out of them, each against the octets of OASIS
 //! AMQP 1.0.

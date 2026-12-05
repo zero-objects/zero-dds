@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-xrce-agent` with `zerodds-rtps`
-//! (internal/release/rc8-test-suite.md, "Crate tier"). Built with the
+//! (projector #5601, "Crate tier"). Built with the
 //! `daemon` feature (`required-features` in `Cargo.toml`): only the daemon
 //! links `zerodds-rtps`.
 //!

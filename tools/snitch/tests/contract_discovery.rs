@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-snitch` with `zerodds-discovery`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this tool uses of `zerodds-discovery` (`src/main.rs`,
 //! `render_text` and `render_json`): the participants

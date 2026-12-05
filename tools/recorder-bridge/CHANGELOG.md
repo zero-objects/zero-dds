@@ -9,20 +9,20 @@ versioning follows [Semantic Versioning](https://semver.org/lang/de/).
 
 - The history a TRANSIENT_LOCAL writer keeps is recorded. The readers were
   VOLATILE, and a VOLATILE reader is sent nothing written before it matched
-  (DDS 1.4 §2.2.3.4; OPEN-ITEMS 113). A third reader, RELIABLE and
+  (DDS 1.4 §2.2.3.4). A third reader, RELIABLE and
   TRANSIENT_LOCAL, matches the writers that offer TRANSIENT_LOCAL or more
   (`zerodds_cli_common::monitor_reader_configs`); a sample several readers
   take is recorded once.
 - A BEST_EFFORT writer is recorded. The recorder read RELIABLE only, and
   by the RxO rule of RELIABILITY (DDS 1.4 §2.2.3.14) such a reader matches
-  no BEST_EFFORT writer (OPEN-ITEMS 90). It attaches a RELIABLE and a
+  no BEST_EFFORT writer. It attaches a RELIABLE and a
   BEST_EFFORT reader per topic and type (`zerodds_cli_common::
   monitor_reader_configs`); a sample of a RELIABLE writer, which both take,
   is recorded from the RELIABLE one (`WriterReliability::keep`).
 - Records a dispose with unregister of one instance (DDSI-RTPS 2.5
   §9.6.4.9, the D and U bits of a status info) as two entries,
   `NotAliveDisposed` and then `NotAliveUnregistered`; it recorded the
-  unregister alone and the dispose was lost (OPEN-ITEMS 46).
+  unregister alone and the dispose was lost.
 
 - A topic that keeps sending holds up neither the other readers nor the
   stop: each reader gets one wait per turn and gives at most 1024 queued

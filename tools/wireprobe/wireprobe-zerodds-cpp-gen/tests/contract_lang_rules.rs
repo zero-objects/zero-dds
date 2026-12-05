@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-wireprobe-cpp-gen` with `zerodds-lang-rules`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-lang-rules` (`src/lib.rs`, `source`):
 //! `emit::encode::codec_from::<Cpp>` with `codec_name`, `adapter::cpp::cpp_items` over `apply` with `rule::cpp::catalogue()`, `EncodeError::is_spec_refusal`. It writes the C++ program the C++ wire probe

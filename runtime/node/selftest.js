@@ -193,8 +193,8 @@ expectThrows("a wstring length past the buffer", () => {
 //
 // The five the generated code reaches only in a dialect or with a member no
 // corpus case carries: `writePidExtended`, `writeUnionOverlay`,
-// `readerClearDiscard`, `readerSave` and `readerRestore`
-// (internal/release/OPEN-ITEMS.md). Every runtime checks the same four
+// `readerClearDiscard`, `readerSave` and `readerRestore`.
+// Every runtime checks the same four
 // vectors, each against an oracle outside this code.
 {
   // The first parameter of `annotation-autoid-sequential` as Cyclone DDS

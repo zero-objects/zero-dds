@@ -164,7 +164,7 @@ Tests in the repository:
 | `crates/security-runtime/tests/cyclone_live_security_caps.rs` | Cyclone DDS does not discard SPDP beacons with ZeroDDS capabilities | `--ignored`, Cyclone on the same host; weekly in the job `vendor-live-dcps` |
 | `tests/perf/dds-roundtrip-bench/security-matrix/run_deep_matrix.sh` | 13 governance profiles × 4×4 vendors (Cyclone DDS, Fast DDS, OpenDDS, ZeroDDS), both roles | Linux with vendor stack, `libzerodds.so` with `--features security` |
 
-Results are not in the code. According to `internal/security/cross-vendor-secure-interop-matrix.md`: ZeroDDS↔Cyclone DDS 13/13, ZeroDDS↔Fast DDS 13/13, ZeroDDS↔OpenDDS 9/13 profiles. Re-measured with all 13 profiles and EC identities: Fast DDS 3.6.1 accepts EC identities; RSA is not needed.
+Results are not in the code. According to projector #5634: ZeroDDS↔Cyclone DDS 13/13, ZeroDDS↔Fast DDS 13/13, ZeroDDS↔OpenDDS 9/13 profiles. Re-measured with all 13 profiles and EC identities: Fast DDS 3.6.1 accepts EC identities; RSA is not needed.
 
 ## (b) Bridge security
 

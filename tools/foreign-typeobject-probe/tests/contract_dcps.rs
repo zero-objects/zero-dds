@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-foreign-typeobject-probe` with `zerodds-dcps`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this tool uses of `zerodds-dcps` (`src/main.rs`):
 //! - `participant::host_id_bytes` and `participant::next_process_unique`

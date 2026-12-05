@@ -21,7 +21,7 @@ workspace = true
 path = "src/lib.rs"
 
 # The crate tier runs the tests of this package once more with these
-# features (internal/release/rc8-test-suite.md, "Crate tier"): the secured SecureChannel (Part 6 §6.7) is
+# features (projector #5601, "Crate tier"): the secured SecureChannel (Part 6 §6.7) is
 # opt-in.
 [package.metadata.crate-tier]
 feature-runs = ["crypto"]

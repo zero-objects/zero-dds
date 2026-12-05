@@ -205,7 +205,7 @@ Notes:
 
 - `c++`, `c#` and `f#` contain special characters. Quote them in the shell: `--lang 'c++'`, `--lang 'c#'`, `--lang 'f#'`.
 - A model without a codec (for example an empty module) gets no runtime import (test `a_model_without_a_codec_gets_no_runtime_preamble`).
-- What each language column reaches, and the history of the columns: `docs/language-columns-status.md`.
+- What each language column reaches, and the history of the columns: projector #10363.
 - Codegen tests per language: `crates/lang-rules/tests/<lang>_end_to_end.rs`, `<lang>_codec.rs`, `<lang>_corpus_compiles.rs` (for `rust`, `cpp`, `java`, `csharp`, `python`, `typescript`).
 
 ---

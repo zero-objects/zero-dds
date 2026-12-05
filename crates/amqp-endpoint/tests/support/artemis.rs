@@ -2,10 +2,11 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! An Apache ActiveMQ Artemis broker of one test alone: an instance
-//! created by `artemis create` in a directory of its own (in `/dev/shm`
-//! when it is a tmpfs, else under the temporary directory), with one
-//! acceptor on a free port for all protocols and the anycast queues the
-//! test names. It starts with the test and stops with it. The user
+//! created by `artemis create` in a directory of its own under the
+//! temporary directory, its journal and paging data in a directory of
+//! their own (in `/dev/shm` when it is a directory, else under the
+//! temporary directory), with one acceptor on a free port for all
+//! protocols and the anycast queues the test names. It starts with the test and stops with it. The user
 //! `guest`/`guest` may connect; anonymous connections are admitted.
 //!
 //! The broker is the release archive under `ARTEMIS_HOME`, else
@@ -33,15 +34,19 @@ pub struct ArtemisBroker {
     /// The port of its acceptor (AMQP among the protocols).
     pub port: u16,
     dir: PathBuf,
+    data: PathBuf,
 }
 
 fn free_port() -> u16 {
     zerodds_test_domains::free_tcp_port()
 }
 
-/// Where an instance lives: `/dev/shm` when it is a directory, else the
-/// temporary directory.
-fn instance_base() -> PathBuf {
+/// Where an instance keeps its data: `/dev/shm` when it is a directory,
+/// else the temporary directory. The instance itself does not go there:
+/// its `bin/artemis` is a program, and a Docker container mounts
+/// `/dev/shm` `noexec` (the integration jobs of the CI runner host:
+/// `artemis run` ended in EACCES, pipeline 10093, job 239792).
+fn data_base() -> PathBuf {
     let shm = Path::new("/dev/shm");
     if shm.is_dir() {
         return shm.to_path_buf();
@@ -85,12 +90,17 @@ impl ArtemisBroker {
         let program = artemis_program();
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let dir = instance_base().join(format!("zerodds-artemis-{}-{n}", std::process::id()));
+        let name = format!("zerodds-artemis-{}-{n}", std::process::id());
+        let dir = std::env::temp_dir().join(&name);
+        let data = data_base().join(format!("{name}-data"));
         let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&data);
         let port = free_port();
         let created = Command::new(&program)
             .arg("create")
             .arg(&dir)
+            .arg("--data")
+            .arg(&data)
             .args([
                 "--silent",
                 "--force",
@@ -127,6 +137,7 @@ impl ArtemisBroker {
             child: None,
             port,
             dir,
+            data,
         };
         broker.run();
         broker
@@ -199,5 +210,6 @@ impl Drop for ArtemisBroker {
     fn drop(&mut self) {
         self.kill();
         let _ = std::fs::remove_dir_all(&self.dir);
+        let _ = std::fs::remove_dir_all(&self.data);
     }
 }

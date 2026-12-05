@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-isolation-smoke` with `zerodds-rtps`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this tool uses of `zerodds-rtps` (`src/main.rs`): it builds the peer
 //! locator for each transport it probes with `wire_types::Locator::udp_v4`,

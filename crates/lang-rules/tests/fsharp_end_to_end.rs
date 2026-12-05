@@ -1139,7 +1139,7 @@ expect \"eight octets, big endian\" (written ZdWire.BE true 1 false 8) \"3000000
 /// in ten shares.
 /// `#[ignore]`: the crate tier has no .NET SDK; the weekly job runs these
 /// with it, eight shares at a time, each share within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier").
+/// (projector #5601, "Crate tier").
 mod xtypes_7_3_1_the_generated_fsharp_compiles {
     #[test]
     #[ignore = "a tenth of the shapes through `dotnet fsi`; runs in integration-codegen-fsharp"]
@@ -1206,7 +1206,7 @@ mod xtypes_7_3_1_the_generated_fsharp_compiles {
 /// compile, in two shares.
 /// `#[ignore]`: the crate tier has no .NET SDK; the weekly job runs these
 /// with it, eight shares at a time, each share within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier").
+/// (projector #5601, "Crate tier").
 mod xtypes_7_4_3_the_generated_fsharp_decodes_primitives_and_collections {
     #[test]
     #[ignore = "half of the primitives and collections decoders through `dotnet fsi`; runs in integration-codegen-fsharp"]
@@ -1225,7 +1225,7 @@ mod xtypes_7_4_3_the_generated_fsharp_decodes_primitives_and_collections {
 /// compile, in two shares.
 /// `#[ignore]`: the crate tier has no .NET SDK; the weekly job runs these
 /// with it, eight shares at a time, each share within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier").
+/// (projector #5601, "Crate tier").
 mod xtypes_7_4_3_the_generated_fsharp_decodes_enums_and_masks {
     #[test]
     #[ignore = "half of the enumerations and masks decoders through `dotnet fsi`; runs in integration-codegen-fsharp"]
@@ -1244,7 +1244,7 @@ mod xtypes_7_4_3_the_generated_fsharp_decodes_enums_and_masks {
 /// compile, in two shares.
 /// `#[ignore]`: the crate tier has no .NET SDK; the weekly job runs these
 /// with it, eight shares at a time, each share within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier").
+/// (projector #5601, "Crate tier").
 mod xtypes_7_4_3_the_generated_fsharp_decodes_classes_and_recursion {
     #[test]
     #[ignore = "half of the classes and recursion decoders through `dotnet fsi`; runs in integration-codegen-fsharp"]
@@ -1267,7 +1267,7 @@ mod xtypes_7_4_3_the_generated_fsharp_decodes_classes_and_recursion {
 /// corpus was 256 shares in four jobs, one `dotnet fsi` per case.
 /// `#[ignore]`: the crate tier has no .NET SDK; the weekly job runs these
 /// with it, four shares at a time, each within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier").
+/// (projector #5601, "Crate tier").
 mod every_corpus_case_that_renders_also_compiles_shares {
     #[test]
     #[ignore = "a sixteenth of the corpus through one `dotnet fsi`; runs in integration-codegen-fsharp"]

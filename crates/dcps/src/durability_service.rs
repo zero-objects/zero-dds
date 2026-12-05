@@ -601,8 +601,8 @@ fn hex16(b: &[u8; 16]) -> String {
     for x in b {
         let hi = (x >> 4) & 0xF;
         let lo = x & 0xF;
-        s.push(core::char::from_digit(u32::from(hi), 16).unwrap_or('0'));
-        s.push(core::char::from_digit(u32::from(lo), 16).unwrap_or('0'));
+        s.push(char::from_digit(u32::from(hi), 16).unwrap_or('0'));
+        s.push(char::from_digit(u32::from(lo), 16).unwrap_or('0'));
     }
     s
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-webdds-bridge` with `zerodds-wire-probe`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-wire-probe`: `encode::model_from_idl`
 //! and nothing else — the IDL front end the daemon lowers its configured

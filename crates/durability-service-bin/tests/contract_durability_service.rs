@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-durability-service-bin` with
-//! `zerodds-durability-service` (internal/release/rc8-test-suite.md, "Crate
+//! `zerodds-durability-service` (projector #5601, "Crate
 //! tier"). What the daemon uses (`run` in `src/main.rs`):
 //! `DurabilityService::start_with_config` with the runtime configuration
 //! its command line loaded, `enable_auto_discovery` for `auto`,

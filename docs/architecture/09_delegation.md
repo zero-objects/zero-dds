@@ -12,7 +12,7 @@
 > `crates/security-runtime/src/caps_wire.rs` (the SPDP property). This document
 > describes what that code does. The DCPS runtime calls none of it yet: no
 > participant announces a chain and none is validated during discovery
-> (`internal/release/OPEN-ITEMS.md`).
+> (projector #5552).
 
 ## 1 Motivation
 

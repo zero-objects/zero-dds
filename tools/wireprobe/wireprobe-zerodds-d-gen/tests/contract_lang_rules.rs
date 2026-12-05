@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-wireprobe-d-gen` with `zerodds-lang-rules`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-lang-rules` (`src/lib.rs`, `source`):
 //! `emit::encode::codec_from::<D>` with `codec_name`, `emit::decode::decoder_from::<D>` with `decoder_name`, `default_d::d_defaulters_called_by`, `adapter::d::d_items` over `apply` with `rule::d::catalogue()`, `EncodeError::is_spec_refusal`. It writes the D program the D wire probe

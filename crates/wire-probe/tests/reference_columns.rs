@@ -21,7 +21,7 @@
 //! that differs names the first octet, which is a fact a person acts on.
 //! The digest of the Rust column that pinned it before
 //! (`rust_column_baseline.txt`) compared the column with its own earlier
-//! output and is gone (rc8-test-suite.md, "Rules").
+//! output and is gone (projector #5603, "Rules").
 //!
 //! ## The whole matrix, not one configuration
 //!

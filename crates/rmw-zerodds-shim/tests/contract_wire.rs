@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `rmw-zerodds-shim` with `zerodds-wire`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-wire` (`src/spatial_bridge.rs`): the
 //! `DdsType` wrappers of the bridged SpatialDDS and ROS 2 types build the

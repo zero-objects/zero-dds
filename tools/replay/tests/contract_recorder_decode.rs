@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-replay` with `zerodds-recorder-decode`
-//! (internal/release/rc8-test-suite.md, "Crate tier"). What the tool uses:
+//! (projector #5601, "Crate tier"). What the tool uses:
 //! `from_ndjson` and `from_sqlite`, each giving `RecordedSample`s with the
 //! topic, the type, the reception time, the body (`raw_cdr`) and the
 //! representation identifier of its header. What it relies on, from

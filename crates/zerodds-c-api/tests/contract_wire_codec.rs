@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-c-api` with `zerodds-wire-codec`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-wire-codec` (`src/dyntype_ffi.rs`,
 //! the C ABI of `dds::core::xtypes`): `ProbeRequest::new(type_name,

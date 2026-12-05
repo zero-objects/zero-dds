@@ -93,6 +93,7 @@ Details: [architecture.md](architecture.md).
 | `docs/specs/` | 47 ZeroDDS-Specs (Bridges, Deployment, Codegen, …) |
 | `docs/spec-coverage/` | Abdeckung je Spec mit Beleg und Status, `.open`-Aggregate |
 | `docs/adr/` | Architekturentscheidungen |
+| `docs/*.md` | `idl-building-blocks.md` (öffentlich) und drei interne Seiten, die nicht gespiegelt werden: `corba-column.md` (ein Test liest ihre Kopfzeile), `wire-feature-inventory.md` (Quelle von `tools/wire-capture/coverage.py`), `wire-axis-flags.md` (Achsen-Optionen von `zerodds-idlc`). Die übrigen internen Seiten stehen im internen Tracker (projector) |
 | `documentation/` | Nutzerdoku aus einem früheren Stand (`documentation/README.md`); nicht gegen den Code geprüft |
 | `build-integration/`, `cmake/` | `zerodds-idlc` als Build-Schritt in fremden Build-Systemen |
 | `buildroot/`, `meta-zerodds/` | Buildroot-Paket, Yocto-Layer |
@@ -102,7 +103,7 @@ Details: [architecture.md](architecture.md).
 | `scripts/` | Pre-Commit, Crate-Publish, Mirror-Build |
 | `website/` | Quellen von zerodds.org |
 | `diagrams/` | Diagramm-Quellen (dot) |
-| `internal/` | interne Arbeitsnotizen, Release-Unterlagen, OPEN-ITEMS; nicht öffentlich |
+| `internal/` | Quelle der Website-Seiten „Why ZeroDDS for ROS“, Spec-Cache (`standards/`), Werkzeug der Doku-Inventur, Register für Safety-Waiver und Security-Advisories; nicht öffentlich. Offene Punkte, Pläne, Testkonzept und Nachweise stehen im internen Tracker (projector) |
 | `github/` | lokaler Spiegel für das öffentliche Repository (nicht Teil dieses Repos) |
 
 ## Pflege

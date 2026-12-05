@@ -109,7 +109,7 @@ The domain ID is passed when the participant is created. The parameters of the p
 1. **Bring the vendor side to standard wire.** RTPS discovery instead of proprietary discovery, UDPv4 transport next to or instead of shared memory, standard ports, same domain ID. Vendor-specific points are in chapters 3 to 7.
 2. **Fix a common IDL.** Both sides generate from the same file. Annotate extensibility explicitly or set `--default-extensibility` accordingly. For constructs whose wire form differs between vendors, generate with `zerodds-idlc generate --dialect <peer>` or avoid them (table in [interop-and-dialects.en.md](interop-and-dialects.en.md), section 6.3).
 3. **Transfer the configuration.** Reproduce the vendor configuration in `zerodds.yaml` (tables per vendor), keep QoS profiles as DDS-XML or move them into code.
-4. **Add a reading ZeroDDS process.** `zerodds-spy` (`tools/spy`) or `zerodds-admin domain inspect <id>` / `discovery snapshot <id>` (`tools/admin/src/main.rs:7–11`) show whether participants and endpoints are found. The measure is the number of decoded samples, not the match (`docs/interop-harnesses.md`, section "The five stages of a live proof").
+4. **Add a reading ZeroDDS process.** `zerodds-spy` (`tools/spy`) or `zerodds-admin domain inspect <id>` / `discovery snapshot <id>` (`tools/admin/src/main.rs:7–11`) show whether participants and endpoints are found. The measure is the number of decoded samples, not the match (projector #10376, section "The five stages of a live proof").
 5. **Replace one subscriber**, then one publisher, each with the same topic and type name and the same QoS. Adapt `wire.data_representation_offer` to the readers of the other side.
 6. **Switch over process by process.** Check both directions after each step.
 7. **Remove the vendor installation** when no vendor process runs any more. Then revert vendor-specific settings in `zerodds.yaml` (e.g. `wire.data_representation_offer: [XCDR2]` only for a particular peer).
@@ -163,13 +163,13 @@ The Cyclone keys on the left come from `tests/interop/cyclonedds.xml` or the Cyc
 
 ### 3.5 Mixed operation
 
-- Standard discovery without additional configuration; evidence `crates/discovery/tests/cyclone_live_sedp.rs`, `crates/dcps/tests/cyclone_live_wlp.rs`, CI gate `tests/interop/ci/` with Cyclone and Fast DDS (`docs/interop-harnesses.md`, table "What each harness covers today").
+- Standard discovery without additional configuration; evidence `crates/discovery/tests/cyclone_live_sedp.rs`, `crates/dcps/tests/cyclone_live_wlp.rs`, CI gate `tests/interop/ci/` with Cyclone and Fast DDS (projector #10376, table "What each harness covers today").
 - A Cyclone reader that accepts only XCDR2 (`shape_main -x 2`) does not match the ZeroDDS default writer; case `N1` in `tools/dcps-shapes-interop.sh:249–255`. Remedy: `wire.data_representation_offer: [XCDR2]`.
-- Cyclone sends `PID_KEY_HASH` only to readers that announce `0x801c` (`docs/peer-defects.md`), but reads this vendor-specific PID only from Eclipse and ADLINK participants (`ddsi_plist.c`, 11.0.x). Cyclone does not accept it from ZeroDDS (vendor 01.240); measured against Cyclone 11.0.1: 0 of 167 DATA with `PID_KEY_HASH` (`docs/peer-defects.md`). ZeroDDS does not send `0x801c`; when `PID_KEY_HASH` is missing, the reader computes the KeyHash from its type (`crates/dcps/src/runtime.rs:25692`).
+- Cyclone sends `PID_KEY_HASH` only to readers that announce `0x801c` (projector #10355), but reads this vendor-specific PID only from Eclipse and ADLINK participants (`ddsi_plist.c`, 11.0.x). Cyclone does not accept it from ZeroDDS (vendor 01.240); measured against Cyclone 11.0.1: 0 of 167 DATA with `PID_KEY_HASH` (projector #10355). ZeroDDS does not send `0x801c`; when `PID_KEY_HASH` is missing, the reader computes the KeyHash from its type (`crates/dcps/src/runtime.rs:25692`).
 
 ### 3.6 Differences and limits
 
-- With Cyclone, `wstring` code units stay in host byte order; negative union labels below 32 bit select no branch (`docs/peer-defects.md`, two Cyclone sections). ZeroDDS application code follows the specification by default; `zerodds-idlc generate --dialect cyclone` generates Cyclone's form; there is no runtime setting for this ([interop-and-dialects.en.md](interop-and-dialects.en.md), 6.3).
+- With Cyclone, `wstring` code units stay in host byte order; negative union labels below 32 bit select no branch (projector #10355, two Cyclone sections). ZeroDDS application code follows the specification by default; `zerodds-idlc generate --dialect cyclone` generates Cyclone's form; there is no runtime setting for this ([interop-and-dialects.en.md](interop-and-dialects.en.md), 6.3).
 - `xtypes.key_member_bounds`: Cyclone 11.0.1 refuses 3 of 4 OMG `struct_key_*` pairs, like the ZeroDDS default `enforced` (`crates/types/src/assignability.rs:207–227`).
 
 ## 4 Eclipse OpenSplice
@@ -245,7 +245,7 @@ RTI stores discovery and transport settings in `<participant_qos>`. Mapping (ven
 
 ### 5.5 Mixed operation
 
-- Evidence via `tools/dcps-shapes-interop.sh` (cases E, F: classic `@final` ShapeType against `ShapeType_publisher/subscriber`) and `zerodds-examples/cross-vendor-shapes/` (per `docs/interop-harnesses.md`, table "What each harness covers today"). RTI is not part of the CI gate `tests/interop/ci/`.
+- Evidence via `tools/dcps-shapes-interop.sh` (cases E, F: classic `@final` ShapeType against `ShapeType_publisher/subscriber`) and `zerodds-examples/cross-vendor-shapes/` (per projector #10376, table "What each harness covers today"). RTI is not part of the CI gate `tests/interop/ci/`.
 - RTI prefers shared memory on the same host; without `transport_builtin` = `UDPv4` a foreign stack sees the participant, matches and receives zero samples (comment in `tests/interop/ci/rti/USER_QOS_PROFILES.xml`).
 - The RTI DataReader accepts only XCDR1 by default (same comment). The ZeroDDS default `XCDR1` fits; a ZeroDDS writer with `[XCDR2]` needs `XCDR2_DATA_REPRESENTATION` in the reader on the RTI side.
 - GROUP-coherent sets ZeroDDS → Connext 7.7.0: `Test_CoherentSets_21` passes, `_12` does not (3 runs each).

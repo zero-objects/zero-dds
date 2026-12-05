@@ -233,7 +233,7 @@ impl zerodds_corba_ccm::portable_interceptor::OrbInitializer for ReplyContextIni
     }
 }
 
-/// CORBA 3.3 Part 2 §9.4.3, OPEN-ITEMS 133 in the reply direction: a GIOP
+/// CORBA 3.3 Part 2 §9.4.3 in the reply direction: a GIOP
 /// 1.0/1.1 reply body follows the reply header without padding, and the
 /// reply service contexts an interceptor adds decide its offset. The
 /// server places the body on a multiple of eight (a padding service
@@ -405,7 +405,7 @@ fn assert_on_four_modulo_eight(offsets: &Mutex<Vec<usize>>) {
     );
 }
 
-/// CORBA 3.3 Part 2 §9.4.3, OPEN-ITEMS 133 for the stubs: another
+/// CORBA 3.3 Part 2 §9.4.3 for the stubs: another
 /// ORB's GIOP 1.0/1.1 reply puts its body right after the reply header,
 /// here on four modulo eight (one reply service context of four octets),
 /// and aligns the returned `double` from the message start. The
@@ -458,7 +458,7 @@ impl AlignedAmiHandler for AmiResults {
     }
 }
 
-/// CORBA 3.3 Part 2 §9.4.3 and CORBA Messaging §22, OPEN-ITEMS 133 for
+/// CORBA 3.3 Part 2 §9.4.3 and CORBA Messaging §22 for
 /// AMI: another ORB's GIOP 1.0/1.1 reply with its body on four modulo
 /// eight, in either byte order. The generated poller of
 /// `sendp_after_octet_double` and the reply handler of
@@ -514,7 +514,7 @@ fn corba_p2_9_4_3_an_ami_reply_of_another_orb_on_four_modulo_eight_is_read_at_it
     }
 }
 
-/// CORBA 3.3 Part 2 §9.4.3 through the DII (Part 1 §7.2), OPEN-ITEMS 133:
+/// CORBA 3.3 Part 2 §9.4.3 through the DII (Part 1 §7.2):
 /// the result of another ORB's GIOP 1.0/1.1 reply on four modulo eight,
 /// in either byte order. `Request::invoke` keeps the body's offset and the
 /// reply's byte order; read through `result_body`, the `double` is the
@@ -685,7 +685,7 @@ fn assert_read_right(read: &Read, calls: usize) {
     );
 }
 
-/// OPEN-ITEMS 133, CORBA 3.3 Part 2 §9.4.2.1: a POA servant
+/// CORBA 3.3 Part 2 §9.4.2.1: a POA servant
 /// (`Poa::dispatch`, `Servant::invoke`, here behind
 /// `zerodds_corba_interop::serve`) gets the request body at its offset
 /// in the message and reads an 8-octet argument after an octet there,
@@ -717,7 +717,7 @@ fn corba_p2_9_4_2_1_a_poa_servant_reads_an_8_octet_argument_at_the_body_offset()
     assert_read_right(&read, calls);
 }
 
-/// OPEN-ITEMS 133 for the DSI: `dispatch_dsi` puts the offset and the
+/// For the DSI: `dispatch_dsi` puts the offset and the
 /// byte order of the request body into the `ServerRequest`, and a
 /// dynamic servant reading `input()` gets the 8-octet argument after an
 /// octet right, under GIOP 1.0, 1.1 and 1.2.
@@ -749,7 +749,7 @@ fn late_body(offset: usize, e: Endianness) -> Vec<u8> {
     zerodds_corba_giop::finish_body(w, offset)
 }
 
-/// CORBA 3.3 Part 2 §9.4.3, OPEN-ITEMS 133 for user exceptions: another
+/// CORBA 3.3 Part 2 §9.4.3 for user exceptions: another
 /// ORB's GIOP 1.0/1.1 `USER_EXCEPTION` reply puts its body on four
 /// modulo eight (a reply service context of four octets), and the
 /// `long long` and `double` after the repository id are aligned from the

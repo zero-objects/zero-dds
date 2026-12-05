@@ -35,7 +35,7 @@
 //! every repetition (A B, B A, A B, ...); the gate is the median p50 of B
 //! against the median p50 of A. The speed host is exclusive on the board,
 //! its virtualization host is not: runs of one binary spread by up to 31 %
-//! (UDPv4/64, internal/release/rc8-test-suite.md "Speed"), and a stored
+//! (UDPv4/64, projector #5602 "Speed"), and a stored
 //! baseline took that load as a regression or hid one. Load in the window
 //! now meets both sides.
 //!

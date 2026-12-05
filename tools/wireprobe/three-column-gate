@@ -16,7 +16,7 @@
 # It compares nothing. Each column holds its own octets against
 # tests/interop-corpus/expected-bytes.tsv in its own crate
 # (tools/wireprobe/wireprobe-zerodds-{c,python}-gen/tests/expected_bytes.rs,
-# decision 3 of internal/release/rc8-test-suite.md); the test that compared
+# decision 3 of projector #5604); the test that compared
 # the three columns with each other is gone with that. The name stays
 # because the interop-results tree records it as the producer of the two
 # columns.

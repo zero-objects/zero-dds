@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-wireprobe-kotlin-gen` with `zerodds-lang-rules`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-lang-rules` (`src/lib.rs`, `source`):
 //! `emit::encode::codec_from::<Kotlin>` with `codec_name`, `emit::decode::decoder_from::<Kotlin>` with `decoder_name`, `default_kotlin::kotlin_defaulters_called_by`, `adapter::kotlin::kotlin_items` over `apply` with `rule::kotlin::catalogue()`, `EncodeError::is_spec_refusal`. It writes the Kotlin program the Kotlin wire probe

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-opcua-bridge` with `zerodds-opcua-uacp`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-opcua-uacp`:
 //! `securechannel::DATETIME_TICKS_AT_UNIX_EPOCH` to turn an RTPS `INFO_TS`

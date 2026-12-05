@@ -1,6 +1,6 @@
 # The Dust DDS row of the speed setup (tests/perf/speed/speed.py, row
 # `dust`): a Rust app over the dust_dds API, the API Dust DDS is written in
-# (rc8-plan.md, arc 3, decision 1, D3). Dust DDS and its IDL code generator
+# (projector #5594, arc 3, decision 1, D3). Dust DDS and its IDL code generator
 # are pinned here at the newest crates.io release; both are licensed
 # Apache-2.0 (the `license` of their Cargo.toml at github.com/s2e-systems/
 # dust-dds v0.16.0). Built by tests/perf/speed/build.sh on the speed host,

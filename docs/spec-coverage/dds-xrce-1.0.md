@@ -3,7 +3,7 @@
 **Quelle:** `internal/standards/cache/omg/dds-xrce-1.0.pdf` (166 Seiten, OMG formal/2020-02-01) —
 [OMG DDS-XRCE 1.0](https://www.omg.org/spec/DDS-XRCE/1.0/)
 
-Audit Item für Item gegen die PDF nach `internal/spec-coverage/PROCESS.md`.
+Audit Item für Item gegen die PDF nach projector #5637.
 Seitenangaben sind PDF-Seiten (PDF-Seite = gedruckte Seite + 8). Jedes Feld
 der Typen von §7.7 und Annex A, jede Submessage mit Flags und Payload, jede
 Prüfung und jeder Rückgabewert der Operationen von §7.8, jede Regel der

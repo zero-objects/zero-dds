@@ -4,7 +4,7 @@
 [OMG DDS-XTypes 1.3](https://www.omg.org/spec/DDS-XTypes/1.3/)
 
 Item-by-item audit against the PDF according to
-`internal/spec-coverage/PROCESS.md`. Page numbers are PDF pages (PDF page =
+projector #5637. Page numbers are PDF pages (PDF page =
 printed page + 16). Every rule of type assignability, every table row, every
 annotation, every serialization rule, every operation of the Dynamic Language
 Binding and every field of the built-in topic extensions is an item of its
@@ -1212,7 +1212,7 @@ structures, unions, and annotations." Figure 16 names `STRUCTURE_TYPE`,
 **Status:** done — all four kinds have a TypeObject. The text, Figure 16 and
 Table 8 name different sets of kinds (contradiction in the specification, listed
 in the findings file; DDSXTY14-63 and DDSXTY15-5 on bitset, see
-`docs/omg-xtypes-issues.md` §A2).
+projector #10337 §A2).
 
 ### §7.2.2.4.4.1 Table 8 — UNION_TYPE
 
@@ -1420,7 +1420,7 @@ application-defined types compliant with this specification."
 
 **Tests:** `crates/idl-lower/tests/validation.rs::an_application_member_id_in_the_available_range_is_accepted`
 
-**Status:** `done` — every id from 0 to 0x0FFFBFFF is accepted. The sentence names what is available to applications and does not forbid the rest; 0x0FFFC000 to 0x0FFFFFFF are accepted as well because they lie within the 28 bits and the vendor corpus writes `@id(268435455)`. The sentence refers to a part no text delimits, and gives 268,402,687 in decimal for 0x0FFFBFFF in hexadecimal (DDSXTY14-8, `docs/omg-xtypes-issues.md` §A4).
+**Status:** `done` — every id from 0 to 0x0FFFBFFF is accepted. The sentence names what is available to applications and does not forbid the rest; 0x0FFFC000 to 0x0FFFFFFF are accepted as well because they lie within the 28 bits and the vendor corpus writes `@id(268435455)`. The sentence refers to a part no text delimits, and gives 268,402,687 in decimal for 0x0FFFBFFF in hexadecimal (DDSXTY14-8, projector #10337 §A4).
 
 ### §7.2.2.4.4.4.5 Member name hashes: first 4 octets of MD5(UTF-8)
 
@@ -1654,7 +1654,7 @@ enumeration."
 
 **Status:** done — with `@default_literal` the literal so marked applies
 (`xtypes_7_3_1_2_1_10_an_enumeration_with_a_default_literal_takes_that_one`); Table 9 and
-§7.3.1.2.1.12.5 contradict each other here (`docs/omg-xtypes-issues.md` §B5).
+§7.3.1.2.1.12.5 contradict each other here (projector #10337 §B5).
 
 ### §7.2.2.4.4.4.7 Table 9 — UNION_TYPE
 
@@ -1789,7 +1789,7 @@ understand' attribute set to true."
 `crates/wire-probe/tests/opendds_mutable_framing.rs::xtypes_7_2_2_4_4_4_8_the_key_rows_are_reproduced`,
 `crates/wire-probe/tests/opendds_mutable_framing.rs::xtypes_7_2_2_4_4_4_8_the_clause_reaches_only_the_specification_dialect`
 
-**Status:** `done` — the TypeObject sets `IS_MUST_UNDERSTAND` on every key member (minimal and complete), the assignability treats a key member like a member with must understand. On the wire the default `Dialect::Specification` sets `M_FLAG` on key members as well; `Cyclone`, `Rti` and `FastDds` do not, as measured (`docs/omg-xtypes-issues.md` §B3).
+**Status:** `done` — the TypeObject sets `IS_MUST_UNDERSTAND` on every key member (minimal and complete), the assignability treats a key member like a member with must understand. On the wire the default `Dialect::Specification` sets `M_FLAG` on key members as well; `Cyclone`, `Rti` and `FastDds` do not, as measured (projector #10337 §B3).
 
 ### §7.2.2.4.4.4.8 Key members: no test of the bit in the TypeObject
 
@@ -2583,7 +2583,7 @@ these types the extensibility kind has no effect."
 
 **Status:** done — whether a collection carries a DHEADER depends on the element
 type and on the encoding version, not on an extensibility of the collection
-(DDSXTY14-25, `docs/omg-xtypes-issues.md` §A5).
+(DDSXTY14-25, projector #10337 §A5).
 
 ### §7.2.3 Table 12 — Enumerated Types: final or appendable
 
@@ -3426,7 +3426,7 @@ m2.type.length."
 
 **Status:** done — can be switched off through `KeyMemberBounds`; the default is
 the rule of the specification. The OMG test suite expects the opposite for four
-`struct_key_*` cases (`docs/omg-xtypes-issues.md` §C1).
+`struct_key_*` cases (projector #10338 §C1).
 
 ### §7.2.4.4.8 Table 19 — STRUCTURE: enumerated key: all literals of m2 in m1
 
@@ -4169,7 +4169,7 @@ default behavior".
 
 **Status:** done — the default is APPENDABLE; the `Cyclone` dialect of the
 layout planner takes FINAL. Which default applied cannot be seen on the wire
-(`docs/omg-xtypes-issues.md` §B6). The caller's default
+(projector #10337 §B6). The caller's default
 (`Options::default_extensibility`) fills every type that carries an
 extensibility, enumerations and bitmasks included, as Cyclone's `idlc`
 applies its own; it shows in their TypeObject flags.
@@ -4280,7 +4280,7 @@ sequences, and the key and/or values of map types."
 `typedef`; a use without its own setting inherits it
 (`an_alias_supplies_a_default_that_the_use_site_overrides`). Table 21 names only
 structure and union members (contradiction in the specification,
-`docs/omg-xtypes-issues.md` §B4).
+projector #10337 §B4).
 
 ### §7.3.1.2.1.12.1 TryConstruct Example 1
 
@@ -4513,7 +4513,7 @@ is restricted to the type elements specified in Table 21."
 
 **Status:** done — `@try_construct` is also permitted on the discriminator and
 on collection elements, as §7.3.1.2.1.12 requires; Table 21 and §7.3.1.2.1.12
-contradict each other (`docs/omg-xtypes-issues.md` §B4).
+contradict each other (projector #10337 §B4).
 
 ### §7.3.1.2.2 Table 21 — @key: structure members, union discriminator
 
@@ -5678,7 +5678,7 @@ the Annotation declaration".
 identifier is that object's hash (`EK_MINIMAL`/`EK_COMPLETE`). `TK_ANNOTATION`
 as a discriminator of a TypeIdentifier of its own is not accepted, because the
 `union TypeIdentifier` of Annex B has no `case` for it
-(`docs/omg-xtypes-issues.md` §B9; contradiction in the specification).
+(projector #10338 §B9; contradiction in the specification).
 
 ### §7.3.4.2 Table 29 — TI_EXTENDED
 
@@ -5727,7 +5727,7 @@ annotations or the order of members for types with extensibility kind MUTABLE."
 `crates/types/tests/type_object_custom_annotations.rs::xtypes_7_3_4_4_the_minimal_form_leaves_the_applied_annotation_out`,
 `crates/types/tests/typeobject_annotation_annexb.rs::xtypes_7_3_4_4_the_minimal_object_is_annex_bs_octet_for_octet`
 
-**Status:** done — The MINIMAL object holds no user-defined annotation, no `@verbatim` and no names (only the `NameHash`); equal types with and without an annotation have the same MINIMAL object and the same MINIMAL identifier. The members of a MUTABLE type are in declaration order (`member_index`, §7.3.4.5 with the ordering rules of the serialization); the example sentence in §7.3.4.4 says the opposite (contradiction in the findings file). Two camps of vendors compute different hashes for a MINIMAL struct with a nested aggregate; the tree chooses through `minimal_member_trailing_octet` (`docs/omg-xtypes-issues.md` §C2, a named setting).
+**Status:** done — The MINIMAL object holds no user-defined annotation, no `@verbatim` and no names (only the `NameHash`); equal types with and without an annotation have the same MINIMAL object and the same MINIMAL identifier. The members of a MUTABLE type are in declaration order (`member_index`, §7.3.4.5 with the ordering rules of the serialization); the example sentence in §7.3.4.4 says the opposite (contradiction in the findings file). Two camps of vendors compute different hashes for a MINIMAL struct with a nested aggregate; the tree chooses through `minimal_member_trailing_octet` (projector #10338 §C2, a named setting).
 
 ### §7.3.4.5 Serialization: XCDR2, little endian
 
@@ -5947,7 +5947,7 @@ workflow in the ZeroDDS fork, runs 42504601421 and 42504609519) show that
 RTI Connext 7.7.0, CoreDX 6.15.3, Cyclone 11.0.1 and HDDS 1.4.8 all keep
 `IS_AUTOID_HASH` (flags `0x11`) in the MINIMAL object: each printed hash is
 reproduced by serializing the object with `0x11`, and the two camps differ
-only in the octet of `docs/omg-xtypes-issues.md` §C2; this tree prints the
+only in the octet of projector #10338 §C2; this tree prints the
 hash of `0x01`. The three MINIMAL cases are red against every vendor in the
 typeid report; the data cases of both types pass. The vendors' reading is an
 option: `TypeObjectForm::minimal_type_flags_kept` (`from_ast`),
@@ -12790,7 +12790,7 @@ element XCDR."
 `crates/dcps/src/publisher.rs::tests::xtypes_7_6_3_1_1_qos_emit_xcdr1_only_for_explicit_xcdr1`,
 `crates/zerodds-c-api/tests/qos_data_representation_c.rs::xtypes_7_6_3_1_1_a_zeroed_qos_leaves_the_representation_at_its_default`
 
-**Status:** done — An empty list is `[XCDR]` in matching and in the offer; `create_datawriter` accepts an explicitly empty list and the writer then encodes XCDR1. The policy stays `None` by default and the runtime resolves it to its own offer, whose first element is XCDR (`DEFAULT_OFFER = [XCDR1]`, setting `wire.data_representation_offer`); elements after the first have no meaning according to §7.6.3.1.1.
+**Status:** done — An empty list is `[XCDR]` in matching and in the offer; `create_datawriter` accepts an explicitly empty list and the writer then encodes XCDR1. The policy stays `None` by default and the runtime resolves it to its own offer, whose first element is XCDR (`DEFAULT_OFFER = [XCDR1]`, setting `wire.data_representation_offer`); elements after the first have no meaning according to §7.6.3.1.1. With the setting `xtypes.beta` the runtime's offer is `[XCDR2]`, the writer default of DDS-XTypes 1.4 Beta 1 §7.6.3.1.1 (GitHub #76); the empty list stays `[XCDR]` there too.
 
 ### §7.6.3.1.1 Table 59 — Writer XCDR, Reader XCDR: Compatible
 
@@ -13579,7 +13579,7 @@ hexadecimal digits."
 in the findings file). Whose GUID it is the sentence does not say: a request of
 ZeroDDS names the server; ZeroDDS reads a request as its own when it names this
 participant, none (all zeros) or its sender. Dust DDS 0.16.0 names the sender
-(measured, OMG dds-xtypes); `docs/omg-xtypes-issues.md` B10.
+(measured, OMG dds-xtypes); projector #10338 B10.
 
 ### §7.6.3.3.4 Reply to every announced TypeIdentifier
 
@@ -15506,7 +15506,7 @@ EnumeratedLiteralFlag; // D".
 `crates/types/tests/annex_b_flags.rs::xtypes_annex_b_a_collection_element_carries_t1_t2_x`,
 `crates/types/tests/typeobject_member_annotations.rs::xtypes_7_3_4_5_the_complete_object_is_cyclones_octet_for_octet`
 
-**Status:** done — Structure members carry only T1, T2, O, M, K, X; union members T1, T2, D, X; an enumerated literal only D; collection elements T1, T2, X; alias members, bitflags and bitfields 0. The union discriminator carries M as well (Annex B lists T1, T2, K): §7.2.2.4.4.4.6 requires "always true", Cyclone DDS and Fast DDS write `0x11` (`docs/omg-xtypes-issues.md` §B2); the contradiction is in the findings file. A key member carries M according to §7.2.2.4.4.4.8. Expectation for Cyclone DDS, Fast DDS and OpenDDS for the M on a key member: not measured.
+**Status:** done — Structure members carry only T1, T2, O, M, K, X; union members T1, T2, D, X; an enumerated literal only D; collection elements T1, T2, X; alias members, bitflags and bitfields 0. The union discriminator carries M as well (Annex B lists T1, T2, K): §7.2.2.4.4.4.6 requires "always true", Cyclone DDS and Fast DDS write `0x11` (projector #10337 §B2); the contradiction is in the findings file. A key member carries M according to §7.2.2.4.4.4.8. Expectation for Cyclone DDS, Fast DDS and OpenDDS for the M on a key member: not measured.
 
 ### Annex B MemberFlagMinimalMask = 0x003f, TypeFlagMinimalMask = 0x0007
 
@@ -15590,7 +15590,7 @@ CollectionTypeFlag; // Unused. No flags apply [...] EnumTypeFlag; // Unused".
 **Tests:** `crates/types/tests/annex_b_flags.rs::xtypes_annex_b_an_enumeration_writes_its_extensibility_and_the_other_unused_type_flags_are_zero`,
 `crates/types/tests/typeobject_vendor_dheader.rs::xtypes_7_3_4_5_a_serialized_type_object_is_cyclones_octet_for_octet`
 
-**Status:** done — Structure and union carry all flags; collection, annotation, alias and bitset 0 ("Unused"). An enumeration writes its extensibility into `enum_flags` although Annex B calls the word unused: Table 18 compares the extensibility of two enumerations, RTI Connext, OpenDDS and Cyclone DDS write the bit (`docs/omg-xtypes-issues.md` §B8); Fast DDS writes 0. The contradiction is in the findings file. A bitmask writes its extensibility into `bitmask_flags` the same way: DDSXTY14-24, resolved in DDS-XTypes 1.4 Beta 1, gives both words "F, A. No flags == A", and CycloneDDS 11.0.1 refuses a bitmask with neither bit (`ddsi_typewrap.c`, `xt_valid_type_flags`; measured: "invalid type object" for ZeroDDS' `Test::B_32` with 0, OMG `dds-xtypes` `union_uint32_bitmask32`).
+**Status:** done — Structure and union carry all flags; collection, annotation, alias and bitset 0 ("Unused"). An enumeration writes its extensibility into `enum_flags` although Annex B calls the word unused: Table 18 compares the extensibility of two enumerations, RTI Connext, OpenDDS and Cyclone DDS write the bit (projector #10338 §B8); Fast DDS writes 0. The contradiction is in the findings file. A bitmask writes its extensibility into `bitmask_flags` the same way: DDSXTY14-24, resolved in DDS-XTypes 1.4 Beta 1, gives both words "F, A. No flags == A", and CycloneDDS 11.0.1 refuses a bitmask with neither bit (`ddsi_typewrap.c`, `xt_valid_type_flags`; measured: "invalid type object" for ZeroDDS' `Test::B_32` with 0, OMG `dds-xtypes` `union_uint32_bitmask32`).
 
 ### Annex B bodies of the TypeIdentifier and union TypeIdentifier
 
@@ -15808,7 +15808,7 @@ Before, the codecs wrote header and element without a `DHEADER` and the
 `detail` always, with a name made of owner and member; the tests were round
 trips of the codec itself and did not see it. Measured against
 `dds_stream_write_sampleLE` of Cyclone DDS 11.0.1 with its installed
-`DDS_XTypes_TypeObject` descriptor (`internal/release/evidence/rc7-typeobject-collections`):
+`DDS_XTypes_TypeObject` descriptor (projector #5622):
 the eight objects (sequence named and anonymous, element with `@unit`, array,
 map, and the three minimal ones) octet for octet under XCDR2, the three minimal
 ones under XCDR1 as well; Cyclone writes no COMPLETE collection under XCDR1

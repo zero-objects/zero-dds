@@ -184,7 +184,7 @@ pub struct Options {
     pub runtime_config: Option<String>,
     /// `--minimal-hash-camp cyclone|rti`. The vendor camp for the
     /// minimal `TypeObject` EquivalenceHash (XTypes 1.3 §7.3.4.5;
-    /// `docs/omg-xtypes-issues.md` §C2). `cyclone` (default) writes no
+    /// projector #10338 §C2). `cyclone` (default) writes no
     /// trailing member octet; `rti` writes one, matching RTI Connext
     /// and CoreDX. `coredx` is an alias for `rti`.
     pub minimal_hash_camp: bool,
@@ -211,6 +211,7 @@ impl Options {
             minimal_member_trailing_octet: self.minimal_hash_camp,
             minimal_type_flags_kept: self.minimal_type_flags_kept,
             hash_id_omitted: self.hash_id_omitted,
+            union_branches_from_zero: false,
         }
     }
 }

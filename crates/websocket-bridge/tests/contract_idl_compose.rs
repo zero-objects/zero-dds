@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-websocket-bridge` with `zerodds-idl-compose`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses (`src/daemon/json_frames.rs`, feature `daemon`):
 //! `compose` of a topic's `idl_file` with a `PathLoader` over the file's own

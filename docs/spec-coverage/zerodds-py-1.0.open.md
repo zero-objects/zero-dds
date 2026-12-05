@@ -23,11 +23,11 @@ Kein eigener Inhalt: jedes Item steht dort mit seinem Beleg.
 
 ## §6.4 ROS-2-pytest-Integration
 
-**Status:** `partial` — Nicht in CI gelaufen: `test_rclpy_init_succeeds_with_zerodds_rmw`, `test_rclpy_publish_subscribe_string_roundtrip`, `test_rclpy_service_call_roundtrip`, `test_rclpy_topic_graph_introspection`, `test_rclpy_node_names_graph`, `test_rclpy_endpoint_info_by_topic`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `partial` — Nicht in CI gelaufen: `test_rclpy_init_succeeds_with_zerodds_rmw`, `test_rclpy_publish_subscribe_string_roundtrip`, `test_rclpy_service_call_roundtrip`, `test_rclpy_topic_graph_introspection`, `test_rclpy_node_names_graph`, `test_rclpy_endpoint_info_by_topic`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ## §6.4 ROS-2-pytest-Integration — Lauf in CI
 
-**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_init_succeeds_with_zerodds_rmw`, `test_rclpy_publish_subscribe_string_roundtrip`, `test_rclpy_service_call_roundtrip`, `test_rclpy_topic_graph_introspection`, `test_rclpy_node_names_graph`, `test_rclpy_endpoint_info_by_topic`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_init_succeeds_with_zerodds_rmw`, `test_rclpy_publish_subscribe_string_roundtrip`, `test_rclpy_service_call_roundtrip`, `test_rclpy_topic_graph_introspection`, `test_rclpy_node_names_graph`, `test_rclpy_endpoint_info_by_topic`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ## §8 Lizenz
 

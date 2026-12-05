@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-transport-uds` with `zerodds-rtps`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-rtps` (`src/lib.rs`,
 //! `src/abstract_dgram.rs`): `wire_types::Locator::uds(id)` for its own and

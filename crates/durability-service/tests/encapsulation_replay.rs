@@ -13,7 +13,7 @@
 //! replays. The service is then stopped and started again on the same
 //! database, and a second late joiner takes what it primed from the store.
 //! Before, the service kept only the XCDR version and the byte order and
-//! replayed a `D_CDR2` or `PL_CDR2` body under `CDR2` (OPEN-ITEMS 60).
+//! replayed a `D_CDR2` or `PL_CDR2` body under `CDR2`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

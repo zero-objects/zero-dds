@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-corba-cosnaming` with `zerodds-wire`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-wire`: `src/wire.rs` encodes and
 //! decodes the `CosNaming` operation bodies and exception bodies with a

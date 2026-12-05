@@ -1505,8 +1505,8 @@ void cursor() {
 
 // The five operations the generated code reaches only in a dialect or with a
 // member no corpus case carries: `write_pid_extended`, `write_union_overlay`,
-// `reader_clear_discard`, `reader_save` and `reader_restore`
-// (internal/release/OPEN-ITEMS.md). Every runtime checks the same four
+// `reader_clear_discard`, `reader_save` and `reader_restore`.
+// Every runtime checks the same four
 // vectors, each against an oracle outside this code.
 void the_operations_no_corpus_case_reaches() {
     {

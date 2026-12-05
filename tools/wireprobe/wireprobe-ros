@@ -4,7 +4,7 @@
 #
 # The same command line as `wireprobe-zerodds`, so a case runs through
 # it by substituting the program name. See
-# `docs/specs/zerodds-interop-suite-1.0.md` and `docs/ros-column.md`.
+# `docs/specs/zerodds-interop-suite-1.0.md` and projector #10348.
 #
 #   wireprobe-ros --idl robot.idl --type common::Robot \
 #                 --values robot.json --encoding xcdr1 --endian le \
@@ -176,7 +176,7 @@ root="$(cat "$work/root")"
 # multi-byte collection or a wstring in a byte order that is not the
 # host's: it writes the array's address for the first and leaves the
 # second unswapped. `rmw_fastrtps` never asks it to, so no ROS
-# deployment meets either; a probe that asks does. `docs/ros-column.md`
+# deployment meets either; a probe that asks does. projector #10348
 # has the isolation program.
 #
 # Only the first is refused. The unswapped units are the same wrong

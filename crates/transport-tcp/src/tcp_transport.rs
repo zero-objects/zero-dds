@@ -420,11 +420,18 @@ const CLOSE_POLL: Duration = Duration::from_millis(50);
 struct UntilClosed<'a> {
     stream: TcpStream,
     closed: &'a AtomicBool,
+    inbound: &'a Inbound,
+    acks: AckModeRefresh,
 }
 
 impl<'a> UntilClosed<'a> {
-    fn new(stream: TcpStream, closed: &'a AtomicBool) -> Self {
-        Self { stream, closed }
+    fn new(stream: TcpStream, closed: &'a AtomicBool, inbound: &'a Inbound) -> Self {
+        Self {
+            stream,
+            closed,
+            inbound,
+            acks: AckModeRefresh::default(),
+        }
     }
 }
 
@@ -437,9 +444,87 @@ impl Read for UntilClosed<'_> {
         if self.closed.load(Ordering::Acquire) {
             return Ok(0);
         }
+        self.acks.before_read(&self.stream, self.inbound);
         (&self.stream).read(buf)
     }
 }
+
+/// The read side of an outgoing connection (`PeerConn::start_reading`),
+/// read with the acknowledgements delayed as on an accepted connection
+/// (§5.5).
+struct DelayedAcks<'a> {
+    stream: TcpStream,
+    inbound: &'a Inbound,
+    acks: AckModeRefresh,
+}
+
+impl Read for DelayedAcks<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.acks.before_read(&self.stream, self.inbound);
+        (&self.stream).read(buf)
+    }
+}
+
+/// How long a setting of the delayed-ACK mode stands for the reads of a
+/// connection (§5.5): a read sets it again once this much has passed since
+/// the last setting. At one message per few microseconds a setting per
+/// read cost about 3 µs of CPU per message on the Linux test host; the
+/// mode is left only by a delayed ACK that falls due, a CE mark, or data
+/// out of order or received twice (`tcp_enter_quickack_mode`), and after
+/// that the first read that begins this long after the last setting sets
+/// it again.
+const DELAYED_ACK_REFRESH: Duration = Duration::from_millis(1);
+
+/// When the reads of one connection last set the delayed-ACK mode (§5.5).
+#[derive(Debug, Default)]
+struct AckModeRefresh {
+    set_at: Option<Instant>,
+}
+
+impl AckModeRefresh {
+    /// Whether a read at `now` sets the mode: the first read does, and a
+    /// read [`DELAYED_ACK_REFRESH`] or more after the last setting.
+    fn due(&mut self, now: Instant) -> bool {
+        if self
+            .set_at
+            .is_some_and(|at| now.saturating_duration_since(at) < DELAYED_ACK_REFRESH)
+        {
+            return false;
+        }
+        self.set_at = Some(now);
+        true
+    }
+
+    fn before_read(&mut self, stream: &TcpStream, inbound: &Inbound) {
+        if self.due(Instant::now()) {
+            delay_acks(stream, inbound);
+        }
+    }
+}
+
+/// §5.5: puts the receiving side of `stream` into delayed-ACK mode
+/// (`TCP_QUICKACK` 0). A connection of this transport carries its
+/// messages one way; the receiving side sends no data after the
+/// handshake, so an acknowledgement never rides on data. Linux leaves the
+/// delayed-ACK mode of a connection ("pingpong") when a delayed ACK falls
+/// due, and a side that sends no data does not enter it again; out of it,
+/// the read that empties the receive buffer sends an ACK for each message
+/// before it returns. In it, the receiving side acknowledges every second
+/// full-sized segment, as TCP does in a stream. The option does not hold:
+/// "subsequent operation of the TCP protocol will once again enter/leave
+/// quickack mode depending on internal protocol processing" (tcp(7)), so
+/// the reads set it again ([`AckModeRefresh`]). A failure is counted
+/// (`TcpTransport::delayed_ack_errors`) and the read goes on. Other
+/// platforms have no such option; there this does nothing.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn delay_acks(stream: &TcpStream, inbound: &Inbound) {
+    if socket2::SockRef::from(stream).set_quickack(false).is_err() {
+        inbound.delayed_ack_errors.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn delay_acks(_stream: &TcpStream, _inbound: &Inbound) {}
 
 // ---------------------------------------------------------------------
 // DeadlineStream
@@ -793,7 +878,11 @@ impl PeerConn {
         std::thread::Builder::new()
             .name(String::from("zdds-tcp-conn"))
             .spawn(move || {
-                let mut reader = BufReader::new(read_side);
+                let mut reader = BufReader::new(DelayedAcks {
+                    stream: read_side,
+                    inbound: &inbound,
+                    acks: AckModeRefresh::default(),
+                });
                 if inbound.pump(&mut reader, dialect, source, None).is_err() {
                     inbound.connection_errors.fetch_add(1, Ordering::Relaxed);
                 }
@@ -1118,6 +1207,8 @@ struct Inbound {
     truncated_frames: AtomicU64,
     /// Connections whose reading ended in an error.
     connection_errors: AtomicU64,
+    /// Reads before which the delayed-ACK mode could not be set (§5.5).
+    delayed_ack_errors: AtomicU64,
     /// Counts of the connections of the dialect `fastdds` (§6.1).
     rtcp: rtcp::Counters,
 }
@@ -1957,6 +2048,14 @@ impl TcpTransport {
         self.inbound.connection_errors.load(Ordering::Relaxed)
     }
 
+    /// Reads of a connection before which the receiving side could not be
+    /// put into delayed-ACK mode (§5.5); always 0 where the platform has no
+    /// `TCP_QUICKACK`.
+    #[must_use]
+    pub fn delayed_ack_errors(&self) -> u64 {
+        self.inbound.delayed_ack_errors.load(Ordering::Relaxed)
+    }
+
     /// Sends that were written on an accepted connection (§4.1): the
     /// destination was the address a live accepted connection came from.
     #[must_use]
@@ -2221,7 +2320,7 @@ impl TcpTransport {
             IpAddr::V6(v6) => Locator::tcp_v6(v6.octets(), source_port),
         }
         .with_tcp_kind_set(self.locator_kinds);
-        let mut reader = BufReader::new(UntilClosed::new(stream, &self.closed));
+        let mut reader = BufReader::new(UntilClosed::new(stream, &self.closed, &self.inbound));
         self.inbound
             .pump(&mut reader, TcpDialect::ZeroDds, source_locator, None)
     }
@@ -2251,7 +2350,7 @@ impl TcpTransport {
         let source = socket_locator(peer, self.locator_kinds);
         let vendors = self.accepted_vendors.as_deref();
         let answer_side = stream.try_clone().map_err(TcpTransportError::Accept)?;
-        let mut reader = BufReader::new(UntilClosed::new(stream, &self.closed));
+        let mut reader = BufReader::new(UntilClosed::new(stream, &self.closed, &self.inbound));
         // Both dialects begin a message with 28 octets, and the
         // submessage id is octet 20.
         let mut head = [0u8; rtps_stream::STREAM_HEAD_LEN];
@@ -2332,9 +2431,11 @@ impl TcpTransport {
         // What the accept read past its request is read first; the
         // connection after it until the transport closes.
         let pending = accepted.buffer().to_vec();
-        let mut reader = BufReader::new(
-            (&pending[..]).chain(UntilClosed::new(accepted.into_inner(), &self.closed)),
-        );
+        let mut reader = BufReader::new((&pending[..]).chain(UntilClosed::new(
+            accepted.into_inner(),
+            &self.closed,
+            &self.inbound,
+        )));
         let inbound = &self.inbound;
         link.run(&mut reader, &inbound.rtcp, |port, data| {
             inbound.push(ReceivedDatagram {
@@ -4527,6 +4628,140 @@ mod tests {
             done.recv_timeout(Duration::from_secs(5))
                 .expect("serve returns after close");
         }
+    }
+
+    /// Whether the receiving side of `stream` is out of delayed-ACK mode:
+    /// Linux reads `TCP_QUICKACK` back as 1 then and as 0 in it.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    fn quick_acks(stream: &TcpStream) -> bool {
+        socket2::SockRef::from(stream).quickack().unwrap()
+    }
+
+    /// Takes a receiving side out of delayed-ACK mode (`TCP_QUICKACK` 1,
+    /// `take_out`) until it stays out (`is_out` 10 ms later): the reading
+    /// thread sets the mode before it waits in a read, so the test's
+    /// setting holds once that thread waits.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    fn hold_quick_acks(take_out: impl Fn(), is_out: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            take_out();
+            std::thread::sleep(Duration::from_millis(10));
+            if is_out() {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the receiving side stays in delayed-ACK mode"
+            );
+        }
+    }
+
+    /// §5.5: the reads of a connection set the delayed-ACK mode at most
+    /// once per [`DELAYED_ACK_REFRESH`]: the first read, then the first
+    /// read that begins that long after the last setting.
+    #[test]
+    fn tcp_5_5_the_reads_set_the_mode_at_most_once_per_refresh_interval() {
+        let t0 = Instant::now();
+        let mut refresh = AckModeRefresh::default();
+        assert!(refresh.due(t0));
+        assert!(!refresh.due(t0 + DELAYED_ACK_REFRESH / 2));
+        assert!(refresh.due(t0 + DELAYED_ACK_REFRESH));
+        assert!(!refresh.due(t0 + DELAYED_ACK_REFRESH));
+        assert!(refresh.due(t0 + DELAYED_ACK_REFRESH * 3));
+    }
+
+    /// §5.5: the reading of an accepted connection puts its receiving side
+    /// into delayed-ACK mode. The test takes the side out of it
+    /// (`TCP_QUICKACK` 1) while the reading thread waits; a side that sends
+    /// no data does not go back by itself. Once a frame has been read, the
+    /// next read has set it.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[test]
+    fn tcp_5_5_the_reading_of_an_accepted_connection_delays_the_acks() {
+        let server = Arc::new(TcpTransport::bind_v4(Ipv4Addr::LOCALHOST, 0).unwrap());
+        let done = serve_in_background(&server);
+        let port = u16::try_from(server.local_locator().port).unwrap();
+        let mut peer = TcpStream::connect(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)).unwrap();
+        crate::handshake::client_handshake(&mut peer, 0).unwrap();
+        wait_for("the connection is accepted", || {
+            server.accepted.lock().unwrap().len() == 1
+        });
+        let accepted_quick_acks = || {
+            server
+                .accepted
+                .lock()
+                .unwrap()
+                .values()
+                .map(quick_acks)
+                .collect::<alloc::vec::Vec<_>>()
+        };
+        hold_quick_acks(
+            || {
+                for stream in server.accepted.lock().unwrap().values() {
+                    socket2::SockRef::from(stream).set_quickack(true).unwrap();
+                }
+            },
+            || accepted_quick_acks() == [true],
+        );
+        crate::framing::write_frame(&mut peer, b"one frame").unwrap();
+        assert_eq!(
+            recv_within(&server, Duration::from_secs(2)).as_deref(),
+            Some(&b"one frame"[..])
+        );
+        wait_for("the next read set the delayed-ACK mode", || {
+            accepted_quick_acks() == [false]
+        });
+        assert_eq!(server.delayed_ack_errors(), 0);
+        drop(peer);
+        server.close();
+        done.recv_timeout(Duration::from_secs(5))
+            .expect("serve returns after close");
+    }
+
+    /// §5.5: the same for the read side of an outgoing connection, on
+    /// which a peer that answers on the connection it was given writes.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[test]
+    fn tcp_5_5_the_reading_of_an_outgoing_connection_delays_the_acks() {
+        let (listener, port) = raw_listener();
+        let peer = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            server_handshake(&mut s).unwrap();
+            let first = read_frame(&mut s).unwrap();
+            (s, first)
+        });
+        let client = TcpTransport::bind_v4(Ipv4Addr::LOCALHOST, 0).unwrap();
+        let dest = Locator::tcp_v4([127, 0, 0, 1], u32::from(port));
+        Transport::send(&client, &dest, b"first").unwrap();
+        let (mut s, first) = peer.join().unwrap();
+        assert_eq!(first, b"first");
+        let outgoing_quick_acks = || {
+            let addr: SocketAddr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port).into();
+            let pool = client.peers.lock().unwrap();
+            let conn = pool.get(&addr).unwrap().lock().unwrap();
+            quick_acks(conn.writer.as_ref().unwrap().get_ref())
+        };
+        hold_quick_acks(
+            || {
+                let addr: SocketAddr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port).into();
+                let pool = client.peers.lock().unwrap();
+                let conn = pool.get(&addr).unwrap().lock().unwrap();
+                socket2::SockRef::from(conn.writer.as_ref().unwrap().get_ref())
+                    .set_quickack(true)
+                    .unwrap();
+            },
+            outgoing_quick_acks,
+        );
+        crate::framing::write_frame(&mut s, b"back").unwrap();
+        assert_eq!(
+            recv_within(&client, Duration::from_secs(2)).as_deref(),
+            Some(&b"back"[..])
+        );
+        wait_for("the next read set the delayed-ACK mode", || {
+            !outgoing_quick_acks()
+        });
+        assert_eq!(client.delayed_ack_errors(), 0);
     }
 
     /// §3.6 on the connecting side: after a Reject with

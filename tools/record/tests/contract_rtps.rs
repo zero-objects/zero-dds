@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-record` with `zerodds-rtps`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this tool uses of `zerodds-rtps` (`src/main.rs`):
 //! `wire_types::EntityId` as the handle of each reader it creates, and

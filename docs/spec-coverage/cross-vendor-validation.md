@@ -299,7 +299,7 @@ dds-rtps cases `"rtps_test_suite_1_Test_Domain_0"` (a best-effort reader),
 order) and `"rtps_test_suite_1_Test_Durability_17"` (a TRANSIENT_LOCAL
 writer and a late joiner) against the Fast DDS 3.6.1 shapes client, ZeroDDS
 as publisher and as subscriber; the suite's harness is the oracle
-(internal/release/rc8-test-suite.md, "Interop").
+(projector #5602, "Interop").
 
 **Status:** done
 

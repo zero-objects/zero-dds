@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `amqp-dds-endpoint` with `zerodds-amqp-endpoint`
-//! (internal/release/rc8-test-suite.md, "Crate tier"): the SASL mechanism
+//! (projector #5601, "Crate tier"): the SASL mechanism
 //! names, the SCRAM-SHA-256 server side, the management addresses and the
 //! connection state machine the endpoint program drives, each against its
 //! specification.

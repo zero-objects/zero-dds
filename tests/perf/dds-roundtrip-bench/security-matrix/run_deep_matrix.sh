@@ -23,7 +23,7 @@ if [ ! -f "$SECDIR/certs/permissions_ca.pem" ]; then
   ( cd "$SECDIR" && bash gen.sh >/dev/null )
 fi
 
-# 2) The 15 profiles (table = internal/security/cross-vendor-secure-interop-matrix.md
+# 2) The 15 profiles (table = projector #5634
 #    §1). Columns = gen_profile.sh args:
 #      name   disc     liv      rtps     meta     data     join rw  endisc enliv
 PROFILES_TABLE="

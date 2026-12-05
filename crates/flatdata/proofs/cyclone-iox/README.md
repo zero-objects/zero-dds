@@ -22,7 +22,7 @@ PSMX enabled (`cyclone_iox.xml`). `consumer.c` links **only**
 
 ## Empirically captured ground truth (Linux test host, Cyclone 0.11 / iceoryx POSH 2.0.6)
 
-Corrects/confirms `docs/interop/cyclone-iceoryx-shm-ground-truth.md`:
+Corrects/confirms projector #5626:
 
 - iceoryx **ServiceDescription** = `{ "DDS_CYCLONE", "<type-name>", ".<topic>" }`
   — the service string is the fixed `DDS_CYCLONE` (not the PSMX `SERVICE_NAME`,

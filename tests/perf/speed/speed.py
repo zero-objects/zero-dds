@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""The speed setup of rc8-plan.md D1: every stack measured the same way.
+"""The speed setup of projector #5594 D1: every stack measured the same way.
 
 One host, every stack's self pair over UDPv4 (SHM separately, `--transport
 shm`), the same type, the same sample sizes and the same QoS:
@@ -20,7 +20,7 @@ shm`), the same type, the same sample sizes and the same QoS:
 * `lat`: ping/pong with one sample in flight, the echo taken in the
   listener; quantiles of the round trip;
 * `ref` (row `zerodds-rust` only): the conditions of the RC7 values in
-  internal/release/rc8-zero-copy.md, so the baseline connects to them.
+  projector #5608, so the baseline connects to them.
 
 Every cell runs on a domain of its own (150-209, outside the test leases).
 Each invocation appends JSON lines to --out: a header (commit, host, kernel,
@@ -96,7 +96,7 @@ ROWS = {
     # ZERODDS_BENCH_TRANSPORT=SHM.
     "dust": {"app": "dust-roundtrip", "settle": 1.0},
     # ZeroDDS with the reliability timing HDDS 1.1.5 uses instead of the
-    # specification's defaults, which stay ZeroDDS' own (rc8-plan.md, arc 3,
+    # specification's defaults, which stay ZeroDDS' own (projector #5594, arc 3,
     # D3): its reader answers a HEARTBEAT at once (crates/hdds/src/core/
     # reader/proxy.rs), its writer answers a NACK at once (crates/hdds/src/
     # dds/writer/nack.rs), heartbeat period 100 ms on both sides. HDDS
@@ -112,7 +112,7 @@ ROWS = {
     }},
 }
 
-# The row the targets are set against (rc8-plan.md D3: equal to or better
+# The row the targets are set against (projector #5594 D3: equal to or better
 # than HDDS in every cell, HDDS measured in the same run).
 TARGET_ROW = "hdds"
 
@@ -291,7 +291,7 @@ def cell_env(args, row, kind, qos, size, domain):
         env["ZERODDS_PERF_MAX_SAMPLES"] = limit
         env["ZERODDS_PERF_SUB_IDLE_EXIT_MS"] = str(SUB_IDLE_EXIT_MS)
         if kind == "ref":
-            # The conditions of the RC7 values (rc8-zero-copy.md, the
+            # The conditions of the RC7 values (projector #5608, the
             # cell scripts of 2026-10-08): 1 kB, KEEP_ALL, max_samples
             # 100 000, LATENCY_BUDGET 1 ms, receive batch 32, and the reader
             # answering a HEARTBEAT at once, which was the default then
@@ -638,12 +638,12 @@ def cmd_baseline(args):
 
 def against_target(values):
     """Every ZeroDDS row of this run against TARGET_ROW in the same run,
-    cell by cell: the targets of rc8-plan.md D3. Report only."""
+    cell by cell: the targets of projector #5594 D3. Report only."""
     target = {(v["kind"], v["qos"], v["size"], v["metric"]): v
               for v in values if v["row"] == TARGET_ROW and v.get("n")}
     if not target:
         return [f"speed: no {TARGET_ROW} values in this run, no comparison with the target"]
-    lines = [f"speed: against {TARGET_ROW} of this run (rc8-plan.md D3, equal or better)",
+    lines = [f"speed: against {TARGET_ROW} of this run (projector #5594 D3, equal or better)",
              f"{'row':20} {'cell':16} {'metric':13} {'zerodds':>10} {TARGET_ROW:>10}  verdict"]
     behind = 0
     for v in values:

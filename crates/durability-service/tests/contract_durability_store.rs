@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-durability-service` with
-//! `zerodds-durability-store` (internal/release/rc8-test-suite.md, "Crate
+//! `zerodds-durability-store` (projector #5601, "Crate
 //! tier"). What the service uses: `Contract::from_qos` on a discovered
 //! writer's DURABILITY_SERVICE, `Contract::keep_all` and `effective_depth`
 //! for the replay writer's history; a store behind `Arc<dyn

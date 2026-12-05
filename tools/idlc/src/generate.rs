@@ -1371,11 +1371,15 @@ const fn xcdr_version(encoding: Encoding) -> &'static str {
 /// does not parse would reach the runtime's `register_type_object` and
 /// be refused there, hours later and with no model in hand.
 fn type_object_octets(ast: &Ast, id: Id<TypeNode>) -> Option<Vec<u8>> {
-    zerodds_types::from_ast::complete_type_object(ast, id)
-        .ok()
-        .map(zerodds_types::type_object::TypeObject::Complete)
-        .and_then(|object| object.to_bytes_le().ok())
-        .filter(|bytes| zerodds_types::type_object::TypeObject::from_bytes_le(bytes).is_ok())
+    zerodds_types::from_ast::complete_type_object_in(
+        ast,
+        id,
+        crate::type_metadata::type_object_form(),
+    )
+    .ok()
+    .map(zerodds_types::type_object::TypeObject::Complete)
+    .and_then(|object| object.to_bytes_le().ok())
+    .filter(|bytes| zerodds_types::type_object::TypeObject::from_bytes_le(bytes).is_ok())
 }
 
 /// The complete TypeObjects `id`'s own object refers to, transitively, in

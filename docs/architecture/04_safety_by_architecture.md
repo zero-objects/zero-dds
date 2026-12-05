@@ -121,7 +121,7 @@ The job took 31 and 35 s on the CI runner (jobs 227684, 227794). It does not
 run on every merge: the safe crates are the core crates, and the merge
 pipeline of a change to `zerodds-rtps` already took 1237 s (pipeline 8532),
 more than the 10 minutes a merge pipeline may take
-(`internal/release/rc8-test-suite.md`, decision 4). The "✓" of the two rows
+(projector #5604, decision 4). The "✓" of the two rows
 above holds for the weekly and release-candidate runs.
 
 ### 3.3 Test jobs

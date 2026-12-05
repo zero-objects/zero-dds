@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-conformance` with `zerodds-grpc-bridge`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-grpc-bridge` (`src/h2spec_grpc.rs`, the
 //! gRPC cases of the h2spec suite): `encode_message` and `decode_message`

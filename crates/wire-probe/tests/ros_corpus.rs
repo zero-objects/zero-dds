@@ -18,7 +18,7 @@
 //!
 //! This test needs no ROS installation. It measures the restriction, and
 //! the restriction is derived from measurements taken against `rosidl`
-//! 3.1.6 on the Linux test host — those are in `docs/ros-column.md`.
+//! 3.1.6 on the Linux test host — those are in projector #10348.
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 use std::collections::BTreeMap;

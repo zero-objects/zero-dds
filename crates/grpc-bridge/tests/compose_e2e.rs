@@ -10,7 +10,7 @@
 //! a Docker daemon with Compose, which no GitLab runner of the project has
 //! (they build images with kaniko): it is a manual test on the Linux test
 //! host (`ci/manual-tests.tsv`, decision 11 of
-//! `internal/release/rc8-test-suite.md`). The image builds take minutes, so
+//! projector #5601). The image builds take minutes, so
 //! it runs under `cargo test`, which has no time limit per test:
 //! ```bash
 //! cargo test -p zerodds-grpc-bridge --test compose_e2e -- --ignored

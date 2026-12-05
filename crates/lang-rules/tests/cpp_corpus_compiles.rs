@@ -312,7 +312,7 @@ fn every_rpc_corpus_case_compiles() {
 /// IDL4 to C++ 1.0 §7.1.3: every corpus case that renders compiles under C++17.
 ///
 /// The corpus in 24 shares, each within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier"); the shares
+/// (projector #5601, "Crate tier"); the shares
 /// together are every case. `#[ignore]`: the crate tier has no
 /// toolchain for it; the weekly `integration-codegen` job runs them
 /// with the toolchain, eight shares at a time.

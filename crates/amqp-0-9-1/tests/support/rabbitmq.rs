@@ -62,7 +62,7 @@ fn free_port() -> u16 {
 /// 21:46:06.7 to 21:46:54.3 in `Updating crates.io index`, 47.6 s, where
 /// the same step took 3.6 to 6.4 s in the three other jobs of its kind
 /// (229524 to 229526). What held both is not measured; both write to
-/// the CI runner host's disk, whose stalls are internal/release/OPEN-ITEMS.md 97. The
+/// the CI runner host's disk, whose stalls are projector #5553. The
 /// `system_memory_high_watermark` alarm the node printed is os_mon's check
 /// of the host's free memory and does not stop a boot. In a tmpfs the node
 /// writes nothing to that disk; there its boot took 2.8 to 4.1 s in four

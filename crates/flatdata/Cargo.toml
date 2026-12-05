@@ -14,7 +14,7 @@ keywords = ["dds", "flatdata", "zero-copy", "shm", "mmap"]
 categories = ["network-programming", "memory-management"]
 publish = true
 
-# The feature runs of the crate tier (internal/release/rc8-test-suite.md, "Crate
+# The feature runs of the crate tier (projector #5601, "Crate
 # tier"): the iceoryx2 bridge's tests are behind a feature no default build has.
 [package.metadata.crate-tier]
 feature-runs = ["iceoryx2-bridge"]

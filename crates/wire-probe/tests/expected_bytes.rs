@@ -31,7 +31,7 @@
 //! it to those rows.
 //!
 //! A cell this project does not reproduce yet is declared in
-//! `tests/fixtures/expected_bytes_gaps.tsv`, with its `OPEN-ITEMS.md` entry.
+//! `tests/fixtures/expected_bytes_gaps.tsv`, with its open item in projector.
 //! A declared cell that passes fails the test as well, so the list cannot
 //! outlive the gap.
 //!
@@ -316,7 +316,7 @@ fn model(case: &str, sample: &str, dialect: Dialect) -> std::sync::Arc<Result<Mo
 }
 
 /// The declared cells: `dialect<TAB>case/sample<TAB>encoding<TAB>endian`
-/// to the `OPEN-ITEMS.md` entry and the reason.
+/// to the open item in projector and the reason.
 fn declared_gaps() -> BTreeMap<String, String> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/expected_bytes_gaps.tsv");
     let text = std::fs::read_to_string(&path)
@@ -328,7 +328,7 @@ fn declared_gaps() -> BTreeMap<String, String> {
             assert_eq!(fields.len(), 6, "{}: six fields: {line}", path.display());
             (
                 format!("{} {} {} {}", fields[0], fields[1], fields[2], fields[3]),
-                format!("OPEN-ITEMS {}: {}", fields[4], fields[5]),
+                format!("projector {}: {}", fields[4], fields[5]),
             )
         })
         .collect()

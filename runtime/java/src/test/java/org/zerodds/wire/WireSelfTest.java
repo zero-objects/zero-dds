@@ -1106,8 +1106,8 @@ public final class WireSelfTest {
      * The five operations the generated code reaches only in a dialect or with
      * a member no corpus case carries: {@code writePidExtended},
      * {@code writeUnionOverlay}, {@code readerClearDiscard},
-     * {@code readerSave} and {@code readerRestore}
-     * (internal/release/OPEN-ITEMS.md). Every runtime checks the same four
+     * {@code readerSave} and {@code readerRestore}.
+     * Every runtime checks the same four
      * vectors, each against an oracle outside this code.
      */
     private static void theOperationsNoCorpusCaseReaches() {

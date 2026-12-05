@@ -2,7 +2,7 @@
 
 German original: [ros2.md](ros2.md)
 
-This page describes the ROS 2 integration of ZeroDDS: the RMW implementation `rmw_zerodds_cpp` (crate `crates/rmw-zerodds-shim` with C layer `rmw_c/`), the mapping library `crates/ros2-rmw`, the type conversion `crates/spatial-ros2`, the diagnostic CLI `zerodds-ros2-shim`, the `ros2.*` settings of the runtime configuration, the measured interop and the known gaps. The basis is the code. Statements found only in specs, READMEs, script headers or `internal/release/OPEN-ITEMS.md` are marked "(per docs)".
+This page describes the ROS 2 integration of ZeroDDS: the RMW implementation `rmw_zerodds_cpp` (crate `crates/rmw-zerodds-shim` with C layer `rmw_c/`), the mapping library `crates/ros2-rmw`, the type conversion `crates/spatial-ros2`, the diagnostic CLI `zerodds-ros2-shim`, the `ros2.*` settings of the runtime configuration, the measured interop and the known gaps. The basis is the code. Statements found only in specs, READMEs or script headers are marked "(per docs)".
 
 ## Related pages
 
@@ -89,7 +89,7 @@ The test runners build without `security`. `run_loaned_message_test.sh` and `run
 
 Distributions:
 
-- Measured: Humble. Documented are `rmw_cyclonedds_cpp` 1.3.4 (`docs/ros-column.md`, `src/ros2_config.rs`) and `rmw_fastrtps` 6.2.7 (`src/services.rs`).
+- Measured: Humble. Documented are `rmw_cyclonedds_cpp` 1.3.4 (projector #10348, `src/ros2_config.rs`) and `rmw_fastrtps` 6.2.7 (`src/services.rs`).
 - Iron and Jazzy: `ci/jobs/rmw-distro-build.yml` defines `rmw-humble`, `rmw-iron` and `rmw-jazzy`. The file is not referenced by any `include:` in `.gitlab-ci.yml` or `ci/*.yml` (`git grep rmw-distro`). A run is therefore not documented.
 - `zerodds-ros2-shim doctor` rates `ROS_DISTRO` in `humble|iron|jazzy|rolling` as `ok`, all others as `warn` (`src/bin/zerodds-ros2-shim.rs:554`).
 
@@ -214,8 +214,8 @@ All runners are in `crates/rmw-zerodds-shim/rmw_c/`. Each builds `rmw-zerodds-sh
 
 | Runner | Pairs / content | Recorded result | Source of the result |
 |---|---|---|---|
-| `run_ros2_services_test.sh` | AddTwoInts (`demo_nodes_py`): zerodds↔zerodds, cyclonedds→zerodds, zerodds→cyclonedds, fastrtps→zerodds, zerodds→fastrtps (rated); cyclonedds↔fastrtps (reference); 5 graph runs (`ros2 service list -t`, `ros2 node info`) | `2 + 3 = 5` in all five rated pairs; Cyclone↔Fast DDS without a call. Graph runs not recorded separately | `internal/release/OPEN-ITEMS.md` (services entry) |
-| `run_ros2_config_test.sh` (as root, writes `/etc/zerodds/zerodds.d/90-ros2-config-test.yaml`) | 5a override zerodds→zerodds; 5b `topic_mangling none`, Cyclone reads the DDS name; 5c cross-check without file; 5d `avoid_ros_namespace_conventions` zerodds→Cyclone | 4/4 | OPEN-ITEMS (`ros2.qos_profiles` entry) |
+| `run_ros2_services_test.sh` | AddTwoInts (`demo_nodes_py`): zerodds↔zerodds, cyclonedds→zerodds, zerodds→cyclonedds, fastrtps→zerodds, zerodds→fastrtps (rated); cyclonedds↔fastrtps (reference); 5 graph runs (`ros2 service list -t`, `ros2 node info`) | `2 + 3 = 5` in all five rated pairs; Cyclone↔Fast DDS without a call. Graph runs not recorded separately | `run_ros2_services_test.sh` |
+| `run_ros2_config_test.sh` (as root, writes `/etc/zerodds/zerodds.d/90-ros2-config-test.yaml`) | 5a override zerodds→zerodds; 5b `topic_mangling none`, Cyclone reads the DDS name; 5c cross-check without file; 5d `avoid_ros_namespace_conventions` zerodds→Cyclone | 4/4 | `run_ros2_config_test.sh` |
 | `run_qos_translation_test.sh` | TRANSIENT_LOCAL KEEP_LAST(1) late joiner; `RMW_PUB`/`RMW_SUB` for the directions to other vendors | topics in both directions with Cyclone and Fast DDS: `std_msgs/Int32`, `std_msgs/String`, `geometry_msgs/Twist`; node graph in both directions | `docs/specs/zerodds-ros2-bridge-1.0.md` §10 (per docs) |
 | `run_ros2_pytest.sh` | rclpy tests `crates/py/python/tests/ros2/test_rmw_zerodds_interop.py` | 2 PASSED, Humble/RoboStack, 2026-06-13 | script header |
 | `run_loaned_message_test.sh` | rclcpp loan in `portable`, `raw-same-host`, optionally `iceoryx` | `can_loan=1 got=42 PASS` | script header, README |
@@ -231,7 +231,7 @@ At DDS level without a ROS installation (`crates/ros2-rmw/interop/`):
 
 Not measured: `rmw_connextdds` (not installed, per spec §10), Iron, Jazzy, Rolling, macOS, SROS2 against `rmw_fastrtps_cpp`, `topic_mangling: custom` against other RMWs.
 
-Serialisation of ROS types in byte comparison with `rosidl_typesupport_fastrtps_c` and `rmw_cyclonedds_cpp`: `docs/ros-column.md`, see [interop-and-dialects.en.md](interop-and-dialects.en.md).
+Serialisation of ROS types in byte comparison with `rosidl_typesupport_fastrtps_c` and `rmw_cyclonedds_cpp`: projector #10348, see [interop-and-dialects.en.md](interop-and-dialects.en.md).
 
 Rust tests (number of `#[test]` attributes counted, not run):
 
@@ -245,7 +245,7 @@ Rust tests (number of `#[test]` attributes counted, not run):
 |---|---|---|
 | Loading via `RMW_IMPLEMENTATION=rmw_zerodds_cpp` | implemented, measured on Humble | `rmw_zerodds.c:93`; `run_ros2_pytest.sh` (script header) |
 | Pub/sub with Cyclone and Fast DDS | implemented, measured on Humble (per docs) | spec §10; `run_qos_translation_test.sh` |
-| Services/clients with Cyclone and Fast DDS | implemented, measured on Jazzy on the Linux test host: 5 pairs × 5 runs × 10 calls, 250/250 | `src/services.rs`; `run_ros2_services_test.sh`; OPEN-ITEMS |
+| Services/clients with Cyclone and Fast DDS | implemented, measured on Jazzy on the Linux test host: 5 pairs × 5 runs × 10 calls, 250/250 | `src/services.rs`; `run_ros2_services_test.sh` |
 | Graph queries (topics, services, nodes, by_node, info_by_topic) | implemented | `rmw_zerodds.c` from 2197; graph runs in `run_ros2_services_test.sh` |
 | QoS translation, `get_actual_qos`, compatibility check | implemented | `src/qos.rs`; `rmw_zerodds_qos.cpp`; `qos_translation_test.cpp` |
 | QoS events (`rmw_take_event`, `rmw_event_set_callback`) | implemented; deadline and incompatible QoS measured on the Linux test host (Humble) | `rmw_zerodds.c`; `src/events.rs`; `test_rmw_qos_events.py` |
@@ -265,7 +265,7 @@ Rust tests (number of `#[test]` attributes counted, not run):
 
 ## Known gaps
 
-From `internal/release/OPEN-ITEMS.md` and the code:
+From the projector backlog and the code:
 
 - No rpm package carries `librmw_zerodds_cpp.so`; the image that installs the deb package `ros-<distro>-rmw-zerodds-cpp` has not been built (A18).
 - SROS2 is missing from the default build (feature `security`).

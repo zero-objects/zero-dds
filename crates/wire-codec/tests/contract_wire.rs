@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-wire-codec` with `zerodds-wire`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-wire` (`src/encode.rs`, `src/decode.rs`,
 //! `src/value.rs`, `src/canonical.rs`): the plan walk writes and reads every

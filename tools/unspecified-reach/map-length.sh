@@ -32,7 +32,7 @@
 # shape — a reader expecting rule (12) takes OpenDDS's first key for an
 # entry count; a reader expecting rule (15) takes Fast DDS's count for a
 # key. That is OMG issue DDSXTY14-72, and
-# `docs/omg-xtypes-issues.md` §A1 is the comment.
+# projector #10337 §A1 is the comment.
 #
 # Under XCDR1 (rule 16) the two agree exactly, and a `map<long,long>` —
 # rule (14), `PMAP_TYPE` — agrees in both versions. The rows for both

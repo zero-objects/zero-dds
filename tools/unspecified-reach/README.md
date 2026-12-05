@@ -11,7 +11,7 @@ The results are
 and the arguments they support are at rows B3, B6, G15, O4 and P1–P5 of
 the inventory. Five of the findings are defects in the standard rather
 than in an implementation; those are drafted in
-[`docs/omg-xtypes-issues.md`](../../docs/omg-xtypes-issues.md).
+projector #10337.
 
 ## Running them
 
@@ -52,7 +52,7 @@ The diagnostics are kept because they are themselves the finding in two
 cases. `@try_construct` on an alias is refused by Cyclone and by RTI
 with **different** accounts of the permitted set, and neither account
 matches the three lists the specification gives — that is
-`docs/omg-xtypes-issues.md` §B4. Extensibility on a collection is
+projector #10337 §B4. Extensibility on a collection is
 refused by both with a third pair of messages — §A5.
 
 **Accepting is not implementing.** `tao_idl --idl-version 4 -as` parses

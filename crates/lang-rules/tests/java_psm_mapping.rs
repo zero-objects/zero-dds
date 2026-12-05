@@ -803,7 +803,7 @@ module M {
 ///
 /// The corpus in 16 shares of 26 or 27 cases, each share one `javac`
 /// ([`compiles_together`]) within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier"); the shares together
+/// (projector #5601, "Crate tier"); the shares together
 /// are every case. `#[ignore]`: the crate tier has no toolchain for it; the
 /// weekly `integration-codegen-java-psm-d` job runs them with the toolchain,
 /// four at a time.

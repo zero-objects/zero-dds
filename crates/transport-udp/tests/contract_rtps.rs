@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-transport-udp` with `zerodds-rtps`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-rtps` (`src/udp_transport.rs`,
 //! `src/recv_batch.rs`): `wire_types::Locator` built with `udp_v4` and

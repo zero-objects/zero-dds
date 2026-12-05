@@ -1877,7 +1877,7 @@ mod tests {
     /// client's sample goes out under the header of its type and its byte
     /// order. Before, the writer offered the runtime's default and framed
     /// every body `@final`: a `@mutable` sample went out as `CDR2_LE` or
-    /// `CDR_LE` with member headers in it (OPEN-ITEMS 60). The octets are the
+    /// `CDR_LE` with member headers in it. The octets are the
     /// vendors' of `struct Sample { long a; double b; short c; }`
     /// (`tests/interop-corpus/expected-bytes.tsv`, a = -1234567, b = pi,
     /// c = -2), little-endian ones written out from them.

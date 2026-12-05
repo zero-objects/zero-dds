@@ -3,7 +3,7 @@
 # does not run such a case when that vendor takes the role in the pair: `sub`
 # for a DataReader-only feature (content filtered topic, TIME_BASED_FILTER)
 # its subscriber refused, `both` otherwise
-# (rc8-test-suite.md, Interop: "except cells a vendor fails against itself").
+# (projector #5601, Interop: "except cells a vendor fails against itself").
 # suite	product	case	role	evidence
 dds-rtps	eclipse_cyclone-11.0.1	Test_Cft_1	sub	fails against itself, Linux test host 2026-10-31, harness 863b86f97ce: READER_NOT_MATCHED, SUB_UNSUPPORTED_FEATURE
 dds-rtps	eclipse_cyclone-11.0.1	Test_Cft_2	sub	fails against itself, Linux test host 2026-10-31, harness 863b86f97ce: READER_NOT_MATCHED, SUB_UNSUPPORTED_FEATURE

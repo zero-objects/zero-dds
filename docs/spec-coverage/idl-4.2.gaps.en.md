@@ -749,7 +749,7 @@ emission.
   ignore or warn about a construct it does not support "rather than
   halting with an error". Which of the two governs `generate --lang rust`
   for a file whose interface is outside the service grammar is open
-  (OPEN-ITEMS 31).
+ .
 
 ---
 

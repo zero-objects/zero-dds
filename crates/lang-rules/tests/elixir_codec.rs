@@ -530,7 +530,7 @@ fn a_decoded_array_is_the_tuple_its_member_declares() {
 /// zerodds-xcdr2-elixir-1.0 §7.4.3: every shape encodes and the generated
 /// Elixir compiles under `elixirc` without warnings, in every layout key.
 ///
-/// In shares, each within the 25 s a test has (internal/release/rc8-test-suite.md,
+/// In shares, each within the 25 s a test has (projector #5601,
 /// "Crate tier"); the language's weekly job and its merge job run them.
 mod xtypes_7_4_3_every_shape_encodes_and_the_generated_elixir_compiles_without_warnings {
     #[test]
@@ -577,7 +577,7 @@ mod xtypes_7_4_3_every_shape_encodes_and_the_generated_elixir_compiles_without_w
 /// zerodds-xcdr2-elixir-1.0 §7.4.3: every shape decodes and the generated
 /// Elixir compiles under `elixirc` without warnings, in every layout key.
 ///
-/// In shares, each within the 25 s a test has (internal/release/rc8-test-suite.md,
+/// In shares, each within the 25 s a test has (projector #5601,
 /// "Crate tier"); the language's weekly job and its merge job run them.
 mod xtypes_7_4_3_every_shape_decodes_and_the_generated_elixir_compiles_without_warnings {
     #[test]

@@ -119,7 +119,7 @@ fn xtypes_7_5_1_every_language_has_an_endpoint_sdk() {
 /// the column's probe builds and runs. The matrix repository's
 /// `gen-zerodds-<lang>.sh` calls it; whether that script exists and carries
 /// its exit-9 guard is a property of the matrix repository and is checked
-/// there, not in a checkout of this one (OPEN-ITEMS 92, the matrix's own
+/// there, not in a checkout of this one (projector #5524, the matrix's own
 /// checks).
 ///
 /// Rust has no generator crate: its cells are encoded in process by

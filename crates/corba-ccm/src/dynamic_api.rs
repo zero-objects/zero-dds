@@ -218,7 +218,7 @@ impl Request {
     ///
     /// Out/inout args with their own reply position require a
     /// TypeCode-driven split of the reply body (DynAny walk), which is not
-    /// built (`internal/release/OPEN-ITEMS.md`); the canonical §7 case
+    /// built (projector #5496); the canonical §7 case
     /// (in-args + return value) is fully wire-capable here.
     ///
     /// # Errors

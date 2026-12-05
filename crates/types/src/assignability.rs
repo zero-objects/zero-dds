@@ -218,7 +218,7 @@ impl Default for AssignabilityConfig {
 /// of §7.6.3.4.1, and the OMG `dds-xtypes` suite's four `struct_key_*`
 /// cases that publish the wider key to the narrower reader expect a
 /// match anyway (their own comments say they should not —
-/// `docs/omg-xtypes-issues.md` §C1). Measured 2026-09-13 on the suite's
+/// projector #10338 §C1). Measured 2026-09-13 on the suite's
 /// release binaries in self-pairs: RTI Connext 7.7.0, OpenDDS 3.35,
 /// CoreDX 6.15.3 and HDDS 1.3.0 match all four; Cyclone 11.0.1 refuses
 /// three of the four. So this is a disagreement between the text and
@@ -1492,7 +1492,7 @@ fn check_enumerations(
 /// `@key` is folded in here because §7.2.2.4.4.4.8 says a key member's
 /// must-understand property "shall always be true", so a key member is a
 /// must-understand member by the clause even where the flag was not
-/// written. `docs/omg-xtypes-issues.md` §B3 is the report that no
+/// written. projector #10337 §B3 is the report that no
 /// implementation writes it.
 fn must_not_be_missing(flags: crate::type_object::flags::StructMemberFlag) -> bool {
     use crate::type_object::flags::StructMemberFlag;

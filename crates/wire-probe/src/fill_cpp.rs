@@ -237,7 +237,7 @@ fn emit_value(
         // six bytes the compiler never wrote. The same source on aarch64
         // emits binary128, because there `long double` *is* binary128.
         // A literal here would pick one architecture's wire format and
-        // record it as Fast DDS's; `docs/float128-column.md` §2 has the
+        // record it as Fast DDS's; projector #10384 §2 has the
         // bytes from both.
         TypeKind::Primitive(PrimitiveKind::Float128) => Err(ProbeError::Unsupported {
             path: path.to_string(),

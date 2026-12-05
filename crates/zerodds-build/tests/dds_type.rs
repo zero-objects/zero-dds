@@ -1535,6 +1535,7 @@ fn a_fixed_member_reaches_the_generated_type_and_round_trips() {
 }
 
 #[test]
+#[ignore = "builds a crate around the generated module; runs in integration-codegen-build"]
 fn external_storage_is_finite_and_round_trips_without_changing_wire_values() {
     run_generated(
         "externalstorage",
@@ -2252,8 +2253,8 @@ module eq {
 /// The Rust side of [`DERIVE_IDL`]: each type defined in Rust with
 /// `derive(DdsType)`, and `Manual` with its codec written by hand.
 const DERIVE_ITEMS: &str = r#"
-/// The date-time group as `derive(WireRepr)` writes it: `TryFrom<&str>`
-/// and `Display`.
+/// The date-time group as `derive(WireRepr)` writes it: `FromStr` and
+/// `Display`.
 #[derive(zerodds_codec::WireRepr, Debug, Clone, Copy, PartialEq)]
 #[wire(idl = "string")]
 pub struct Stamp(pub Dtg);
@@ -2264,9 +2265,9 @@ impl core::fmt::Display for Stamp {
     }
 }
 
-impl TryFrom<&str> for Stamp {
-    type Error = &'static str;
-    fn try_from(text: &str) -> Result<Self, Self::Error> {
+impl core::str::FromStr for Stamp {
+    type Err = &'static str;
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
         Dtg::parse(text).map(Stamp).ok_or("a date-time group DDHHMMZMONYY")
     }
 }
@@ -3062,9 +3063,9 @@ impl core::fmt::Display for Stamp {
     }
 }
 
-impl TryFrom<&str> for Stamp {
-    type Error = &'static str;
-    fn try_from(text: &str) -> Result<Self, Self::Error> {
+impl core::str::FromStr for Stamp {
+    type Err = &'static str;
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
         Dtg::parse(text).map(Stamp).ok_or("a date-time group DDHHMMZMONYY")
     }
 }
@@ -3326,7 +3327,7 @@ fn compile_errors(name: &str, items: &str) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-/// GitHub #33, the codec API's typestate (rc8-rust-newtype.md, "Codec
+/// GitHub #33, the codec API's typestate (projector #5610, "Codec
 /// API"): a hand-written `serialize` that leaves a member out, or hands
 /// over one more than the description has, does not compile — `end`
 /// exists only on the empty member list, `member` only on a non-empty one.

@@ -448,7 +448,7 @@ pub const SYSTEMS: [System; 18] = [
         // ten slots. The three that do not are two samples the Rust
         // writer refuses as well — a `char` above U+00FF and a `wchar`
         // above the BMP — and one name TypeScript has no form for,
-        // `docs/language-limits.md`'s captured qualified reference.
+        // projector #10388's captured qualified reference.
         bytes_floor: 3730,
     },
 ];

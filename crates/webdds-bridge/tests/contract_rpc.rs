@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-webdds-bridge` with `zerodds-rpc`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-rpc`: `src/rpc_dispatch.rs`: `topic_naming::{AnnotatedTopics, BindingStyle}` for the topic names of a service, `qos_profile::RpcQos` for its endpoints, `requester::Requester` with `endpoint_options::RpcEndpointOptions`, `codegen` for the request and reply shapes, and the error variants `RpcError::{Timeout, RemoteException}`; `src/dynamic_rpc.rs` builds on the same names.
 //!

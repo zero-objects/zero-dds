@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-time-service` with `zerodds-corba-cos-event`
-//! (internal/release/rc8-test-suite.md, crate tier, point 2): the part of
+//! (projector #5601, crate tier, point 2): the part of
 //! `CosEventComm` the Timer Event Service uses. `register` takes an
 //! `Arc<dyn PushConsumer>`; a trigger calls `push(AnyEvent)` with the
 //! `TimerEventT` as `any`; `Err(Disconnected)` turns the handler into

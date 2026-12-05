@@ -47,7 +47,7 @@ pub enum Class {
 /// `from_be_bytes` are the wire form: CORBA Figure 9.2 shows the whole
 /// sixteen bytes reversed between the two orders, not two eight-byte
 /// halves swapped independently, and RTI Connext 7.7 was measured doing
-/// exactly that (`docs/float128-column.md` §2).
+/// exactly that (projector #10384 §2).
 ///
 /// # Equality
 ///

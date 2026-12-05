@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-isolation-smoke` with `zerodds-transport-shm`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this tool uses of `zerodds-transport-shm` (`src/main.rs`,
 //! `run_shm`, Unix only): `ShmConfig { capacity: 1 << 16, flink_dir,

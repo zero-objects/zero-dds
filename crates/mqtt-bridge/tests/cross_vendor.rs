@@ -28,7 +28,7 @@
 //! `mqtt.own_topic_prefix: zerodds`.
 //!
 //! The foreign programs are not in every build environment: the tests are
-//! `#[ignore]`d, and the weekly job `integration-bridges-vendor` provisions
+//! `#[ignore]`d, and the weekly job `integration-bridges-vendor-mqtt` provisions
 //! them and runs them; there a missing program or variable fails a test.
 //!
 //! ```bash
@@ -709,25 +709,25 @@ fn cyclone_through(vendor: Vendor) {
 }
 
 #[test]
-#[ignore = "needs mosquitto, Cyclone DDS (cyclonedds-dev, idlc) and a C compiler; runs in integration-bridges-vendor"]
+#[ignore = "needs mosquitto, Cyclone DDS (cyclonedds-dev, idlc) and a C compiler; runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_12_3_mosquitto_carries_mqtt_to_cyclone_and_cyclone_to_mqtt() {
     cyclone_through(Vendor::Mosquitto);
 }
 
 #[test]
-#[ignore = "needs EMQX 5 (ZERODDS_EMQX_MATRIX), Cyclone DDS and a C compiler; runs in integration-bridges-vendor"]
+#[ignore = "needs EMQX 5 (ZERODDS_EMQX_MATRIX), Cyclone DDS and a C compiler; runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_12_3_emqx_carries_mqtt_to_cyclone_and_cyclone_to_mqtt() {
     cyclone_through(Vendor::Emqx);
 }
 
 #[test]
-#[ignore = "needs HiveMQ 4 (ZERODDS_HIVEMQ), Cyclone DDS and a C compiler; runs in integration-bridges-vendor"]
+#[ignore = "needs HiveMQ 4 (ZERODDS_HIVEMQ), Cyclone DDS and a C compiler; runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_12_3_hivemq_carries_mqtt_to_cyclone_and_cyclone_to_mqtt() {
     cyclone_through(Vendor::Hivemq);
 }
 
 #[test]
-#[ignore = "needs Aedes (ZERODDS_AEDES), Cyclone DDS and a C compiler; runs in integration-bridges-vendor"]
+#[ignore = "needs Aedes (ZERODDS_AEDES), Cyclone DDS and a C compiler; runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_12_3_aedes_carries_mqtt_to_cyclone_and_cyclone_to_mqtt() {
     cyclone_through(Vendor::Aedes);
 }
@@ -739,7 +739,7 @@ fn mqttbridge_12_3_aedes_carries_mqtt_to_cyclone_and_cyclone_to_mqtt() {
 /// Spec §10 with Fast DDS 3 (the `@appendable` `Sensor::Reading` built with
 /// its DynamicTypes API, XCDR2: `D_CDR2_LE`): the exchanges of §12.3.
 #[test]
-#[ignore = "needs mosquitto, Fast DDS (libfastdds-dev) and a C++ compiler; runs in integration-bridges-vendor"]
+#[ignore = "needs mosquitto, Fast DDS (libfastdds-dev) and a C++ compiler; runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_10_fastdds_carries_mqtt_to_dds_and_dds_to_mqtt() {
     let fastdds = fastdds_reading();
     let b = Broker::start(Vendor::Mosquitto, "fastdds");
@@ -872,7 +872,7 @@ fn shape_of(payload: &[u8]) -> (String, i32, i32, i32) {
 /// those octets, published on the square's topic, reach the Connext reader
 /// as that circle's color, position and size.
 #[test]
-#[ignore = "needs mosquitto and the Connext shape_main of the OMG dds-rtps suite; runs in integration-bridges-vendor"]
+#[ignore = "needs mosquitto and the Connext shape_main of the OMG dds-rtps suite; runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_10_connext_carries_mqtt_to_dds_and_dds_to_mqtt() {
     let exe = connext_shape_main();
     let b = Broker::start(Vendor::Mosquitto, "connext");
@@ -1256,25 +1256,25 @@ fn qos_retain_properties(vendor: Vendor) {
 }
 
 #[test]
-#[ignore = "needs mosquitto; runs in integration-bridges-vendor"]
+#[ignore = "needs mosquitto; runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_10_mosquitto_carries_qos_0_1_2_retained_messages_and_the_properties() {
     qos_retain_properties(Vendor::Mosquitto);
 }
 
 #[test]
-#[ignore = "needs EMQX 5 (ZERODDS_EMQX_MATRIX); runs in integration-bridges-vendor"]
+#[ignore = "needs EMQX 5 (ZERODDS_EMQX_MATRIX); runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_10_emqx_carries_qos_0_1_2_retained_messages_and_the_properties() {
     qos_retain_properties(Vendor::Emqx);
 }
 
 #[test]
-#[ignore = "needs HiveMQ 4 (ZERODDS_HIVEMQ); runs in integration-bridges-vendor"]
+#[ignore = "needs HiveMQ 4 (ZERODDS_HIVEMQ); runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_10_hivemq_carries_qos_0_1_2_retained_messages_and_the_properties() {
     qos_retain_properties(Vendor::Hivemq);
 }
 
 #[test]
-#[ignore = "needs Aedes (ZERODDS_AEDES); runs in integration-bridges-vendor"]
+#[ignore = "needs Aedes (ZERODDS_AEDES); runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_10_aedes_carries_qos_0_1_2_and_retained_messages() {
     qos_retain_properties(Vendor::Aedes);
 }
@@ -1430,25 +1430,25 @@ fn session_resumes(vendor: Vendor) {
 }
 
 #[test]
-#[ignore = "needs mosquitto; runs in integration-bridges-vendor"]
+#[ignore = "needs mosquitto; runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_9_3_mosquitto_keeps_the_session_and_publishes_the_will() {
     session_resumes(Vendor::Mosquitto);
 }
 
 #[test]
-#[ignore = "needs EMQX 5 (ZERODDS_EMQX_MATRIX); runs in integration-bridges-vendor"]
+#[ignore = "needs EMQX 5 (ZERODDS_EMQX_MATRIX); runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_9_3_emqx_keeps_the_session_and_publishes_the_will() {
     session_resumes(Vendor::Emqx);
 }
 
 #[test]
-#[ignore = "needs HiveMQ 4 (ZERODDS_HIVEMQ); runs in integration-bridges-vendor"]
+#[ignore = "needs HiveMQ 4 (ZERODDS_HIVEMQ); runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_9_3_hivemq_keeps_the_session_and_publishes_the_will() {
     session_resumes(Vendor::Hivemq);
 }
 
 #[test]
-#[ignore = "needs Aedes (ZERODDS_AEDES); runs in integration-bridges-vendor"]
+#[ignore = "needs Aedes (ZERODDS_AEDES); runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_9_3_aedes_keeps_the_session_and_publishes_the_will() {
     session_resumes(Vendor::Aedes);
 }
@@ -1494,19 +1494,19 @@ fn catalog_kept(vendor: Vendor) {
 }
 
 #[test]
-#[ignore = "needs mosquitto; runs in integration-bridges-vendor"]
+#[ignore = "needs mosquitto; runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_5_2_mosquitto_keeps_the_retained_catalog() {
     catalog_kept(Vendor::Mosquitto);
 }
 
 #[test]
-#[ignore = "needs EMQX 5 (ZERODDS_EMQX_MATRIX); runs in integration-bridges-vendor"]
+#[ignore = "needs EMQX 5 (ZERODDS_EMQX_MATRIX); runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_5_2_emqx_keeps_the_retained_catalog() {
     catalog_kept(Vendor::Emqx);
 }
 
 #[test]
-#[ignore = "needs Aedes (ZERODDS_AEDES); runs in integration-bridges-vendor"]
+#[ignore = "needs Aedes (ZERODDS_AEDES); runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_5_2_aedes_keeps_the_retained_catalog() {
     catalog_kept(Vendor::Aedes);
 }
@@ -1516,7 +1516,7 @@ fn mqttbridge_5_2_aedes_keeps_the_retained_catalog() {
 /// 0x82, and the start fails naming it; under `mqtt.own_topic_prefix:
 /// zerodds` it keeps the catalog.
 #[test]
-#[ignore = "needs HiveMQ 4 (ZERODDS_HIVEMQ); runs in integration-bridges-vendor"]
+#[ignore = "needs HiveMQ 4 (ZERODDS_HIVEMQ); runs in integration-bridges-vendor-mqtt"]
 fn mqttbridge_5_2_hivemq_refuses_the_dollar_prefix_and_keeps_the_catalog_under_another() {
     let b = Broker::start(Vendor::Hivemq, "catalog-hm-dollar");
     let id = client_id(Vendor::Hivemq, "dol");

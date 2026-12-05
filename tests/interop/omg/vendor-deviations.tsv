@@ -10,4 +10,4 @@
 # codes: what the harness records as produced, per entity.
 # harness (optional): the harness arguments the row holds for, e.g. `-x 1`;
 # empty for every run (omg_suite.py, vendor_deviations).
-# suite	case	direction	vendor	clause	codes	evidence	open-item	harness
+# suite	case	direction	vendor	clause	codes	evidence	projector	harness

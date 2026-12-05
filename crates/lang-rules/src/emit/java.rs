@@ -602,7 +602,7 @@ impl CodecTarget for Java {
     /// `.length`, or the bound itself where the materialiser fixed one.
     ///
     /// Both a `sequence<T>` and an IDL array are a Java `T[]` here —
-    /// `adapter/java.rs` says so, and `docs/language-limits.md` gives
+    /// `adapter/java.rs` says so, and projector #10388 gives
     /// the reason a `map` is an array of a generated pair rather than a
     /// `java.util.Map`. So the length is a field and never `.size()`;
     /// a backend that asked a list for its size would generate source

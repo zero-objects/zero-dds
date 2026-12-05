@@ -382,7 +382,7 @@ fn the_generated_reader_type_checks(share: usize, shares: usize) {
 /// DDS-TS 1.0 §7.4: the reader generated for every shape above type-checks
 /// under `tsc`; 12.8 s for all of them on the Linux test host.
 ///
-/// In shares, each within the 25 s a test has (internal/release/rc8-test-suite.md,
+/// In shares, each within the 25 s a test has (projector #5601,
 /// "Crate tier"); the language's weekly job and its merge job run them.
 mod ddsts_7_4_the_generated_reader_type_checks {
     #[test]

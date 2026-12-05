@@ -114,7 +114,7 @@ pub struct TypeRegistry {
     /// minimal aggregated member) rather than the default Cyclone/Fast
     /// DDS one. Set once from the participant's configuration; carried
     /// into every `to_minimal` this registry drives, so the minimal hash
-    /// it announces and the one it serves agree. `docs/omg-xtypes-issues.md`
+    /// it announces and the one it serves agree. projector #10338
     /// §C2.
     minimal_member_trailing_octet: bool,
     /// Whether this registry's minimal projection keeps every type flag of
@@ -140,7 +140,7 @@ impl TypeRegistry {
 
     /// Choose the minimal-`TypeObject` vendor camp this registry projects
     /// in. `false` (default) is Cyclone/Fast DDS; `true` RTI/CoreDX.
-    /// `docs/omg-xtypes-issues.md` §C2.
+    /// projector #10338 §C2.
     pub fn set_minimal_member_trailing_octet(&mut self, on: bool) {
         self.minimal_member_trailing_octet = on;
     }

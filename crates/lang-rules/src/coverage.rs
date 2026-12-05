@@ -845,7 +845,7 @@ pub const fn coverage_of(construct: ConstructKind, language: Language) -> Covera
         //
         // Kotlin shares the JVM's value model with Java, but Java's own
         // columns above are still "not yet written" placeholders — this
-        // column was built fresh (`docs/language-columns-status.md`).
+        // column was built fresh (projector #10363).
         // An enumeration is `enum-to-object`, not an `enum class`:
         // Kotlin's `enum class` fixes a constant to its declaration
         // ordinal, which cannot reproduce the out-of-order or gapped

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-bench-suite` with `zerodds-wire`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-wire`: the code `build.rs` generates
 //! with `zerodds-build` from `idl/roundtrip.idl` and `src/bin/roundtrip_typed.rs`

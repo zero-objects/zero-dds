@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `rmw-zerodds-shim` with `zerodds-wire-codec`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-wire-codec` (`src/dynamic.rs`, the
 //! ROS 2 dynamic type support; the dependency has `serde-json` off):

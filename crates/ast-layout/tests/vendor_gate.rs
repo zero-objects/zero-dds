@@ -567,7 +567,7 @@ fn a_fresh_layout_key_is_in_the_specification_dialect() {
 
 /// Every cell of the table in `Dialect`'s own documentation, against
 /// the rows of `tests/fixtures/vendor_bytes.md` and
-/// `docs/refused-constructs.md` that produced it.
+/// projector #10360 that produced it.
 ///
 /// Written out rather than derived from the accessors: a test that asks
 /// the code what the code says would pass whatever the code said.
@@ -691,7 +691,7 @@ fn each_dialect_holds_what_its_implementation_was_measured_writing() {
 /// RTI is the one implementation whose `wstring` shape depends on the
 /// encoding version: the byte count under XCDR2, a NUL-terminated
 /// character count of four-byte characters under XCDR1.
-/// `docs/refused-constructs.md`, "the wire underneath it is not agreed".
+/// projector #10360, "the wire underneath it is not agreed".
 #[test]
 fn the_wstring_setting_follows_the_encoding_where_the_vendor_does() {
     for encoding in Encoding::ALL {

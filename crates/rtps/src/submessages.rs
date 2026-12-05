@@ -836,7 +836,7 @@ pub const HEARTBEAT_FLAG_GROUP_INFO: u8 = 0x08;
 /// [`crate::dialect::HeartbeatGroupDigests`]); a reader reads the sets when
 /// the submessage leaves room and accepts their absence. The figure and the
 /// table disagree; that is one of the DDSI-RTPS 2.5 contradictions for A4 of
-/// `internal/release/rc8-plan.md`.
+/// projector #5594.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeartbeatGroupInfo {
     /// "the last (highest) group sequence number written by any

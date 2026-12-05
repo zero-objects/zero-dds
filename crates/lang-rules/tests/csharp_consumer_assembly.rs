@@ -1308,7 +1308,7 @@ fn every_corpus_case_publishes_its_surface_to_a_second_assembly(share: usize, sh
 ///
 /// The corpus in 16 shares of 26 or 27 cases, each share one .NET process
 /// ([`two_assemblies_together`]) within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier"); the shares together
+/// (projector #5601, "Crate tier"); the shares together
 /// are every case. `#[ignore]`: the crate tier has no toolchain for it; the
 /// weekly `integration-codegen-csharp` job runs them with the toolchain.
 mod every_corpus_case_publishes_its_surface_to_a_second_assembly_shares {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-security-rtps` with `zerodds-security`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! zerodds-lint: allow no_dyn_in_safe — the crate holds the plugin and
 //! logger interfaces of DDS-Security as trait objects; the contract holds

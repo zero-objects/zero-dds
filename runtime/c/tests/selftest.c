@@ -950,7 +950,7 @@ static void a_speculative_read_puts_everything_back(void) {
  * Connext 7.7's own serialiser on the Linux host, the layout is CORBA
  * 3.3 part 2 Figure 9.2, and the decimals are what `crates/float128`
  * prints, which is itself checked against libquadmath.
- * `docs/float128-column.md` has the runs.
+ * projector #10384 has the runs.
  */
 static void a_long_double_is_sixteen_bytes_of_binary128(void) {
     uint8_t buffer[64];
@@ -1509,7 +1509,7 @@ static void xtypes_7_5_1_1_1_the_primitive_typedefs_of_table_42_exist(void) {
 /* The five operations the generated code reaches only in a dialect or
  * with a member no corpus case carries: `write_pid_extended`,
  * `write_union_overlay`, `reader_clear_discard`, `reader_save` and
- * `reader_restore` (internal/release/OPEN-ITEMS.md). Every runtime checks
+ * `reader_restore`. Every runtime checks
  * the same four vectors, each against an oracle outside this code. */
 static void the_operations_no_corpus_case_reaches(void) {
     {

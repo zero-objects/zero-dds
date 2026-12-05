@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-rs` with `zerodds-dcps-async`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-dcps-async` (`src/lib.rs`): the whole
 //! crate, re-exported as `zerodds_rs::aio` (`pub use zerodds_dcps_async as

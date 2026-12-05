@@ -738,7 +738,7 @@ fn every_corpus_case_that_renders_also_compiles(share: usize, shares: usize) {
 /// zerodds-xcdr2-kotlin-1.0 §7.4.3: the generated Kotlin of every source above
 /// compiles under `kotlinc`; 25 s for all of them on the Linux test host.
 ///
-/// In shares, each within the 25 s a test has (internal/release/rc8-test-suite.md,
+/// In shares, each within the 25 s a test has (projector #5601,
 /// "Crate tier"); the language's weekly job and its merge job run them.
 mod xtypes_7_4_3_the_generated_kotlin_compiles {
     #[test]
@@ -766,7 +766,7 @@ mod xtypes_7_4_3_the_generated_kotlin_compiles {
 /// each one `kotlinc` over its cases. `#[ignore]`: the crate tier has no
 /// `kotlinc`; the weekly `integration-codegen-kotlin` job runs these with
 /// it, eight shares at a time, each within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier").
+/// (projector #5601, "Crate tier").
 mod every_corpus_case_that_renders_also_compiles_shares {
     #[test]
     #[ignore = "a share of the corpus through `kotlinc`; runs in integration-codegen-kotlin"]

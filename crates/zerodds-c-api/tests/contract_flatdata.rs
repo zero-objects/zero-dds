@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-c-api` with `zerodds-flatdata`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-flatdata` (`src/shm_loan_ffi.rs`, with
 //! `flatdata-loan`): `PosixSlotAllocator::create` for a writer's segment and

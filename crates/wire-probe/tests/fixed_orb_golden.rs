@@ -4,7 +4,7 @@
 //!
 //! The ORB octets for `fixed` live in two committed places: the matrix
 //! cells, carried into this repository as the rows of
-//! `tests/interop-corpus/expected-bytes.tsv` (rc8-test-suite.md, decision
+//! `tests/interop-corpus/expected-bytes.tsv` (projector #5604, decision
 //! 3; the matrix commit is in the table's header), and
 //! `tests/interop-results/sources/corba-corpus.tsv`. Until this file,
 //! only the big-endian corpus rows were held against the encoder —

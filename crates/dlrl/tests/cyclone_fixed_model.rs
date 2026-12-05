@@ -179,7 +179,7 @@ fn dlrl_8_1_4_5_a_fixed_cyclone_model_is_read_and_written_as_objects() {
     // TypeConsistencyEnforcement, which §7.6.3.4.1 reads as
     // DISALLOW_TYPE_COERCION: with the default `xtypes.key_must_understand:
     // flagged` the two minimal types are not equivalent and the Cache's
-    // DataWriter does not match the reader (OPEN-ITEMS 59). `implied` takes
+    // DataWriter does not match the reader (projector #5515). `implied` takes
     // the bit from IS_KEY, as the OMG group `rtps-cyclone-master` does.
     let cfg = RuntimeConfig {
         tick_period: Duration::from_millis(20),

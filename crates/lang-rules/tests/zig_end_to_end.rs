@@ -1124,7 +1124,7 @@ fn decoder_text(idl: &str, root_name: &str) -> String {
 /// The corpus through the Zig compiler, in shares.
 ///
 /// The corpus in 64 shares, each within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier"); the shares
+/// (projector #5601, "Crate tier"); the shares
 /// together are every case. `#[ignore]`: the crate tier has no
 /// toolchain for it; the weekly `integration-codegen-julia-zig-nim` job runs them
 /// with the toolchain, a share per CPU.

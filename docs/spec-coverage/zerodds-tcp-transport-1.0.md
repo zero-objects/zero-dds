@@ -1232,6 +1232,43 @@ Nummern 5 bis 1028 in Reihenfolge),
 
 **Status:** done
 
+### §5.5 Verzögerte Bestätigung auf der Empfangsseite
+
+**Spec:** §5 — eine Verbindung trägt Nachrichten in eine Richtung: jede
+Seite schreibt auf ihrer eigenen ausgehenden Verbindung (§5.1), und die
+Empfangsseite einer Verbindung sendet nach dem Handshake keine Daten,
+also fährt keine Bestätigung auf Daten mit. Wo die Plattform
+`TCP_QUICKACK` hat (Linux, Android), MÜSSEN die Lesevorgänge jeder
+Verbindung deren Empfangsseite im Delayed-ACK-Modus halten
+(`TCP_QUICKACK` 0): das erste Lesen setzt ihn, und ein Lesen, das 1 ms oder
+später nach dem letzten Setzen beginnt, setzt ihn erneut. Der Kernel
+verlässt den Modus von selbst (ein fällig werdendes verzögertes ACK, eine
+CE-Markierung, Daten außer der Reihe oder doppelt empfangen) und kehrt auf
+einer Seite, die keine Daten sendet, nicht dorthin zurück; außerhalb
+davon sendet das Lesen, das den Empfangspuffer leert, je Nachricht ein ACK,
+bevor es zurückkehrt (tcp(7): die Option "is not permanent"). Ein
+Fehlschlag beim Setzen MUSS gezählt werden; das Lesen geht weiter. Auf
+anderen Plattformen bleibt das Lesen unverändert.
+
+**Repo:** `crates/transport-tcp/src/tcp_transport.rs` (`delay_acks`,
+`AckModeRefresh` mit `DELAYED_ACK_REFRESH` = 1 ms, aufgerufen aus
+`UntilClosed::read` für die angenommenen Verbindungen jedes Dialekts und
+aus `DelayedAcks::read` für die Leseseite einer ausgehenden Verbindung;
+`TcpTransport::delayed_ack_errors`). Die Leseseite einer ausgehenden
+Verbindung des Dialekts `fastdds` (§6.1), die Daten in beide Richtungen
+trägt, wird ohne ihn gelesen.
+
+**Tests:** `crates/transport-tcp/src/tcp_transport.rs::tests::tcp_5_5_the_reading_of_an_accepted_connection_delays_the_acks`
+(der Test nimmt die angenommene Seite aus dem Modus, während der
+Lesethread wartet; nachdem ein Frame gelesen ist, ist sie wieder im Modus,
+der Zähler steht auf 0),
+`crates/transport-tcp/src/tcp_transport.rs::tests::tcp_5_5_the_reading_of_an_outgoing_connection_delays_the_acks`
+(dasselbe für eine ausgehende Verbindung, auf der die Gegenseite
+zurückschreibt),
+`crates/transport-tcp/src/tcp_transport.rs::tests::tcp_5_5_the_reads_set_the_mode_at_most_once_per_refresh_interval`.
+
+**Status:** done — gemessen auf dem Linux-Testhost (Kernel 7.0.14, `roundtrip-1us` über TCPv4 zwischen zwei Prozessen, 4096 Oktette): ACK-Segmente je Datensegment vorher 1,00, mit dem Modus 0,50 (`ss -ti`); der `regression`-Treiber der Speed-Säule gegen rc.7, 5 Wiederholungen: TCPv4/64 vorher +16,2 %, mit dem Modus +3,2 %; TCPv4/4096 vorher +28,0 %, mit dem Modus +18,2 %. Der Rest bei 4096 Oktetten ist nicht erklärt: die verbleibenden ACKs sendet das Lesen (`tcp_cleanup_rbuf`), mit `discovery.unicast_transports: udp` die Ankunft des Segments im sendenden Thread (`tcp_rcv_established`).
+
 ## §6 Cross-Vendor-Erweiterungspunkte
 
 ### §6.1 Fast-DDS-TCP (RTCP)
@@ -1414,13 +1451,13 @@ sein; der ZeroDDS-eigene Handshake aus §3 bleibt Default.
 
 ## Audit-Status
 
-22 done / 1 partial / 1 open / 0 blocked / 1 n/a (informative).
+23 done / 1 partial / 1 open / 0 blocked / 1 n/a (informative).
 
 Test-Lauf: in CI, Krate-Ebene und Säulen-Jobs; die zitierten Tests mit dem letzten Ergebnis jedes Jobs in den Pipelines 8501 bis 9053 von `main` (`python3 ci/coverage_results.py --document zerodds-tcp-transport-1.0.md`):
 
 * `cargo nextest run --profile merge -p zerodds-rtps --all-targets` (Job `merge-rust-rtps`) — 1 Test grün.
 * `cargo nextest run --profile merge -p zerodds-transport-tcp --all-targets` (Job `merge-rust-transport-tcp`) — 45 Tests grün.
 
-46 zitierte Tests grün, 0 nicht grün.
+46 zitierte Tests grün, 0 nicht grün. Die drei Tests von §5.5 sind nicht in diesen Pipelines; auf dem Linux-Testhost sind sie grün (`cargo nextest run --profile merge -p zerodds-transport-tcp --all-targets`, 183 Tests, drei Läufe).
 
 Offene Punkte: `zerodds-tcp-transport-1.0.open.md`.

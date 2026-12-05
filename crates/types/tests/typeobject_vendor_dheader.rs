@@ -285,7 +285,7 @@ fn the_equivalence_hash_is_md5_over_the_serialized_object() {
 /// The RTI Connext/CoreDX minimal camp: one trailing octet inside each
 /// aggregated member's DHEADER, and nothing else. XTypes 1.3 §7.3.4.5
 /// leaves the padding around a nested member's DHEADER open;
-/// `docs/omg-xtypes-issues.md` §C2 records the two vendor byte strings.
+/// projector #10338 §C2 records the two vendor byte strings.
 /// This pins the axis: the default stream is unchanged (still Cyclone's
 /// octets, asserted above), the RTI stream is exactly one octet longer
 /// per member and those octets are zeros, and the RTI stream still
@@ -314,7 +314,7 @@ fn the_rti_camp_adds_one_trailing_octet_per_minimal_member() {
         // member DHEADER, though the net length also moves with the
         // inter-member four-byte alignment the added octet shifts. The
         // exact per-form match against RTI Connext is measured live in
-        // the suite (`docs/omg-xtypes-issues.md` §C2); here it is enough
+        // the suite (projector #10338 §C2); here it is enough
         // that the camp changes the stream.
         assert!(
             s_rti.len() > s_default.len(),

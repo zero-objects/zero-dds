@@ -472,7 +472,7 @@ fn take_and_remove(ast: &mut Ast) -> zerodds_ast_core::Id<zerodds_ast::TypeNode>
 
 /// zerodds-xcdr2-nim-1.0 §7.4.3: every aggregate shape the corpus has reaches the end of both walks.
 ///
-/// In 8 shares, each within the 25 s a test has (internal/release/rc8-test-suite.md,
+/// In 8 shares, each within the 25 s a test has (projector #5601,
 /// "Crate tier"); `integration-codegen-julia-zig-nim` and the language's merge job run them.
 mod xtypes_7_4_3_the_shapes_the_corpus_has_reach_the_end_of_both_walks {
     #[test]

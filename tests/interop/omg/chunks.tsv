@@ -4,7 +4,7 @@
 #
 # `smoke` is the merge scenario (ci/interop_scenarios.py), one worker: one case
 # of most families of dds-rtps, with RELIABLE cases (Reliability_3/4,
-# Durability_5/17; OPEN-ITEMS 1 names that class of failure), the three new
+# Durability_5/17; projector #5468 names that class of failure), the three new
 # cases of dds-rtps PR #105 that take seconds (Topic_2, Cft_2, Partition_4),
 # and no presentation case (Cyclone reports PUB/SUB_UNSUPPORTED_FEATURE for all
 # of them in its own self-run). Measured on the Linux test host, 2026-10-31,
@@ -30,7 +30,7 @@
 # that job reached the 5-minute timeout; at most 125 s leave room for 127 s,
 # the most measured outside the cases (job 227444, pipeline 8510).
 #
-# What each vendor runs (internal/release/rc8-test-suite.md, "Interop", B3: a
+# What each vendor runs (projector #5602, "Interop", B3: a
 # property is checked once, with the strongest oracle). A case checks two
 # things about ZeroDDS: its own behaviour under the case's QoS (matching by
 # requested and offered QoS, ownership, filters, history, lifespan, deadline,

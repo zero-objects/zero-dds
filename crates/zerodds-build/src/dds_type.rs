@@ -25,6 +25,8 @@ use zerodds_ast::{Ast, PrimitiveKind, TypeKind, TypeNode};
 use zerodds_ast_core::Id;
 use zerodds_ast_layout::key::{Encoding, Endianness, LayoutKey, Purpose};
 
+use zerodds_types::from_ast::TypeObjectForm;
+
 use crate::{encoding_for, has_codec};
 
 /// Every `impl zerodds_dcps::DdsType` the model calls for, as Rust
@@ -45,6 +47,7 @@ pub(crate) fn dds_type_impls(
     ast: &Ast,
     xcdr1: &[Id<TypeNode>],
     key_for: &dyn Fn(Encoding) -> Result<LayoutKey, String>,
+    object_form: TypeObjectForm,
 ) -> Result<String, String> {
     let mut out = String::new();
     for (id, node) in ast.types() {
@@ -94,7 +97,14 @@ pub(crate) fn dds_type_impls(
             );
             continue;
         }
-        out.push_str(&one_impl(ast, id, node, xcdr1.contains(&id), key_for)?);
+        out.push_str(&one_impl(
+            ast,
+            id,
+            node,
+            xcdr1.contains(&id),
+            key_for,
+            object_form,
+        )?);
     }
     Ok(out)
 }
@@ -106,6 +116,7 @@ fn one_impl(
     node: &TypeNode,
     has_xcdr1: bool,
     key_for: &dyn Fn(Encoding) -> Result<LayoutKey, String>,
+    object_form: TypeObjectForm,
 ) -> Result<String, String> {
     let Ok(path) = zerodds_lang_rules::adapter::cst::path_from_file_root(ast, id) else {
         return Ok(format!(
@@ -142,7 +153,7 @@ fn one_impl(
     }
 
     body.push_str(&key_items(ast, id, &path, key_for)?);
-    body.push_str(&identity_items(ast, id));
+    body.push_str(&identity_items(ast, id, object_form));
     body.push_str(&codec_items(
         &path,
         ast.effective_extensibility(id),
@@ -273,11 +284,19 @@ fn key_items(
 /// `TYPE_IDENTIFIER` that is a *minimal* hash is an entry no lookup of
 /// this endpoint's own identifier ever finds — the endpoint would
 /// publish an id it also fails to resolve.
-fn identity_items(ast: &Ast, id: Id<TypeNode>) -> String {
+///
+/// All of them formed as `object_form` says: the dialect's reading
+/// (`Dialect::union_branches_from_zero`), so that a module generated for a
+/// Cyclone DDS peer announces the objects that peer forms itself.
+fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> String {
     let mut out = String::new();
 
-    match zerodds_types::from_ast::type_identifier(ast, id, zerodds_types::from_ast::Form::Complete)
-    {
+    match zerodds_types::from_ast::type_identifier_in(
+        ast,
+        id,
+        zerodds_types::from_ast::Form::Complete,
+        object_form,
+    ) {
         Ok(zerodds_types::TypeIdentifier::EquivalenceHashComplete(hash)) => {
             let _ = write!(
                 out,
@@ -314,7 +333,7 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>) -> String {
                 scc.scc_length,
                 scc.scc_index
             );
-            out.push_str(&component_items(ast, id));
+            out.push_str(&component_items(ast, id, object_form));
         }
         // Every other shape — a fully descriptive identifier — is left to
         // the trait's `None`, which says "no type id provided" and sends
@@ -341,7 +360,7 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>) -> String {
     // blob that does not parse would reach `from_bytes_le` at run time
     // and answer `None` through the `.ok()` below, which is the same
     // thing as no object at all but says so several hours later.
-    let object = zerodds_types::from_ast::complete_type_object(ast, id)
+    let object = zerodds_types::from_ast::complete_type_object_in(ast, id, object_form)
         .ok()
         .map(zerodds_types::type_object::TypeObject::Complete)
         .and_then(|object| object.to_bytes_le().ok())
@@ -363,13 +382,16 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>) -> String {
         // Each blob is filtered by the same round trip as the object
         // above; one that does not parse is left out here rather than
         // answered `None` at run time.
-        let dependencies: Vec<Vec<u8>> = zerodds_types::from_ast::dependency_type_objects(ast, id)
-            .unwrap_or_default()
-            .into_iter()
-            .map(zerodds_types::type_object::TypeObject::Complete)
-            .filter_map(|object| object.to_bytes_le().ok())
-            .filter(|bytes| zerodds_types::type_object::TypeObject::from_bytes_le(bytes).is_ok())
-            .collect();
+        let dependencies: Vec<Vec<u8>> =
+            zerodds_types::from_ast::dependency_type_objects_in(ast, id, object_form)
+                .unwrap_or_default()
+                .into_iter()
+                .map(zerodds_types::type_object::TypeObject::Complete)
+                .filter_map(|object| object.to_bytes_le().ok())
+                .filter(|bytes| {
+                    zerodds_types::type_object::TypeObject::from_bytes_le(bytes).is_ok()
+                })
+                .collect();
         if !dependencies.is_empty() {
             let arrays: Vec<String> = dependencies
                 .iter()
@@ -402,8 +424,9 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>) -> String {
 /// every one of them parses and the counts are the component's length: a
 /// component with a member missing would put a type at an index that is
 /// not its own.
-fn component_items(ast: &Ast, id: Id<TypeNode>) -> String {
-    let Ok(Some(component)) = zerodds_types::from_ast::type_component(ast, id) else {
+fn component_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> String {
+    let Ok(Some(component)) = zerodds_types::from_ast::type_component_in(ast, id, object_form)
+    else {
         return String::from(
             "\n    // No `type_component()`: the component could not be built, and the \
              runtime\n    // cannot announce a TypeInformation for a type it cannot serve.\n",
@@ -1415,7 +1438,8 @@ mod tests {
             .is_empty(),
             "the discriminator is not a MemberNode"
         );
-        let impls = dds_type_impls(&ast, &[], &default_key_for).expect("impls");
+        let impls =
+            dds_type_impls(&ast, &[], &default_key_for, TypeObjectForm::default()).expect("impls");
         let command = impls
             .split("impl zerodds_dcps::DdsType for ")
             .find(|block| block.starts_with("Command "))
@@ -1433,7 +1457,7 @@ mod tests {
     #[test]
     fn an_unplannable_key_refuses_the_impl_instead_of_becoming_keyless() {
         let ast = model("@final struct Broken { @key any id; };");
-        let error = dds_type_impls(&ast, &[], &default_key_for)
+        let error = dds_type_impls(&ast, &[], &default_key_for, TypeObjectForm::default())
             .expect_err("a key without a DDS wire form must refuse");
         assert!(error.contains("DdsType key holder for `Broken`"), "{error}");
         assert!(error.contains("any"), "{error}");
@@ -1442,7 +1466,8 @@ mod tests {
     #[test]
     fn a_genuinely_keyless_type_keeps_the_trait_defaults() {
         let ast = model("@final struct Plain { long id; };");
-        let code = dds_type_impls(&ast, &[], &default_key_for).expect("keyless is not an error");
+        let code = dds_type_impls(&ast, &[], &default_key_for, TypeObjectForm::default())
+            .expect("keyless is not an error");
         assert!(code.contains("impl zerodds_dcps::DdsType for Plain"));
         assert!(!code.contains("const HAS_KEY: bool = true"));
     }
@@ -1463,12 +1488,14 @@ mod tests {
             &ast,
             &ast.types().map(|(id, _)| id).collect::<Vec<_>>(),
             &default_key_for,
+            TypeObjectForm::default(),
         )
         .unwrap();
         assert!(with.contains("fn encode_xcdr1("), "{with}");
         assert!(with.contains("fn decode_xcdr1_be("), "{with}");
 
-        let without = dds_type_impls(&ast, &[], &default_key_for).unwrap();
+        let without =
+            dds_type_impls(&ast, &[], &default_key_for, TypeObjectForm::default()).unwrap();
         assert!(
             !without.contains("fn encode_xcdr1("),
             "no XCDR1 codec means no override: {without}"

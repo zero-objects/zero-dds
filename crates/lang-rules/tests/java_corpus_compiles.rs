@@ -549,7 +549,7 @@ fn every_rpc_corpus_case_compiles(share: usize, shares: usize) {
 ///
 /// The corpus in 16 shares of 26 or 27 cases, each share one `javac`
 /// ([`java_compiles_together`]) within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier"); the shares together
+/// (projector #5601, "Crate tier"); the shares together
 /// are every case. `#[ignore]`: the crate tier has no toolchain for it; the
 /// weekly `integration-codegen-java` job runs them with the toolchain, four
 /// at a time.
@@ -654,7 +654,7 @@ mod idl4java_7_2_4_3_4_every_corpus_case_that_renders_also_compiles {
 /// The RPC corpus, both service mappings, through `javac`; 17 s for all of
 /// it on the Linux test host.
 ///
-/// In shares, each within the 25 s a test has (internal/release/rc8-test-suite.md,
+/// In shares, each within the 25 s a test has (projector #5601,
 /// "Crate tier"); the language's weekly job and its merge job run them.
 mod every_rpc_corpus_case_compiles_shares {
     #[test]

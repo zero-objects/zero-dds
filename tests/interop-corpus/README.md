@@ -177,7 +177,7 @@ unannotated twin.
 `placeholder` verdict: all three columns wrote a `double` and eight zero
 bytes. It is now IEEE binary128 in Rust, C, Python and Java, checked
 against GCC's own `__float128` and cross-checked between the four.
-`docs/float128-column.md` has the vendor measurements that settled the
+projector #10384 has the vendor measurements that settled the
 representation — none of the four DDS vendors does the same thing, which
 is why the clause decides — and `primitive-longdouble/README.md` says
 what each of the case's six values catches.
@@ -211,8 +211,8 @@ per case in its own gate.
 
 | language | payload runs identical to the Rust probe | where |
 |---|---|---|
-| Python | 3140 of 3160 — 316 cases, five encodings, both byte orders | `docs/python-column.md`, `cargo test -p zerodds-lang-python` |
-| C | 3160 of 3200 — 320 cases, five encodings, both byte orders, and the same 3160 read back as the sample that went in | `docs/c-column.md`, `tools/wireprobe/wireprobe-zerodds-c-corpus` |
+| Python | 3140 of 3160 — 316 cases, five encodings, both byte orders | projector #10382, `cargo test -p zerodds-lang-python` |
+| C | 3160 of 3200 — 320 cases, five encodings, both byte orders, and the same 3160 read back as the sample that went in | projector #10370, `tools/wireprobe/wireprobe-zerodds-c-corpus` |
 
 The runs missing from each row are `bitset-inheritance` and its
 unannotated twin, which every probe refuses for the same reason, and —
@@ -222,8 +222,8 @@ every probe refuses because the code point does not fit the type.
 Nothing in the corpus is produced by one probe and refused by another.
 
 Four places where Python and Rust disagree are written up in
-`docs/python-column.md`, none of them a payload byte. Ten where C and
-Rust did are in `docs/c-column.md`; one of those was a payload byte, one
+projector #10382, none of them a payload byte. Ten where C and
+Rust did are in projector #10370; one of those was a payload byte, one
 was a value that came back changed, and one was a KeyHash under a
 dialect no corpus case exercises.
 

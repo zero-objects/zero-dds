@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-dcps` with `zerodds-transport-tsn`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-transport-tsn`, with the feature
 //! `tsn-live` on Linux, in `runtime.rs` (`select_user_transport`,

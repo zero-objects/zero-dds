@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), ver
 
 ### Added
 
+- `xtypes.beta` (environment `ZERODDS_XTYPES_BETA`, default `false`): the
+  writer default of DDS-XTypes 1.4 Beta 1 (ptc/2026-02-06) §7.6.3.1.1. Read
+  from the settings without `wire.data_representation_offer`, it makes
+  `RuntimeConfig::data_representation_offer` `[XCDR2]`: every DataWriter
+  whose QoS and Topic QoS leave DATA_REPRESENTATION unset offers and writes
+  XCDR2, `@final` types included (GitHub #76).
+- `RuntimeConfig::endpoint_qos_from_topic`, the setting
+  `dcps.endpoint_qos_from_topic` (environment
+  `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`, default `false`): `create_datawriter` and
+  `create_datareader` take the Topic QoS for `DATAWRITER_QOS_DEFAULT` /
+  `DATAREADER_QOS_DEFAULT` as for `*_QOS_USE_TOPIC_QOS`; a QoS given as a
+  value is taken as it is (GitHub #75).
+
 - `time_source::KernelClock` (Linux): the kernel clock as a `zerodds_time_service::secure::SecureTimeSource` (OMG Time Service 1.1 §1.1.3, App. A). One read-only `adjtimex(2)` gives the time, `maxerror` as the error bound and the state of synchronization (not synchronized with `STA_UNSYNC`, `STA_CLOCKERR`, `TIME_ERROR`, `TIME_OOP`); `time_source::kernel_reading` maps a `KernelTimex` to the reading.
 
 - The value `fastdds` of `transport.tcp_dialect` and `transport.tcp_accept_dialects` (`runtime::TcpDialect::FastDds`, zerodds-tcp-transport-1.0 §6.1): the TCP protocol of Fast DDS. The TCP locators of the runtime are of kind 4 and 8 and hold the metatraffic unicast port of the participant as their logical port; the listener grants that port and the user unicast port. An entry `tcp://ip:port` of `discovery.peers` is asked at the metatraffic unicast ports of the first participant ids in this dialect, and `tcp://ip:port/logical` names the logical port. Tested with a running Fast DDS 3.6.1 over TCP alone (`tests/fastdds_live_tcp.rs`, job `vendor-live-dcps`).
@@ -101,7 +114,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), ver
   matrix_origin_authentication_kinds`: 3 of 144 runs before, 0 of 150 after.
 - Discovery asks the routing table once per destination and keeps the answer
   5 s (`RouteAnswers`), instead of opening a UDP socket per announced UDPv4
-  locator for every pair of endpoints it matches (OPEN-ITEMS 114). In a ring
+  locator for every pair of endpoints it matches (projector #5561). In a ring
   of 20 processes with 40 writers and 40 readers each: 19.7–26.8 CPU seconds
   until matched before, 8.8–11.3 after.
 
@@ -207,7 +220,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), ver
   `RuntimeConfig::type_lookup_encoding`; DDSI-RTPS 2.5 §10.4 Table 10.2, XTypes 1.3 Table 60). A
   received sample is read in the encoding its identifier names; another identifier is reported as
   `typelookup.sample.rejected`. Cyclone DDS 11.0.1, OpenDDS 3.34.0 and RTI Connext 7.7.0 read only
-  CDR2_LE (measured, `internal/release/evidence/rc7-typelookup-encapsulation`); with CDR_LE their
+  CDR2_LE (measured, projector #5620); with CDR_LE their
   TypeLookup failed, and after the grace a pair matched on its type name while the peer refused it,
   so ZeroDDS reported a match no sample crossed (GitHub #41, #42).
 

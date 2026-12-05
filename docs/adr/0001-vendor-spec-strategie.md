@@ -32,7 +32,7 @@ These specs:
   (`docs/spec-coverage/zerodds-<topic>-N.M.md` with items + repo +
   tests + status, plus `.open.md`).
 - have their own `## Decisions` section (D-1..D-N), documented in
-  the PROCESS.md style.
+  the projector #5637 style.
 - start as `Draft`, and become `Final` only when all items are done +
   tooling is finished + proof of function has been provided.
 - define their own wire PIDs only in the vendor range (>= 0x8000), with
@@ -46,7 +46,7 @@ These specs:
    block us.
 3. **Adopt a de facto standard** (e.g. RTI FlatData) — lock-in to
    a competing vendor.
-4. **Own vendor spec with full PROCESS.md discipline** (chosen) —
+4. **Own vendor spec with full projector #5637 discipline** (chosen) —
    transparent, auditable, can later be converted into an OMG submission.
 
 ## Consequences
@@ -54,7 +54,7 @@ These specs:
 **Positive**:
 - Spec gaps are closed without us entering a vendor
   lock-in.
-- PROCESS.md discipline (items + repo + tests) applies uniformly.
+- projector #5637 discipline (items + repo + tests) applies uniformly.
 - Vendor PIDs are documented, cross-vendor compatibility is preserved.
 
 **Negative**:
@@ -71,5 +71,5 @@ These specs:
 
 - `docs/specs/zerodds-async-1.0.md`
 - `docs/specs/zerodds-flatdata-1.0.md`
-- `docs/spec-coverage/PROCESS.md`
+- projector #5637
 - OMG DDS-XTypes 1.3 §7.3.4 (vendor-specific extensions, allowed bits)

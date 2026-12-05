@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-grpc-bridge` with `zerodds-bridge-security`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-bridge-security`: `authenticate`, `LiveSecurity`, `RotatingTlsConfig`, `serve_tls_handshake` and `tls_provider` (`src/bridge_daemon/`, `src/bridge_security.rs`).
 //!

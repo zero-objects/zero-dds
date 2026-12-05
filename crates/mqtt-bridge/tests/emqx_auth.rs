@@ -252,7 +252,7 @@ fn topic(dds: &str, mqtt: &str, direction: &str) -> TopicConfig {
 /// authenticator; a sample published by the first reaches DDS through the
 /// second.
 #[test]
-#[ignore = "needs a running EMQX 5 (ZERODDS_EMQX, ZERODDS_EMQX_API); job integration-bridges-vendor"]
+#[ignore = "needs a running EMQX 5 (ZERODDS_EMQX, ZERODDS_EMQX_API); job integration-bridges-vendor-mqtt"]
 fn mqttbridge_7_2_scram_sha_256_and_a_jwt_connect_to_emqx() {
     set_up_emqx();
     let (cfg_in, _lease_in) = daemon(
@@ -296,7 +296,7 @@ fn mqttbridge_7_2_scram_sha_256_and_a_jwt_connect_to_emqx() {
 /// whose proof comes from another password, and a JWT signed with another
 /// secret; both are refusals of the credentials (exit 5).
 #[test]
-#[ignore = "needs a running EMQX 5 (ZERODDS_EMQX, ZERODDS_EMQX_API); job integration-bridges-vendor"]
+#[ignore = "needs a running EMQX 5 (ZERODDS_EMQX, ZERODDS_EMQX_API); job integration-bridges-vendor-mqtt"]
 fn mqttbridge_7_2_emqx_refuses_a_wrong_scram_password_and_a_forged_jwt() {
     set_up_emqx();
     let (host, port) = broker();

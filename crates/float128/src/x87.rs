@@ -16,7 +16,7 @@
 //! So the same vendor, the same IDL and the same value give two
 //! different payloads on two architectures, and a third on a platform
 //! where `long double` is `double` — macOS on Apple silicon, measured at
-//! `LDBL_MANT_DIG = 53`. `docs/float128-column.md` §2 records the runs.
+//! `LDBL_MANT_DIG = 53`. projector #10384 §2 records the runs.
 //!
 //! A binary128 type that could not read those bytes would be conformant
 //! and useless. These conversions are how the reader meets the field

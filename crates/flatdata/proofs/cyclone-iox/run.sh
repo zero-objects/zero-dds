@@ -6,7 +6,7 @@
 # this targets the OTHER iceoryx — the C++ POSH stack Cyclone DDS uses via its
 # iox_psmx plugin, with the iox-roudi daemon. The consumer links ONLY the iceoryx
 # C binding (libiceoryx_binding_c) and the reverse-engineered Cyclone PSMX
-# user-header layout (../../../docs/interop/cyclone-iceoryx-shm-ground-truth.md) —
+# user-header layout (projector #5626) —
 # no Cyclone/DDS library — and decodes both the dds_psmx_metadata_t header and the
 # raw self-contained sample payload, byte-exact.
 #

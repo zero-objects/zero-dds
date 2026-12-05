@@ -369,7 +369,7 @@ default of ZeroDDS stays the reading of the spec.
 
 The TypeLookup samples of ZeroDDS are CDR2_LE (XCDR2) by default (XTypes 1.4 Beta 1
 §7.6.3.3.3), the form Cyclone DDS 11.0.1, OpenDDS 3.34.0 and RTI Connext 7.7.0 write and the
-only one they read (`internal/release/evidence/rc7-typelookup-encapsulation`). `shape_main`
+only one they read (projector #5620). `shape_main`
 sets nothing for it.
 
 ## Instances of a deleted writer and announced payload sizes

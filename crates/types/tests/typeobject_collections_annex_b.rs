@@ -4,7 +4,7 @@
 //! serializer of Cyclone DDS 11.0.1.
 //!
 //! The expected octets are the output of
-//! `internal/release/evidence/rc7-typeobject-collections/cyclone-collection-oracle.c`:
+//! projector #5622:
 //! `dds_stream_write_sampleLE` with Cyclone's installed
 //! `DDS_XTypes_TypeObject` descriptor, encoding version 2 for all eight
 //! objects and version 1 for the three minimal ones. Cyclone refuses to

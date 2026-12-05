@@ -31,7 +31,7 @@ tools/pairwise-run/run.sh --out-dir pairwise-out
 which drives `wireprobe-pairwise` once per (encoding, byte order) and is
 the whole run this file records. The driver was `/root/p2-run/run.sh` on
 the test host until it was brought into the repository;
-[`docs/interop-harnesses.md`](../../../../docs/interop-harnesses.md) is
+projector #10376 is
 the index of every harness that produced a figure in this project.
 
 **Which of these pairs a pipeline can regenerate** is in
@@ -246,7 +246,7 @@ give it the previous member's id plus one; RTI gives it zero, because a
 hashed id does not advance its counter. Both readings are written in
 §7.3.1.2.1.1, one sentence apart. One EMHEADER word of these twenty-eight
 bytes differs, and that word is the whole of the RTI rows above.
-`internal/release/OPEN-ITEMS.md` carries the question of whether a
+projector #5522 carries the question of whether a
 member-id policy should be able to reproduce it.
 
 ### An `@optional` member in a type that is not `@mutable`

@@ -18,7 +18,7 @@ publish = true
 workspace = true
 
 # The crate tier runs the tests of this crate with its default features and
-# once more with each of these (internal/release/rc8-test-suite.md, "Crate
+# once more with each of these (projector #5601, "Crate
 # tier"): the `pkcs11:` identity material is behind a feature no default
 # build has. Its SoftHSM test runs in the integration job
 # `integration-security`.

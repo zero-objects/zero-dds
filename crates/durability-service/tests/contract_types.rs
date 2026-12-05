@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-durability-service` with `zerodds-types`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-types` (`src/lib.rs`, `user_writer_cfg`):
 //! `TypeIdentifier::None` as the `type_identifier` of the replay writer, so

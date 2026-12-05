@@ -84,8 +84,8 @@ namespace ZeroDds.Wire.Tests
         /// The five operations the generated code reaches only in a dialect or
         /// with a member no corpus case carries: <c>WritePidExtended</c>,
         /// <c>WriteUnionOverlay</c>, <c>ReaderClearDiscard</c>,
-        /// <c>ReaderSave</c> and <c>ReaderRestore</c>
-        /// (internal/release/OPEN-ITEMS.md). Every runtime checks the same four
+        /// <c>ReaderSave</c> and <c>ReaderRestore</c>.
+        /// Every runtime checks the same four
         /// vectors, each against an oracle outside this code.
         /// </summary>
         private static void TheOperationsNoCorpusCaseReaches()

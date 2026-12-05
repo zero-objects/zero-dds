@@ -61,7 +61,7 @@ The four library crates are measured against open62541 1.5.4 directly
 `crates/opcua-pubsub/proofs/open62541_uadp.sh`), built on the Linux
 measurement host under `/root/o62-ex`/`/root/o62-ex2`
 (`crates/opcua-pubsub/proofs/build-open62541.sh` — see
-`docs/interop-harnesses.md`). Those measure the library; the commands below
+projector #10376). Those measure the library; the commands below
 measure the **daemon process** on top of it, which is not yet part of an
 automated proof script in this pass (§10 of the spec file is an open item).
 

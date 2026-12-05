@@ -20,7 +20,7 @@
 # this asks all seventeen of thirty surfaces:
 #
 #   - the fifteen hand-written endpoint SDKs that lay their own octets
-#     from a writer somebody typed (`docs/interop-harnesses.md`): ada,
+#     from a writer somebody typed (projector #10376): ada,
 #     ada-83, ada-native, d, elixir, fsharp, go, julia, kotlin, lua,
 #     nim, node, ocaml, swift, zig
 #   - the fourteen wire-runtime columns under `runtime/`: rt-ada, rt-c,

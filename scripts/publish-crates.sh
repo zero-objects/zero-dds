@@ -17,7 +17,7 @@
 # Artifacts (.publish-<version>.{order,log}) are written at repo root and are
 # gitignored — they are the per-run "rc flag" trail, never committed.
 #
-# Pre-flight that this loop assumes (see internal/release/release-playbook.md §B):
+# Pre-flight that this loop assumes (see projector #5616 §B):
 #   * workspace bumped to $VERSION, intra-workspace deps normalized (Phase A)
 #   * no versioned intra-workspace *dev-dependencies* on later-published crates
 #     (keep them path-only) — cargo-dag does not order dev-deps

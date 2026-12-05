@@ -355,7 +355,7 @@ pub const CLASSIFICATION: &[Meaning] = &[
                verdict**: on 102 of the 115 of these cases where Cyclone and a peer both \
                produced bytes, every peer's XCDR2 payload is longer than Cyclone's by a \
                positive multiple of four — one DHEADER per defaulted aggregate — which is the \
-               H9 divergence measured from the other side. `docs/omg-xtypes-issues.md` \u{a7}B6 \
+               H9 divergence measured from the other side. projector #10337 \u{a7}B6 \
                is the draft comment.",
         carried_into: "H9",
     },

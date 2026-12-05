@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-spy` with `zerodds-recorder-decode`
-//! (internal/release/rc8-test-suite.md, "Crate tier"). What the tool uses:
+//! (projector #5601, "Crate tier"). What the tool uses:
 //! `TypeBook` to load an IDL file and resolve a type by name, `encoding_of`
 //! to know which encoding a received sample of it is in, and `data_to_json`
 //! to print a decoded value. What it relies on: DDS-XTypes 1.3 §7.4.1.1 and

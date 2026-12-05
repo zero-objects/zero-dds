@@ -78,7 +78,7 @@ int main(int argc, char** argv) {
 
     // Only the order above the parameter joins with its customer.
     // A DataReader on a MultiTopic has no ReadCondition here: the C API's
-    // MultiTopic reader takes part in no WaitSet (OPEN-ITEMS, "MultiTopic"). So
+    // MultiTopic reader takes part in no WaitSet (projector #5500). So
     // this reader is polled until the join arrives or the deadline passes; the
     // other programs wait on a ReadCondition (test_support.hpp).
     std::vector<mt::Sale> got;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run a part of an OMG interoperability suite and decide the job.
 
-The interop pillar of rc8-test-suite.md runs the OMG `dds-rtps` and
+The interop pillar of projector #5601 runs the OMG `dds-rtps` and
 `dds-xtypes` suites through their own harness (`interoperability_report.py`,
 pinned in the `ci-omg` image), `dds-security` through
 `tools/omg-security-main/run_matrix.py` with a PKI made for the job
@@ -19,7 +19,7 @@ pinned in the `ci-omg` image), `dds-security` through
   (`vendor-self-failures.tsv`, with the self-run that shows it; not run) and a
   case in which the other vendor answers otherwise than the specification
   while ZeroDDS follows it (`vendor-deviations.tsv`, with the clause, the
-  evidence outside this setup and the OPEN-ITEMS entry; run, and declared only
+  evidence outside this setup and the open item in projector; run, and declared only
   while it fails with the declared codes).
 
     omg_suite.py --suite dds-rtps --harness /opt/omg/dds-rtps \
@@ -197,8 +197,8 @@ def suite_dictionaries(harness):
 
 def vendor_deviations(suite, extra="", path=None):
     """(vendor, test, direction) -> the row of vendor-deviations.tsv: the
-    clause, the codes the case must produce, the evidence, the OPEN-ITEMS
-    entry. A row whose ninth column names harness arguments (`-x 1`) holds
+    clause, the codes the case must produce, the evidence, the open item in
+    projector (`#<n>`). A row whose ninth column names harness arguments (`-x 1`) holds
     only for a run whose `--extra` carries them: the dds-xtypes harness runs
     XCDR2 unless told otherwise, and a deviation under XCDR1 alone would read
     as a stale row there. `path` is the list to read, the one beside this
@@ -258,7 +258,7 @@ def classify(verdict, detail, codes, self_failure, deviation):
     against itself, or its own manifest skips it), `deviation` (it fails as
     vendor-deviations.tsv declares), or `RED`."""
     if deviation is not None:
-        where = f"vendor-deviations.tsv, OPEN-ITEMS {deviation['item']}"
+        where = f"vendor-deviations.tsv, projector {deviation['item']}"
         if verdict == "passed":
             return "RED", f"declared as a deviation ({where}) and passed: the list is stale"
         if verdict == "failure" and codes == deviation["codes"]:

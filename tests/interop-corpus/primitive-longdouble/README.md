@@ -36,7 +36,7 @@ columns are compared in is the *exact* expansion, and
 ## What the vendors do, measured
 
 None of the four settles the representation, which is why the clause
-does. `docs/float128-column.md` §2 has the runs; in short:
+does. projector #10384 §2 has the runs; in short:
 
 | vendor | what happens |
 |---|---|

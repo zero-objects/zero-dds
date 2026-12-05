@@ -28,7 +28,7 @@ path = "src/lib.rs"
 
 # The adapter is behind `duckdb` (the system libduckdb, which the CI image
 # carries): the crate tier runs its tests with it
-# (internal/release/rc8-test-suite.md, "Crate tier").
+# (projector #5601, "Crate tier").
 [package.metadata.crate-tier]
 feature-runs = ["duckdb"]
 

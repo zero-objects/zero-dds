@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-bench-suite` with `zerodds-transport-shm`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-transport-shm`: no module of `src/`
 //! names it; `benches/transports_e2e.rs` (POSIX only) does, as the

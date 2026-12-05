@@ -18,7 +18,7 @@
 //! `union_uint32_bitmask32` (XTypes 1.3 Table 15), and it failed to read
 //! ZeroDDS' TypeLookup reply for a union over a bitmask ("deserialization
 //! failed"), so neither `union_uint32_bitmask32` nor
-//! `union_uint32_bitmask16` came to a verdict (OPEN-ITEMS 55, measured on
+//! `union_uint32_bitmask16` came to a verdict (measured on
 //! the Linux test host on 2026-11-01).
 //!
 //! # Where the octets come from
@@ -55,7 +55,7 @@
 //! against ZeroDDS on 2026-11-01); Fast DDS writes 0, the value of
 //! DDS-XTypes 1.3 ("Unused. No flags apply"). ZeroDDS writes the
 //! extensibility position, as it does for an enumeration
-//! (`docs/omg-xtypes-issues.md` §B8). The framing is the same in all three.
+//! (projector #10338 §B8). The framing is the same in all three.
 #![allow(
     clippy::expect_used,
     clippy::unwrap_used,

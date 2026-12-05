@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-durability-service-bin` with
-//! `zerodds-durability-store-file` (internal/release/rc8-test-suite.md,
+//! `zerodds-durability-store-file` (projector #5601,
 //! "Crate tier"). What the daemon uses (`build_store` in `src/main.rs`):
 //! `FileStore::open(dir, contract)` for `store: file`, behind `Arc<dyn
 //! DurabilityStore>`, and the error's text when it cannot open. What it

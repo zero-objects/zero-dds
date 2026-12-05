@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-security-runtime` with
-//! `zerodds-security-permissions` (internal/release/rc8-test-suite.md,
+//! `zerodds-security-permissions` (projector #5601,
 //! "Crate tier").
 //!
 //! What this crate uses of `zerodds-security-permissions`, from its

@@ -230,7 +230,7 @@ impl TypeInformation {
 
     /// Like [`Self::from_minimal_and_complete`], the minimal hash and size
     /// taken in the vendor camp `minimal_member_trailing_octet`
-    /// (`docs/omg-xtypes-issues.md` §C2).
+    /// (projector #10338 §C2).
     ///
     /// # Errors
     /// `WireError` when serializing for size/hash.

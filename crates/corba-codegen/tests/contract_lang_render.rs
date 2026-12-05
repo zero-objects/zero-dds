@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-corba-codegen` with `zerodds-lang-render`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-lang-render` (`src/special_types.rs`,
 //! `src/stub.rs`, `src/skeleton.rs`): `cpp::type_`, `java::type_`,

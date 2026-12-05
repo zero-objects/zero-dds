@@ -27,7 +27,7 @@ bash gen_profile.sh data-enc NONE NONE NONE NONE ENCRYPT false false false false
 bash deep_matrix.sh 500 data-enc meta-data-enc disc-meta-data ...
 ```
 The 15 profile definitions are in `run_deep_matrix.sh` (table) and in
-`internal/security/cross-vendor-secure-interop-matrix.md` §1. Generated assets
+projector #5634 §1. Generated assets
 (`profiles/`, certs, `*.p7s`, cyclone XMLs) are gitignored.
 
 ## Hard lessons (otherwise SEC_FAIL with EVERY vendor)

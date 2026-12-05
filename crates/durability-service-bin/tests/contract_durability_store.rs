@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-durability-service-bin` with
-//! `zerodds-durability-store` (internal/release/rc8-test-suite.md, "Crate
+//! `zerodds-durability-store` (projector #5601, "Crate
 //! tier"). What the daemon uses: `Contract::keep_all()` as its own default
 //! and as the base of a configured `contract`, whose fields it sets one by
 //! one (`read_contract` in `src/config.rs`), and the `DurabilityStore` trait

@@ -116,10 +116,18 @@ fn lookup_registry(ast: &Ast, id: Id<TypeNode>) -> Result<String, String> {
     let (_, objects) = standard_metadata(ast, id)?;
     let mut mappings = std::collections::BTreeMap::new();
     for (candidate, _) in ast.types() {
-        let Ok(complete) = zerodds_types::from_ast::complete_type_object(ast, candidate) else {
+        let Ok(complete) = zerodds_types::from_ast::complete_type_object_in(
+            ast,
+            candidate,
+            crate::type_metadata::type_object_form(),
+        ) else {
             continue;
         };
-        let Ok(minimal) = zerodds_types::from_ast::minimal_type_object(ast, candidate) else {
+        let Ok(minimal) = zerodds_types::from_ast::minimal_type_object_in(
+            ast,
+            candidate,
+            crate::type_metadata::type_object_form(),
+        ) else {
             continue;
         };
         let complete_hash = zerodds_types::hash::compute_complete_hash(&complete)
@@ -260,7 +268,11 @@ fn support(
             ))
         ),
     };
-    let metadata = match zerodds_types::from_ast::complete_type_object(ast, id) {
+    let metadata = match zerodds_types::from_ast::complete_type_object_in(
+        ast,
+        id,
+        crate::type_metadata::type_object_form(),
+    ) {
         Ok(object) => {
             let object = zerodds_types::type_object::TypeObject::Complete(object);
             let bytes = object

@@ -19,7 +19,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), version
 - A dispose with unregister of one instance (DDSI-RTPS 2.5 §9.6.4.9, the D
   and U bits of a status info) goes to AMQP as two messages, `dispose` and
   then `unregister` (DDS-AMQP 1.0 has one `dds:operation` per message); the
-  unregister was dropped (OPEN-ITEMS 46).
+  unregister was dropped.
 - A Pass-Through body keeps the representation identifier it came under
   (DDSI-RTPS 2.5 §10.5): the DDS → AMQP direction framed every XCDR2 body
   as `CDR2` and every XCDR1 body as `CDR`, also a delimited (`D_CDR2`) or

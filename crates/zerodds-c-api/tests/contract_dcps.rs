@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-c-api` with `zerodds-dcps`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-dcps`, from its non-test sources:
 //! - `runtime::DcpsRuntime` behind every C runtime handle (`lib.rs`,

@@ -5000,7 +5000,7 @@ pub enum Dialect {
     /// `encode_xcdr1_le` / `encode_xcdr2_le`.
     ///
     /// **Opt-in, and the column measures its generated code and not its
-    /// runtime** — see `docs/adding-a-column.md` step 3 and
+    /// runtime** — see projector #10368 step 3 and
     /// `tools/wireprobe/hdds-shim`. `hddsgen` emits no big-endian
     /// encoder at all, so half of every cell does not exist; this preset
     /// carries no endianness of its own and the gate that sweeps it
@@ -5574,6 +5574,111 @@ impl Dialect {
         }
     }
 
+    /// Whether the `TypeObject`s of a union number its branches without
+    /// `@id` from 0 instead of from 1.
+    ///
+    /// Cyclone DDS 11.0.1 (`idlc`) numbers them from 0: `case 1: long
+    /// whole; case 2: double fraction;` is `whole` 0 and `fraction` 1 in
+    /// its COMPLETE object (`tests/interop-corpus/cyclone-type-objects.tsv`).
+    /// The specification's reading, and this tree's default, gives the
+    /// discriminator member id 0 and the branches 1 and on. A union whose
+    /// branch ids disagree is neither equivalent nor assignable
+    /// (XTypes 1.3 §7.6.3.4.2, §7.2.4.4.4.5), so no type holding a union
+    /// matched a Cyclone DDS peer in either direction until the numbering
+    /// was Cyclone's: measured on the Linux test host against Cyclone
+    /// 11.0.1, a `long` and an enumeration discriminator, a selected and
+    /// an unselected branch.
+    ///
+    /// This is a question about the type's description and not about its
+    /// octets: a `@final` or `@appendable` union carries no member id on
+    /// the wire, and a `@mutable` union's wire numbering is
+    /// [`Self::union_framing`]. `zerodds_types::from_ast::TypeObjectForm::
+    /// union_branches_from_zero` is where the answer is applied.
+    ///
+    /// Written out for all of them rather than a catch-all arm, so that a
+    /// new dialect does not inherit an answer nobody measured for it.
+    #[must_use]
+    pub const fn union_branches_from_zero(self) -> bool {
+        match self {
+            Self::Cyclone | Self::RosCyclone => true,
+            // RTI Connext and Fast DDS write `01000020` for the first
+            // branch of a `@mutable` union (`crates/ast-layout/tests/
+            // fixtures/vendor_bytes.md` §8), the numbering from 1.
+            Self::Rti
+            | Self::FastDds
+            | Self::Specification
+            // OpenDDS's 0 is a wire framing (`union_framing`), not
+            // measured as a TypeObject.
+            | Self::OpenDds
+            // CORBA has no TypeObject; a ROS 2 message over Fast DDS has
+            // no union.
+            | Self::OmniOrb
+            | Self::Tao
+            | Self::JacOrb
+            | Self::RosFastRtps
+            // Not measured.
+            | Self::OpenSplice
+            | Self::Hdds => false,
+        }
+    }
+
+    /// Whether a writer of an `@appendable` or `@mutable` type whose QoS
+    /// leaves the DataRepresentation unset offers XCDR2, and writes its
+    /// samples in it, instead of the XCDR of the policy's default.
+    ///
+    /// DDS-XTypes 1.3 §7.6.3.1.1: "The default value of the
+    /// DataRepresentationQosPolicy shall be an empty list of preferences.
+    /// An empty list of preferences shall be taken to be equivalent to a
+    /// list containing the single element XCDR." That is this tree's
+    /// default and stays it. A Cyclone DDS 11.0.1 reader of a type that is
+    /// not `@final` requests XCDR2: measured on the Linux test host, a
+    /// ZeroDDS writer of an `@appendable` type with the default QoS
+    /// offered XCDR1, the pair did not match and the writer reported
+    /// OFFERED_INCOMPATIBLE_QOS with DATA_REPRESENTATION (policy id 23);
+    /// with XCDR2 set on the writer the two matched and the samples
+    /// arrived. A `@final` type is not asked: its writer keeps the
+    /// default under every dialect.
+    ///
+    /// This is a question about the offer and the encoding version of a
+    /// whole sample, not about how a construct is framed inside one: the
+    /// octets of an XCDR2 sample are the ones the dialect's other axes
+    /// give. `zerodds_dcps` asks it for `wire.codec_dialect`, beside
+    /// `wire.rtps_dialect: cyclone`, where `wire.data_representation_offer`
+    /// is not set (`RuntimeConfig::non_final_writers_offer_xcdr2`), and
+    /// applies the answer in `qos::writer_data_representation_offer`; a
+    /// DataRepresentation set on the writer or on its topic always wins.
+    ///
+    /// Written out for all of them rather than a catch-all arm, so that a
+    /// new dialect does not inherit an answer nobody measured for it.
+    #[must_use]
+    pub const fn non_final_writers_offer_xcdr2(self) -> bool {
+        match self {
+            Self::Cyclone => true,
+            // Not measured against `rmw_cyclonedds_cpp`. A ROS message is
+            // `@final` (`default_extensibility`), so no type `rosidl`
+            // generates is asked; a type that is not `@final` in such a
+            // deployment is not a ROS message, and the reader on the
+            // other side is Cyclone DDS's own.
+            Self::RosCyclone => true,
+            // The clause's default. RTI Connext, Fast DDS and OpenDDS are
+            // not measured for this question.
+            Self::Rti
+            | Self::FastDds
+            | Self::Specification
+            | Self::OpenDds
+            // A ROS message is `@final`; not measured.
+            | Self::RosFastRtps
+            // CORBA CDR is XCDR1 alone and has no DataRepresentation.
+            | Self::OmniOrb
+            | Self::Tao
+            | Self::JacOrb
+            // No encoding version 2 (see the variant).
+            | Self::OpenSplice
+            // Not measured.
+            | Self::Hdds => false,
+        }
+    }
+
     /// How a `@mutable` union numbers its branches, and whether its
     /// XCDR1 parameter list is terminated.
     ///
@@ -6102,7 +6207,7 @@ impl Dialect {
     /// member's `DHEADER`, counted into the byte stream the minimal
     /// `EquivalenceHash` of XTypes 1.3 §7.3.4.5 is taken over.
     ///
-    /// `docs/omg-xtypes-issues.md` §C2 measures the split. Two camps
+    /// projector #10338 §C2 measures the split. Two camps
     /// ship and neither stream is malformed; the clause does not decide
     /// which one the hash covers, so this is a dialect choice and not a
     /// defect in either sender.
@@ -6250,7 +6355,7 @@ impl Dialect {
             // `char c = 'a'` and then `wchar w = 'z'` in four octets
             // each. `hddsgen` renders both IDL types as a Rust `char`,
             // which is a four-octet scalar; see
-            // `docs/edge-case-map.md`, "What the first comparison
+            // projector #10372, "What the first comparison
             // showed".
             Self::Hdds => WcharWidth::Four,
             Self::OpenDds | Self::RosCyclone => WcharWidth::Two,
@@ -6273,7 +6378,7 @@ impl Dialect {
         match self {
             Self::FastDds => MapDelimiter::ValueOnly,
             // Rule (14) read as written. None of these produces a
-            // `map`'s octets at all — `docs/refused-constructs.md`,
+            // `map`'s octets at all — projector #10360,
             // "`map` in the C emitters" — so this is the clause's
             // answer and not a measurement, and it is written out for
             // each rather than folded into one arm so that a dialect
@@ -7194,6 +7299,43 @@ pub struct OffsetKey {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DDS-XTypes 1.3 §7.6.3.1.1 makes XCDR the default representation;
+    /// the two Cyclone dialects, and no other, move a writer of a type
+    /// that is not `@final` to XCDR2 (see
+    /// [`Dialect::non_final_writers_offer_xcdr2`]). The two lists below
+    /// together are [`Dialect::ALL`], so a new dialect has to be put in
+    /// one of them.
+    #[test]
+    fn xtypes_7_6_3_1_1_the_cyclone_dialects_offer_xcdr2_for_non_final_writers_and_no_other_does() {
+        let offering = [Dialect::Cyclone, Dialect::RosCyclone];
+        let keeping = [
+            Dialect::Specification,
+            Dialect::Rti,
+            Dialect::FastDds,
+            Dialect::OpenDds,
+            Dialect::OmniOrb,
+            Dialect::Tao,
+            Dialect::JacOrb,
+            Dialect::RosFastRtps,
+            Dialect::OpenSplice,
+            Dialect::Hdds,
+        ];
+        for dialect in offering {
+            assert!(dialect.non_final_writers_offer_xcdr2(), "{dialect:?}");
+        }
+        for dialect in keeping {
+            assert!(!dialect.non_final_writers_offer_xcdr2(), "{dialect:?}");
+        }
+        assert!(!Dialect::default().non_final_writers_offer_xcdr2());
+        assert_eq!(offering.len() + keeping.len(), Dialect::ALL.len());
+        for dialect in Dialect::ALL {
+            assert!(
+                offering.contains(&dialect) || keeping.contains(&dialect),
+                "{dialect:?} is in neither list"
+            );
+        }
+    }
 
     /// The default dialect is one fact spelled in three places, and
     /// this holds the three to one value.

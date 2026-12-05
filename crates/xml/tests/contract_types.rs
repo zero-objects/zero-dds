@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-xml` with `zerodds-types`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-types` (`src/typeobject_bridge.rs`, the
 //! XML type representation of XTypes 1.3 §7.3.2 turned into TypeObjects):

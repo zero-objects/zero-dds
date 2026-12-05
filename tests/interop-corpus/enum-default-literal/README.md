@@ -2,7 +2,7 @@
 
 **Construct** — `@default_literal` on an enumerator that is not the first
 
-XTypes 1.3 §7.3.1.2.1.10 lets an enumeration name its own default — "the literal annotated `@default_literal`, or the first literal if none is annotated" — and Table 9 makes that value what an unset member of the enumeration takes. Putting it on the second enumerator is the only way to tell the rule from the convention. `docs/omg-xtypes-issues.md` already records the vendors disagreeing about whether the annotation reaches the default value at all.
+XTypes 1.3 §7.3.1.2.1.10 lets an enumeration name its own default — "the literal annotated `@default_literal`, or the first literal if none is annotated" — and Table 9 makes that value what an unset member of the enumeration takes. Putting it on the second enumerator is the only way to tell the rule from the convention. projector #10337 already records the vendors disagreeing about whether the annotation reaches the default value at all.
 
 ## The axis
 

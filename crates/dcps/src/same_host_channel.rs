@@ -1404,8 +1404,8 @@ mod tests {
     /// left an open, attached channel no send was routed to; under load
     /// `same_host_e2e::flatdata_10_3_e2e_two_runtimes_shm_roundtrip` then
     /// sent its SEDP and its sample over UDP (17 of about 15 000 parallel
-    /// runs on the Linux test host, `routes []` in the report; OPEN-ITEMS
-    /// 132).
+    /// runs on the Linux test host, `routes []` in the report;
+    /// projector #5474).
     #[test]
     fn a_channel_is_never_visible_without_its_routes() {
         use core::sync::atomic::AtomicBool;

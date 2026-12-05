@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-build` with `zerodds-idl-compose`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-idl-compose` (`src/lib.rs`,
 //! `Config::compile` and `compile_bundle`; `src/dds_type.rs`): `PathLoader`

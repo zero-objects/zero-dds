@@ -48,7 +48,7 @@
 # A case the probe refuses is skipped and named, with the probe's own
 # first line of stderr and the exit code it answered in. A skip is
 # printed rather than swallowed, so a new refusal cannot pass for a case
-# that has no octets. `docs/language-limits.md` is the standing table of
+# that has no octets. projector #10388 is the standing table of
 # what a column cannot express.
 #
 # ## Exit 9 is not a refusal and not a row

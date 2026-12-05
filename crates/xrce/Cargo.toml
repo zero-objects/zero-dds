@@ -21,7 +21,7 @@ workspace = true
 path = "src/lib.rs"
 
 # The crate tier runs the tests of this package once more with these
-# features (internal/release/rc8-test-suite.md, "Crate tier"): the DTLS
+# features (projector #5601, "Crate tier"): the DTLS
 # transport of §11.2 and the TLS transport of §11.3 are opt-in.
 [package.metadata.crate-tier]
 feature-runs = ["dtls,tls"]

@@ -10,7 +10,7 @@
 #
 # The runtimes under `runtime/<lang>` are what every generated codec
 # calls, and each carries a self-test against recorded octets. No CI job
-# runs them (`internal/release/OPEN-ITEMS.md`); this is the one command
+# runs them; this is the one command
 # that does, with the toolchains the caller's environment provides. A
 # runtime whose toolchain is missing is reported as such, not as passed.
 #

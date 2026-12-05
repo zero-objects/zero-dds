@@ -24,7 +24,7 @@
     missing_docs
 )]
 
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -260,7 +260,7 @@ fn certificates(dir: &Path) {
 #[test]
 #[ignore = "needs mosquitto; run with --ignored"]
 fn mqttbridge_7_2_mtls_and_the_dn_subject_against_mosquitto() {
-    require(&["mosquitto", "mosquitto_sub"]);
+    require(&["mosquitto", "mosquitto_sub", "stdbuf"]);
     let dir = workdir("mtls");
     certificates(&dir);
     let port = free_port();
@@ -308,8 +308,25 @@ fn mqttbridge_7_2_mtls_and_the_dn_subject_against_mosquitto() {
         "{}",
         std::fs::read_to_string(&log).unwrap_or_default()
     );
-    let watcher = Command::new("mosquitto_sub")
-        .args(["-h", "localhost", "-p", &port.to_string(), "-v", "-W", "4"])
+    // `-d` prints the client's packets: the samples are injected once its
+    // SUBACK has come, not after a fixed wait of 800 ms, and what the
+    // watcher wrote to stderr is in the message of a failure (in the
+    // weekly job, pipeline 10103, job 240198, the watcher printed nothing
+    // to stdout, its stderr was not kept). `stdbuf -oL`: into a pipe,
+    // mosquitto_sub's stdout is block-buffered, its lines came at its exit
+    // only.
+    let mut watcher = Command::new("stdbuf")
+        .args(["-oL", "mosquitto_sub"])
+        .args([
+            "-h",
+            "localhost",
+            "-p",
+            &port.to_string(),
+            "-v",
+            "-d",
+            "-W",
+            "20",
+        ])
         .args(["-t", "plant/#", "--cafile"])
         .arg(dir.join("ca.pem"))
         .arg("--cert")
@@ -317,16 +334,40 @@ fn mqttbridge_7_2_mtls_and_the_dn_subject_against_mosquitto() {
         .arg("--key")
         .arg(dir.join("watcher.key"))
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    thread::sleep(Duration::from_millis(800));
+    let lines = output_lines(&mut watcher);
+    let mut out = String::new();
+    let subscribed = read_lines(
+        &lines,
+        &mut out,
+        Duration::from_secs(10),
+        Some("received SUBACK"),
+    );
+    if !subscribed {
+        let _ = watcher.kill();
+        panic!("mosquitto_sub got no SUBACK within 10 s:\n{out}");
+    }
     for name in ["Status", "Secret"] {
         let eid = h.user_readers[name];
         assert!(h.runtime.test_inject_user_alive(eid, b"reading".to_vec()));
     }
-    let out = String::from_utf8_lossy(&watcher.wait_with_output().unwrap().stdout).into_owned();
-    assert!(out.contains("plant/status"), "{out}");
+    // `plant/status` (`-v`: the topic, a space, the payload), then a second
+    // for a `plant/secret` that should not come.
+    read_lines(
+        &lines,
+        &mut out,
+        Duration::from_secs(5),
+        Some("plant/status "),
+    );
+    read_lines(&lines, &mut out, Duration::from_secs(1), None);
+    let _ = watcher.kill();
+    let _ = watcher.wait();
+    assert!(
+        out.lines().any(|line| line.starts_with("plant/status ")),
+        "{out}"
+    );
     assert!(!out.contains("plant/secret"), "{out}");
     let m = h.metrics.clone().unwrap();
     assert_eq!(m.value(family::ACL_DENIALS, &[("reason", "publish")]), 1);
@@ -335,6 +376,44 @@ fn mqttbridge_7_2_mtls_and_the_dn_subject_against_mosquitto() {
 
 /// Whether Mosquitto's log has a line of a new client `id` with the user
 /// name `user` (`New client connected from … as <id> (…, u'<user>').`).
+/// The lines of `child`'s stdout and stderr, as they come.
+fn output_lines(child: &mut Child) -> std::sync::mpsc::Receiver<String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let stdout = child.stdout.take().unwrap();
+    let stderr = child.stderr.take().unwrap();
+    for stream in [Box::new(stdout) as Box<dyn Read + Send>, Box::new(stderr)] {
+        let tx = tx.clone();
+        thread::spawn(move || {
+            for line in BufReader::new(stream).lines().map_while(Result::ok) {
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    rx
+}
+
+/// Appends the lines of `lines` to `out` until one contains `needle`
+/// (true) or `wait` has passed (false); without a needle, all lines that
+/// come within `wait`.
+fn read_lines(
+    lines: &std::sync::mpsc::Receiver<String>,
+    out: &mut String,
+    wait: Duration,
+    needle: Option<&str>,
+) -> bool {
+    let deadline = Instant::now() + wait;
+    while let Ok(line) = lines.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        out.push_str(&line);
+        out.push('\n');
+        if needle.is_some_and(|needle| line.contains(needle)) {
+            return true;
+        }
+    }
+    false
+}
+
 fn connected_as(log: &Path, id: &str, user: &str) -> bool {
     std::fs::read_to_string(log)
         .unwrap_or_default()

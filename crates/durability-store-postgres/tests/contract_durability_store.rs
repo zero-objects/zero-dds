@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of a store adapter with `zerodds-durability-store`
-//! (internal/release/rc8-test-suite.md, "Crate tier"). What the adapter uses:
+//! (projector #5601, "Crate tier"). What the adapter uses:
 //! the `DurabilityStore` trait it implements, the `Contract` it enforces and
 //! keeps in a row (`to_row`/`from_row`, `effective_depth`, the `*_bounded`
 //! checks), the columns of the representation identifier

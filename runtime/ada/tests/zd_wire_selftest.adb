@@ -278,7 +278,7 @@ begin
    --  The five the generated code reaches only in a dialect or with a
    --  member no corpus case carries: Write_Pid_Extended,
    --  Write_Union_Overlay, Reader_Clear_Discard, Reader_Save and
-   --  Reader_Restore (internal/release/OPEN-ITEMS.md). Every runtime checks
+   --  Reader_Restore. Every runtime checks
    --  the same four vectors, each against an oracle outside this code.
 
    --  The first parameter of `annotation-autoid-sequential` as Cyclone DDS

@@ -25,7 +25,7 @@ workspace = true
 features = ["daemon"]
 
 # The crate tier runs the tests of this package once more with these
-# features (internal/release/rc8-test-suite.md, "Crate tier"): the daemon,
+# features (projector #5601, "Crate tier"): the daemon,
 # its DDS side and its DTLS and TLS listeners are behind features no default
 # build has. One run, because `dtls` and `tls` each imply `daemon`: two runs
 # would run the daemon's tests twice.
@@ -125,14 +125,14 @@ name = "zerodds-xrce-agentd"
 path = "src/bin/zerodds-xrce-agentd.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-rtps (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-rtps (projector #5601, "Crate
 # tier"): this crate reaches zerodds-rtps only with `daemon`.
 [[test]]
 name = "contract_rtps"
 path = "tests/contract_rtps.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-xrce-client (internal/release/rc8-test-suite.md,
+# The contract with zerodds-xrce-client (projector #5601,
 # "Crate tier"): the federation of the daemon (DDS-XRCE 1.0 §10.4) reaches it
 # only with `daemon`.
 [[test]]
@@ -140,21 +140,21 @@ name = "contract_xrce_client"
 path = "tests/contract_xrce_client.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-wire (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-wire (projector #5601, "Crate
 # tier"): this crate reaches zerodds-wire only with `daemon`.
 [[test]]
 name = "contract_wire"
 path = "tests/contract_wire.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-types (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-types (projector #5601, "Crate
 # tier"): this crate reaches zerodds-types only with `daemon`.
 [[test]]
 name = "contract_types"
 path = "tests/contract_types.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-dcps (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-dcps (projector #5601, "Crate
 # tier"): this crate reaches zerodds-dcps only with `daemon`.
 [[test]]
 name = "contract_dcps"

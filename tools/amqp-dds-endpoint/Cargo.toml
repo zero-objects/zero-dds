@@ -50,7 +50,7 @@ zerodds-test-domains = { path = "../../crates/test-domains" }
 # Self-signed cert generation for TLS tests.
 rcgen = "0.13"
 
-# The contract with zerodds-bridge-security (internal/release/rc8-test-suite.md,
+# The contract with zerodds-bridge-security (projector #5601,
 # "Crate tier"): this crate reaches zerodds-bridge-security only with `tls`.
 [[test]]
 name = "contract_bridge_security"

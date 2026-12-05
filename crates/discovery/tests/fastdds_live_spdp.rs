@@ -24,7 +24,7 @@
 //! discovery server, went: the server (`fastdds discovery`) answers a Fast
 //! DDS client on the same host and not ZeroDDS' `DATA(p)`, also with the
 //! client properties `PARTICIPANT_TYPE` and `DS_VERSION`; ZeroDDS is no
-//! client of a discovery server (internal/release/OPEN-ITEMS.md).
+//! client of a discovery server (projector #5550).
 //!
 //! Unix only: the vendor program runs in a process group of its own,
 //! which `std` offers there (`CommandExt::process_group`); Fast DDS runs

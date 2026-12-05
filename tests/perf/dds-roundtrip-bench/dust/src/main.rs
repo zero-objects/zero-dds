@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Dust DDS roundtrip bench app: the row `dust` of the speed setup
-// (tests/perf/speed/speed.py, rc8-plan.md, arc 3, decision 1, D3). The same
+// (tests/perf/speed/speed.py, projector #5594, arc 3, decision 1, D3). The same
 // modes, environment and output lines as the C++ apps of this directory
 // (bench_common.hpp) and the HDDS app (../hdds), over the dust_dds API, the
 // Rust API Dust DDS 0.16.0 is written in.

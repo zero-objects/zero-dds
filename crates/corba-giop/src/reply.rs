@@ -307,7 +307,7 @@ impl Reply {
 mod tests {
     use super::*;
 
-    /// Part 2 §9.4.3, OPEN-ITEMS 133 (reply direction): a GIOP 1.0/1.1
+    /// Part 2 §9.4.3 (reply direction): a GIOP 1.0/1.1
     /// reply whose service contexts leave the body on four modulo eight
     /// gets a padding context; the body then starts on a multiple of
     /// eight. A 1.2 reply and a reply already on eight are left alone.

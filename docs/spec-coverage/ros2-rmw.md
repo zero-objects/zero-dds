@@ -16,7 +16,7 @@
   `design.ros2.org/articles/topic_and_service_names.html`
   (nicht im Cache; live-Quelle). Implementiert in `rmw_dds_common`.
 
-Folgt dem Format aus `docs/spec-coverage/PROCESS.md`.
+Folgt dem Format aus projector #5637.
 
 **Kontext:** ROS 2 Robot-Middleware-Wrapper bauen auf DDS auf. Die
 RMW-API + RMW-QoS-Profile-Mapping + Topic-Mangling-Convention +
@@ -193,7 +193,7 @@ gewöhnliche rclcpp-Subscription des ROS-Message-Typs),
 `"   adapted take fills rmw_message_info_t"`; gefahren über
 `crates/rmw-zerodds-shim/rmw_c/run_type_adaptation_test.sh`.
 
-**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_adaptation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_adaptation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Type Adaptation in Topics — Lauf in CI
 
@@ -205,7 +205,7 @@ Draht der `ros_message_type` steht.
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_adaptation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_adaptation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Type Adaptation in Services und Actions
 
@@ -229,7 +229,7 @@ Service- plus Topic-Fläche die Action-Adaption ab.
 Request- und `int64_t` als Response-Custom-Type (beides keine
 ROS-Nachrichten); gefahren über `crates/rmw-zerodds-shim/rmw_c/run_type_adaptation_test.sh`.
 
-**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_adaptation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_adaptation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Type Adaptation in Services und Actions — Lauf in CI
 
@@ -242,7 +242,7 @@ und Result.
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_adaptation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_adaptation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### (De)Serialize statt Convert — die vermiedene Kopie
 
@@ -333,7 +333,7 @@ Entscheidung: `"2) set_loan_alignment(page) accepted"`,
 `"   non-power-of-two alignment rejected"`; gefahren über
 `crates/rmw-zerodds-shim/rmw_c/run_accel_loan_memory_test.sh`.
 
-**Status:** partial — Nicht in CI gelaufen: `rmw_c/accel_loan_memory_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `rmw_c/accel_loan_memory_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Pillar I — Erweiterungen des ament-Build-Systems — Lauf in CI
 
@@ -348,7 +348,7 @@ ROS 2 packages". Variablen: `ROS_ACCELERATION` (`ament_hardware_acceleration`),
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `rmw_c/accel_loan_memory_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `rmw_c/accel_loan_memory_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Pillar II und Template for Vendors — deklarierter Support-Umfang
 
@@ -409,7 +409,7 @@ die Pinnbarkeit ist damit gemessen und nicht gerechnet —,
 `raw-same-host` `"5) forked child maps the segment and finds the payload"`
 sowie `"5) subscriber loan reports the same shared segment"`.
 
-**Status:** partial — Nicht in CI gelaufen: `rmw_c/run_accel_loan_memory_test.sh`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `rmw_c/run_accel_loan_memory_test.sh`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Methodology §3.2 — beschleuniger-registrierbarer Loan-Speicher — Lauf in CI
 
@@ -429,7 +429,7 @@ die Kopie, die Schritt 3.2 entfernen will.
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `rmw_c/run_accel_loan_memory_test.sh`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `rmw_c/run_accel_loan_memory_test.sh`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ---
 
@@ -481,7 +481,7 @@ aufgelöster Node-Name/-Namespace) auf ROS 2 Humble; die Kodierung von Participa
 discovery", „endpoint info names the negotiation message type") via
 `rmw_c/run_type_negotiation_test.sh`.
 
-**Status:** partial — Nicht in CI gelaufen: `test_rclpy_endpoint_info_by_topic`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `test_rclpy_endpoint_info_by_topic`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Endpoint info by topic — `rmw_get_publishers/subscriptions_info_by_topic` — Lauf in CI
 
@@ -496,7 +496,7 @@ info -v`), dazu `rmw_count_publishers`/`rmw_count_subscribers`.
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_endpoint_info_by_topic`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_endpoint_info_by_topic`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Supported-Message-Type-Identität — RIHS-Type-Hash
 
@@ -518,7 +518,7 @@ Typnamens und nicht der RIHS01-Hash.
 selected type" — zwei gleichzeitig ausgewählte Typen auf zwei Topics, jeder mit
 seinem eigenen ROS-Typ in der Discovery).
 
-**Status:** partial — Nicht in CI gelaufen: `test_rclpy_endpoint_info_by_topic`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `test_rclpy_endpoint_info_by_topic`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Supported-Message-Type-Identität — RIHS-Type-Hash — Lauf in CI
 
@@ -533,7 +533,7 @@ Nutzlast, siehe nächstes Item).
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_endpoint_info_by_topic`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_endpoint_info_by_topic`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Übertragung der Supported-Message-Priority-Map
 
@@ -559,7 +559,7 @@ dieselbe Form wie `negotiated_interfaces/msg/SupportedTypes`
 (`DiagnosticStatus[]` mit drei Strings und einer verschachtelten
 `KeyValue[]`). Via `rmw_c/run_type_negotiation_test.sh`.
 
-**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Übertragung der Supported-Message-Priority-Map — Lauf in CI
 
@@ -574,7 +574,7 @@ ROS-Pub/Sub. Ihre Form ist eine Sequenz verschachtelter Strukturen mit Strings
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Ein regulärer Publisher je Selected Message Type
 
@@ -598,7 +598,7 @@ REP-2009 als `N_1(x, y)` an `N_2(x)` und `N_3(y)` zeichnet),
 `"5) the selected type appears in the graph with its ROS type"`; gefahren
 über `crates/rmw-zerodds-shim/rmw_c/run_type_negotiation_test.sh`.
 
-**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Ein regulärer Publisher je Selected Message Type — Lauf in CI
 
@@ -613,7 +613,7 @@ tragen je einen anderen ROS-Typ.
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Renegotiation — Endpoints verschwinden und entstehen neu
 
@@ -646,7 +646,7 @@ rmw-Handle, danach `count_publishers == 0` und leere Endpoint-Info),
 einen anderen ROS-Typ) und `"5) the renegotiated selected type delivers"`. Via
 `rmw_c/run_type_negotiation_test.sh`.
 
-**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Renegotiation — Endpoints verschwinden und entstehen neu — Lauf in CI
 
@@ -662,7 +662,7 @@ nicht mehr gibt.
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Netzwerk-Änderung als Auslöser — Graph-Guard-Condition
 
@@ -701,7 +701,7 @@ der Renegotiation scharf gestellt, der Wartepfad blockiert auf der
 Guard-Condition, und das Event muss danach gesetzt sein. Gefahren über
 `crates/rmw-zerodds-shim/rmw_c/run_type_negotiation_test.sh`.
 
-**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Netzwerk-Änderung als Auslöser — Graph-Guard-Condition — Lauf in CI
 
@@ -716,7 +716,7 @@ durch.
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ---
 
@@ -937,7 +937,7 @@ dieselbe Condvar event-getrieben (siehe „Loaned Messages" unten).
 `wait_notify_blocks_then_wakes_on_notify`; rclpy
 `test_rclpy_publish_subscribe_string_roundtrip` (Executor fährt durch `rmw_wait`).
 
-**Status:** partial — Nicht in CI gelaufen: `test_rclpy_publish_subscribe_string_roundtrip`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `test_rclpy_publish_subscribe_string_roundtrip`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### `rmw_wait` — event-driven — Lauf in CI
 
@@ -948,7 +948,7 @@ ist oder Timeout.
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_publish_subscribe_string_roundtrip`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_publish_subscribe_string_roundtrip`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Services — Request/Reply
 
@@ -967,7 +967,7 @@ rclpy `test_rclpy_service_call_roundtrip` (AddTwoInts 41+1=42);
 `crates/rmw-zerodds-shim/rmw_c/run_ros2_services_test.sh` (Linux-Testhost, gegen
 rmw_cyclonedds_cpp und rmw_fastrtps_cpp in beide Richtungen).
 
-**Status:** partial — Nicht in CI gelaufen: `test_rclpy_service_call_roundtrip`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `test_rclpy_service_call_roundtrip`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Services — Request/Reply — Lauf in CI
 
@@ -979,7 +979,7 @@ rmw_cyclonedds_cpp und rmw_fastrtps_cpp in beide Richtungen).
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_service_call_roundtrip`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_service_call_roundtrip`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### `rmw_serialize` / `rmw_deserialize` + serialized publish/take
 
@@ -992,7 +992,7 @@ rmw_cyclonedds_cpp und rmw_fastrtps_cpp in beide Richtungen).
 **Tests:** dieselbe Introspection-CDR wie der verifizierte pub/sub-Pfad
 (`test_rclpy_publish_subscribe_string_roundtrip`).
 
-**Status:** partial — Nicht in CI gelaufen: `test_rclpy_publish_subscribe_string_roundtrip`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `test_rclpy_publish_subscribe_string_roundtrip`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### `rmw_serialize` / `rmw_deserialize` + serialized publish/take — Lauf in CI
 
@@ -1003,7 +1003,7 @@ rmw_cyclonedds_cpp und rmw_fastrtps_cpp in beide Richtungen).
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_publish_subscribe_string_roundtrip`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_publish_subscribe_string_roundtrip`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Topic-Graph — `rmw_get_topic_names_and_types` + `rmw_count_publishers/subscribers`
 
@@ -1017,7 +1017,7 @@ dedup topic→types).
 
 **Tests:** rclpy `test_rclpy_topic_graph_introspection`.
 
-**Status:** partial — Nicht in CI gelaufen: `test_rclpy_topic_graph_introspection`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `test_rclpy_topic_graph_introspection`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Topic-Graph — `rmw_get_topic_names_and_types` + `rmw_count_publishers/subscribers` — Lauf in CI
 
@@ -1027,7 +1027,7 @@ dedup topic→types).
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_topic_graph_introspection`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_topic_graph_introspection`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Service-Graph und Namen pro Node
 
@@ -1046,7 +1046,7 @@ Vorher lieferten alle diese Funktionen nichts bzw. „kompatibel".
 
 **Tests:** `crates/rmw-zerodds-shim/rmw_c/run_ros2_services_test.sh`: `"graph: server rmw_zerodds_cpp, query rmw_zerodds_cpp"` und dieselbe Prüfung mit `rmw_cyclonedds_cpp` und `rmw_fastrtps_cpp` auf je einer Seite (`ros2 service list -t` und `ros2 node info` über RMW-Grenzen, Linux-Testhost, von Hand)
 
-**Status:** partial — die Prüfung graph prüft `rmw_get_service_names_and_types` (`ros2 service list -t`) und die Service-Server je Node (`ros2 node info`). Ohne Test: `rmw_count_services`, `rmw_count_clients`, Publisher, Subscriber und Clients je Node, `no_demangle` und `rmw_qos_profile_check_compatible`. Nicht in CI gelaufen: `rmw_c/run_ros2_services_test.sh`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — die Prüfung graph prüft `rmw_get_service_names_and_types` (`ros2 service list -t`) und die Service-Server je Node (`ros2 node info`). Ohne Test: `rmw_count_services`, `rmw_count_clients`, Publisher, Subscriber und Clients je Node, `no_demangle` und `rmw_qos_profile_check_compatible`. Nicht in CI gelaufen: `rmw_c/run_ros2_services_test.sh`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Service-Graph und Namen pro Node — Lauf in CI
 
@@ -1059,7 +1059,7 @@ Vorher lieferten alle diese Funktionen nichts bzw. „kompatibel".
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `rmw_c/run_ros2_services_test.sh`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `rmw_c/run_ros2_services_test.sh`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Guard-Conditions + event-driven Wake
 
@@ -1091,7 +1091,7 @@ gesetzt, wenn die Guard-Condition wirklich Bereitschaft meldet; gefahren über
 `crates/rmw-zerodds-shim/src/lib.rs::tests::wait_notify_blocks_then_wakes_on_notify`,
 `::rmw_h_rmw_wait_wakes_on_arrival_and_times_out_when_empty`, `::rmw_h_a_null_argument_is_rmw_ret_invalid_argument`.
 
-**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Guard-Conditions + event-driven Wake — Lauf in CI
 
@@ -1106,7 +1106,7 @@ Guard-Condition ausgelöst hat.
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `rmw_c/type_negotiation_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### `rmw_get_node_names` + `_with_enclaves`
 
@@ -1122,7 +1122,7 @@ aggregiert lokale + remote Nodes.
 
 **Status:** partial — `ros_discovery_info` wie in rmw_dds_common: NoKey,
 RELIABLE, TRANSIENT_LOCAL, KEEP_LAST(1) (`src/lib.rs`, Discovery-QoS); ein
-später gestarteter Prozess erhält den letzten Stand jedes Participants. Nicht in CI gelaufen: `test_rclpy_node_names_graph`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+später gestarteter Prozess erhält den letzten Stand jedes Participants. Nicht in CI gelaufen: `test_rclpy_node_names_graph`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### `rmw_get_node_names` + `_with_enclaves` — Lauf in CI
 
@@ -1132,7 +1132,7 @@ später gestarteter Prozess erhält den letzten Stand jedes Participants. Nicht 
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_node_names_graph`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_node_names_graph`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### `on_new_message/request/response`-Callbacks (Events-Executor)
 
@@ -1275,7 +1275,7 @@ gefahren über `crates/rmw-zerodds-shim/rmw_c/run_type_adaptation_test.sh`. Regr
 `crates/py/python/tests/ros2/test_rmw_zerodds_interop.py::test_rclpy_publish_subscribe_string_roundtrip`
 und `::test_rclpy_service_call_roundtrip` über `crates/rmw-zerodds-shim/rmw_c/run_ros2_pytest.sh`.
 
-**Status:** partial — Nicht in CI gelaufen: `test_rclpy_publish_subscribe_string_roundtrip`, `test_rclpy_service_call_roundtrip`, `rmw_c/type_adaptation_test.cpp`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Nicht in CI gelaufen: `test_rclpy_publish_subscribe_string_roundtrip`, `test_rclpy_service_call_roundtrip`, `rmw_c/type_adaptation_test.cpp`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### Introspection-Typesupport-Varianten (C und C++) — Lauf in CI
 
@@ -1290,7 +1290,7 @@ für die variabel langen Member: `rosidl_typesupport_introspection_c`
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_publish_subscribe_string_roundtrip`, `test_rclpy_service_call_roundtrip`, `rmw_c/type_adaptation_test.cpp`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `test_rclpy_publish_subscribe_string_roundtrip`, `test_rclpy_service_call_roundtrip`, `rmw_c/type_adaptation_test.cpp`. Die rclpy-Tests unter `crates/py/python/tests/ros2/` sind im Job `integration-python` deklariert übersprungen. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ---
 
@@ -1420,7 +1420,7 @@ aufgefüllt.
 
 **Tests:** `crates/rmw-zerodds-shim/rmw_c/dynamic_typesupport_test.cpp` über `run_dynamic_typesupport_test.sh` gegen ROS 2 Jazzy: `"1) dynamic take agrees with the static take"`, `"2) every primitive add_*_member call succeeded"` — `std_msgs/msg/String` und `test_msgs/msg/BasicTypes`, `test_msgs/msg/Arrays` und `test_msgs/msg/BoundedSequences` über einen echten Publisher, verglichen zwischen einer statisch typisierten `rclcpp::Subscription` und `rmw_take_dynamic_message`; `crates/rmw-zerodds-shim/src/dynamic/collection_default.rs::tests::the_wrong_element_count_is_refused_for_a_fixed_array`, `crates/rmw-zerodds-shim/src/dynamic/collection_default.rs::tests::a_bounded_sequence_accepts_at_or_under_its_bound_and_no_more` (18 Tests des Parsers), `crates/rmw-zerodds-shim/src/dynamic.rs::tests::a_collection_members_default_is_applied_on_init_and_clear`, `crates/rmw-zerodds-shim/src/dynamic.rs::tests::a_collection_default_of_the_wrong_length_is_refused`, `crates/rmw-zerodds-shim/src/dynamic.rs::tests::a_collection_default_past_its_bound_is_refused`.
 
-**Status:** partial — Interface-Tabelle und RMW-Anbindung sind umgesetzt. `dynamic_data_serialize` schreibt immer `@final`, Little-Endian, XCDR1 (PLAIN_CDR1), wie der statische Introspection-Codec in `rmw_zerodds.c`; die Schnittstelle übergibt keinen Writer- oder QoS-Kontext. Es fehlt `long double` auf 32-Bit-ARM und PowerPC (Double-Double); eigenes Item. Nicht in CI gelaufen: `rmw_c/dynamic_typesupport_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** partial — Interface-Tabelle und RMW-Anbindung sind umgesetzt. `dynamic_data_serialize` schreibt immer `@final`, Little-Endian, XCDR1 (PLAIN_CDR1), wie der statische Introspection-Codec in `rmw_zerodds.c`; die Schnittstelle übergibt keinen Writer- oder QoS-Kontext. Es fehlt `long double` auf 32-Bit-ARM und PowerPC (Double-Double); eigenes Item. Nicht in CI gelaufen: `rmw_c/dynamic_typesupport_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### RMW-Integration (`rmw_serialization_support_init`, `rmw_take_dynamic_message[_with_info]`) — Lauf in CI
 
@@ -1432,7 +1432,7 @@ rmw-Einstiegspunkte, vorher mit `RMW_RET_UNSUPPORTED` beantwortet (wie
 
 **Tests:** —
 
-**Status:** `open` — Nicht in CI gelaufen: `rmw_c/dynamic_typesupport_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (OPEN-ITEMS 42; ROS 2 kommt mit RC9).
+**Status:** `open` — Nicht in CI gelaufen: `rmw_c/dynamic_typesupport_test.cpp`. Die Prüfprogramme unter `crates/rmw-zerodds-shim/rmw_c/` ruft kein Job auf. ROS 2 ist nicht im CI-Image (projector #5540; ROS 2 kommt mit RC9).
 
 ### RMW-Integration — `long double` auf 32-Bit-ARM und PowerPC
 

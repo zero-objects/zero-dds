@@ -3,7 +3,7 @@
 """A minimal client of the board (the host reservation service, an MCP
 server over HTTP) for the speed pillar's CI jobs.
 
-The speed pillar measures on an exclusive host (rc8-test-suite.md, decision
+The speed pillar measures on an exclusive host (projector #5604, decision
 5). A CI job cannot measure in its own container; it reserves the speed host
 through the board, starts the measurement there with the board's `run`, and
 waits for it with `wait`. Every call prints the board's answer.

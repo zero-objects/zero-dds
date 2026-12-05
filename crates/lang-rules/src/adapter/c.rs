@@ -914,7 +914,7 @@ pub(crate) fn type_name_at(ast: &Ast, id: Id<TypeNode>, depth: usize) -> String 
         // whatever the compiler's `long double` happens to be on this
         // target. Matched ahead of the arm below, which would reach
         // `c_primitive`'s `double`. See `runtime/c/include/zerodds_wire.h`
-        // and `docs/float128-column.md` §2 for the three formats that
+        // and projector #10384 §2 for the three formats that
         // name covers.
         TypeKind::Primitive(PrimitiveKind::Float128) => FLOAT128.to_string(),
         TypeKind::Primitive(kind) => c_primitive(*kind).as_str().to_string(),

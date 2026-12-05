@@ -122,7 +122,7 @@ most time and are worth naming:
   specification does not settle the question, there is no probe. Where
   the specification contradicts *itself* — and it does, three times in
   this survey — the row says which of the two sentences the tree follows
-  and points at `docs/omg-xtypes-issues.md`.
+  and points at projector #10337.
 
 ## Doing this for another specification
 

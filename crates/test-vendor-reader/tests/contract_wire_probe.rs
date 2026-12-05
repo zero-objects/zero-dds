@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-test-vendor-reader` with `zerodds-wire-probe`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-wire-probe` (`src/lib.rs`,
 //! `keyed_point_a_type_object`): `encode::model_from_idl` to lower

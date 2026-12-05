@@ -361,7 +361,7 @@ jobs:
   # are otherwise never compiled/run. GitHub ubuntu runners allow
   # `sudo ip link add` (veth) + AF_PACKET, so unlike the internal GitLab
   # runner the real veth RTPS round trip executes here. See
-  # internal/ci/tsn-live.md.
+  # projector #5624.
   # ---------------------------------------------------------------------------
   tsn-live:
     name: TSN live AF_PACKET transport

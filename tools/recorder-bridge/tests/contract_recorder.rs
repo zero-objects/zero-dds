@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-recorder-bridge` with `zerodds-recorder`
-//! (internal/release/rc8-test-suite.md, "Crate tier"). What the bridge
+//! (projector #5601, "Crate tier"). What the bridge
 //! uses: a `RecordingSession` with the participants and topics it was given
 //! (`SessionOptions`, `ParticipantEntry`, `TopicKey`), `record_sample` with
 //! the `SampleKind` and representation identifier of each sample, and the

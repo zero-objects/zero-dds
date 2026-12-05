@@ -284,7 +284,7 @@ fn primitive_call(kind: PrimitiveKind, expr: &str) -> String {
         // column's holder is the compiler's `long double`, which on
         // x86-64 is the x87 80-bit format and not binary128, so the
         // value is printed through `double` and the *bytes* are where
-        // the divergence is read. `docs/ros-column.md` states it.
+        // the divergence is read. projector #10348 states it.
         PrimitiveKind::Float128 => format!("zdj_f64((double)({expr}));"),
         PrimitiveKind::Int64 => format!("zdj_i64_string((long long)({expr}));"),
         PrimitiveKind::UInt64 => format!("zdj_u64_string((unsigned long long)({expr}));"),

@@ -12,7 +12,7 @@ ZeroDDS version, and the entries the repository's automation reads.
 The clients live in `tools/omg-shape-main`, `tools/omg-xtypes-test-main` and
 `tools/omg-security-main`; their sources are copied, nothing is kept twice.
 What the precedents put into the repository is what this writes
-(`internal/release/rc8-plan.md` F3): int2DDS (dds-rtps #111, dds-xtypes #21),
+(projector #5594 F3): int2DDS (dds-rtps #111, dds-xtypes #21),
 Dust DDS (dds-xtypes #13), HDDS (dds-rtps #83, dds-xtypes #18).
 
 Each ZeroDDS crate the client uses is required at the version its manifest

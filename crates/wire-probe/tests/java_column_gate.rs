@@ -34,7 +34,7 @@
 //! # What it compares against
 //!
 //! The octets of `tests/interop-corpus/expected-bytes.tsv` (decision 3 of
-//! `internal/release/rc8-test-suite.md`): what another implementation wrote
+//! projector #5601): what another implementation wrote
 //! for the case, the probe run under that vendor's dialect. No column of
 //! this project is read. `primitive-longdouble` has no row there (no
 //! measured vendor writes a binary128) and is not here.

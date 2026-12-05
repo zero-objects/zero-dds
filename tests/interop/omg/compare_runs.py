@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Per case, one vendor version against another, from the suites' JUnit reports.
 
-When a vendor pin moves (internal/release/release-playbook.md, "Vendor
+When a vendor pin moves (projector #5616, "Vendor
 pins"), the result of every case with the new version is recorded against
 the version before:
 

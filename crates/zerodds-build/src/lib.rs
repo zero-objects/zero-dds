@@ -1133,11 +1133,16 @@ impl Config {
         // Rust type whose `WireRepr::Idl` is another type fails the build
         // here, at a line that names both.
         code.push_str(&rust_types.assertions);
+        // The objects in the dialect's form: a Cyclone DDS peer numbers a
+        // union's branches from 0 and matches no union of ours otherwise
+        // (`Dialect::union_branches_from_zero`).
+        let object_form = zerodds_types::from_ast::TypeObjectForm::default()
+            .with_union_branches_from_zero(self.dialect.union_branches_from_zero());
         if self.typeobject {
-            code.push_str(&type_objects_module(ast, stem));
+            code.push_str(&type_objects_module(ast, stem, object_form));
         }
         if self.type_identifier_constants {
-            code.push_str(&type_identifiers_module(ast, stem));
+            code.push_str(&type_identifiers_module(ast, stem, object_form));
         }
         if self.dds_type_impls {
             let key_for = |encoding: Encoding| {
@@ -1145,12 +1150,12 @@ impl Config {
                     .map_err(|error| error.to_string())
             };
             code.push_str(
-                &dds_type::dds_type_impls(ast, &xcdr1, &key_for).map_err(|detail| {
-                    Error::Codegen {
+                &dds_type::dds_type_impls(ast, &xcdr1, &key_for, object_form).map_err(
+                    |detail| Error::Codegen {
                         path: idl.to_path_buf(),
                         detail,
-                    }
-                })?,
+                    },
+                )?,
             );
         }
         Ok(code)
@@ -1170,16 +1175,21 @@ impl Config {
 /// connected component — is **named in a comment** rather than left
 /// out silently, so a reader who misses a constant finds the reason in
 /// the same place the constant would be.
-fn type_identifiers_module(ast: &Ast, stem: &str) -> String {
+fn type_identifiers_module(
+    ast: &Ast,
+    stem: &str,
+    object_form: zerodds_types::from_ast::TypeObjectForm,
+) -> String {
     let mut entries = Vec::new();
     for (id, node) in ast.types() {
         if node.name.is_empty() || !has_codec(&node.kind) {
             continue;
         }
-        let Ok(identifier) = zerodds_types::from_ast::type_identifier(
+        let Ok(identifier) = zerodds_types::from_ast::type_identifier_in(
             ast,
             id,
             zerodds_types::from_ast::Form::Complete,
+            object_form,
         ) else {
             entries.push((
                 module_segments(ast, id),
@@ -1266,13 +1276,18 @@ fn type_identifiers_module(ast: &Ast, stem: &str) -> String {
 /// empty. An empty blob is a `TypeObject` that resolves to nothing, and
 /// a peer that received one would report a type mismatch instead of a
 /// missing type — the second is true and the first is not.
-fn type_objects_module(ast: &Ast, stem: &str) -> String {
+fn type_objects_module(
+    ast: &Ast,
+    stem: &str,
+    object_form: zerodds_types::from_ast::TypeObjectForm,
+) -> String {
     let mut entries = Vec::new();
     for (id, node) in ast.types() {
         if node.name.is_empty() || !has_codec(&node.kind) {
             continue;
         }
-        let Ok(object) = zerodds_types::from_ast::minimal_type_object(ast, id) else {
+        let Ok(object) = zerodds_types::from_ast::minimal_type_object_in(ast, id, object_form)
+        else {
             continue;
         };
         let Ok(bytes) = zerodds_types::type_object::TypeObject::Minimal(object).to_bytes_le()

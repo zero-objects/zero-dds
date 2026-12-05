@@ -167,7 +167,11 @@ fn support(
         Extensibility::Mutable => "Mutable",
     };
     let (key_members, key_codecs, hash_body) = key_support(ast, id)?;
-    let metadata = match zerodds_types::from_ast::complete_type_object(ast, id) {
+    let metadata = match zerodds_types::from_ast::complete_type_object_in(
+        ast,
+        id,
+        crate::type_metadata::type_object_form(),
+    ) {
         Ok(object) => {
             let object = zerodds_types::type_object::TypeObject::Complete(object);
             let bytes = object

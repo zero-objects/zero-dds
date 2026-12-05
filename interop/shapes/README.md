@@ -157,5 +157,5 @@ sixteen comparisons.
 
 It runs nothing. It is five files and the reason there are five. The
 harnesses that run are listed in
-`docs/interop-harnesses.md`, which also records what each of them proves
+projector #10376, which also records what each of them proves
 and what it does not.

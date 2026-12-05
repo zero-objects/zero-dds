@@ -121,7 +121,7 @@ impl TypeObject {
     /// `minimal_member_trailing_octet` selects the RTI Connext/CoreDX
     /// reading of XTypes 1.3 §7.3.4.5 (one trailing octet per minimal
     /// aggregated member) over the Cyclone/Fast DDS one. See
-    /// `docs/omg-xtypes-issues.md` §C2. `false` reproduces the historic
+    /// projector #10338 §C2. `false` reproduces the historic
     /// [`Self::to_bytes_le`] stream.
     ///
     /// # Errors

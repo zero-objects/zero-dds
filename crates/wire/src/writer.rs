@@ -1169,7 +1169,7 @@ pub struct Writer {
     /// the serialized minimal `TypeObject`, and two vendor camps write
     /// an aggregated member differently: Cyclone/Fast DDS/HDDS write the
     /// member's `DHEADER` body and stop; RTI Connext and CoreDX append
-    /// one octet inside that body. `docs/omg-xtypes-issues.md` §C2
+    /// one octet inside that body. projector #10338 §C2
     /// records the two byte strings. `false` is the Cyclone camp and
     /// the default; a peer talking to RTI/CoreDX sets it from
     /// `zerodds_ast_layout::Dialect`.
@@ -1354,7 +1354,7 @@ impl Writer {
     }
 
     /// Whether this writer appends the RTI/CoreDX minimal-member trailing
-    /// octet (XTypes 1.3 §7.3.4.5; `docs/omg-xtypes-issues.md` §C2).
+    /// octet (XTypes 1.3 §7.3.4.5; projector #10338 §C2).
     #[must_use]
     pub const fn minimal_member_trailing_octet(&self) -> bool {
         self.minimal_member_trailing_octet

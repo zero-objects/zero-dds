@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-coap-bridge` with `zerodds-ast-layout`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses (`src/daemon/representation.rs`, feature `daemon`):
 //! the `Encoding` and `Endianness` of each CDR form of spec §4.5 (XCDR2

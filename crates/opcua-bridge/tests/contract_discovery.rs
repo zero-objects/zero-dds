@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-opcua-bridge` with `zerodds-discovery`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-discovery`, only with its `daemon`
 //! feature (`src/dds_bridge.rs::resolve_discovered`): no path names the

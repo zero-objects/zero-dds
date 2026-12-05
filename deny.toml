@@ -37,7 +37,8 @@ yanked = "deny"
 #     action@v2, whose `arguments` input defaults to `--all-features`. The CLI
 #     flag overrides `[graph] all-features = false` below.
 # Consequence, measured on 0.19.4 (the CI pin) and 0.19.9 alike: the default
-# scan emits `warning[advisory-not-detected]` for the three opt-in entries.
+# scan emits `warning[advisory-not-detected]` for four opt-in entries
+# (RUSTSEC-2026-0387, -0441, -0543, -0620; 0.19.9).
 # That is a WARNING, not an error — it does not fail the run, and neither
 # version treats it as one. Do not delete an entry to silence the warning; it
 # is scoped, not stale. Whether the public scan should cover the opt-in
@@ -171,6 +172,24 @@ ignore = [
     # `zerodds-durability-service-bin/lakehouse` turns on; both are off by
     # default and neither crate is on crates.io (the system libduckdb).
     { id = "RUSTSEC-2026-0543", reason = "only under zerodds-durability-store-lakehouse/duckdb; chrono via arrow <- duckdb, the newest arrow still requires chrono" },
+    # RUSTSEC-2026-0620 (curve25519-dalek 4.1.3): the AVX-512 backend gives
+    # wrong results for a scalar multiplication on an attacker-chosen Edwards
+    # or Ristretto point; patched in 5.1.0. Not reachable here, for two
+    # reasons. (1) In 4.1.3 the AVX-512 code is compiled only under
+    # `cfg(nightly)` (src/backend/mod.rs, `all(curve25519_dalek_backend =
+    # "simd", nightly)`), which its build.rs sets only when the rustc channel
+    # is nightly; the workspace builds with stable 1.97.1
+    # (rust-toolchain.toml). (2) The only user is x25519-dalek, whose x-only
+    # Montgomery multiplication the advisory names as unaffected. The one
+    # nightly build is the non-gating branch-coverage step of the GitHub
+    # workflow, a test build. FEATURE: `zerodds-xrce/dtls`, which
+    # `zerodds-xrce-agent/dtls` turns on; not in a default build (`cargo tree
+    # --workspace -i curve25519-dalek` finds nothing). Chain: curve25519-dalek
+    # 4.1.3 <- x25519-dalek 2.0.1 <- webrtc-dtls 0.12.0 <- zerodds-xrce.
+    # webrtc-dtls 0.12.0 is the newest and requires x25519-dalek ^2, which
+    # requires curve25519-dalek ^4; x25519-dalek 3.0.0 is on 5.x. Goes away
+    # when webrtc-dtls moves to x25519-dalek 3.
+    { id = "RUSTSEC-2026-0620", reason = "only under zerodds-xrce/dtls; AVX-512 backend of curve25519-dalek 4.1.3 is nightly-only, x25519-dalek's x-only multiplication is unaffected, no webrtc-dtls on curve25519-dalek 5" },
 ]
 
 [licenses]

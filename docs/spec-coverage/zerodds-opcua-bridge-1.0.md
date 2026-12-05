@@ -117,7 +117,7 @@ SubscriberJob, set_security, dataset_metadata}`; `crates/opcua-bridge/src/daemon
 `crates/opcua-bridge/src/daemon/config.rs::tests::{opcuabridge_3_pubsub_security_parses_and_hex_decodes_the_keys, opcuabridge_4_3_pubsub_security_with_wrong_key_length_is_refused, opcuabridge_4_3_pubsub_security_odd_length_hex_is_refused, opcuabridge_4_3_pubsub_security_unknown_policy_is_refused, opcuabridge_4_3_no_security_key_leaves_it_none}`;
 `crates/opcua-bridge/tests/daemon_e2e.rs::{opcuabridge_1_dds_publish_reaches_an_in_tree_pubsub_subscriber, opcuabridge_1_external_pubsub_publisher_reaches_the_daemons_own_subscriber}`.
 
-**Status:** done — Publisher und Subscriber in beide Richtungen, die vier Schlüsselquellen (§4.3.1) und die Metadaten sind gebaut und geprüft. Nicht geprüft: RawData-Felder mit Arrays mehrerer Dimensionen (der RawData-Leser von `zerodds-opcua-pubsub` liest nur eine Dimension); Discovery-Ankündigungen sendet der Publisher nicht (OPEN-ITEMS 127).
+**Status:** done — Publisher und Subscriber in beide Richtungen, die vier Schlüsselquellen (§4.3.1) und die Metadaten sind gebaut und geprüft. Nicht geprüft: RawData-Felder mit Arrays mehrerer Dimensionen (der RawData-Leser von `zerodds-opcua-pubsub` liest nur eine Dimension); Discovery-Ankündigungen sendet der Publisher nicht (projector #5506).
 
 ### §4.3.1 SKS-Schlüsselrotation
 
@@ -128,7 +128,7 @@ SubscriberJob, set_security, dataset_metadata}`; `crates/opcua-bridge/src/daemon
 **Tests:** `crates/opcua-bridge/tests/daemon_e2e.rs::{opcuabridge_4_3_the_daemon_hands_out_the_keys_of_its_security_group, opcuabridge_4_3_a_daemon_pulls_the_keys_from_another_and_they_agree, opcuabridge_4_3_an_sks_pushes_the_keys_and_the_publisher_starts, opcuabridge_4_3_security_groups_and_their_folders_are_added_and_removed_at_run_time, opcuabridge_4_3_the_sks_pushes_the_keys_of_a_connected_group_to_its_push_target}`;
 `crates/opcua-server/src/address_space.rs::tests::uacs_5_12_2_a_method_adds_and_removes_nodes`.
 
-**Status:** done — Rotation, Holen, Annehmen, Verwaltung der Gruppen und Ordner und das Schieben an ein Ziel sind am laufenden Daemon geprüft, das Schieben zwischen zwei Daemons über einen SignAndEncrypt-Kanal. Die Rollen-Objekte nach OPC 10000-18 und `SessionlessInvoke` baut die eigene Spec nicht (OPEN-ITEMS 121). Nicht geprüft: ein SKS oder ein Ziel einer fremden Implementierung.
+**Status:** done — Rotation, Holen, Annehmen, Verwaltung der Gruppen und Ordner und das Schieben an ein Ziel sind am laufenden Daemon geprüft, das Schieben zwischen zwei Daemons über einen SignAndEncrypt-Kanal. Die Rollen-Objekte nach OPC 10000-18 und `SessionlessInvoke` baut die eigene Spec nicht (projector #5502). Nicht geprüft: ein SKS oder ein Ziel einer fremden Implementierung.
 
 ## §5 Topic-Mapping
 
@@ -187,7 +187,7 @@ materialize_instance_with_override, ensure_browse_path, apply_sample}`.
 `crates/opcua-bridge/tests/daemon_e2e.rs::{opcuabridge_5_3_structure_and_union_variables_carry_their_datatypes_and_whole_values, opcuabridge_6_2_a_write_keeps_the_members_it_does_not_name_and_a_structure_is_written_whole}`;
 `crates/opcua-server/src/address_space.rs::tests::uacs_5_8_3_2_the_server_object_names_the_namespaces`.
 
-**Status:** done — gegengeprüft mit dem Client von `asyncua` (FreeOpcUa) auf dem Linux-Testhost: er lädt die DataTypeDefinitions und liest und schreibt Strukturen mit Struktur-, Sequenz- und Enum-Membern, Unions, `@optional`-Member und Sequenzen von Sequenzen in beide Richtungen. Gemessen dort: `asyncua` liest die Inline-Matrix eines Arrays mehrerer Dimensionen (Part 6 1.05 §5.2.5) nicht und kennt ein OptionSet nur als Integer (OPEN-ITEMS 125). Der Fehler, dass ein Sample mit Union, abwesendem `@optional` oder mehrdimensionalem Array verworfen wurde, ist behoben.
+**Status:** done — gegengeprüft mit dem Client von `asyncua` (FreeOpcUa) auf dem Linux-Testhost: er lädt die DataTypeDefinitions und liest und schreibt Strukturen mit Struktur-, Sequenz- und Enum-Membern, Unions, `@optional`-Member und Sequenzen von Sequenzen in beide Richtungen. Gemessen dort: `asyncua` liest die Inline-Matrix eines Arrays mehrerer Dimensionen (Part 6 1.05 §5.2.5) nicht und kennt ein OptionSet nur als Integer (projector #5504). Der Fehler, dass ein Sample mit Union, abwesendem `@optional` oder mehrdimensionalem Array verworfen wurde, ist behoben.
 
 ### §5.3.1 Live-Wert für Array/Sequence von Struct/Union, bitset, fixed, float128
 
@@ -511,7 +511,7 @@ offenen Punkte.
 
 **Status:** n/a (informative) — Versionshistorie; die dort offenen Punkte
 (Rollen-Objekte nach OPC 10000-18, `SessionlessInvoke`) stehen in
-OPEN-ITEMS 121.
+projector #5502.
 
 ---
 

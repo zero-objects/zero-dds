@@ -21,7 +21,7 @@ workspace = true
 path = "src/lib.rs"
 
 # The crate tier runs the tests of this package once more with these
-# features (internal/release/rc8-test-suite.md, "Crate tier"): the secured opc.tcp session and the secured
+# features (projector #5601, "Crate tier"): the secured opc.tcp session and the secured
 # Part-14 UADP messages are opt-in.
 [package.metadata.crate-tier]
 feature-runs = ["crypto,pubsub-security"]
@@ -146,42 +146,42 @@ name = "zerodds-opcua-bridged"
 path = "src/bin/zerodds-opcua-bridged.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-types (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-types (projector #5601, "Crate
 # tier"): this crate reaches zerodds-types only with `daemon`.
 [[test]]
 name = "contract_types"
 path = "tests/contract_types.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-wire-codec (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-wire-codec (projector #5601, "Crate
 # tier"): this crate reaches zerodds-wire-codec only with `daemon`.
 [[test]]
 name = "contract_wire_codec"
 path = "tests/contract_wire_codec.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-discovery (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-discovery (projector #5601, "Crate
 # tier"): this crate reaches zerodds-discovery only with `daemon`.
 [[test]]
 name = "contract_discovery"
 path = "tests/contract_discovery.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-dcps (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-dcps (projector #5601, "Crate
 # tier"): this crate reaches zerodds-dcps only with `daemon`.
 [[test]]
 name = "contract_dcps"
 path = "tests/contract_dcps.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-idl-compose (internal/release/rc8-test-suite.md,
+# The contract with zerodds-idl-compose (projector #5601,
 # "Crate tier"): this crate reaches zerodds-idl-compose only with `daemon`.
 [[test]]
 name = "contract_idl_compose"
 path = "tests/contract_idl_compose.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-bridge-security (internal/release/rc8-test-suite.md,
+# The contract with zerodds-bridge-security (projector #5601,
 # "Crate tier"): this crate reaches zerodds-bridge-security only with `daemon`.
 [[test]]
 name = "contract_bridge_security"

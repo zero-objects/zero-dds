@@ -18,7 +18,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - `ZeroDDS.Tests` is an xUnit project: the checks of the former smoke program, sorted by B3
-  (`rc8-test-suite.md`), as ten tests named after their clause, each in the DDS domain
+  (projector #5601), as ten tests named after their clause, each in the DDS domain
   `tests/integration/with_domains.py` leases; the merge job `merge-cs` runs them by name against
   `libzerodds`. `build_cs_smoke.sh` and the nightly job `cs-smoke` are gone.
 

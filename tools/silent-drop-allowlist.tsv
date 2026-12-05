@@ -57,7 +57,7 @@
 1	clamp	crates/ast-layout/src/xcdr.rs	u8::try_from(holder.min(u32::from(key.encoding.max_alignment()))).unwrap_or(1);	the XCDR MAXALIGN cap, which is the encoding rule and not a clamp
 1	clamp	crates/ast/src/decimal.rs	let scale = self.scale.max(other.scale);	Decimal::add: the common scale of two operands; arithmetic, not data
 1	clamp	crates/ast/src/decimal.rs	let width = a.len().max(b.len()) + 1;	decimal::add_magnitudes: the width of a sum; arithmetic, not data
-1	clamp	crates/ast/src/edit.rs	let at = position.min(members.len());	OPEN: a rollback clamps the restore position and re-links only a Type parent, so an exception member is restored orphaned. internal/release/OPEN-ITEMS.md
+1	clamp	crates/ast/src/edit.rs	let at = position.min(members.len());	OPEN: a rollback clamps the restore position and re-links only a Type parent, so an exception member is restored orphaned. projector #5469
 1	clamp	crates/ast/src/model.rs	let at = index.min(cases.len());	XTypes 1.3 §7.5.2.7.6: an index past the last member makes the new member the last; nothing is dropped
 1	clamp	crates/ast/src/model.rs	let at = index.min(members.len());	XTypes 1.3 §7.5.2.7.6: an index past the last member makes the new member the last; nothing is dropped
 1	clamp	crates/ast/src/refs.rs	let base = slot.max(FACET_SLOT_BASE);	the XCDR MAXALIGN cap, which is the encoding rule and not a clamp
@@ -2740,7 +2740,7 @@
 2	partial_walk	crates/wire-probe/src/fill.rs	ast.cases_of(union)	reviewed against all_members_of; a per-kind list (enumerators, bits, cases) with no inheritance dimension in XTypes 1.3
 2	saturating	crates/ast-layout/src/xcdr.rs	next_id = member_id.saturating_add(1);	the AST DuplicateMemberId commit invariant rejects the collision; measured
 2	saturating	crates/ast/src/edit.rs	self.sequence = self.sequence.saturating_add(1);	a counter, a remaining-bytes length, or an offset the encoding bounds below u32::MAX
-2	saturating	crates/ast/src/query.rs	None => previous.map_or(0, |last| last.saturating_add(1)),	OPEN: auto-numbering saturates, giving two enumerators or bits one value; no invariant catches it on the edit-API path. internal/release/OPEN-ITEMS.md
+2	saturating	crates/ast/src/query.rs	None => previous.map_or(0, |last| last.saturating_add(1)),	OPEN: auto-numbering saturates, giving two enumerators or bits one value; no invariant catches it on the edit-API path. projector #5469
 2	saturating	crates/idl-cst/src/tree.rs	at = at.saturating_add(width);	span arithmetic over a source text already in memory: the sum of the green tree's token widths is that text's length, so the saturation is out of reach on any address space that held the file
 2	unwrap_or	crates/ast-layout/src/xcdr.rs	pid: u16::try_from(member_id).unwrap_or(u16::MAX),	needs_extended_pid switches to the 32-bit form first; measured, @id(70000) writes PID_EXTENDED
 2	unwrap_or	crates/idl-lower/src/cidl.rs	.unwrap_or(entry.span);	the span of a diagnostic: the part's own span, or the composition's when the part has none — a position, no value

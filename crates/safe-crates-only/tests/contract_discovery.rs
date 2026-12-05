@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `safe-crates-only` with `zerodds-discovery`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-discovery` (`src/lib.rs`, `Cargo.toml`):
 //! it re-exports the crate as `safe_crates_only::zerodds_discovery`,

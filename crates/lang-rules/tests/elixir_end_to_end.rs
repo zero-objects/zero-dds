@@ -1018,7 +1018,7 @@ fn the_generated_elixir_compiles(share: usize, shares: usize) {
 /// zerodds-xcdr2-elixir-1.0 §7.3.1: the generated Elixir of every source above
 /// compiles under `elixirc`.
 ///
-/// In 4 shares, each within the 25 s a test has (internal/release/rc8-test-suite.md,
+/// In 4 shares, each within the 25 s a test has (projector #5601,
 /// "Crate tier"): as one test it took 21.6 s with two tests side by side
 /// (pipeline 8711, job 228332). The language's weekly job and its merge job
 /// run them.
@@ -1086,7 +1086,7 @@ fn every_corpus_case_that_renders_also_compiles(share: usize, shares: usize) {
 
 /// The corpus in 16 shares of 26 or 27 cases, each share one Erlang VM
 /// (`elixir_compiles_together`), each within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier"); the shares together
+/// (projector #5601, "Crate tier"); the shares together
 /// are every case. Until the cases of a share went through one VM, the
 /// corpus was 128 shares in three jobs, an `elixirc` per case. `#[ignore]`:
 /// the crate tier has no toolchain for it.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-wireprobe-c-gen` with `zerodds-lang-rules`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-lang-rules` (`src/lib.rs`, `src/fill.rs`,
 //! `src/dump.rs`): `adapter::c::c_items` over `apply` with

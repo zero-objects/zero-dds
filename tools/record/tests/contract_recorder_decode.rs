@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-record` with `zerodds-recorder-decode`
-//! (internal/release/rc8-test-suite.md, "Crate tier"). What the tool uses
+//! (projector #5601, "Crate tier"). What the tool uses
 //! for `--decode`: `TypeBook` for `--type-file`, `parse_topic_type_map` for
 //! `--map`, `encoding_of` for the encoding a sample is in, `JsonSink` for
 //! `--out-json` with `to_hex` for the writer GUID, `SqliteSink` for

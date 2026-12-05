@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 //! What the type has to do before the wire can use it.
 //!
-//! The four properties `docs/float128-column.md` §5 names, in order: the
+//! The four properties projector #10384 §5 names, in order: the
 //! sixteen-byte round trip, exact conversion with the inexact cases
 //! reported, ordering including the NaN and signed-zero corners, and
 //! decimal that reads back.
@@ -98,7 +98,7 @@ fn every_pattern_round_trips_through_sixteen_bytes_in_both_orders() {
 fn one_and_a_half_is_the_pattern_the_vendors_write() {
     // Measured from GCC 14.2 `__float128` on Debian 13 x86-64 and from
     // RTI Connext 7.7's own serialiser, both in
-    // `docs/float128-column.md` §2.
+    // projector #10384 §2.
     let value = Float128::from_f64(1.5);
     assert_eq!(
         value.to_le_bytes(),

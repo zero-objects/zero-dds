@@ -766,7 +766,7 @@ fn xtypes_7_3_1_the_generated_go_compiles() {
 /// `#[ignore]`, because it is 378 invocations of a compiler and takes
 /// minutes. It is what proves the column rather than samples it, so it
 /// is run with `--include-ignored` on a host that has Go and its result
-/// is what `docs/language-columns-status.md` records.
+/// is what projector #10363 records.
 #[test]
 #[ignore = "378 `go build` invocations, 7.5 s on the Linux test host; runs in integration-codegen"]
 fn every_corpus_case_that_renders_also_compiles() {

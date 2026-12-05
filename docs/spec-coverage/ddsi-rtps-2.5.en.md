@@ -3,7 +3,7 @@
 **Source:** `internal/standards/cache/omg/ddsi-rtps-2.5.pdf` (206 pages, OMG formal/2022-04-01) —
 [OMG DDSI-RTPS 2.5](https://www.omg.org/spec/DDSI-RTPS/2.5/PDF)
 
-Item-by-item audit against the PDF following `internal/spec-coverage/PROCESS.md`.
+Item-by-item audit against the PDF following projector #5637.
 Page numbers are PDF pages (PDF page = printed page + 6). Every row of a
 normative table is an item of its own. `done` stands only where code and a
 test cover the requirement; a test citation names the test function as
@@ -14662,7 +14662,7 @@ the same unmodified IDL and writes the octets the Rust runtime writes
 `xtypes_7_6_3_3_4_a_get_types_reply_in_xcdr1_is_read_and_written_octet_for_octet`). The expected XCDR1 octets
 of the tests are derived from the clauses, not a vendor capture: no measured
 vendor sends this form. Measured (Linux test host,
-`internal/release/evidence/rc7-typelookup-encapsulation`, `e954fd7cfe8`), in
+projector #5620, `e954fd7cfe8`), in
 each direction with a type the peer does not know:
 
 | Vendor | sends | reads a CDR_LE request | reads a CDR_LE reply |

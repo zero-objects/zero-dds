@@ -107,7 +107,7 @@ Die Domain-ID wird beim Anlegen des Participants übergeben. Die Parameter der P
 1. **Vendor-Seite auf Standard-Wire bringen.** RTPS-Discovery statt proprietärer Discovery, UDPv4-Transport neben oder statt Shared Memory, Standard-Ports, gleiche Domain-ID. Vendor-spezifische Punkte stehen in den Kapiteln 3 bis 7.
 2. **Gemeinsame IDL festlegen.** Beide Seiten generieren aus derselben Datei. Extensibility ausdrücklich annotieren oder `--default-extensibility` passend setzen. Für Konstrukte, deren Wire-Form zwischen Vendoren abweicht, mit `zerodds-idlc generate --dialect <peer>` generieren oder sie meiden (Tabelle in [interop-and-dialects.md](interop-and-dialects.md), Abschnitt 6.3).
 3. **Konfiguration übertragen.** Die Vendor-Konfiguration in `zerodds.yaml` nachbilden (Tabellen je Vendor), QoS-Profile als DDS-XML beibehalten oder in Code übernehmen.
-4. **Einen lesenden ZeroDDS-Prozess dazustellen.** `zerodds-spy` (`tools/spy`) oder `zerodds-admin domain inspect <id>` / `discovery snapshot <id>` (`tools/admin/src/main.rs:7–11`) zeigen, ob Participants und Endpoints gefunden werden. Maßstab ist die Zahl dekodierter Samples, nicht der Match (`docs/interop-harnesses.md`, Abschnitt „The five stages of a live proof“).
+4. **Einen lesenden ZeroDDS-Prozess dazustellen.** `zerodds-spy` (`tools/spy`) oder `zerodds-admin domain inspect <id>` / `discovery snapshot <id>` (`tools/admin/src/main.rs:7–11`) zeigen, ob Participants und Endpoints gefunden werden. Maßstab ist die Zahl dekodierter Samples, nicht der Match (projector #10376, Abschnitt „The five stages of a live proof“).
 5. **Einen Subscriber ersetzen**, danach einen Publisher, jeweils mit gleicher Topic- und Typbezeichnung und gleicher QoS. `wire.data_representation_offer` an die Reader der Gegenseite anpassen.
 6. **Prozess für Prozess umstellen.** Nach jedem Schritt beide Richtungen prüfen.
 7. **Vendor-Installation entfernen**, wenn kein Vendor-Prozess mehr läuft. Vendor-spezifische Einstellungen in `zerodds.yaml` (z. B. `wire.data_representation_offer: [XCDR2]` nur für einen bestimmten Peer) danach zurücknehmen.
@@ -161,13 +161,13 @@ Die Cyclone-Schlüssel links stammen aus `tests/interop/cyclonedds.xml` bzw. der
 
 ### 3.5 Mischbetrieb
 
-- Standard-Discovery ohne Zusatzkonfiguration; Beleg `crates/discovery/tests/cyclone_live_sedp.rs`, `crates/dcps/tests/cyclone_live_wlp.rs`, CI-Gate `tests/interop/ci/` mit Cyclone und Fast DDS (`docs/interop-harnesses.md`, Tabelle „What each harness covers today“).
+- Standard-Discovery ohne Zusatzkonfiguration; Beleg `crates/discovery/tests/cyclone_live_sedp.rs`, `crates/dcps/tests/cyclone_live_wlp.rs`, CI-Gate `tests/interop/ci/` mit Cyclone und Fast DDS (projector #10376, Tabelle „What each harness covers today“).
 - Ein Cyclone-Reader, der nur XCDR2 annimmt (`shape_main -x 2`), matcht den ZeroDDS-Standard-Writer nicht; Fall `N1` in `tools/dcps-shapes-interop.sh:249–255`. Abhilfe `wire.data_representation_offer: [XCDR2]`.
-- Cyclone sendet `PID_KEY_HASH` nur an Reader, die `0x801c` annoncieren (`docs/peer-defects.md`), liest diesen herstellerspezifischen PID aber nur von Eclipse- und ADLINK-Participants (`ddsi_plist.c`, 11.0.x). Von ZeroDDS (Vendor 01.240) nimmt Cyclone ihn nicht an; gemessen gegen Cyclone 11.0.1: 0 von 167 DATA mit `PID_KEY_HASH` (`docs/peer-defects.md`). ZeroDDS sendet `0x801c` nicht; fehlt `PID_KEY_HASH`, berechnet der Reader den KeyHash aus seinem Typ (`crates/dcps/src/runtime.rs:25692`).
+- Cyclone sendet `PID_KEY_HASH` nur an Reader, die `0x801c` annoncieren (projector #10355), liest diesen herstellerspezifischen PID aber nur von Eclipse- und ADLINK-Participants (`ddsi_plist.c`, 11.0.x). Von ZeroDDS (Vendor 01.240) nimmt Cyclone ihn nicht an; gemessen gegen Cyclone 11.0.1: 0 von 167 DATA mit `PID_KEY_HASH` (projector #10355). ZeroDDS sendet `0x801c` nicht; fehlt `PID_KEY_HASH`, berechnet der Reader den KeyHash aus seinem Typ (`crates/dcps/src/runtime.rs:25692`).
 
 ### 3.6 Unterschiede und Grenzen
 
-- `wstring`-Code-Units bleiben bei Cyclone in Host-Byte-Reihenfolge; negative Union-Labels unter 32 Bit wählen keinen Zweig (`docs/peer-defects.md`, zwei Cyclone-Abschnitte). ZeroDDS-Anwendungscode folgt standardmäßig der Spezifikation; `zerodds-idlc generate --dialect cyclone` erzeugt Cyclones Form, eine Laufzeit-Einstellung dafür gibt es nicht ([interop-and-dialects.md](interop-and-dialects.md), 6.3).
+- `wstring`-Code-Units bleiben bei Cyclone in Host-Byte-Reihenfolge; negative Union-Labels unter 32 Bit wählen keinen Zweig (projector #10355, zwei Cyclone-Abschnitte). ZeroDDS-Anwendungscode folgt standardmäßig der Spezifikation; `zerodds-idlc generate --dialect cyclone` erzeugt Cyclones Form, eine Laufzeit-Einstellung dafür gibt es nicht ([interop-and-dialects.md](interop-and-dialects.md), 6.3).
 - `xtypes.key_member_bounds`: Cyclone 11.0.1 verweigert 3 von 4 OMG-`struct_key_*`-Paaren, wie der ZeroDDS-Standard `enforced` (`crates/types/src/assignability.rs:207–227`).
 
 ## 4 Eclipse OpenSplice
@@ -243,7 +243,7 @@ RTI legt Discovery- und Transporteinstellungen in `<participant_qos>` ab. Zuordn
 
 ### 5.5 Mischbetrieb
 
-- Belegt über `tools/dcps-shapes-interop.sh` (Fälle E, F: klassischer `@final`-ShapeType gegen `ShapeType_publisher/subscriber`) und `zerodds-examples/cross-vendor-shapes/` (laut `docs/interop-harnesses.md`, Tabelle „What each harness covers today“). RTI ist nicht Teil des CI-Gates `tests/interop/ci/`.
+- Belegt über `tools/dcps-shapes-interop.sh` (Fälle E, F: klassischer `@final`-ShapeType gegen `ShapeType_publisher/subscriber`) und `zerodds-examples/cross-vendor-shapes/` (laut projector #10376, Tabelle „What each harness covers today“). RTI ist nicht Teil des CI-Gates `tests/interop/ci/`.
 - RTI bevorzugt auf demselben Host Shared Memory; ohne `transport_builtin` = `UDPv4` sieht ein fremder Stack den Participant, matcht und empfängt null Samples (Kommentar in `tests/interop/ci/rti/USER_QOS_PROFILES.xml`).
 - Der RTI-DataReader nimmt standardmäßig nur XCDR1 an (gleicher Kommentar). Der ZeroDDS-Standard `XCDR1` passt; ein ZeroDDS-Writer mit `[XCDR2]` braucht auf RTI-Seite `XCDR2_DATA_REPRESENTATION` im Reader.
 - GROUP-kohärente Sets ZeroDDS → Connext 7.7.0: `Test_CoherentSets_21` besteht, `_12` nicht (je 3 Läufe).

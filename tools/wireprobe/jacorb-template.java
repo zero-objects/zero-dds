@@ -30,7 +30,7 @@
 // byte` is zero-filled by JLS 4.12.5. Neither argument is load-bearing:
 // JacORB zeroes the gap itself in `CDROutputStream.check(int, int)`,
 // which every aligned primitive calls, so the fill would be `00` out of
-// a warm pool as well. `docs/peer-defects.md` carries the line. Across
+// a warm pool as well. projector #10355 carries the line. Across
 // the whole corpus the record holds `00` at every JacORB fill position
 // and both halves of every annotated/unannotated twin pair agree, which
 // is the same thing measured from the outside.

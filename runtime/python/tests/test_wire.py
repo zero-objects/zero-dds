@@ -227,7 +227,7 @@ class Floats(unittest.TestCase):
         # This used to assert eight bytes of double and eight zeros,
         # which was the right length and the wrong value. The pattern for
         # 1.5 was measured from GCC's `__float128` and from RTI Connext
-        # 7.7's own serialiser; `docs/float128-column.md` §2 has the runs.
+        # 7.7's own serialiser; projector #10384 §2 has the runs.
         writer = Writer(Endianness.LITTLE, 4)
         writer.write_f128(Float128.from_float(1.5))
         self.assertEqual(writer.finish().hex(), "0000000000000000000000000080ff3f")
@@ -1490,7 +1490,7 @@ class OperationsNoCorpusCaseReaches(unittest.TestCase):
     """The five operations the generated code reaches only in a dialect or
     with a member no corpus case carries: `write_pid_extended`,
     `write_union_overlay`, `reader_clear_discard`, `reader_save` and
-    `reader_restore` (internal/release/OPEN-ITEMS.md). Every runtime checks
+    `reader_restore`. Every runtime checks
     the same four vectors, each against an oracle outside this code."""
 
     def test_write_pid_extended_writes_cyclones_recorded_parameter(self) -> None:

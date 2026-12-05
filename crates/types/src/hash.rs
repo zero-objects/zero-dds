@@ -56,7 +56,7 @@ pub fn compute_minimal_hash(t: &MinimalTypeObject) -> Result<EquivalenceHash, Wi
 
 /// Like [`compute_minimal_hash`], choosing the minimal-`TypeObject`
 /// vendor camp. `minimal_member_trailing_octet` selects the RTI/CoreDX
-/// reading (`docs/omg-xtypes-issues.md` §C2); `false` is the default
+/// reading (projector #10338 §C2); `false` is the default
 /// Cyclone/Fast DDS camp.
 ///
 /// # Errors
@@ -90,7 +90,7 @@ pub fn minimal_hash_input(t: &MinimalTypeObject) -> Result<alloc::vec::Vec<u8>, 
 }
 
 /// Like [`minimal_hash_input`], choosing the minimal-`TypeObject`
-/// vendor camp (`docs/omg-xtypes-issues.md` §C2).
+/// vendor camp (projector #10338 §C2).
 ///
 /// # Errors
 /// `WireError`.
@@ -136,7 +136,7 @@ pub fn minimal_serialized_size(t: &MinimalTypeObject) -> Result<u32, WireError> 
 }
 
 /// Like [`minimal_serialized_size`], in the minimal-`TypeObject` vendor
-/// camp the hash is taken in (`docs/omg-xtypes-issues.md` §C2): one
+/// camp the hash is taken in (projector #10338 §C2): one
 /// serialization for both.
 ///
 /// # Errors

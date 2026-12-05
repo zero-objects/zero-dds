@@ -81,7 +81,7 @@
 //! one: passed through, `@default(9)` on a scalar member makes
 //! `rosidl_generator_c` 3.1.6 abort inside `msg__functions.c.em` with
 //! `TypeError: 'int' object is not subscriptable`. That is recorded in
-//! `docs/ros-column.md`; it is not the reason the annotation is
+//! projector #10348; it is not the reason the annotation is
 //! dropped, and the annotation would be dropped without it.
 //!
 //! Everything else is refused rather than dropped.

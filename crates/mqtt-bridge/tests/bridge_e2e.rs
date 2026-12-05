@@ -1102,7 +1102,7 @@ fn mqttbridge_4_1_a_restarted_daemon_resends_what_the_broker_did_not_acknowledge
     // follow it.
     let pid = again.packet_id.unwrap().to_be_bytes();
     // The file's octets on a timeout: the test once ran into its 10 s here
-    // with 63 others beside it (OPEN-ITEMS 77).
+    // with 63 others beside it.
     let deadline = Instant::now() + TO;
     loop {
         let bytes = std::fs::read(&file).unwrap_or_default();

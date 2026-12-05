@@ -37,7 +37,7 @@
 //! runner 8 starts Docker containers in colima's VM, where the volume lies
 //! as well, not on the job's machine; no runner has Podman. So they are
 //! manual tests on the Linux test host (`ci/manual-tests.tsv`, decision 11
-//! of `internal/release/rc8-test-suite.md`):
+//! of projector #5601):
 //! ```bash
 //! cargo test -p zerodds-isolation-smoke --test container_volume -- --ignored
 //! ```

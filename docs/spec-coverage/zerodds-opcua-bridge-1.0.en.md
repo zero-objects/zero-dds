@@ -118,7 +118,7 @@ SubscriberJob, set_security, dataset_metadata}`; `crates/opcua-bridge/src/daemon
 `crates/opcua-bridge/src/daemon/config.rs::tests::{opcuabridge_3_pubsub_security_parses_and_hex_decodes_the_keys, opcuabridge_4_3_pubsub_security_with_wrong_key_length_is_refused, opcuabridge_4_3_pubsub_security_odd_length_hex_is_refused, opcuabridge_4_3_pubsub_security_unknown_policy_is_refused, opcuabridge_4_3_no_security_key_leaves_it_none}`;
 `crates/opcua-bridge/tests/daemon_e2e.rs::{opcuabridge_1_dds_publish_reaches_an_in_tree_pubsub_subscriber, opcuabridge_1_external_pubsub_publisher_reaches_the_daemons_own_subscriber}`.
 
-**Status:** done — publisher and subscriber in both directions, the four key sources (§4.3.1) and the metadata are built and checked. Not checked: RawData fields with arrays of several dimensions (the RawData reader of `zerodds-opcua-pubsub` reads one dimension); the publisher sends no discovery announcements (OPEN-ITEMS 127).
+**Status:** done — publisher and subscriber in both directions, the four key sources (§4.3.1) and the metadata are built and checked. Not checked: RawData fields with arrays of several dimensions (the RawData reader of `zerodds-opcua-pubsub` reads one dimension); the publisher sends no discovery announcements (projector #5506).
 
 ### §4.3.1 SKS key rotation
 
@@ -129,7 +129,7 @@ SubscriberJob, set_security, dataset_metadata}`; `crates/opcua-bridge/src/daemon
 **Tests:** `crates/opcua-bridge/tests/daemon_e2e.rs::{opcuabridge_4_3_the_daemon_hands_out_the_keys_of_its_security_group, opcuabridge_4_3_a_daemon_pulls_the_keys_from_another_and_they_agree, opcuabridge_4_3_an_sks_pushes_the_keys_and_the_publisher_starts, opcuabridge_4_3_security_groups_and_their_folders_are_added_and_removed_at_run_time, opcuabridge_4_3_the_sks_pushes_the_keys_of_a_connected_group_to_its_push_target}`;
 `crates/opcua-server/src/address_space.rs::tests::uacs_5_12_2_a_method_adds_and_removes_nodes`.
 
-**Status:** done — rotation, pulling, taking pushed keys, managing groups and folders and pushing to a target are checked on the running daemon, the push between two daemons over a SignAndEncrypt channel. The role Objects of OPC 10000-18 and `SessionlessInvoke` are not built by the own spec (OPEN-ITEMS 121). Not checked: an SKS or a target of another implementation.
+**Status:** done — rotation, pulling, taking pushed keys, managing groups and folders and pushing to a target are checked on the running daemon, the push between two daemons over a SignAndEncrypt channel. The role Objects of OPC 10000-18 and `SessionlessInvoke` are not built by the own spec (projector #5502). Not checked: an SKS or a target of another implementation.
 
 ## §5 Topic mapping
 
@@ -188,7 +188,7 @@ materialize_instance_with_override, ensure_browse_path, apply_sample}`.
 `crates/opcua-bridge/tests/daemon_e2e.rs::{opcuabridge_5_3_structure_and_union_variables_carry_their_datatypes_and_whole_values, opcuabridge_6_2_a_write_keeps_the_members_it_does_not_name_and_a_structure_is_written_whole}`;
 `crates/opcua-server/src/address_space.rs::tests::uacs_5_8_3_2_the_server_object_names_the_namespaces`.
 
-**Status:** done — cross-checked with the client of `asyncua` (FreeOpcUa) on the Linux test host: it loads the DataTypeDefinitions and reads and writes structures with structure, sequence and enumeration members, unions, `@optional` members and sequences of sequences in both directions. Measured there: `asyncua` does not read the inline matrix of an array of several dimensions (Part 6 1.05 §5.2.5) and knows an OptionSet only as an integer (OPEN-ITEMS 125). The fault that a sample with a union, an absent `@optional` member or an array of several dimensions was refused is fixed.
+**Status:** done — cross-checked with the client of `asyncua` (FreeOpcUa) on the Linux test host: it loads the DataTypeDefinitions and reads and writes structures with structure, sequence and enumeration members, unions, `@optional` members and sequences of sequences in both directions. Measured there: `asyncua` does not read the inline matrix of an array of several dimensions (Part 6 1.05 §5.2.5) and knows an OptionSet only as an integer (projector #5504). The fault that a sample with a union, an absent `@optional` member or an array of several dimensions was refused is fixed.
 
 ### §5.3.1 Live value for array/sequence of struct/union, bitset, fixed, float128
 
@@ -511,7 +511,7 @@ items.
 
 **Status:** n/a (informative) — version history; the items it lists as
 open (the role Objects of OPC 10000-18, `SessionlessInvoke`) are in
-OPEN-ITEMS 121.
+projector #5502.
 
 ---
 

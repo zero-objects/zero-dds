@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-omg-shape-main` with `zerodds-build`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this tool uses of `zerodds-build`: its build script compiles
 //! `interop/shapes/omg-dds-rtps.idl` with `Config::new()`, the include

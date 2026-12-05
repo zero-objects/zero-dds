@@ -78,6 +78,7 @@ reader:
 
 dcps:
   presentation_instance_coherence: per_instance  # ZERODDS_PRESENTATION_INSTANCE_COHERENCE; per_instance | none
+  endpoint_qos_from_topic: false     # ZERODDS_ENDPOINT_QOS_FROM_TOPIC; true: *_QOS_DEFAULT takes the Topic QoS
 
 writer:
   nack_response_delay_ms: 200        # ZERODDS_NACK_RESPONSE_DELAY_MS; >= 0, the spec value; 0 answers on the next tick
@@ -188,6 +189,7 @@ xtypes:
   key_must_understand: flagged       # ZERODDS_KEY_MUST_UNDERSTAND; flagged | implied
   type_consistency_absent: disallow  # ZERODDS_TYPE_CONSISTENCY_ABSENT; disallow | allow
   annotation_parameter_order: member-index  # ZERODDS_ANNOTATION_PARAMETER_ORDER; member-index | name
+  beta: false                        # ZERODDS_XTYPES_BETA; true: XTypes 1.4 Beta 1, a writer offers XCDR2 by default
 
 # durability:
 #   dir: /var/lib/zerodds/durability  # ZERODDS_DURABILITY_DIR; default

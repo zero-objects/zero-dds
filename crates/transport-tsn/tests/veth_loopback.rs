@@ -16,7 +16,7 @@
 //! Needs root (CAP_NET_RAW + CAP_NET_ADMIN), hence `#[ignore]`: skipped on
 //! normal `cargo test`. No CI runner grants either, so it is a manual test
 //! on the Linux test host as root (`ci/manual-tests.tsv`,
-//! internal/release/rc8-test-suite.md decision 11). Runs only with
+//! projector #5604 decision 11). Runs only with
 //! `--features live` on Linux.
 
 #![cfg(all(feature = "live", target_os = "linux"))]

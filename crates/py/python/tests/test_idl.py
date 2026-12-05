@@ -9,7 +9,7 @@ path C#/Java's tests take through their generated TypeSupport companions.
 Each test holds the generated codec to octets derived from DDS-XTypes 1.3
 §7.4 (or to a refusal the specification asks for), not to its own decoder:
 a round trip through the codec's own encoder and decoder shows that the two
-agree, not that either is right (internal/release/rc8-test-suite.md, B3).
+agree, not that either is right (projector #5601, B3).
 """
 
 import struct

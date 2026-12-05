@@ -55,7 +55,7 @@
 //! here too and not a pass.
 //!
 //! The octets are a vendor's, from `tests/interop-corpus/expected-bytes.tsv`
-//! (decision 3 of `internal/release/rc8-test-suite.md`), read under that
+//! (decision 3 of projector #5604), read under that
 //! vendor's dialect: Cyclone's for the two sequences, Fast DDS's for the
 //! map. No column of this project is read. One test per case, each under
 //! the 25 s of a test with `kotlinc`; they run in the Kotlin codegen jobs

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-opcua-server` with `zerodds-opcua-uacp`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-opcua-uacp`: `connection::{HelloMessage,
 //! AcknowledgeMessage, MessageHeader, MessageType}` for the connection

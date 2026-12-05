@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# The speed pillar's steps on the speed host (rc8-test-suite.md "Speed",
+# The speed pillar's steps on the speed host (projector #5602 "Speed",
 # decision 5). The CI jobs of ci/jobs/speed-pillar.yml (speed-*)
 # reserve the host through the board (tests/perf/speed/board.py) and start
 # one step each with the board's `run`; every step stays within the 5-minute
@@ -98,7 +98,7 @@ measure)
     ;;
 build-reference)
     # The gate compares with the release in the same window instead of
-    # stored numbers (OPEN-ITEMS 41: runs of one binary spread by up to
+    # stored numbers (runs of one binary spread by up to
     # 31 % on the speed host). Side A is the tag's library with this tree's
     # harness, so the two sides differ by the library only (as build.sh
     # does for the RC7 rows of speed.py). The tag's own rust-toolchain.toml

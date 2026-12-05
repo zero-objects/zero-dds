@@ -13,7 +13,7 @@
 //! consumes — true cross-vendor same-host zero-copy.
 //!
 //! Wire facts (reverse-engineered + live-verified, see
-//! `docs/interop/cyclone-iceoryx-shm-ground-truth.md`):
+//! projector #5626):
 //! * iceoryx ServiceDescription `{ "DDS_CYCLONE", <type-name>, ".<topic>" }`;
 //! * each chunk's iceoryx user-header is a [`DdsPsmxMetadata`], the user payload
 //!   the sample (raw native struct for a self-contained type — `RAW_DATA`).

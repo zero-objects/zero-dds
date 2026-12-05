@@ -3,7 +3,7 @@
 **Source:** `internal/standards/cache/omg/dds-dcps-1.4.pdf` (180 pages, OMG formal/2015-04-10) —
 [OMG DDS 1.4](https://www.omg.org/spec/DDS/1.4/)
 
-Item-by-item audit against the PDF following `internal/spec-coverage/PROCESS.md`.
+Item-by-item audit against the PDF following projector #5637.
 Page numbers are PDF pages (PDF page = printed page + 12). Every operation,
 every return-code and precondition rule, every QoS field, every status field
 and every field of a built-in topic is an item of its own. `done` stands only
@@ -8019,7 +8019,7 @@ calling delete_contained_entities".
 **Tests:** `crates/dcps/tests/entity_deletion.rs::dcps_2_2_2_4_1_6_delete_datawriter_disposes_and_unregisters_its_instances`
 
 **Status:** done — `Test_FinalInstanceState_2` of the OMG suite is
-specification-conformant with this behaviour (`internal/release/rc7-omg-findings.md`).
+specification-conformant with this behaviour (projector #5613).
 
 ### §2.2.3.22 READER_DATA_LIFECYCLE — fields
 

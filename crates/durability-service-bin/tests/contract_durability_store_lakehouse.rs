@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-durability-service-bin` with
-//! `zerodds-durability-store-lakehouse` (internal/release/rc8-test-suite.md,
+//! `zerodds-durability-store-lakehouse` (projector #5601,
 //! "Crate tier"), with the daemon's feature `lakehouse`. What the daemon
 //! uses (`build_store` in `src/main.rs`): `LakehouseStore::open(path,
 //! contract)` for `store: lakehouse` with a `path`, `open_in_memory(contract)`

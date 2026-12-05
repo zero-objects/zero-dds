@@ -27,7 +27,7 @@ public final class TypeLookupService {
      * data representation of these endpoints encoding version 2 (OMG issue
      * DDSXTY14-29). It is also the form Cyclone DDS, OpenDDS and RTI Connext
      * write and the only one they read (measured,
-     * internal/release/evidence/rc7-typelookup-encapsulation). {@link #XCDR1}
+     * projector #5620). {@link #XCDR1}
      * (CDR_LE {0x00,0x01}) is the reading of DDS-XTypes 1.3, which names no
      * representation for these endpoints (§7.6.3.1.1, Table 60), and of
      * DDSI-RTPS 2.5 §10.4 Table 10.2. A received sample is read in the

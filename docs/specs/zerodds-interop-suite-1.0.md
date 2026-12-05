@@ -88,7 +88,7 @@ a gap that shows up as a missing file rather than as nothing at all.
   issues #41 and #42
 - `fixed<P,S>`
 - `long double`, which is IEEE binary128 in every column — see
-  `docs/float128-column.md` for the four vendor measurements that settled
+  projector #10384 for the four vendor measurements that settled
   the representation and the crate that carries it
 
 Each file is annotated with the extensibility under test, and the
@@ -143,7 +143,7 @@ go through the code generator, which is what a user gets.
 
 The ten columns not in the table — Ada, D, Go, Julia, Lua, Nim, OCaml,
 Swift, TypeScript and Zig — have the same five pieces;
-`docs/language-columns-status.md` carries what each column reaches.
+projector #10363 carries what each column reaches.
 
 The C column's pieces are `runtime/c`,
 `crates/lang-rules/src/adapter/c.rs`,
@@ -249,7 +249,7 @@ probe's default and therefore applies to every run rather than to a
 separate check. gcc raised no warning clang did not, anywhere.
 
 Ten places the two implementations parted are written up in
-`docs/c-column.md`, five of which would have changed a value or a byte:
+projector #10370, five of which would have changed a value or a byte:
 two defects in the C column the corpus caught, one per direction; two in
 `runtime/c`'s reader that no caller had ever reached; two hazards found
 before any byte was wrong; one defect in the Rust probe's own
@@ -364,7 +364,7 @@ comparison that means something is A's bytes into B and B's values
 against what went into A.
 
 **Write the disagreements down, including the ones that were your
-fault.** `docs/python-column.md` and `docs/c-column.md` are the format:
+fault.** projector #10382 and projector #10370 are the format:
 what was built, what it reaches as a count, and every place the two
 implementations parted with the clause that settles it.
 
@@ -384,7 +384,7 @@ byte orders:
 
 Four places where the two implementations part, one of them a defect in
 the Rust reader and one an ambiguity in the wire format itself, are
-written up in `docs/python-column.md`. The gate is
+written up in projector #10382. The gate is
 `cargo test -p zerodds-lang-python`.
 
 The read direction is measured in the column's matrix driver: every
@@ -480,7 +480,7 @@ divergence until someone read `c3a4` back out of the bytes. The
 **generated source** went to `/dev/null` with the probe's `mktemp -d`.
 
 That third thing is the answer to a question the ledger cannot hold:
-what does each toolchain make of the same IDL. `docs/structural-review.md`
+what does each toolchain make of the same IDL. projector #10392
 had to reconstruct it by hand, which is how it found that five columns
 flatten an inherited struct where HDDS nests it, and that two columns
 discarded the IDL spelling of a member a keyword had moved — which

@@ -260,7 +260,7 @@ bitmask Flags { A, B };
 ///   `CommonBitfield.position`. The clause number this line used to
 ///   carry, §7.3.4.6, is "Classification of TypeIdentifiers" and does
 ///   not support it; there is no clause that does, which is the whole
-///   subject of `docs/refused-constructs.md`, "bitset";
+///   subject of projector #10360, "bitset";
 /// - the anchor's width is the layout planner's, here two bytes for
 ///   fifteen declared bits.
 ///
@@ -322,7 +322,7 @@ bitset B { bitfield<3> low; bitfield<12> high; };
 /// over the whole chain.
 ///
 /// XTypes has no serialisation rule for a bitset at all — established by
-/// exhaustion in `docs/refused-constructs.md` — so the only oracle is
+/// exhaustion in projector #10360 — so the only oracle is
 /// eProsima Fast DDS, the one implementation whose IDL front end parses
 /// `bitset Derived : Base`. Measured on 2026-08-09:
 /// `bitset Base { bitfield<3> low; }; bitset Derived : Base
@@ -711,7 +711,7 @@ bitset Wide { bitfield<12> a; bitfield<12> b; };
 /// measured 2026-08-10. Neither stream is malformed and neither reader
 /// can detect the other's shape, which is why this is OMG issue
 /// **DDSXTY14-72** and not a vendor defect —
-/// `docs/omg-xtypes-issues.md` §A1.
+/// projector #10337 §A1.
 #[test]
 fn xtypes_7_4_3_5_3_each_reading_of_a_delimited_maps_length_is_the_bytes_of_one_implementation() {
     let idl = "\

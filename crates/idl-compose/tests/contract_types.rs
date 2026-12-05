@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-idl-compose` with `zerodds-types`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-types` (`src/lib.rs`, `compose_source_with`
 //! and `compose_all`): `resolve::TypeRegistry::new` and

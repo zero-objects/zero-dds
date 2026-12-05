@@ -105,7 +105,7 @@ Stellen, an denen die Spezifikation sich selbst widerspricht: dort ist
 die Frage nicht, ob der Baum falsch ist, sondern welchem der beiden
 Sätze er folgt, und das ist eine Entscheidung und keine Reparatur. Sie
 stehen als **B7**, **B8** und **B9** in
-[`docs/omg-xtypes-issues.md`](../omg-xtypes-issues.md), im Format des
+projector #10338, im Format des
 OMG-Issue-Formulars.
 
 Die Probenzahl ist von 199 auf **201** gestiegen: zwei Fälle sind
@@ -257,7 +257,7 @@ enumerated types"); er stand auf `||`, was eine Seite allein über die
 Namen der anderen entscheiden ließ. Damit wird ein Bit eines
 Flag-Wortes geschrieben, das Annex B `// Unused` nennt — die
 Extensibility-Bits desselben Wortes werden weiterhin **nicht**
-geschrieben, siehe B.8/B.9 und `omg-xtypes-issues.md` §B8. Test:
+geschrieben, siehe B.8/B.9 und projector #10338 §B8. Test:
 `crates/types/tests/table19_key_members.rs::xtypes_7_2_4_4_7_ignore_literal_names_needs_the_annotation_on_both_types`.
 
 ### A.6 Tabelle 18 stellt keine Bedingung an die Bitmask-Flags, der Baum schon
@@ -320,7 +320,7 @@ Gegenteil.
 **Probe:** `enc-xcdr-appendable`
 
 **Offen, und nicht als Lücke im Baum.** Der Widerspruch steht als
-**B7** in [`docs/omg-xtypes-issues.md`](../omg-xtypes-issues.md). Die
+**B7** in projector #10338. Die
 Ablehnung bleibt, wie sie ist: sie zu ändern hieße, eine der beiden
 Tabellen zu wählen, und das Wählen ist Sache der RTF.
 
@@ -498,7 +498,7 @@ Siehe E.3.
 **Proben:** `as-enum-ext`, `as-enum-final`
 
 **Offen, und nicht als Lücke im Baum.** Der Widerspruch steht als
-**B8** in [`docs/omg-xtypes-issues.md`](../omg-xtypes-issues.md). Eine
+**B8** in projector #10338. Eine
 Hälfte davon ist inzwischen entschieden und dort benannt: das eine Bit,
 das §7.3.1.2.1.11 für `@ignore_literal_names` braucht, wird geschrieben
 (A.5); die Extensibility-Bits werden es nicht.
@@ -608,12 +608,12 @@ Oktett.
 **Probe:** `ti-annotation-hash`
 
 **Offen, und nicht als Lücke im Baum.** Der Widerspruch steht als
-**B9** in [`docs/omg-xtypes-issues.md`](../omg-xtypes-issues.md). Das
+**B9** in projector #10338. Das
 Verhalten hat sich trotzdem geändert, und zum Besseren: mit der Rahmung
 des `default:`-Arms (C.3) wird `50` samt vierzehn Hash-Oktetten
 **abgewiesen** statt stillschweigend auf ein Oktett verkürzt. Der Baum
 folgt damit Annex B, laut. Welcher der beiden Sätze der richtige ist,
-entscheidet die Seite in `omg-xtypes-issues.md` nicht — sie meldet ihn.
+entscheidet die Seite in projector #10337 nicht — sie meldet ihn.
 
 ### C.5 Die SCC-Form der Spezifikation kommt verkürzt zurück
 
@@ -717,7 +717,7 @@ damit sie unterscheidbar bleiben.
 `crates/types/src/from_ast.rs` setzt `UnionDiscriminatorFlag::
 IS_MUST_UNDERSTAND` unbedingt und begründet das an Ort und Stelle mit
 §7.2.2.4.4.4.6 („shall always be true") und mit
-`docs/omg-xtypes-issues.md` §B2, wo festgehalten ist, dass keine
+projector #10337 §B2, wo festgehalten ist, dass keine
 Implementierung dieses Bit setzt. Das ist eine bewusste Abweichung vom
 gemessenen Vendor-Verhalten zugunsten des Spec-Textes.
 
@@ -741,7 +741,7 @@ die Extensibility-Position von `TypeFlag` in das Wort und `IS_DEFAULT`
 Fast DDS schreibt beides nicht. RTI hasht eine empfangene Aufzählung aus
 der eigenen Darstellung neu, ohne die Bits fand es das Objekt unter dem
 angekündigten Hash nicht. Der Baum schreibt die Bits wie die drei
-Vendoren; `docs/omg-xtypes-issues.md` §B8 hält den Widerspruch und die
+Vendoren; projector #10338 §B8 hält den Widerspruch und die
 Messung.
 
 ---
@@ -764,7 +764,7 @@ Messung.
   Einzeltabelle der Spezifikation und die Achse, auf der
   `tools/byte-gate` und `tools/wire-oracle` messen — sie hätte diese
   Erhebung verdoppelt. Der Zusammenhang steht in
-  `docs/spec-coverage/`-Positivseiten und in `docs/omg-xtypes-issues.md`.
+  `docs/spec-coverage/`-Positivseiten und in projector #10337.
 - **Das Dynamic Language Binding (§7.5.2) ist ungeprüft.** Tabellen 48
   bis 58 beschreiben 11 Interfaces mit ihren Operationen; gemessen ist
   hier nur, dass ein `CompleteTypeObject` zu einem Modell wird
@@ -867,7 +867,7 @@ nicht ein Tag für CORBA.
 sich selbst widerspricht, ist die Frage nicht, ob der Baum falsch ist,
 sondern welcher der beiden Sätze er befolgt. Drei Befunde hier sind von
 dieser Art (A.8, B.8/B.9, C.4), und jeder von ihnen wäre als „Lücke im
-Baum" falsch aufgeschrieben. `docs/omg-xtypes-issues.md` ist der Ort für
+Baum" falsch aufgeschrieben. projector #10337 ist der Ort für
 diese Hälfte.
 
 ## Decision-Records

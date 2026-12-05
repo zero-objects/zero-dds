@@ -5,7 +5,7 @@
 //!
 //! The table holds the octets other implementations wrote for every
 //! corpus case, sample, encoding and byte order (decision 3 of
-//! `internal/release/rc8-test-suite.md`): a vendor dialect expects that
+//! projector #5601): a vendor dialect expects that
 //! vendor's own octets, `specification` the octets every DDS
 //! implementation that wrote the cell agrees on. No column of this
 //! project is read. Each producer checks its own octets against it in
@@ -30,8 +30,8 @@
 //! request, the octets everywhere else from the vendor.
 //!
 //! A cell a column does not reproduce is declared in the column's gaps
-//! file, with its `OPEN-ITEMS.md` entry or, for a refusal of the
-//! language that `docs/language-limits.md` documents, `-`, in the format
+//! file, with its open item in projector (`#<n>`) or, for a refusal of the
+//! language that projector #10388 documents, `-`, in the format
 //! of `crates/wire-probe/tests/fixtures/expected_bytes_gaps.tsv`. A
 //! declared cell that passes is a failure too, so the list cannot
 //! outlive the gap.
@@ -183,9 +183,9 @@ pub fn row_of<'a>(
         .and_then(|row| row.dialects.first().map(|dialect| (row, dialect.as_str())))
 }
 
-/// A gaps file: `dialect<TAB>case/sample<TAB>encoding<TAB>endian<TAB>OPEN-ITEMS<TAB>reason`,
+/// A gaps file: `dialect<TAB>case/sample<TAB>encoding<TAB>endian<TAB>projector<TAB>reason`,
 /// `#` starts a comment; `-` in place of the entry marks a refusal
-/// `docs/language-limits.md` documents. Keyed by the dialect and
+/// projector #10388 documents. Keyed by the dialect and
 /// [`Row::cell`].
 ///
 /// # Errors
@@ -210,7 +210,7 @@ pub fn declared(path: &Path) -> Result<BTreeMap<(String, String), String>, Strin
             if fields[4] == "-" {
                 fields[5].to_string()
             } else {
-                format!("OPEN-ITEMS {}: {}", fields[4], fields[5])
+                format!("projector {}: {}", fields[4], fields[5])
             },
         );
     }

@@ -2657,8 +2657,8 @@ version (unittest)
     //
     // The five the generated code reaches only in a dialect or with a member
     // no corpus case carries: WritePidExtended, WriteUnionOverlay,
-    // ReaderClearDiscard, ReaderSave and ReaderRestore
-    // (internal/release/OPEN-ITEMS.md). Every runtime checks the same four
+    // ReaderClearDiscard, ReaderSave and ReaderRestore.
+    // Every runtime checks the same four
     // vectors, each against an oracle outside this code.
     private PlCdr1Framing operationsFraming()
     {

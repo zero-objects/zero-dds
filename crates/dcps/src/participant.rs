@@ -1230,7 +1230,7 @@ impl DomainParticipant {
     }
 
     /// Choose the minimal-`TypeObject` vendor camp this participant
-    /// announces and serves (XTypes 1.3 §7.3.4.5; `docs/omg-xtypes-issues.md`
+    /// announces and serves (XTypes 1.3 §7.3.4.5; projector #10338
     /// §C2). `false` (default) is Cyclone/Fast DDS; `true` RTI/CoreDX.
     /// Call before registering the topic's `TypeObject`.
     ///
@@ -2092,7 +2092,7 @@ impl DomainParticipant {
         // other `create_topic` calls returned ALREADY_DELETED.
         if inner
             .obtained
-            .fetch_update(
+            .try_update(
                 core::sync::atomic::Ordering::AcqRel,
                 core::sync::atomic::Ordering::Acquire,
                 |n| (n > 1).then(|| n - 1),

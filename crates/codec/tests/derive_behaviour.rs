@@ -29,9 +29,9 @@ impl core::fmt::Display for CallSign {
     }
 }
 
-impl TryFrom<&str> for CallSign {
-    type Error = &'static str;
-    fn try_from(text: &str) -> Result<Self, Self::Error> {
+impl core::str::FromStr for CallSign {
+    type Err = &'static str;
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
         let fits = (1..=6).contains(&text.len())
             && text
                 .bytes()

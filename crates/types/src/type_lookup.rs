@@ -1085,7 +1085,7 @@ impl TypeLookupReplyMessage {
 
     /// Like [`Self::to_payload`], every minimal `TypeObject` in the reply
     /// written in the vendor camp `minimal_member_trailing_octet`
-    /// (`docs/omg-xtypes-issues.md` §C2), the camp its identifier was
+    /// (projector #10338 §C2), the camp its identifier was
     /// hashed in.
     ///
     /// # Errors

@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-replay` with `zerodds-recorder`
-//! (internal/release/rc8-test-suite.md, "Crate tier"). What the tool uses:
+//! (projector #5601, "Crate tier"). What the tool uses:
 //! `RecordReader` over a capture (`parse_header`, `version`, the frames
 //! with their `SampleKind` and representation identifier, the topics added
 //! in the stream) and `ZDDSREC_VERSION` in its output. What it relies on,

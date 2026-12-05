@@ -6,6 +6,39 @@ use zerodds_ast_core::Id;
 
 pub(crate) type StandardMetadata = (Vec<u8>, Vec<zerodds_types::type_object::TypeObject>);
 
+std::thread_local! {
+    static FORM: std::cell::Cell<zerodds_types::from_ast::TypeObjectForm> =
+        std::cell::Cell::new(zerodds_types::from_ast::TypeObjectForm::default());
+}
+
+/// The form every `TypeObject` this thread generates takes, for one
+/// `generate` run: the dialect's (`Dialect::union_branches_from_zero`), so that
+/// a binding generated with `--dialect cyclone` announces the objects a
+/// Cyclone DDS peer forms itself. A scope on this thread like the C++
+/// mapping's (`CppMappingScope`), because the generators that build the
+/// objects are reached through functions that take no options.
+pub(crate) struct TypeObjectFormScope(zerodds_types::from_ast::TypeObjectForm);
+
+impl TypeObjectFormScope {
+    /// Put `form` in force until the scope is dropped.
+    #[must_use]
+    pub(crate) fn enter(form: zerodds_types::from_ast::TypeObjectForm) -> Self {
+        Self(FORM.with(|cell| cell.replace(form)))
+    }
+}
+
+impl Drop for TypeObjectFormScope {
+    fn drop(&mut self) {
+        FORM.with(|cell| cell.set(self.0));
+    }
+}
+
+/// The form in force on this thread ([`TypeObjectFormScope`]); the
+/// specification's outside every scope.
+pub(crate) fn type_object_form() -> zerodds_types::from_ast::TypeObjectForm {
+    FORM.with(std::cell::Cell::get)
+}
+
 pub(crate) fn standard_metadata(ast: &Ast, id: Id<TypeNode>) -> Result<StandardMetadata, String> {
     use zerodds_types::resolve::{
         DEFAULT_MAX_RESOLVE_DEPTH, DEFAULT_MAX_RESOLVE_NODES, TypeRegistry,
@@ -17,11 +50,12 @@ pub(crate) fn standard_metadata(ast: &Ast, id: Id<TypeNode>) -> Result<StandardM
     // Unrepresentable unrelated types may be present in a module. Only the
     // actual closure below decides availability; every referenced object must
     // be in the registry. Never use its error-swallowing convenience walkers.
-    let _unrepresented = zerodds_types::from_ast::register_all(ast, &mut registry)
+    let form = type_object_form();
+    let _unrepresented = zerodds_types::from_ast::register_all_in(ast, &mut registry, form)
         .map_err(|e| format!("type registry: {e:?}"))?;
-    let minimal = zerodds_types::from_ast::minimal_type_object(ast, id)
+    let minimal = zerodds_types::from_ast::minimal_type_object_in(ast, id, form)
         .map_err(|e| format!("minimal object: {e:?}"))?;
-    let complete = zerodds_types::from_ast::complete_type_object(ast, id)
+    let complete = zerodds_types::from_ast::complete_type_object_in(ast, id, form)
         .map_err(|e| format!("complete object: {e:?}"))?;
     let mut info = TypeInformation::from_minimal_and_complete(&minimal, &complete)
         .map_err(|e| format!("type information: {e:?}"))?;

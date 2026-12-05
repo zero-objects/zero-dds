@@ -93,6 +93,7 @@ Details: [architecture.en.md](architecture.en.md).
 | `docs/specs/` | 47 ZeroDDS specs (bridges, deployment, codegen, …) |
 | `docs/spec-coverage/` | Coverage per spec with evidence and status, `.open` aggregates |
 | `docs/adr/` | Architecture decisions |
+| `docs/*.md` | `idl-building-blocks.md` (public) and three internal pages the mirror leaves out: `corba-column.md` (a test reads its headline), `wire-feature-inventory.md` (the source of `tools/wire-capture/coverage.py`), `wire-axis-flags.md` (the axis options of `zerodds-idlc`). The other internal pages are in the internal tracker (projector) |
 | `documentation/` | User documentation from an earlier state (`documentation/README.md`); not checked against the code |
 | `build-integration/`, `cmake/` | `zerodds-idlc` as a build step in third-party build systems |
 | `buildroot/`, `meta-zerodds/` | Buildroot package, Yocto layer |
@@ -102,7 +103,7 @@ Details: [architecture.en.md](architecture.en.md).
 | `scripts/` | Pre-commit, crate publish, mirror build |
 | `website/` | Sources of zerodds.org |
 | `diagrams/` | Diagram sources (dot) |
-| `internal/` | internal working notes, release documents, OPEN-ITEMS; not public |
+| `internal/` | source of the website pages "Why ZeroDDS for ROS", spec cache (`standards/`), the documentation inventory tool, registers of safety waivers and security advisories; not public. Open items, plans, the test concept and evidence stand in the internal tracker (projector) |
 | `github/` | local mirror for the public repository (not part of this repo) |
 
 ## Maintenance

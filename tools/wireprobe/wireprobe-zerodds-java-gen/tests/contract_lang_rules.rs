@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-wireprobe-java-gen` with `zerodds-lang-rules`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-lang-rules` (`src/lib.rs`, `source`):
 //! `emit::encode::codec_from::<Java>` with `codec_name`, `adapter::java::java_items` over `apply` with `rule::java::catalogue()`, `EncodeError::is_spec_refusal`. It writes the Java program the Java wire probe

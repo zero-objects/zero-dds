@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-durability-service-bin` with
-//! `zerodds-durability-store-postgres` (internal/release/rc8-test-suite.md,
+//! `zerodds-durability-store-postgres` (projector #5601,
 //! "Crate tier"), with the daemon's feature `postgres`. What the daemon uses
 //! (`build_store` in `src/main.rs`): `PostgresStore::connect(path, contract)`
 //! with `path` a libpq connection string, and the error's text when it

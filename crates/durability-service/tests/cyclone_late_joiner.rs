@@ -10,7 +10,7 @@
 //! `@appendable` struct under XCDR2 is a DHEADER, then the members), and the
 //! reader decodes a body by the header it comes with (DDSI-RTPS 2.5 §10.5).
 //! Replayed under `CDR2`, the header of an `@final` type, the DHEADER would
-//! be read as the first member (OPEN-ITEMS 60). Both Cyclone processes
+//! be read as the first member. Both Cyclone processes
 //! accept XCDR2 alone, so the replay writer has to announce XCDR2 first
 //! (DDS-XTypes 1.3 §7.6.3.1.1); it announced XCDR first before, and the late
 //! joiner never matched it. The topic is named with

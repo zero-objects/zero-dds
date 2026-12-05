@@ -4,7 +4,7 @@
 formal/2013-11-02, November 2013) —
 [OMG DDS-Java 1.0](https://www.omg.org/spec/DDS-Java/1.0/)
 
-Audit Item für Item gegen die PDF nach `internal/spec-coverage/PROCESS.md`.
+Audit Item für Item gegen die PDF nach projector #5637.
 Seitenangaben ohne weiteren Zusatz sind PDF-Seiten dieser PDF (PDF-Seite =
 gedruckte Seite + 10; die Titelseite ist PDF-Seite 1, das Vorwort gedruckt iii
 und iv auf PDF-Seite 9 und 10). Jeder normative Satz von §1 bis §9 und der

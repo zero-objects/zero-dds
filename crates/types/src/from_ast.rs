@@ -105,7 +105,7 @@ struct Descent {
 pub struct TypeObjectForm {
     /// Minimal hashes over the RTI Connext/CoreDX byte stream, one
     /// trailing octet per minimal aggregated member
-    /// (`docs/omg-xtypes-issues.md` §C2).
+    /// (projector #10338 §C2).
     pub minimal_member_trailing_octet: bool,
     /// The MINIMAL object of a structure or union keeps every type flag,
     /// `IS_NESTED` and `IS_AUTOID_HASH` among them, where Annex B's
@@ -120,6 +120,29 @@ pub struct TypeObjectForm {
     /// 6.15.3, Cyclone DDS 11.0.1 and HDDS 1.4.8 do (their equivalence
     /// hashes of `struct_hashid_2`); the member id is still the hash.
     pub hash_id_omitted: bool,
+    /// The branches of a union that carry no `@id` are numbered from 0,
+    /// the first branch sharing member id 0 with the discriminator, where
+    /// this tree numbers them from 1 (the reasoning is at the union
+    /// builder below).
+    ///
+    /// Cyclone DDS 11.0.1 (`idlc`) writes them so: `case 1: long whole;
+    /// case 2: double fraction;` is `whole` 0 and `fraction` 1 in its
+    /// COMPLETE object (`tests/interop-corpus/cyclone-type-objects.tsv`).
+    /// A union whose branch ids disagree is neither equivalent
+    /// (§7.6.3.4.2, which a Cyclone peer's absent
+    /// `TypeConsistencyEnforcement` makes the rule) nor assignable
+    /// (§7.2.4.4.4.5, member names and ids agree), so no type holding a
+    /// union matched between the two in either direction until the
+    /// numbering was Cyclone's: measured on the Linux test host against
+    /// Cyclone 11.0.1 with a `long` and an enumeration discriminator,
+    /// a selected and an unselected branch.
+    ///
+    /// A branch with `@id` keeps it either way; the numbering is only the
+    /// fallback for a branch without one. It changes no octet of a sample
+    /// of a `@final` or `@appendable` union, whose branches carry no
+    /// member id on the wire; a `@mutable` union's wire numbering is
+    /// `zerodds_ast_layout::MutableUnionFraming`, a separate axis.
+    pub union_branches_from_zero: bool,
 }
 
 impl TypeObjectForm {
@@ -130,6 +153,34 @@ impl TypeObjectForm {
             minimal_member_trailing_octet,
             ..Self::default()
         }
+    }
+
+    /// This form with [`Self::union_branches_from_zero`] set to `on`.
+    ///
+    /// A dialect answers it: `zerodds_ast_layout::Dialect::
+    /// union_branches_from_zero` is `true` for Cyclone DDS and for ROS 2
+    /// over Cyclone DDS, the peers measured to need it, and `false` for
+    /// every other one. [`Self::minimal_type_flags_kept`] and
+    /// [`Self::hash_id_omitted`] are Cyclone's answers too, measured as
+    /// equivalence hashes, and no dialect selects them: the TypeLookup
+    /// registry projects the minimal objects it announces with its own
+    /// setting (`TypeRegistry::set_minimal_type_flags_kept`), and a form
+    /// that formed them one way while the registry announced them the
+    /// other would announce a hash no object behind it has.
+    #[must_use]
+    pub const fn with_union_branches_from_zero(mut self, on: bool) -> Self {
+        self.union_branches_from_zero = on;
+        self
+    }
+
+    /// The member id a union branch without `@id` takes at position
+    /// `index` (counted from 0) of its union's cases.
+    #[must_use]
+    pub fn union_branch_id(self, index: usize) -> u32 {
+        let first = if self.union_branches_from_zero { 0 } else { 1 };
+        u32::try_from(index)
+            .unwrap_or(u32::MAX)
+            .saturating_add(first)
     }
 }
 
@@ -434,7 +485,7 @@ pub fn type_identifier(
 /// Like [`type_identifier`], choosing the minimal-`TypeObject` vendor
 /// camp for the hash and every nested hash it reaches. `false` is the
 /// default Cyclone/Fast DDS camp; `true` the RTI/CoreDX one
-/// (`docs/omg-xtypes-issues.md` §C2). Ignored for `Form::Complete`.
+/// (projector #10338 §C2). Ignored for `Form::Complete`.
 ///
 /// # Errors
 /// [`FromAstError`].
@@ -699,7 +750,7 @@ pub fn annotation_type_object(
 /// follows Table 29 writes `0x50` and a hash behind it; a reader that
 /// follows Annex B takes `0x50` as the `default:` arm, which is an
 /// `@extensibility(MUTABLE)` structure and therefore a `DHEADER`, and
-/// reads the first four hash octets as a length. `docs/omg-xtypes-issues.md`
+/// reads the first four hash octets as a length. projector #10338
 /// §B9 writes the contradiction up and this tree follows Annex B.
 ///
 /// What follows from that: the two `EquivalenceKind` cases are the only
@@ -881,7 +932,7 @@ pub fn minimal_type_object(
 
 /// Like [`minimal_type_object`], choosing the minimal-`TypeObject`
 /// vendor camp for this object and every nested hash it embeds
-/// (`docs/omg-xtypes-issues.md` §C2). `false` is the default
+/// (projector #10338 §C2). `false` is the default
 /// Cyclone/Fast DDS camp.
 ///
 /// # Errors
@@ -1246,6 +1297,20 @@ pub fn register_all(
     ast: &Ast,
     registry: &mut crate::resolve::TypeRegistry,
 ) -> Result<Vec<(String, FromAstError)>, FromAstError> {
+    register_all_in(ast, registry, TypeObjectForm::default())
+}
+
+/// Like [`register_all`], every type's objects formed as `object_form`
+/// says ([`TypeObjectForm::with_union_branches_from_zero`]). The annotation declarations are
+/// formed as in [`register_all`]: no field of the form reaches them.
+///
+/// # Errors
+/// As [`register_all`].
+pub fn register_all_in(
+    ast: &Ast,
+    registry: &mut crate::resolve::TypeRegistry,
+    object_form: TypeObjectForm,
+) -> Result<Vec<(String, FromAstError)>, FromAstError> {
     let mut skipped = Vec::new();
     let ids: Vec<Id<TypeNode>> = ast.types().map(|(id, _)| id).collect();
     let annotations: Vec<Id<AnnotationDefNode>> = ast
@@ -1272,7 +1337,7 @@ pub fn register_all(
         // type it is without it.
         if is_annotated_collection(ast, id) {
             let name = collection_type_name(ast, id);
-            match complete_type_object(ast, id) {
+            match complete_type_object_in(ast, id, object_form) {
                 Ok(complete) => {
                     registry.insert_complete(compute_complete_hash(&complete)?, complete);
                 }
@@ -1289,7 +1354,10 @@ pub fn register_all(
             continue;
         }
         let name = type_name(ast, id);
-        match (minimal_type_object(ast, id), complete_type_object(ast, id)) {
+        match (
+            minimal_type_object_in(ast, id, object_form),
+            complete_type_object_in(ast, id, object_form),
+        ) {
             (Ok(minimal), Ok(complete)) => {
                 let minimal_hash = compute_minimal_hash(&minimal)?;
                 let complete_hash = compute_complete_hash(&complete)?;
@@ -1303,7 +1371,7 @@ pub fn register_all(
                 // type alone would leave that member unresolvable, and a
                 // reader would report the component as unknown rather
                 // than as recursive.
-                if let Some(component) = type_component(ast, id)?
+                if let Some(component) = type_component_in(ast, id, object_form)?
                     && registry
                         .component_member(&component.complete_hash, 1)
                         .is_none()
@@ -1734,8 +1802,7 @@ fn primitive_kind(
         Ast::Float64 => PrimitiveKind::Float64,
         Ast::Float128 => {
             // TK_FLOAT128 exists in §7.3.4.2 and this project cannot
-            // produce a value of it — `internal/release/OPEN-ITEMS.md`,
-            // the `long double` item. The identifier is representable and is what a peer
+            // produce a value of it. The identifier is representable and is what a peer
             // sending one would announce, so it is built rather than
             // refused; nothing here handles the value.
             let _ = at;
@@ -2758,7 +2825,7 @@ fn union(
     let discriminator_id = target(ast, discriminator, &name)?;
     let discriminator_ti = identifier(ast, discriminator_id, form, seen)?;
     // §7.2.2.4.4.4.6: the discriminator's must-understand property
-    // "shall always be true". `docs/omg-xtypes-issues.md` §B2 reports
+    // "shall always be true". projector #10337 §B2 reports
     // that no implementation sets it; the clause is unambiguous and the
     // TypeObject is where it can be honoured without changing a byte of
     // any sample.
@@ -2835,10 +2902,12 @@ fn union(
             // `tests/type_object_bridge.rs` is that reader and named the
             // eight slots — `union-mutable` and `evolution-union-
             // unselected`, four modes each.
-            member_id: member_id(
-                member,
-                u32::try_from(index).unwrap_or(u32::MAX).saturating_add(1),
-            ),
+            //
+            // Cyclone DDS numbers them from 0, and a peer that does
+            // matches no union of ours unless the objects are formed its
+            // way: `TypeObjectForm::union_branches_from_zero`, which its
+            // dialect selects (`Dialect::union_branches_from_zero`).
+            member_id: member_id(member, seen.form.union_branch_id(index)),
             member_flags: UnionMemberFlag(bits),
             type_id: identifier(ast, member_type, form, seen)?,
             label_seq: labels,
@@ -3009,7 +3078,7 @@ fn enumeration(ast: &Ast, type_: Id<TypeNode>, form: Form) -> Result<TypeObject,
     // write the `TypeFlag` extensibility position into the word (Fast
     // DDS writes zero). The bits are written here, and
     // `check_enumerations` treats zero as "not announced" so a Fast DDS
-    // enumeration still compares. `docs/omg-xtypes-issues.md` §B8 holds
+    // enumeration still compares. projector #10338 §B8 holds
     // the disagreement between the two clauses.
     //
     // §7.3.1.2.1.11: "@ignore_literal_names ... If the annotation has

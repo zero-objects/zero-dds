@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! The contract of `zerodds-coap-bridge` with `zerodds-dtls-openssl`
-//! (internal/release/rc8-test-suite.md, "Crate tier"): what the bridge uses
+//! (projector #5601, "Crate tier"): what the bridge uses
 //! of it — the server and client configurations, `Server::bind`/`accept`/
 //! `rotate`, `connect`, `Session::send`/`recv`/`waker`/`peer_identity`/
 //! `cipher`/`close`, `KeyName` and its three forms, and the errors.

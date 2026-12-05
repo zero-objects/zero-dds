@@ -4,7 +4,7 @@
 [OMG DDS-XRCE 1.0](https://www.omg.org/spec/DDS-XRCE/1.0/)
 
 Item-by-item audit against the PDF according to
-`internal/spec-coverage/PROCESS.md`. Page numbers are PDF pages (PDF page =
+projector #5637. Page numbers are PDF pages (PDF page =
 printed page + 8). Every field of the types of §7.7 and Annex A, every
 submessage with its flags and payload, every check and every return value of
 the operations of §7.8, every rule of the reliable streams, every row of

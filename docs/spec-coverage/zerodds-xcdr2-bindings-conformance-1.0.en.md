@@ -339,7 +339,7 @@ materialiser, a renderer and — for the encoding — a codec backend.
 **Repo:** `crates/lang-cst/src/`, `crates/lang-rules/src/rule/`,
 `crates/lang-rules/src/adapter/`, `crates/lang-render/src/`,
 `crates/lang-rules/src/emit/`; the ledger in
-`docs/language-columns-status.md`.
+projector #10363.
 
 **Tests:** `crates/lang-rules/tests/codec_backend_prerequisites.rs::xtypes_7_5_1_a_codec_backend_never_exists_without_the_three_parts_it_needs`,
 `crates/lang-rules/tests/codec_backend_prerequisites.rs::xtypes_7_5_1_the_type_only_columns_are_each_missing_a_part_a_codec_backend_rests_on`

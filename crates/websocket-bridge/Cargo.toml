@@ -124,28 +124,28 @@ zerodds-test-domains = { path = "../test-domains" }
 # by the DDS-XML front end, to compare its type with the one of the IDL.
 zerodds-xml-compose = { path = "../xml-compose" }
 
-# The contract with zerodds-dcps (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-dcps (projector #5601, "Crate
 # tier"): this crate reaches zerodds-dcps only with `daemon`.
 [[test]]
 name = "contract_dcps"
 path = "tests/contract_dcps.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-rtps (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-rtps (projector #5601, "Crate
 # tier"): this crate reaches zerodds-rtps only with `daemon`.
 [[test]]
 name = "contract_rtps"
 path = "tests/contract_rtps.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-types (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-types (projector #5601, "Crate
 # tier"): this crate reaches zerodds-types only with `daemon`.
 [[test]]
 name = "contract_types"
 path = "tests/contract_types.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-bridge-security (internal/release/rc8-test-suite.md,
+# The contract with zerodds-bridge-security (projector #5601,
 # "Crate tier"): this crate reaches zerodds-bridge-security only with `daemon`.
 [[test]]
 name = "contract_bridge_security"
@@ -153,7 +153,7 @@ path = "tests/contract_bridge_security.rs"
 required-features = ["daemon"]
 
 # The contracts with the crates the JSON text frames use
-# (internal/release/rc8-test-suite.md, "Crate tier"): this crate reaches them
+# (projector #5601, "Crate tier"): this crate reaches them
 # only with `daemon`.
 [[test]]
 name = "contract_idl_compose"

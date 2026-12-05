@@ -120,7 +120,7 @@ fn a_qualified_name_resolves_and_a_relative_one_is_the_known_gap() {
     //
     // Worth holding open rather than deleting. It is the spelling in
     // issues #41 and #42, and it is the one Fast DDS's generator does
-    // *not* take — see docs/edge-case-map.md — so it has to keep working
+    // *not* take — see projector #10372 — so it has to keep working
     // here for a file written against a mixed fleet to be translatable
     // at all.
     let relative = dir.path().join("Relative.idl");

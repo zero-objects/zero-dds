@@ -801,6 +801,49 @@ pub(crate) fn effective_data_representation(
     })
 }
 
+/// The DataRepresentation a writer of a type of `extensibility` announces
+/// and writes in: the writer's own policy where it is set
+/// ([`effective_data_representation`]), otherwise `[XCDR2]` for a type that
+/// is not `@final` where `non_final_xcdr2` is the runtime's
+/// `RuntimeConfig::non_final_writers_offer_xcdr2`, otherwise `None`, which
+/// the runtime resolves to its own offer (`wire.data_representation_offer`,
+/// by default the `[XCDR]` of DDS-XTypes 1.3 §7.6.3.1.1, `[XCDR2]` under
+/// `xtypes.beta`, the writer default of DDS-XTypes 1.4 Beta 1).
+///
+/// The policy set on the writer, or copied from its topic
+/// (`Publisher::copy_from_topic_qos`, "the first element of the sequence
+/// applies to writers of the Topic"), always wins, an empty list included.
+/// The vendor dialect moves only the default, and only for `@appendable` and
+/// `@mutable`: a Cyclone DDS 11.0.1 reader of such a type requests XCDR2,
+/// and a writer that offers the XCDR of the clause's default does not match
+/// it (DATA_REPRESENTATION, policy id 23; measured, see
+/// [`zerodds_ast_layout::Dialect::non_final_writers_offer_xcdr2`]). A
+/// `@final` type keeps the default under every dialect.
+///
+/// The switch follows the pattern of `xtypes.key_must_understand`: either
+/// dialect setting names the vendor, `wire.rtps_dialect: cyclone` or
+/// `wire.codec_dialect: cyclone` / `ros-cyclone`, so a deployment that
+/// speaks to Cyclone DDS gets it with one setting, and a set
+/// `wire.data_representation_offer` wins over the dialect. The runtime
+/// resolves that once, when it reads its settings; nothing is inferred from
+/// a peer's vendor id.
+///
+/// The answer is the per-writer override the runtime's slot is registered
+/// with, so the announcement (PID_DATA_REPRESENTATION), the match, the
+/// encapsulation header and the body encoder all read it from one place
+/// (`DcpsRuntime::user_writer_offer_first`).
+#[must_use]
+pub(crate) fn writer_data_representation_offer(
+    policy: Option<&[i16]>,
+    extensibility: crate::dds_type::Extensibility,
+    non_final_xcdr2: bool,
+) -> Option<alloc::vec::Vec<i16>> {
+    effective_data_representation(policy).or_else(|| {
+        (non_final_xcdr2 && extensibility != crate::dds_type::Extensibility::Final)
+            .then(|| alloc::vec![zerodds_rtps::publication_data::data_representation::XCDR2])
+    })
+}
+
 /// The representation a writer of a topic takes from the topic's
 /// DataRepresentation: "the first element of the sequence applies to
 /// writers of the Topic" (XTypes 1.3 §7.6.3.1.1), an empty list being the
@@ -883,6 +926,89 @@ mod data_representation_tests {
         assert_eq!(effective(None), None);
         assert_eq!(effective(Some(&[])), Some(alloc::vec![0_i16]));
         assert_eq!(effective(Some(&[2, 0])), Some(alloc::vec![2_i16, 0]));
+    }
+
+    /// DDS-XTypes 1.3 §7.6.3.1.1: where the runtime has no vendor dialect
+    /// that moves it, a writer that leaves the policy unset leaves the offer
+    /// to the runtime (`None`, the `[XCDR]` of the clause by default),
+    /// whatever its type's extensibility.
+    #[test]
+    fn xtypes_7_6_3_1_1_without_the_dialect_an_unset_writer_policy_stays_the_runtime_offer() {
+        use super::writer_data_representation_offer as offer;
+        use crate::dds_type::Extensibility;
+        for extensibility in [
+            Extensibility::Final,
+            Extensibility::Appendable,
+            Extensibility::Mutable,
+        ] {
+            assert_eq!(offer(None, extensibility, false), None, "{extensibility:?}");
+        }
+    }
+
+    /// Where a Cyclone dialect moved it
+    /// (`RuntimeConfig::non_final_writers_offer_xcdr2`), a writer of an
+    /// `@appendable` or `@mutable` type that leaves the policy unset offers
+    /// XCDR2, which a Cyclone DDS 11.0.1 reader of such a type requests.
+    #[test]
+    fn xtypes_7_6_3_1_1_the_cyclone_dialect_makes_an_unset_non_final_writer_offer_xcdr2() {
+        use super::writer_data_representation_offer as offer;
+        use crate::dds_type::Extensibility;
+        use zerodds_rtps::publication_data::data_representation::XCDR2;
+        for extensibility in [Extensibility::Appendable, Extensibility::Mutable] {
+            assert_eq!(
+                offer(None, extensibility, true),
+                Some(alloc::vec![XCDR2]),
+                "{extensibility:?}"
+            );
+        }
+    }
+
+    /// A `@final` type keeps the runtime's offer where a Cyclone dialect
+    /// moved that of the other types.
+    #[test]
+    fn xtypes_7_6_3_1_1_a_final_writer_keeps_the_runtime_offer_under_the_cyclone_dialect() {
+        use super::writer_data_representation_offer as offer;
+        use crate::dds_type::Extensibility;
+        assert_eq!(offer(None, Extensibility::Final, true), None);
+    }
+
+    /// DDS-XTypes 1.3 §7.6.3.1.1: a DataRepresentation set on the writer (or
+    /// copied from its topic) is the offer with and without the dialect, an
+    /// empty list being the single element XCDR.
+    #[test]
+    fn xtypes_7_6_3_1_1_a_set_writer_policy_wins_over_the_dialect() {
+        use super::writer_data_representation_offer as offer;
+        use crate::dds_type::Extensibility;
+        use zerodds_rtps::publication_data::data_representation::{XCDR, XCDR2, XML};
+        for non_final_xcdr2 in [false, true] {
+            for extensibility in [
+                Extensibility::Final,
+                Extensibility::Appendable,
+                Extensibility::Mutable,
+            ] {
+                let case = alloc::format!("{non_final_xcdr2} {extensibility:?}");
+                assert_eq!(
+                    offer(Some(&[XCDR]), extensibility, non_final_xcdr2),
+                    Some(alloc::vec![XCDR]),
+                    "{case}"
+                );
+                assert_eq!(
+                    offer(Some(&[]), extensibility, non_final_xcdr2),
+                    Some(alloc::vec![XCDR]),
+                    "{case}"
+                );
+                assert_eq!(
+                    offer(Some(&[XCDR, XCDR2]), extensibility, non_final_xcdr2),
+                    Some(alloc::vec![XCDR, XCDR2]),
+                    "{case}"
+                );
+                assert_eq!(
+                    offer(Some(&[XML]), extensibility, non_final_xcdr2),
+                    Some(alloc::vec![XML]),
+                    "{case}"
+                );
+            }
+        }
     }
 
     #[test]

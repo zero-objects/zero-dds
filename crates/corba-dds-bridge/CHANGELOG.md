@@ -24,14 +24,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   (1073741816) a client's transport cache was not allocated and the first
   invocation ended with `SIGSEGV` in `Transport_Cache_Manager_T::bind_i`
   (gdb, pipeline 8912). Both tests pass there again (pipeline 8917) and run
-  in `vendor-live-corba-tao` (OPEN-ITEMS 101).
+  in `vendor-live-corba-tao`.
 
 - A DDS sample whose representation identifier is not `CDR_BE` or `CDR_LE`
   (DDS-XTypes 1.3 §7.6.3.1.2, Table 60) is no GIOP body (spec §4.3, §4.4):
   a reply sample is answered `MARSHAL`, a notify sample is dropped and
   counted. The daemon refused only XCDR2 and let a `PL_CDR` sample (an
   `@mutable` type in XCDR1, a parameter list) through as the body
-  (OPEN-ITEMS 60).
+ .
 - The IIOP and SSLIOP listeners are bound before the IORs are written to
   `ior_file` and bound in the NameService (spec §9.1 steps 5 and 6). The
   daemon published them first; a TAO client that resolved the name at once

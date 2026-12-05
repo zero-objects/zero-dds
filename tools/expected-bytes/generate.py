@@ -2,7 +2,7 @@
 """Write tests/interop-corpus/expected-bytes.tsv from a zerodds-matrix commit.
 
 The matrix (`zerodds-matrix`, the `matrix/` checkout) is the one place where
-wire bytes are measured (rc8-test-suite.md, decision 3). This script reads
+wire bytes are measured (projector #5604, decision 3). This script reads
 one commit of it and writes the octets the other implementations put on the
 wire for every corpus case, sample, encoding and byte order, keyed by the
 ZeroDDS dialect that has to reproduce them. Every producer of ZeroDDS bytes
@@ -29,7 +29,7 @@ Oracles, and only these:
   clause): there the vendors' agreement is not the specification's answer.
 
 Never read: any `zerodds-*` column. A ZeroDDS column holds this project's
-own earlier output, which is not an oracle (rc8-test-suite.md, Rules).
+own earlier output, which is not an oracle (projector #5603, Rules).
 
 A matrix case enters only when its files are those of the corpus case of the
 same name (IDL, top-level type, sample); otherwise the vendor bytes answer a
@@ -75,10 +75,10 @@ SPEC_NOT_THE_VENDORS = (
     ("map", r"\bmap\s*<",
      "XTypes 1.3 7.4.3.5.3 rules (14)-(16) fix no order of a map's entries (the vendors write "
      "their own sorted container's), and its XCDR2 framing is the open issue DDSXTY14-72 "
-     "(docs/omg-xtypes-issues.md A1)"),
+     "(projector #10337 A1)"),
     ("mutable union", r"@mutable\s+union\b",
      "XTypes 1.3 7.2.2.4.4.4.6 and 7.4.3.4.2 require M_FLAG on a @mutable union's "
-     "discriminator; no measured vendor sets it (docs/omg-xtypes-issues.md B2)"),
+     "discriminator; no measured vendor sets it (projector #10337 B2)"),
 )
 SAMPLES = {"values": "values.json", "old": "old.json"}
 

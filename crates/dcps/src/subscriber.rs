@@ -577,13 +577,32 @@ impl Subscriber {
     ) -> Result<DataReaderQos> {
         Ok(match qos {
             EndpointQosArg::Value(qos) => qos,
-            EndpointQosArg::Default => self.get_default_datareader_qos(),
-            EndpointQosArg::UseTopicQos => {
+            EndpointQosArg::Default if !self.endpoint_qos_from_topic() => {
+                self.get_default_datareader_qos()
+            }
+            EndpointQosArg::Default | EndpointQosArg::UseTopicQos => {
                 let mut qos = self.get_default_datareader_qos();
                 Self::copy_from_topic_qos(&mut qos, &crate::entity::Entity::get_qos(topic))?;
                 qos
             }
         })
+    }
+
+    /// `dcps.endpoint_qos_from_topic` of the runtime this subscriber reads
+    /// through (`RuntimeConfig::endpoint_qos_from_topic`);
+    /// `false` without a runtime.
+    fn endpoint_qos_from_topic(&self) -> bool {
+        #[cfg(feature = "std")]
+        {
+            self.inner
+                .runtime
+                .as_ref()
+                .is_some_and(|rt| rt.config.endpoint_qos_from_topic)
+        }
+        #[cfg(not(feature = "std"))]
+        {
+            false
+        }
     }
 
     /// Spec §2.2.2.2.1.10 — `true` if `handle` is a DataReader created
@@ -1030,7 +1049,10 @@ impl Subscriber {
     /// [`DATAREADER_QOS_DEFAULT`] the reader gets
     /// [`Self::get_default_datareader_qos`]; with
     /// [`DATAREADER_QOS_USE_TOPIC_QOS`], that QoS with the Topic QoS copied
-    /// over it ([`Self::copy_from_topic_qos`]).
+    /// over it ([`Self::copy_from_topic_qos`]). With the setting
+    /// `dcps.endpoint_qos_from_topic` (`RuntimeConfig::endpoint_qos_from_topic`)
+    /// [`DATAREADER_QOS_DEFAULT`] takes the Topic QoS too; a QoS value is
+    /// taken as it is.
     ///
     /// [`DATAREADER_QOS_DEFAULT`]: crate::psm_constants::DATAREADER_QOS_DEFAULT
     /// [`DATAREADER_QOS_USE_TOPIC_QOS`]: crate::psm_constants::DATAREADER_QOS_USE_TOPIC_QOS
@@ -2074,7 +2096,7 @@ impl NewsMarks {
         use std::sync::atomic::Ordering;
         let covered = self
             .held
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1))
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1))
             .is_ok();
         if covered {
             self.inbox.fetch_add(1, Ordering::AcqRel);

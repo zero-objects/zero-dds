@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-conformance` with `zerodds-coap-bridge`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-coap-bridge` (`src/coap_plugtest.rs`,
 //! the CoAP plugtest vectors): `BlockValue` and `BlockReassembler` (RFC 7959

@@ -4,7 +4,7 @@
 [OMG DDS-Security 1.2](https://www.omg.org/spec/DDS-SECURITY/1.2/)
 
 Item-by-item audit against the PDF according to
-`internal/spec-coverage/PROCESS.md`. Page numbers are PDF pages (PDF page =
+projector #5637. Page numbers are PDF pages (PDF page =
 printed page + 16). Every operation of the plugin interfaces with its return
 values, every token, every property, every step of the handshake, every check
 of the builtin plugins, every element and every rule of the governance and

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-corba-dds-bridge` with `zerodds-bridge-security`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-bridge-security`: `authenticate`, `ctx::extract_mtls_subject` (built on `mtls_subject_from_der`) and `tls::load_server_config` (`src/bridge_daemon.rs`, SSLIOP).
 //!

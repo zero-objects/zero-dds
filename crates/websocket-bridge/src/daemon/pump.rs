@@ -264,7 +264,7 @@ mod tests {
     /// a binary frame carries the encapsulation header the sample came
     /// under. Before, it was built from the version and the byte order
     /// alone, so a `PL_CDR2` or `D_CDR2` sample went out as `CDR2`
-    /// (OPEN-ITEMS 60).
+    ///.
     #[test]
     fn xtypes_7_6_3_1_2_a_binary_frame_carries_the_identifier_the_sample_came_under() {
         for identifier in [[0x00, 0x01], [0x00, 0x03], [0x00, 0x08], [0x00, 0x0b]] {

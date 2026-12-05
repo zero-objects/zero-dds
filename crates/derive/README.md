@@ -21,7 +21,7 @@ Depend on `zerodds-codec`, not on this crate.
   such as `"app::Pair_{T}"`) and borrowed fields (`&'a str`, `&'a [u8]`,
   `Cow<'a, …>`, lent out of the received sample by the codec API).
 - `derive(WireRepr)` with `#[wire(idl = "string")]`: a checked type read
-  through `TryFrom<&str>` and written through `Display`; with an IDL
+  through `FromStr` and written through `Display`; with an IDL
   primitive (`#[wire(idl = "uint32")]`), read through `TryFrom<u32>` and
   written through `Into<u32>`.
 

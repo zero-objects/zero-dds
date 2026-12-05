@@ -3,7 +3,7 @@
 **Quelle:** `internal/standards/cache/omg/ddsi-rtps-2.5.pdf` (206 Seiten, OMG formal/2022-04-01) —
 [OMG DDSI-RTPS 2.5](https://www.omg.org/spec/DDSI-RTPS/2.5/PDF)
 
-Item-für-Item-Audit gegen die PDF nach `internal/spec-coverage/PROCESS.md`.
+Item-für-Item-Audit gegen die PDF nach projector #5637.
 Seitenangaben sind PDF-Seiten (PDF-Seite = gedruckte Seite + 6). Jede Zeile
 einer normativen Tabelle ist ein eigenes Item. `done` steht nur, wo Code und
 Test die Anforderung abdecken; ein Test-Zitat nennt die Testfunktion als
@@ -14694,7 +14694,7 @@ und schreibt dieselben Oktette wie die Rust-Laufzeit
 `xtypes_7_6_3_3_4_a_get_types_reply_in_xcdr1_is_read_and_written_octet_for_octet`). Die erwarteten
 XCDR1-Oktette der Tests sind aus den Klauseln hergeleitet, kein
 Hersteller-Mitschnitt: kein gemessener Hersteller sendet diese Form.
-Gemessen (Linux-Testhost, `internal/release/evidence/rc7-typelookup-encapsulation`,
+Gemessen (Linux-Testhost, projector #5620,
 `e954fd7cfe8`), je Richtung mit einem Typ, den der Peer nicht kennt:
 
 | Hersteller | sendet | liest CDR_LE-Anfrage | liest CDR_LE-Antwort |

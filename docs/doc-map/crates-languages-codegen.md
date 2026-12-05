@@ -203,7 +203,7 @@ Hinweise:
 
 - `c++`, `c#` und `f#` enthalten Sonderzeichen. In der Shell quoten: `--lang 'c++'`, `--lang 'c#'`, `--lang 'f#'`.
 - Ein Modell ohne Codec (zum Beispiel ein leeres Modul) bekommt keinen Laufzeit-Import (Test `a_model_without_a_codec_gets_no_runtime_preamble`).
-- Was jede Sprachspalte erreicht, und die Historie der Spalten: `docs/language-columns-status.md`.
+- Was jede Sprachspalte erreicht, und die Historie der Spalten: projector #10363.
 - Codegen-Tests je Sprache: `crates/lang-rules/tests/<lang>_end_to_end.rs`, `<lang>_codec.rs`, `<lang>_corpus_compiles.rs` (für `rust`, `cpp`, `java`, `csharp`, `python`, `typescript`).
 
 ---

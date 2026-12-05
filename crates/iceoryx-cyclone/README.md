@@ -28,7 +28,7 @@ w.write_raw(&DdsPsmxMetadata::raw(payload.len() as u32, guid), &payload);
 ## Wire facts
 
 Reverse-engineered + live-verified (see
-`docs/interop/cyclone-iceoryx-shm-ground-truth.md`):
+projector #5626):
 
 - iceoryx ServiceDescription `{ <INSTANCE_NAME, e.g. "DDS_CYCLONE">, <type-name>, ".<topic>" }`;
 - each chunk's iceoryx user-header is a [`DdsPsmxMetadata`] (`instance_id` is

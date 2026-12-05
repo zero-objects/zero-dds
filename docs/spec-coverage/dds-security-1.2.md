@@ -3,7 +3,7 @@
 **Quelle:** `internal/standards/cache/omg/dds-security-1.2.pdf` (351 Seiten, OMG formal/25-03-06) —
 [OMG DDS-Security 1.2](https://www.omg.org/spec/DDS-SECURITY/1.2/)
 
-Audit Item für Item gegen die PDF nach `internal/spec-coverage/PROCESS.md`.
+Audit Item für Item gegen die PDF nach projector #5637.
 Seitenangaben sind PDF-Seiten (PDF-Seite = gedruckte Seite + 16). Jede
 Operation der Schnittstellen der Plugins mit ihren Rückgabewerten, jedes Token,
 jede Property, jeder Schritt des Handshakes, jede Prüfung der eingebauten

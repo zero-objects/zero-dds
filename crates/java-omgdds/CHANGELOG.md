@@ -18,7 +18,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- The tests by B3 (`rc8-test-suite.md`, "Rules"): 940 to 741. Gone: round trips of the own encoder
+- The tests by B3 (projector #5603, "Rules"): 940 to 741. Gone: round trips of the own encoder
   and decoder, checks of the own design without a clause, and tests another one already checks
   (`Xcdr2WireVectorsTest` checked what the self-test of `runtime/java` checks, which
   `zerodds-lang-rules` runs; `SequencesTest` the helper API of that runtime); rewritten against octets written out from the clauses:
@@ -164,7 +164,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
   LIFESPAN, dispose and unregister), each under the sequence number it went out with, and a reliable
   reader that matches later gets them and the HEARTBEAT
   (`javapsm_2_a_transient_local_writer_hands_what_it_keeps_to_a_reader_of_another_process_that_matches_later`).
-  `ReaderWireHistoricalDataTest`, which depended on the timing of the match (OPEN-ITEMS 37), writes
+  `ReaderWireHistoricalDataTest`, which depended on the timing of the match (projector #5538), writes
   its samples before the reader exists now.
 - `RtpsParticipant` logs the pair it does not match for a type name it does not take, as it did for a
   verdict on TypeInformation (`SEDP no match: …`).

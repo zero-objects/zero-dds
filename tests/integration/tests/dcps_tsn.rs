@@ -21,7 +21,7 @@
 //!
 //! Needs CAP_NET_ADMIN (the veth pair) and CAP_NET_RAW (AF_PACKET and the
 //! capture), which no CI runner grants: a manual test on the Linux test host
-//! as root (ci/manual-tests.tsv; internal/release/rc8-test-suite.md,
+//! as root (ci/manual-tests.tsv; projector #5601,
 //! decision 11).
 
 #![cfg(target_os = "linux")]

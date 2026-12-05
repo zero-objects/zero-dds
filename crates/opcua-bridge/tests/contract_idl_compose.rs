@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-opcua-bridge` with `zerodds-idl-compose`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-idl-compose` (`src/idl.rs`, `compile`,
 //! with `daemon`): `compose(path, &PathLoader::new(search_roots))` over an

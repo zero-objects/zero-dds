@@ -3,7 +3,7 @@
 **Quelle:** `internal/standards/cache/omg/dds-dcps-1.4.pdf` (180 Seiten, OMG formal/2015-04-10) —
 [OMG DDS 1.4](https://www.omg.org/spec/DDS/1.4/)
 
-Item-für-Item-Audit gegen die PDF nach `internal/spec-coverage/PROCESS.md`.
+Item-für-Item-Audit gegen die PDF nach projector #5637.
 Seitenangaben sind PDF-Seiten (PDF-Seite = gedruckte Seite + 12). Jede
 Operation, jede Rückgabe- und Vorbedingungsregel, jedes QoS-Feld, jedes
 Status-Feld und jedes Feld eines Built-in-Topics ist ein eigenes Item. `done`
@@ -8035,7 +8035,7 @@ calling delete_contained_entities".
 **Tests:** `crates/dcps/tests/entity_deletion.rs::dcps_2_2_2_4_1_6_delete_datawriter_disposes_and_unregisters_its_instances`
 
 **Status:** done — `Test_FinalInstanceState_2` der OMG-Suite ist mit diesem
-Verhalten spec-konform (`internal/release/rc7-omg-findings.md`).
+Verhalten spec-konform (projector #5613).
 
 ### §2.2.3.22 READER_DATA_LIFECYCLE — Felder
 

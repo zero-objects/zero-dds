@@ -59,7 +59,7 @@ typedef enum zdw_endianness {
  * the same IDL and the same value give three different payloads on those
  * three platforms — and on x86-64 the payload also carries six bytes of
  * whatever the stack held, which changes between runs of one writer.
- * `docs/float128-column.md` §2 has the measurements.
+ * projector #10384 §2 has the measurements.
  *
  * So this runtime never memcpys a `long double`. It converts, through
  * `zdw_f128_from_long_double`, which is exact on every platform above

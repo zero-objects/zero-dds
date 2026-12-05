@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-opcua-uacp` with `zerodds-opcua-pubsub`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-opcua-pubsub`: the binary cursor pair
 //! `UaWriter`/`UaReader` for every UACP and SecureChannel field

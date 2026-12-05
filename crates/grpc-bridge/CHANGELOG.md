@@ -15,7 +15,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), version
   `@mutable` (`PL_CDR2`) or `@appendable` (`D_CDR2`) sample went to a stream
   as `CDR2`; the DataWriter of a `Publish` takes the representation, the
   extensibility and the byte order from the header in front of the body
-  (OPEN-ITEMS 60). The daemon depends on `zerodds-types` (feature `std`).
+ . The daemon depends on `zerodds-types` (feature `std`).
 
 ### Removed
 

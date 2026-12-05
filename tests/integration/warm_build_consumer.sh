@@ -5,7 +5,7 @@
 # `zerodds-ast-layout` as build dependencies, under the profile such a crate
 # builds them with. The `#[ignore]`d tests of that target then compile only
 # their own module and run within the 25 s a test has
-# (internal/release/rc8-test-suite.md, "Crate tier"); without this the first
+# (projector #5601, "Crate tier"); without this the first
 # of them compiles the graph inside its budget.
 #
 #     bash tests/integration/warm_build_consumer.sh

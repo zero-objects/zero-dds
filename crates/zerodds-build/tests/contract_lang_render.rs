@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-build` with `zerodds-lang-render`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-lang-render` (`src/lib.rs`): `rust::file`
 //! over the `zerodds-lang-cst` file the build assembles (its doc lines, its

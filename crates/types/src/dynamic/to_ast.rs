@@ -1333,7 +1333,7 @@ impl<'a> ModelFromTypeObjects<'a> {
                 // hash, which carries no names at all, or a discriminator
                 // this build does not decode — §7.3.4.4 and Table 29 have
                 // no other arm for an annotation declaration, which
-                // `docs/omg-xtypes-issues.md` §B9 writes up.
+                // projector #10338 §B9 writes up.
                 return Err(DynamicError::Unrepresentable {
                     what: at.to_string(),
                     kind: "an `annotation_typeid` that is not a complete EquivalenceHash, which \

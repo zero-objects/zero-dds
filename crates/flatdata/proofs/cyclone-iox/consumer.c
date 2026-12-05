@@ -1,7 +1,7 @@
 // External cross-vendor iceoryx (C++/POSH) consumer: reads a Cyclone-published
 // DDS sample over real iceoryx shared memory via the stable C binding. Depends
 // ONLY on libiceoryx_binding_c + the reverse-engineered Cyclone PSMX layout
-// (docs/interop/cyclone-iceoryx-shm-ground-truth.md). No Cyclone/DDS library.
+// (projector #5626). No Cyclone/DDS library.
 #include <iceoryx_binding_c/runtime.h>
 #include <iceoryx_binding_c/subscriber.h>
 #include <iceoryx_binding_c/chunk.h>

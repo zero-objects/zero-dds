@@ -109,7 +109,7 @@ compared with what the Rust column recorded in
 `plain-cdr1.be` — the two encodings that disagree about whether an
 eight-byte field aligns to four or to eight.
 
-See `docs/float128-column.md` for the vendor measurements the binary128
+See projector #10384 for the vendor measurements the binary128
 class answers.
 
 ## `org.omg.type` and `org.omg.CORBA`

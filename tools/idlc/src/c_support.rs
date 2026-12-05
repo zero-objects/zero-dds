@@ -1421,10 +1421,14 @@ fn table(
 /// two zeros; sixteen zeros for a type without a TypeObject.
 fn type_hash(ast: &Ast, id: Id<TypeNode>) -> [u8; 16] {
     let mut out = [0u8; 16];
-    let hash = zerodds_types::from_ast::complete_type_object(ast, id)
-        .ok()
-        .map(zerodds_types::type_object::TypeObject::Complete)
-        .and_then(|object| zerodds_types::hash::compute_hash(&object).ok());
+    let hash = zerodds_types::from_ast::complete_type_object_in(
+        ast,
+        id,
+        crate::type_metadata::type_object_form(),
+    )
+    .ok()
+    .map(zerodds_types::type_object::TypeObject::Complete)
+    .and_then(|object| zerodds_types::hash::compute_hash(&object).ok());
     if let Some(hash) = hash {
         out[..14].copy_from_slice(&hash.0);
     }

@@ -86,7 +86,7 @@ pub mod config;
 
 /// Platform-independent frame helpers for the live transport. They need
 /// no socket and no `live` feature, so the crate tier runs their tests
-/// with the default features (`rc8-test-suite.md`, "Crate tier").
+/// with the default features (projector #5601, "Crate tier").
 #[cfg(feature = "alloc")]
 pub mod live_frame;
 

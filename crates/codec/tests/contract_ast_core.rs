@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-codec` with `zerodds-ast-core`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-ast-core` (`src/model.rs`): `Id<T>` as
 //! the key of the map from a struct to its plan's index, so a type that

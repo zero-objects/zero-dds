@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! The Python column against `tests/interop-corpus/expected-bytes.tsv`
-//! (decision 3 of `internal/release/rc8-test-suite.md`: each producer
+//! (decision 3 of projector #5604: each producer
 //! checks its own octets against the table in its own tier).
 //!
 //! The table holds the octets other implementations wrote; no column of
@@ -16,8 +16,8 @@
 //! byte order and runs them in `python3` workers.
 //!
 //! A cell this column does not reproduce is declared in
-//! `tests/fixtures/expected_bytes_gaps.tsv` with its `OPEN-ITEMS.md`
-//! entry, or `-` for a refusal `docs/language-limits.md` documents; a
+//! `tests/fixtures/expected_bytes_gaps.tsv` with its open item in
+//! projector (`#<n>`), or `-` for a refusal projector #10388 documents; a
 //! declared cell that passes fails the test as well.
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 

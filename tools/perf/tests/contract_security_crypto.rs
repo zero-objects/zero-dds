@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-perf` with `zerodds-security-crypto`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-security-crypto`, all in `main.rs`:
 //! - `aes_gcm_hw::report()`, printed as is by `zerodds-perf hw-info`.

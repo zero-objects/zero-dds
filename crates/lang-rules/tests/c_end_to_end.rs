@@ -651,7 +651,7 @@ fn idl_7_4_13_a_bitset_that_inherits_packs_the_base_at_the_low_positions() {
     // Fast DDS is the only implementation that parses `bitset Derived :
     // Base`, and it flattens the chain into one `std::bitset<N>` with
     // the base's bitfields at the least significant end in declaration
-    // order — `docs/refused-constructs.md`. `low` therefore sits at
+    // order — projector #10360. `low` therefore sits at
     // position 0 and `high` at position 3, and the anchor is sized over
     // both.
     let ast = model(

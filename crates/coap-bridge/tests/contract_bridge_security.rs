@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-coap-bridge` with `zerodds-bridge-security`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-bridge-security`: `build_ctx`, `authenticate`, `LiveSecurity` and `mtls_subject_from_der` (`src/daemon/security.rs`, the DTLS client certificate).
 //!

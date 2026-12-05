@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-codec` with `zerodds-derive`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-derive`: the two derives it
 //! re-exports. Their expansion names this crate's `codec` (`DdsTypeInfo`,
@@ -34,9 +34,9 @@ impl core::fmt::Display for Code {
     }
 }
 
-impl TryFrom<&str> for Code {
-    type Error = String;
-    fn try_from(text: &str) -> Result<Self, Self::Error> {
+impl core::str::FromStr for Code {
+    type Err = String;
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
         if text.starts_with('C') {
             Ok(Self(text.into()))
         } else {

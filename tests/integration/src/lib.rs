@@ -3,14 +3,14 @@
 //! Crate `zerodds-integration`. Safety classification: **TOOLING**.
 //!
 //! The integration pillar of the test suite
-//! (`internal/release/rc8-test-suite.md`, "Pillars → Integration").
+//! (projector #5601, "Pillars → Integration").
 //!
 //! A scenario runs ZeroDDS end to end, in processes of its own, and holds
 //! what comes out against an oracle outside the code under test: a clause
 //! of a specification whose expected value the scenario states before the
 //! run, a foreign implementation on the other side (a broker, a client
 //! library, a compiler), or the kernel's view of the sockets the processes
-//! hold. Rules every scenario keeps (`rc8-test-suite.md`, "Rules"):
+//! hold. Rules every scenario keeps (projector #5603, "Rules"):
 //!
 //! * no `sleep` as synchronisation: every wait is on an event — a line a
 //!   process prints, a DDS status, the end of a stream — with a deadline

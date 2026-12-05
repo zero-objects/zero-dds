@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-durability-service-bin` with
-//! `zerodds-durability-store-sqlite` (internal/release/rc8-test-suite.md,
+//! `zerodds-durability-store-sqlite` (projector #5601,
 //! "Crate tier"). What the daemon uses (`build_store` in `src/main.rs`):
 //! `SqliteStore::open(path, contract)` for `store: sqlite` with a `path`,
 //! `open_in_memory(contract)` without one, behind `Arc<dyn

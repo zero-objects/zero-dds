@@ -771,7 +771,7 @@ fn body_of<T: CodecTarget>(
             // The whole chain, base-first: the planner sizes the anchor
             // over it and the one implementation that parses an
             // inherited bitset packs it that way.
-            // `docs/refused-constructs.md` has the measurement.
+            // projector #10360 has the measurement.
             let fields = &ast.all_bitfields_of(id);
             let mut deps = DepCollector::default();
             let layout = zerodds_ast_layout::xcdr::plan(ast, id, key, &mut deps)

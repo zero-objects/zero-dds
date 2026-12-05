@@ -12,7 +12,7 @@ publish = false
 [lints]
 workspace = true
 
-# A pillar crate (internal/release/rc8-test-suite.md, "Crate tier"): it
+# A pillar crate (projector #5601, "Crate tier"): it
 # tests the crates it uses end to end through its scenarios and keeps no
 # contract target with them; ci/dependency_graph.py does not count it as a
 # direct consumer, and the merge lane runs the pillar's job of the touched

@@ -2615,10 +2615,33 @@ pub struct RuntimeConfig {
     /// element is the writer's "offered" and must be in the reader's
     /// "accepted" list for a match to happen. Default `[XCDR1]`, the default
     /// of §7.6.3.1.1; `[XCDR1, XCDR2]` (the ROS profiles) and `[XCDR2]` or
-    /// `[XCDR2, XCDR1]` are settings.
+    /// `[XCDR2, XCDR1]` are settings. Read from the settings without
+    /// `wire.data_representation_offer`, `xtypes.beta` makes it `[XCDR2]`,
+    /// the writer default of DDS-XTypes 1.4 Beta 1 §7.6.3.1.1.
     ///
     /// Empty (`vec![]`) is interpreted per spec as `[XCDR1]`.
     pub data_representation_offer: Vec<i16>,
+
+    /// Whether a writer of an `@appendable` or `@mutable` type whose QoS
+    /// leaves the DataRepresentation unset offers `[XCDR2]`, and writes its
+    /// samples in XCDR2, instead of [`Self::data_representation_offer`]. A
+    /// `@final` type, and a writer whose policy is set on it or on its
+    /// topic, are not affected (`qos::writer_data_representation_offer`).
+    ///
+    /// A Cyclone DDS 11.0.1 reader of a type that is not `@final` requests
+    /// XCDR2, and a writer that offers XCDR, the default of DDS-XTypes 1.3
+    /// §7.6.3.1.1, does not match it (measured; see
+    /// `dialect_non_final_writers_offer_xcdr2`).
+    ///
+    /// No configuration key of its own. Read from the settings it follows a
+    /// vendor dialect, as [`Self::key_must_understand`] does: `true` when
+    /// `wire.data_representation_offer` is not set and `wire.rtps_dialect`
+    /// is `cyclone` or `wire.codec_dialect` is `cyclone` or `ros-cyclone`
+    /// (`dialect_non_final_writers_offer_xcdr2`); a set
+    /// `wire.data_representation_offer` wins and is the offer of every
+    /// writer that sets none. Default `false`; a `RuntimeConfig` built in
+    /// code has it only where the code sets it.
+    pub non_final_writers_offer_xcdr2: bool,
 
     /// D.5g — default match mode for DataRepresentation negotiation.
     ///
@@ -2798,6 +2821,19 @@ pub struct RuntimeConfig {
     /// `dcps.presentation_instance_coherence`; env
     /// `ZERODDS_PRESENTATION_INSTANCE_COHERENCE`; default `per_instance`.
     pub presentation_instance_coherence: PresentationInstanceCoherence,
+
+    /// Whether `Publisher::create_datawriter` and
+    /// `Subscriber::create_datareader` take the Topic QoS for
+    /// `DATAWRITER_QOS_DEFAULT` / `DATAREADER_QOS_DEFAULT` as they do for
+    /// `DATAWRITER_QOS_USE_TOPIC_QOS` / `DATAREADER_QOS_USE_TOPIC_QOS`: the
+    /// factory's default QoS with the Topic QoS copied over it
+    /// (`copy_from_topic_qos`, DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5). A QoS
+    /// value handed to the call, `DataWriterQos::default()` included, is
+    /// taken as it is; a reader of a MultiTopic has no Topic QoS and keeps
+    /// the default. File: `dcps.endpoint_qos_from_topic`; env
+    /// `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`; default `false`, the
+    /// `*_QOS_DEFAULT` of the specification (GitHub #75).
+    pub endpoint_qos_from_topic: bool,
 
     /// TIME_BASED_FILTER for ROS 2 subscriptions, see
     /// [`TimeBasedFilterEntry`]. File: `ros2.time_based_filter` (a list);
@@ -3312,6 +3348,10 @@ impl core::fmt::Debug for RuntimeConfig {
         dbg.field("tick_thread_cpus", &self.tick_thread_cpus);
         dbg.field("extra_recv_threads", &self.extra_recv_threads);
         dbg.field("data_representation_offer", &self.data_representation_offer);
+        dbg.field(
+            "non_final_writers_offer_xcdr2",
+            &self.non_final_writers_offer_xcdr2,
+        );
         dbg.field("data_rep_match_mode", &self.data_rep_match_mode);
         dbg.field(
             "tcp_locator_kinds_fast_dds",
@@ -3347,6 +3387,7 @@ impl core::fmt::Debug for RuntimeConfig {
             "presentation_instance_coherence",
             &self.presentation_instance_coherence,
         );
+        dbg.field("endpoint_qos_from_topic", &self.endpoint_qos_from_topic);
         dbg.field("ros2_time_based_filter", &self.ros2_time_based_filter);
         dbg.field("external_tick", &self.external_tick);
         dbg.field("rtps_behaviour", &self.rtps_behaviour);
@@ -3568,6 +3609,7 @@ pub const SETTINGS: &[(&str, &str)] = &[
         "ZERODDS_ANNOTATION_PARAMETER_ORDER",
         "xtypes.annotation_parameter_order",
     ),
+    ("ZERODDS_XTYPES_BETA", "xtypes.beta"),
     ("ZERODDS_DATA_REPR_OFFER", "wire.data_representation_offer"),
     ("ZERODDS_OBSERVABILITY", "diagnostics.observability"),
     ("ZERODDS_USER_TRANSPORT", "transport.user_transport"),
@@ -3602,6 +3644,10 @@ pub const SETTINGS: &[(&str, &str)] = &[
     (
         "ZERODDS_PRESENTATION_INSTANCE_COHERENCE",
         "dcps.presentation_instance_coherence",
+    ),
+    (
+        "ZERODDS_ENDPOINT_QOS_FROM_TOPIC",
+        "dcps.endpoint_qos_from_topic",
     ),
     ("ZERODDS_TIME_BASED_FILTER", "ros2.time_based_filter"),
     ("ZERODDS_SPDP_PERIOD_MS", "discovery.spdp_period_ms"),
@@ -4243,6 +4289,7 @@ fn runtime_default_text(path: &str) -> String {
         "xtypes.key_must_understand" => String::from(d.key_must_understand.as_str()),
         "xtypes.type_consistency_absent" => String::from(d.absent_type_consistency.as_str()),
         "xtypes.annotation_parameter_order" => String::from(d.annotation_parameter_order.as_str()),
+        "xtypes.beta" => flag(false),
         "wire.data_representation_offer" => {
             let names: Vec<&str> = d
                 .data_representation_offer
@@ -4265,6 +4312,7 @@ fn runtime_default_text(path: &str) -> String {
         "delivery.mode" => String::from("portable"),
         "reader.time_based_filter_clock" => String::from("sender"),
         "dcps.presentation_instance_coherence" => String::from("per_instance"),
+        "dcps.endpoint_qos_from_topic" => flag(d.endpoint_qos_from_topic),
         "discovery.spdp_period_ms" => ms(d.spdp_period),
         "discovery.participant_lease_duration_ms" => ms(d.participant_lease_duration),
         "discovery.wlp_period_ms" => String::from("0 (a third of the lease)"),
@@ -4759,6 +4807,8 @@ fn runtime_boolean(path: &str) -> bool {
             | "writer.group_info_on_wire"
             | "writer.keyless_lifecycle_on_wire"
             | "wire.omit_heartbeat_group_digests"
+            | "dcps.endpoint_qos_from_topic"
+            | "xtypes.beta"
     )
 }
 
@@ -4877,6 +4927,21 @@ impl RuntimeConfig {
         // reported.
         let (codec_dialect, codec_dialect_unknown) =
             codec_dialect_value(source.var("ZERODDS_CODEC_DIALECT").as_deref());
+        // `wire.data_representation_offer`, where it is set: the offer of
+        // every writer that sets none, and the setting that keeps a vendor
+        // dialect from moving the offer of a non-final writer.
+        let configured_offer = source
+            .var("ZERODDS_DATA_REPR_OFFER")
+            .as_deref()
+            .and_then(parse_data_repr_offer_str);
+        // `xtypes.beta`: DDS-XTypes 1.4 Beta 1 (ptc/2026-02-06) where it
+        // differs from 1.3 (formal/2020-02-04). Today one clause, §7.6.3.1.1:
+        // writers of XTYPES 1.2 and later "Shall default to announce the
+        // XCDR2 representation identifier", which 1.3 does not say; the
+        // empty list stays the single element XCDR in both (GitHub #76).
+        let xtypes_beta = source
+            .var("ZERODDS_XTYPES_BETA")
+            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
         Self {
             tick_period: tick,
             shm_max_datagram: source
@@ -4941,6 +5006,9 @@ impl RuntimeConfig {
                 .var("ZERODDS_PRESENTATION_INSTANCE_COHERENCE")
                 .and_then(|v| PresentationInstanceCoherence::parse(&v))
                 .unwrap_or_default(),
+            endpoint_qos_from_topic: source
+                .var("ZERODDS_ENDPOINT_QOS_FROM_TOPIC")
+                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
             ros2_time_based_filter: source
                 .var("ZERODDS_TIME_BASED_FILTER")
                 .and_then(|v| parse_time_based_filter(&v))
@@ -5193,16 +5261,23 @@ impl RuntimeConfig {
                 .and_then(|s| s.parse::<usize>().ok())
                 .unwrap_or(0),
             // The default is `DEFAULT_OFFER = [XCDR1]`, the default of XTypes 1.3
-            // §7.6.3.1.1. The file setting `wire.data_representation_offer` takes
-            // a comma list ("XCDR1", "XCDR2", "XCDR1,XCDR2", "XCDR2,XCDR1") and
-            // is what an XCDR2 or a mixed deployment sets.
-            data_representation_offer: source
-                .var("ZERODDS_DATA_REPR_OFFER")
-                .as_deref()
-                .and_then(parse_data_repr_offer_str)
-                .unwrap_or_else(|| {
+            // §7.6.3.1.1, and `[XCDR2]` under `xtypes.beta`, the writer default
+            // of XTypes 1.4 Beta 1 §7.6.3.1.1. The file setting
+            // `wire.data_representation_offer` takes a comma list ("XCDR1",
+            // "XCDR2", "XCDR1,XCDR2", "XCDR2,XCDR1"), is what an XCDR2 or a
+            // mixed deployment sets, and wins over `xtypes.beta`.
+            data_representation_offer: configured_offer.clone().unwrap_or_else(|| {
+                if xtypes_beta {
+                    alloc::vec![zerodds_rtps::publication_data::data_representation::XCDR2]
+                } else {
                     zerodds_rtps::publication_data::data_representation::DEFAULT_OFFER.to_vec()
-                }),
+                }
+            }),
+            // Unset, a vendor dialect named by either dialect setting moves
+            // the offer of a writer of a type that is not `@final` to XCDR2;
+            // a set `wire.data_representation_offer` wins.
+            non_final_writers_offer_xcdr2: configured_offer.is_none()
+                && dialect_non_final_writers_offer_xcdr2(dialect, codec_dialect),
             // DDS-XTypes 1.3 §7.6.3.1.1: "If a writer's offered
             // representation is contained within a reader's sequence, the
             // offer satisfies the request and the policies are compatible.
@@ -5767,6 +5842,28 @@ fn dialect_key_must_understand(
         Dialect::Cyclone | Dialect::FastDds | Dialect::OpenDds
     );
     implied.then_some(zerodds_types::assignability::KeyMustUnderstand::ImpliedByKey)
+}
+
+/// Whether a vendor dialect named by `wire.rtps_dialect` or
+/// `wire.codec_dialect` has a writer of an `@appendable` or `@mutable` type
+/// that leaves its DataRepresentation unset offer XCDR2
+/// ([`RuntimeConfig::non_final_writers_offer_xcdr2`]): `cyclone` under
+/// either setting, `ros-cyclone` under `wire.codec_dialect`
+/// (`zerodds_ast_layout::Dialect::non_final_writers_offer_xcdr2`). Either
+/// setting names the vendor, as for [`dialect_key_must_understand`]; the
+/// caller applies it only where `wire.data_representation_offer` is not set.
+///
+/// Measured on the Linux test host against Cyclone DDS 11.0.1: a ZeroDDS
+/// writer of an `@appendable` type with the default QoS offered XCDR1, the
+/// Cyclone reader requested XCDR2, and the pair did not match
+/// (OFFERED_INCOMPATIBLE_QOS, DATA_REPRESENTATION); with XCDR2 set on the
+/// writer it matched and the samples arrived. Fast DDS and OpenDDS are not
+/// measured for this question, and their dialects leave the offer.
+fn dialect_non_final_writers_offer_xcdr2(
+    rtps: Option<RtpsDialect>,
+    codec: zerodds_ast_layout::Dialect,
+) -> bool {
+    matches!(rtps, Some(RtpsDialect::Cyclone)) || codec.non_final_writers_offer_xcdr2()
 }
 
 /// Reads `wire.codec_dialect` as [`rtps_dialect_value`] reads
@@ -6832,8 +6929,7 @@ fn send_on_best_interface(rt: &DcpsRuntime, target: &Locator, bytes: &[u8], prio
 /// 101 kS/s to 602 kS/s while the receiver drains 450 kS/s, so BEST_EFFORT
 /// loses 20-32 % and RELIABLE 38-92 % of a stream that lost 0.0-0.7 % resp.
 /// 0.00 % before. The syscall per sample was pacing the writer. Coalescing at
-/// a zero budget therefore has to wait for a receive path that keeps up; see
-/// `internal/release/OPEN-ITEMS.md`.
+/// a zero budget therefore has to wait for a receive path that keeps up.
 #[derive(Debug, Clone)]
 struct PendingMessage {
     /// Destination locators. Every message merged in here had exactly these —
@@ -8093,7 +8189,7 @@ impl ReaderRoom {
     /// cache now, rather than when the application next takes: the
     /// channel would otherwise hold every sample, each with its datagram,
     /// until then. Measured on the Linux test host before the admission
-    /// counted its cache once per run (OPEN-ITEMS 50 then): a subscriber
+    /// counted its cache once per run: a subscriber
     /// that fell behind a writer at 600 kS/s ran into an 8 GB limit in 20 s.
     ///
     /// Not for every sample past the limit: a take-in run walks the whole
@@ -11460,7 +11556,7 @@ impl DcpsRuntime {
     /// Choose the minimal-`TypeObject` vendor camp this participant
     /// announces and serves. `false` (default) is Cyclone/Fast DDS;
     /// `true` the RTI Connext/CoreDX camp (one trailing octet per
-    /// minimal aggregated member, `docs/omg-xtypes-issues.md` §C2). Set
+    /// minimal aggregated member, projector #10338 §C2). Set
     /// it before [`Self::register_type_object`] so the projection that
     /// derives the announced minimal hash runs in the chosen camp.
     ///
@@ -24197,7 +24293,7 @@ fn dispatch_metatraffic_datagram(
         } else {
             None
         };
-        // OPEN (internal/release/OPEN-ITEMS.md, secure SEDP):
+        // OPEN (projector #5512, secure SEDP):
         // if `unprotect_user_datagram` fails for a secure-SEDP DATA
         // (cyclone's per-endpoint token not yet installed — race),
         // `sedp_input` falls back to the SEC_* bytes and the DATA is discarded.
@@ -25974,7 +26070,7 @@ fn expire_by_lifespan(rt: &Arc<DcpsRuntime>, now: std::time::Duration) -> Option
 /// host, OMG dds-rtps `Test_Lifespan_0` ZeroDDS -> Connext 7.7.0, SN 13 and
 /// 14 sent again 300 ms after their source timestamp with a lifespan of
 /// 250 ms, and Connext, which counts a lifespan from reception, delivered
-/// them (OPEN-ITEMS 109). Removed, a repair of them is a GAP.
+/// them (projector #5518). Removed, a repair of them is a GAP.
 fn expire_lifespan_of(slot: &mut UserWriterSlot, now: std::time::Duration) -> Option<u64> {
     if slot.lifespan_nanos == 0 {
         return None;
@@ -26308,7 +26404,7 @@ fn type_lookup_identifiers(
 /// (`TypeMatcher`), so a type obtained only in its complete form is decided
 /// without the peer's MINIMAL object and without its minimal hash, which
 /// for Dust DDS 0.16.0 agrees with neither of the two computations of
-/// `docs/omg-xtypes-issues.md` C2 (measured: `enum1x10`, Dust `424ec7…`,
+/// projector #10338 C2 (measured: `enum1x10`, Dust `424ec7…`,
 /// ZeroDDS `ba3911…` or `1dab70…`).
 fn matched_identifier(
     reg: &zerodds_types::resolve::TypeRegistry,
@@ -27159,7 +27255,7 @@ fn route_source_for(dest: Ipv4Addr, port: u16) -> Option<Ipv4Addr> {
 /// a local and a remote endpoint it matches, and each question costs a
 /// socket, a `bind`, a `connect` and a `getsockname`. In a ring of 20
 /// processes with 40 writers and 40 readers each, `route_source_for` held
-/// 43 % of all CPU samples (OPEN-ITEMS 114, perf on the Linux test host).
+/// 43 % of all CPU samples (projector #5561, perf on the Linux test host).
 /// The answer depends on the destination and the routing table, not on the
 /// endpoint, so it is asked once per destination and kept for a while: a
 /// route that changes is seen by the matches made after `KEPT`.
@@ -33165,7 +33261,7 @@ mod tests {
     }
 
     /// The `getTypes` request of OpenDDS 3.34.0, as captured on the Linux
-    /// test host (`internal/release/evidence/rc7-typelookup-encapsulation`,
+    /// test host (projector #5620,
     /// cell `od-x1`): CDR2_LE with the options `00 00` on a sample that ends
     /// three octets short of four, where XTypes 1.3 §7.6.3.1.2 asks the
     /// writer to count the padding there. It is read without a guess: the
@@ -39157,6 +39253,84 @@ mod tests {
         );
     }
 
+    /// DDS-XTypes 1.3 §7.6.3.1.1: without a setting the offer is `[XCDR]`
+    /// and no writer is moved from it. `wire.rtps_dialect: cyclone` and
+    /// `wire.codec_dialect: cyclone` or `ros-cyclone` move the offer of a
+    /// writer of a type that is not `@final` to XCDR2, as the
+    /// `key_must_understand` reading follows either dialect setting; the
+    /// other dialects do not, and a set `wire.data_representation_offer`
+    /// wins over every dialect.
+    #[test]
+    fn xtypes_7_6_3_1_1_a_cyclone_dialect_moves_the_offer_of_a_non_final_writer_and_a_set_offer_wins()
+     {
+        use zerodds_rtps::publication_data::data_representation::{XCDR, XCDR2};
+        let read = |vars: &[(&str, &str)]| {
+            let vars: Vec<(String, String)> = vars
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect();
+            let cl = zerodds_config::CommandLine::default();
+            let source = ConfigSource::from_command_line_with_env(&cl, |name| {
+                vars.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone())
+            })
+            .expect("source");
+            let config = RuntimeConfig::from_source(&source).expect("valid settings");
+            (
+                config.non_final_writers_offer_xcdr2,
+                config.data_representation_offer,
+            )
+        };
+        assert_eq!(read(&[]), (false, alloc::vec![XCDR]));
+        assert!(!RuntimeConfig::default().non_final_writers_offer_xcdr2);
+        for (variable, dialect) in [
+            ("ZERODDS_RTPS_DIALECT", "cyclone"),
+            ("ZERODDS_CODEC_DIALECT", "cyclone"),
+            ("ZERODDS_CODEC_DIALECT", "ros-cyclone"),
+        ] {
+            assert_eq!(
+                read(&[(variable, dialect)]),
+                (true, alloc::vec![XCDR]),
+                "{variable}={dialect}"
+            );
+        }
+        for (variable, dialect) in [
+            ("ZERODDS_RTPS_DIALECT", "fastdds"),
+            ("ZERODDS_RTPS_DIALECT", "opendds"),
+            ("ZERODDS_RTPS_DIALECT", "maximally-interoperable"),
+            ("ZERODDS_CODEC_DIALECT", "specification"),
+            ("ZERODDS_CODEC_DIALECT", "fastdds"),
+            ("ZERODDS_CODEC_DIALECT", "opendds"),
+            ("ZERODDS_CODEC_DIALECT", "rti"),
+            ("ZERODDS_CODEC_DIALECT", "ros-fastrtps"),
+        ] {
+            assert_eq!(
+                read(&[(variable, dialect)]),
+                (false, alloc::vec![XCDR]),
+                "{variable}={dialect}"
+            );
+        }
+        // The setting, where it is set, is the offer and keeps the dialect
+        // from moving it, whichever list it names.
+        assert_eq!(
+            read(&[
+                ("ZERODDS_CODEC_DIALECT", "cyclone"),
+                ("ZERODDS_DATA_REPR_OFFER", "XCDR1"),
+            ]),
+            (false, alloc::vec![XCDR])
+        );
+        assert_eq!(
+            read(&[
+                ("ZERODDS_RTPS_DIALECT", "cyclone"),
+                ("ZERODDS_DATA_REPR_OFFER", "XCDR1,XCDR2"),
+            ]),
+            (false, alloc::vec![XCDR, XCDR2])
+        );
+        assert_eq!(
+            read(&[("ZERODDS_DATA_REPR_OFFER", "XCDR2")]),
+            (false, alloc::vec![XCDR2])
+        );
+    }
+
     /// A `wire.codec_dialect` spelling that names no dialect leaves the
     /// specification's and is reported, as `wire.rtps_dialect`'s is.
     #[test]
@@ -39865,7 +40039,7 @@ mod tests {
 
     #[test]
     fn a_route_answer_is_kept_for_a_while_and_asked_again_after() {
-        // OPEN-ITEMS 114: one question to the routing table per destination,
+        // projector #5561: one question to the routing table per destination,
         // not one per pair of endpoints.
         let answers = super::RouteAnswers::new();
         let asked = core::cell::Cell::new(0u32);
@@ -49312,7 +49486,7 @@ mod tests {
     /// DDS 1.4 §2.2.3.16: a writer's sample whose lifespan has run out is
     /// removed before the writer next sends, at whatever time that is, so a
     /// repair of it is a GAP and not the sample after its expiry
-    /// (`expire_lifespan_of`; OPEN-ITEMS 109).
+    /// (`expire_lifespan_of`; projector #5518).
     #[test]
     fn dcps_2_2_3_16_an_expired_sample_is_gone_before_the_writer_next_sends() {
         let lease = zerodds_test_domains::lease_domain();

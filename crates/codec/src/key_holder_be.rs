@@ -3,7 +3,7 @@
 //! `DdsType::encode_key_holder_be` for a `derive(DdsType)` type, apart
 //! from the rest of the crate: it panics on a key the holder refuses,
 //! because the trait method returns `()` and cannot report one
-//! (OPEN-ITEMS 35, the IDL route of `zerodds-build` does the same). Once
+//! (projector #5528, the IDL route of `zerodds-build` does the same). Once
 //! the method returns a `Result`, the panic and this marker go.
 // zerodds-lint: allow no_panic_in_safe
 
@@ -19,7 +19,7 @@ use crate::{CodecError, DdsSerialize};
 /// # Panics
 /// A key the holder refuses — a `@key string<8>` holding nine
 /// characters — as the generated impl of `zerodds-build` does: the
-/// trait method cannot report (OPEN-ITEMS 35), and an empty holder
+/// trait method cannot report (projector #5528), and an empty holder
 /// would give every such instance one KeyHash and merge instances the
 /// application keeps apart.
 #[allow(clippy::panic)] // see the Panics section; the IDL route does the same

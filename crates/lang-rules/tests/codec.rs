@@ -657,7 +657,7 @@ fn xtypes_7_2_2_4_3_a_collection_of_aggregates_is_delimited_and_one_of_primitive
 #[test]
 fn xtypes_7_2_2_4_3_a_collection_directly_inside_a_collection_is_emitted() {
     // AL-9, closed. The three shapes
-    // `docs/refused-constructs.md` measured against Cyclone and
+    // projector #10360 measured against Cyclone and
     // Fast DDS — `sequence<sequence<long>>`, `sequence<long> rows[2]`
     // and `sequence<Row>` over `typedef long Row[3]` — each nest one
     // element function inside another. The generator refused all three

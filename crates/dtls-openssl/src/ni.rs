@@ -217,7 +217,7 @@ fn luhn16(hex: &str) -> Option<char> {
         sum += addend / 16 + addend % 16;
     }
     let check = (16 - sum % 16) % 16;
-    std::char::from_digit(check, 16)
+    char::from_digit(check, 16)
 }
 
 const B64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";

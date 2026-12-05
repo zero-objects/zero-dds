@@ -2120,7 +2120,7 @@ fn write_bitmask<V: Source>(
 /// A wrong citation is worse than none: the next reader follows it,
 /// finds text that does not support the claim, and has to work out
 /// whether the claim or the pointer is broken.
-/// `docs/refused-constructs.md`, "bitset", walks the whole document and
+/// projector #10360, "bitset", walks the whole document and
 /// records where every rule this file follows actually comes from.
 ///
 /// Two things are therefore taken from elsewhere and are marked as such
@@ -2143,7 +2143,7 @@ fn write_bitmask<V: Source>(
 ///   is the only implementation that parses `bitset Derived : Base`
 ///   (Cyclone's `idlc` and RTI's `rtiddsgen` reject the keyword), and it
 ///   flattens the chain into one `std::bitset<N>` filled base-first. The
-///   measurement is in `docs/refused-constructs.md`; the whole-chain
+///   measurement is in projector #10360; the whole-chain
 ///   width comes from the planner through [`Ast::all_bitfields_of`].
 fn write_bitset<V: Source>(
     s: &mut Sink,

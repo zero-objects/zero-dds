@@ -3,7 +3,7 @@
 **Specs:** `internal/standards/cache/grpc/protocol-http2.md` +
 `internal/standards/cache/grpc/protocol-web.md`.
 
-Folgt dem Format aus `docs/spec-coverage/PROCESS.md`.
+Folgt dem Format aus projector #5637.
 
 **Kontext:** gRPC ist die Cloud-RPC-Spec von Google. ZeroDDS
 implementiert den gRPC-Stack verteilt über:

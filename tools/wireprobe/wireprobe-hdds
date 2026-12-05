@@ -118,7 +118,7 @@ fi
 
 # The generated-source helper, for the one reason this probe needs it:
 # `hddsgen` is the second pure-Rust generator, and what it makes of a
-# case is the comparison `docs/structural-review.md` had to do by hand.
+# case is the comparison projector #10392 had to do by hand.
 . "$TOOLS/diagnostics.sh"
 
 work="$(mktemp -d)"

@@ -18,7 +18,7 @@ publish = true
 workspace = true
 
 # The crate tier runs the tests of this crate with its default features and
-# once more with each of these (internal/release/rc8-test-suite.md, "Crate
+# once more with each of these (projector #5601, "Crate
 # tier"): the DDS-Security plugin ABI and the iceoryx2 delivery path are
 # behind features no default build has.
 [package.metadata.crate-tier]
@@ -134,9 +134,9 @@ zerodds-lang-rules = { path = "../lang-rules" }
 # ABI compat snapshot test (§8.2): JSON array of the exported symbols.
 serde = { version = "1", features = ["derive"] }
 
-# The contract with zerodds-security (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-security (projector #5601, "Crate
 # tier"): this crate reaches zerodds-security only with `security`.
-# The contract with zerodds-rpc (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-rpc (projector #5601, "Crate
 # tier"): this crate reaches zerodds-rpc only with `rpc`.
 [[test]]
 name = "contract_rpc"
@@ -148,7 +148,7 @@ name = "contract_security"
 path = "tests/contract_security.rs"
 required-features = ["security"]
 
-# The contract with zerodds-security-runtime (internal/release/rc8-test-suite.md,
+# The contract with zerodds-security-runtime (projector #5601,
 # "Crate tier"): this crate reaches zerodds-security-runtime only with `security`.
 [[test]]
 name = "contract_security_runtime"

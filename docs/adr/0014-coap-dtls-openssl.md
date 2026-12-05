@@ -23,7 +23,7 @@ suites below its default security level.
 
 ## Decision
 
-The maintainer decided on 2026-11-13 (`internal/release/rc8-plan.md`,
+The maintainer decided on 2026-11-13 (projector #5594,
 arc 4, decision 6): the DTLS transport of `zerodds-coap-bridge`, server and
 proxy client, moves to OpenSSL 3.2 or later through the `openssl` crate.
 

@@ -233,7 +233,7 @@ fn the_tao_exemption_is_load_bearing() {
 /// `00 00 00 00` in every one; TAO writes `01 00 00 00` in every one.
 ///
 /// One limit of the measurement, kept as an open item in
-/// `internal/release/OPEN-ITEMS.md` (JacORB, `markHeaderEnd`): all 57
+/// projector #5513 (JacORB, `markHeaderEnd`): all 57
 /// JacORB instances are **the first message of their connection**, one
 /// per capture file and so one per JVM. JacORB's `BufferManager` pool
 /// hands back buffers uncleared, so these captures cannot separate "the

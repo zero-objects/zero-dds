@@ -24,7 +24,7 @@
 //! Places 5 and 6 — the refusal lists and the exact counters — are not
 //! checked here and cannot be from the corpus alone: whether a case
 //! belongs on a refusal list is a fact about a backend, not about the
-//! case. Their own tests report them, and `docs/updating-a-vendor.md`
+//! case. Their own tests report them, and projector #10394
 //! names them.
 //!
 //! ## Why one test and not five
@@ -139,7 +139,7 @@ fn every_case_is_registered_in_every_place_that_needs_it() {
     assert!(
         trouble.is_empty(),
         "{} corpus registration gap(s), all of them at once:\n  {}\n\n\
-         docs/updating-a-vendor.md, \"When the corpus grows instead\", lists the \
+         projector #10394, \"When the corpus grows instead\", lists the \
          places and the command for each.",
         trouble.len(),
         trouble.join("\n  ")

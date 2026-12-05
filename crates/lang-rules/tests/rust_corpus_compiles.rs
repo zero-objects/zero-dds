@@ -714,7 +714,7 @@ fn every_corpus_case_that_renders_also_compiles(share: usize, shares: usize) {
 /// The corpus through `rustc`, in shares.
 ///
 /// The corpus in 2 shares, each within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier"); the shares
+/// (projector #5601, "Crate tier"); the shares
 /// together are every case. `#[ignore]`: one `rustc` start per case is no unit
 /// test; the weekly `integration-codegen` job runs them, eight shares at a time.
 mod every_corpus_case_that_renders_also_compiles_shares {

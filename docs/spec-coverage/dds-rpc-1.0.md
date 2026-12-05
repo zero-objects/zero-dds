@@ -3,7 +3,7 @@
 **Quelle:** `internal/standards/cache/omg/dds-rpc-1.0.pdf` (68 Seiten, OMG formal/2017-04-01) —
 [OMG DDS-RPC 1.0](https://www.omg.org/spec/DDS-RPC/1.0/)
 
-Audit Item für Item gegen die PDF nach `internal/spec-coverage/PROCESS.md`.
+Audit Item für Item gegen die PDF nach projector #5637.
 Seitenangaben sind PDF-Seiten (PDF-Seite = gedruckte Seite + 4). Jede Regel der
 Abbildung auf Topics und Typen, jede Annotation, jedes Feld der Erweiterungen
 der Discovery, jede Regel der Evolution, jeder Schritt der Korrelation und jede

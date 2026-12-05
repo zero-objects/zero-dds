@@ -803,7 +803,7 @@ fn the_shape_with_no_storage_is_left_to_the_clause() {
     // zero-extended narrow discriminator against the sign-extended label,
     // so a negative label matches nothing and the union has no branch to
     // serialise. The matrix reaches this repository as
-    // `tests/interop-corpus/expected-bytes.tsv` (rc8-test-suite.md,
+    // `tests/interop-corpus/expected-bytes.tsv` (projector #5601,
     // decision 3), which lists, per cell, the implementations that wrote
     // octets: Cyclone is in none of the eight rows, while at least two
     // other DDS implementations wrote each, so the cells were measured and

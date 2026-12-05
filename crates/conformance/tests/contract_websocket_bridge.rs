@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-conformance` with `zerodds-websocket-bridge`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-websocket-bridge` (`src/autobahn_ws.rs`,
 //! the RFC 6455 and RFC 7692 vectors): `compute_accept` and

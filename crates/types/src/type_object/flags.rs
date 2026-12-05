@@ -181,7 +181,7 @@ pub struct EnumTypeFlag(pub u16);
 impl EnumTypeFlag {
     /// `@final`. Annex B calls the word unused; Table 18 compares the
     /// extensibility of two enumerations, and RTI, OpenDDS and Cyclone
-    /// write the `TypeFlag` position for it (`docs/omg-xtypes-issues.md`
+    /// write the `TypeFlag` position for it (projector #10338
     /// §B8).
     pub const IS_FINAL: u16 = 1 << 0;
     /// `@appendable`, the default extensibility of an enumeration.
@@ -226,7 +226,7 @@ impl BitmaskTypeFlag {
     /// `@final`. DDS-XTypes 1.3 Annex B calls the word unused; DDSXTY14-24
     /// ("enums and bitmasks can have extensibility"), resolved in 1.4 Beta
     /// 1, gives it "F, A. No flags == A" (`dds-xtypes_typeobject.idl`), as
-    /// for an enumeration (`EnumTypeFlag`, `docs/omg-xtypes-issues.md`
+    /// for an enumeration (`EnumTypeFlag`, projector #10338
     /// §B8). CycloneDDS 11.0.1 refuses a bitmask whose word holds
     /// neither bit (`ddsi_typewrap.c`, `xt_valid_type_flags`: "invalid
     /// type object").

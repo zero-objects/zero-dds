@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-omg-xtypes-test-main` with `zerodds-idl-compose`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this tool uses of `zerodds-idl-compose` (`src/model.rs`, `compose`):
 //! `compose_source_with` over one of the suite's IDL files with

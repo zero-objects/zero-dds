@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the foreign programs the integration pillar's scenarios talk to,
 # when the job's image does not carry them already
-# (internal/release/rc8-test-suite.md, "Pillars -> Integration").
+# (projector #5601, "Pillars -> Integration").
 #
 #     bash tests/integration/provision.sh <tool>...
 #
@@ -79,7 +79,11 @@ BROKERJ_SHA512="${BROKERJ_SHA512:-48a1633e2195b77c8d458d92ef5cc5d5e0a45ea93b5964
 # is built against the CPython 3.11 of python-build-standalone below, which
 # goes to /opt/qpid-dispatch/python (the tests run the router with
 # PYTHONHOME there). GCC 14 refuses the implicit declaration of
-# gettimeofday in src/dispatch.c: the build includes sys/time.h.
+# gettimeofday in src/dispatch.c: the build includes sys/time.h. The web
+# console (CONSOLE_INSTALL, on by default when npm is found) is not built:
+# the tests do not use it, and its webpack build ends in createHash with
+# ERR_OSSL_EVP_UNSUPPORTED on the Node.js 26 of the CI image (pipeline
+# 10093, job 239792).
 DISPATCH_VERSION="${DISPATCH_VERSION:-1.19.0}"
 DISPATCH_SHA512="${DISPATCH_SHA512:-f6bfc9f14c1badb59f0934f3ea0832416d112b8f2081c539902807e980edafc9cf962c6b0fff07624c12d8d2dc1b67b9770bd7028c3013ac1a240a0a07825b65}"
 DISPATCH_PYTHON_URL="${DISPATCH_PYTHON_URL:-https://github.com/astral-sh/python-build-standalone/releases/download/20241016/cpython-3.11.10+20241016-x86_64-unknown-linux-gnu-install_only.tar.gz}"
@@ -507,7 +511,7 @@ for sdk in "${missing[@]}"; do
       cmake -S /tmp/dispatch -B /tmp/dispatch/build -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/opt/qpid-dispatch -DCMAKE_INSTALL_RPATH="$py/lib" \
         -DPython_EXECUTABLE="$py/bin/python3" -DPython_ROOT_DIR="$py" -DPython_FIND_STRATEGY=LOCATION \
-        -DUSE_LIBWEBSOCKETS=OFF -DBUILD_TESTING=OFF -DBUILD_DOCS=OFF \
+        -DUSE_LIBWEBSOCKETS=OFF -DBUILD_TESTING=OFF -DBUILD_DOCS=OFF -DCONSOLE_INSTALL=OFF \
         "-DCMAKE_C_FLAGS=-include sys/time.h -Wno-error" >/dev/null
       cmake --build /tmp/dispatch/build -j"$(nproc)" >/dev/null
       cmake --install /tmp/dispatch/build >/dev/null 2>&1

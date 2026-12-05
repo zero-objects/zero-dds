@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-dcps` with `zerodds-transport-udp`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-transport-udp`, all in `runtime.rs`:
 //! - `UdpTransport`: the `bind_v4_with_config`, `bind_v6_with_config`,

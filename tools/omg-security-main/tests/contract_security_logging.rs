@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-omg-security-main` with `zerodds-security-logging`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-security-logging`, all in `main.rs`
 //! (`StdoutSecurityLogger`, the sink of `-logging`):

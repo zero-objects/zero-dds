@@ -109,7 +109,7 @@ let () =
      The five the generated code reaches only in a dialect or with a member
      no corpus case carries: write_pid_extended, write_union_overlay,
      reader_clear_discard, reader_save and reader_restore
-     (internal/release/OPEN-ITEMS.md). Every runtime checks the same four
+    . Every runtime checks the same four
      vectors, each against an oracle outside this code. *)
   let specification : Zdwire.framing =
     { Zdwire.pid_flags = "sentinel-must-understand"; highest_short_id = 16128;

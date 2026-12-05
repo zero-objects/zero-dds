@@ -1131,7 +1131,7 @@ fn every_corpus_case_that_renders_also_compiles(share: usize, shares: usize) {
 /// Every corpus case that renders compiles under the D front end.
 ///
 /// The corpus in 3 shares, each within the 25 s a test has
-/// (internal/release/rc8-test-suite.md, "Crate tier"); the shares
+/// (projector #5601, "Crate tier"); the shares
 /// together are every case. `#[ignore]`: the crate tier has no
 /// toolchain for it; the weekly `integration-codegen-java-psm-d` job runs them
 /// with the toolchain, eight shares at a time.

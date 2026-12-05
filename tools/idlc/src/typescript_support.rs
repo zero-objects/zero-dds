@@ -212,7 +212,11 @@ fn support(
     let value_ty = ts::Type::named(path.clone());
     let value_type = zerodds_lang_render::typescript::type_(&value_ty);
     let (keyed, key_hash_body) = key_support(ast, id, &value_ty, key_declarations)?;
-    let metadata = match zerodds_types::from_ast::complete_type_object(ast, id) {
+    let metadata = match zerodds_types::from_ast::complete_type_object_in(
+        ast,
+        id,
+        crate::type_metadata::type_object_form(),
+    ) {
         Ok(object) => {
             let object = zerodds_types::type_object::TypeObject::Complete(object);
             let bytes = object

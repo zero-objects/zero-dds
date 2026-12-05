@@ -570,7 +570,7 @@ fn an_xcdr1_parameter_list_is_read_by_its_ids_too() {
 
 #[test]
 fn a_sequence_of_sequences_writes_the_bytes_cyclone_and_fast_dds_write() {
-    // `docs/refused-constructs.md`, "A collection directly inside a
+    // projector #10360, "A collection directly inside a
     // collection". `@final struct Sample { sequence<sequence<long> >
     // nested; octet tail; }` holding `[[1,2],[3]]` with `tail = 0xAB`
     // is, little endian under XCDR2:

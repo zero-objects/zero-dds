@@ -14,8 +14,10 @@
 //! - The TypeIdentifiers this project computes for a case's type, from its
 //!   IDL read as Cyclone's `idlc` reads it, are Cyclone's (XTypes 1.3
 //!   §7.3.4.6.5, §7.3.4.6.6: the MD5 of the serialized TypeObject,
-//!   §7.3.4.5), but where a construct of the case parts them: the four
-//!   readings [`Constructs`] names, each with its clause.
+//!   §7.3.4.5), formed as the Cyclone dialect forms them (a union's
+//!   branches numbered from 0, `Dialect::union_branches_from_zero`), but
+//!   where a construct of the case parts them: the three readings
+//!   [`Constructs`] names, each with its clause.
 //! - The model rebuilt from Cyclone's COMPLETE TypeObject and its
 //!   dependencies (`dynamic::dynamic_type`) writes the case's sample as
 //!   Cyclone does (§7.3.4.3: back to IDL without loss): every property of
@@ -31,9 +33,11 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use zerodds_ast::{Ast, Extensibility, TypeKind};
+use zerodds_ast::{Ast, Extensibility};
 use zerodds_ast_layout::{Dialect, Encoding, Endianness};
-use zerodds_types::from_ast::{FromAstError, complete_type_object, minimal_type_object};
+use zerodds_types::from_ast::{
+    FromAstError, TypeObjectForm, complete_type_object_in, minimal_type_object_in,
+};
 use zerodds_types::hash::{compute_complete_hash, compute_minimal_hash, hash_bytes};
 use zerodds_types::resolve::TypeRegistry;
 use zerodds_types::type_identifier::EquivalenceHash;
@@ -187,9 +191,6 @@ fn find(ast: &Ast, name: &str) -> Option<zerodds_ast_core::Id<zerodds_ast::TypeN
 /// in the IDL, measured over the corpus. Each is a reading of XTypes 1.3
 /// that this project follows and Cyclone's `idlc` does not:
 ///
-/// - a union: the discriminator's `IS_MUST_UNDERSTAND`, which §7.2.2.4.4.4.6
-///   says "shall always" be set (`docs/omg-xtypes-issues.md` §B2: no
-///   measured implementation sets it). Both forms.
 /// - a `@key` member: its `IS_MUST_UNDERSTAND`, §7.2.2.4.4.4.8: key members
 ///   "shall always have their must understand attribute set to true".
 ///   Both forms.
@@ -199,15 +200,22 @@ fn find(ast: &Ast, name: &str) -> Option<zerodds_ast_core::Id<zerodds_ast::TypeN
 /// - `@nested`, `@default_nested` or `@autoid(HASH)`: the MINIMAL object's
 ///   type flags are masked with Annex B's `TypeFlagMinimalMask`, which
 ///   takes `IS_NESTED` and `IS_AUTOID_HASH` out; Cyclone keeps them.
+///
+/// A union is not among them. It was, under a wrong reason: the
+/// discriminator's `IS_MUST_UNDERSTAND`, which Cyclone sets as well (its
+/// discriminator flags are `0x0011`, ours too). What parted every union
+/// was the numbering of its branches, 0 and on in Cyclone's objects and 1
+/// and on in the specification's reading; the objects below are formed
+/// in the Cyclone dialect's numbering, and a union case that parts them
+/// now is a finding.
 struct Constructs {
-    union: bool,
     key: bool,
     hashid: bool,
     nested_or_autoid_hash: bool,
 }
 
 impl Constructs {
-    fn of(ast: &Ast, idl: &str) -> Self {
+    fn of(idl: &str) -> Self {
         let text: String = idl
             .lines()
             .map(|line| line.split("//").next().unwrap_or_default())
@@ -215,9 +223,6 @@ impl Constructs {
             .join("\n");
         let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
         Self {
-            union: ast
-                .types()
-                .any(|(_, node)| matches!(node.kind, TypeKind::Union { .. })),
             key: text.contains("@key") || text.contains("#pragma keylist"),
             hashid: text.contains("@hashid"),
             nested_or_autoid_hash: text.contains("@nested")
@@ -227,11 +232,11 @@ impl Constructs {
     }
 
     fn complete_differs(&self) -> bool {
-        self.union || self.key || self.hashid
+        self.key || self.hashid
     }
 
     fn minimal_differs(&self) -> bool {
-        self.union || self.key || self.nested_or_autoid_hash
+        self.key || self.nested_or_autoid_hash
     }
 }
 
@@ -239,6 +244,8 @@ impl Constructs {
 fn xtypes_7_3_4_6_the_type_identifiers_of_the_corpus_types_are_cyclones() {
     let cyclone = cyclone_types();
     assert!(cyclone.len() >= 333, "{} cases", cyclone.len());
+    let form = TypeObjectForm::default()
+        .with_union_branches_from_zero(Dialect::Cyclone.union_branches_from_zero());
     let mut moved: Vec<String> = Vec::new();
     let mut same = 0usize;
     for (case, types) in &cyclone {
@@ -247,15 +254,15 @@ fn xtypes_7_3_4_6_the_type_identifiers_of_the_corpus_types_are_cyclones() {
         let Some(type_) = find(&ast, &type_name) else {
             panic!("{case}: `{type_name}` is not in the model");
         };
-        let complete = complete_type_object(&ast, type_)
+        let complete = complete_type_object_in(&ast, type_, form)
             .map_err(|error: FromAstError| error.to_string())
             .and_then(|object| compute_complete_hash(&object).map_err(|e| format!("{e:?}")))
             .unwrap_or_else(|error| panic!("{case}: our COMPLETE TypeObject: {error}"));
-        let minimal = minimal_type_object(&ast, type_)
+        let minimal = minimal_type_object_in(&ast, type_, form)
             .map_err(|error: FromAstError| error.to_string())
             .and_then(|object| compute_minimal_hash(&object).map_err(|e| format!("{e:?}")))
             .unwrap_or_else(|error| panic!("{case}: our MINIMAL TypeObject: {error}"));
-        let constructs = Constructs::of(&ast, &read(case, "type.idl"));
+        let constructs = Constructs::of(&read(case, "type.idl"));
         for (form, ours, theirs, differs) in [
             (
                 "COMPLETE",

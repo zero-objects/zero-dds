@@ -8,7 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 - The history a TRANSIENT_LOCAL writer keeps is recorded. The readers were
   VOLATILE, and a VOLATILE reader is sent nothing written before it matched
-  (DDS 1.4 §2.2.3.4; OPEN-ITEMS 113). A third reader, RELIABLE and
+  (DDS 1.4 §2.2.3.4). A third reader, RELIABLE and
   TRANSIENT_LOCAL, matches the writers that offer TRANSIENT_LOCAL or more
   (`zerodds_cli_common::monitor_reader_configs`); a sample several readers
   take is recorded once.
@@ -32,7 +32,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 - A BEST_EFFORT writer is recorded. The recorder read RELIABLE only, and
   by the RxO rule of RELIABILITY (DDS 1.4 §2.2.3.14) such a reader matches
-  no BEST_EFFORT writer (OPEN-ITEMS 90). It attaches a RELIABLE and a
+  no BEST_EFFORT writer. It attaches a RELIABLE and a
   BEST_EFFORT reader per topic and type (`zerodds_cli_common::
   monitor_reader_configs`); a sample of a RELIABLE writer, which both take,
   is recorded from the RELIABLE one (`WriterReliability::keep`).

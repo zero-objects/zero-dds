@@ -135,6 +135,7 @@ impl SolaceBroker {
         };
         broker.wait_ready();
         broker.configure();
+        broker.wait_tls();
         broker
     }
 
@@ -165,6 +166,15 @@ impl SolaceBroker {
             );
             std::thread::sleep(Duration::from_millis(500));
         }
+    }
+
+    /// Waits until the AMQP TLS port listens, after [`Self::configure`]
+    /// has given the broker its server certificate: in the CI job, where
+    /// the service shares the host's network, the port did not listen
+    /// before that within 20 s (pipeline 10103, job 240199; SEMP and the
+    /// AMQP port answered).
+    fn wait_tls(&self) {
+        let deadline = Instant::now() + READY;
         while TcpStream::connect((self.host.as_str(), self.amqps_port)).is_err() {
             assert!(
                 Instant::now() < deadline,

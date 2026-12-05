@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-wire-probe` with `zerodds-wire-codec`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-wire-codec` (`src/encode.rs`,
 //! `src/decode.rs`, `src/canonical.rs`, `src/contract.rs`, `src/default.rs`,

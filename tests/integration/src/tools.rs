@@ -5,7 +5,7 @@
 //! A scenario never skips: a broker, client or compiler that is not
 //! installed fails it, naming the program, because a pillar job that
 //! passes without its foreign half has measured nothing
-//! (`rc8-test-suite.md`, "Rules": a skip is a failure unless declared).
+//! (projector #5603, "Rules": a skip is a failure unless declared).
 //! The jobs provide the programs (`ci/integration.yml`, `tests/integration/provision.sh`).
 
 use std::path::{Path, PathBuf};

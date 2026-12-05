@@ -14,7 +14,7 @@
 # `REFUSED` is a case that did not generate, compile or run, and each is
 # named with its reason. One is standing: JLS 8.1 forbids a nested class
 # sharing the simple name of an enclosing one, which
-# `docs/language-limits.md` carries. `NOREF` is a case the Rust column
+# projector #10388 carries. `NOREF` is a case the Rust column
 # has no recorded octets for either.
 #
 # The root type comes from the corpus's own `type` file. Reading it off

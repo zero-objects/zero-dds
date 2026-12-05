@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-record` with `zerodds-recorder`
-//! (internal/release/rc8-test-suite.md, "Crate tier"). What the tool uses:
+//! (projector #5601, "Crate tier"). What the tool uses:
 //! a `RecordingSession` over its output file with the participants and
 //! topics it knows (`SessionOptions`, `ParticipantEntry`, `TopicKey`),
 //! `add_topic` for a topic whose writer appears later, `record_sample` with

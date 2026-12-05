@@ -923,7 +923,7 @@ fn idl_7_2_3_the_executed_module_reaches_a_member_named_after_a_lua_keyword() {
 /// `#[ignore]`, because it is one process per case and takes minutes. It
 /// is what proves the column rather than samples it, so it is run with
 /// `--include-ignored` and its result is what
-/// `docs/language-columns-status.md` records.
+/// projector #10363 records.
 #[test]
 #[ignore = "one `lua` process per corpus case; runs in integration-codegen-ada-lua-ocaml"]
 fn every_corpus_case_that_renders_also_loads() {

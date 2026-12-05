@@ -21,7 +21,7 @@ workspace = true
 path = "src/lib.rs"
 
 # The crate tier runs the tests of this package once more with these
-# features (internal/release/rc8-test-suite.md, "Crate tier"): DTLS (RFC 7252
+# features (projector #5601, "Crate tier"): DTLS (RFC 7252
 # §9) and OSCORE (RFC 8613) are opt-in.
 [package.metadata.crate-tier]
 feature-runs = ["dtls,oscore"]
@@ -128,21 +128,21 @@ name = "zerodds-coap-bridged"
 path = "src/bin/zerodds-coap-bridged.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-dcps (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-dcps (projector #5601, "Crate
 # tier"): this crate reaches zerodds-dcps only with `daemon`.
 [[test]]
 name = "contract_dcps"
 path = "tests/contract_dcps.rs"
 required-features = ["daemon"]
 
-# The contract with zerodds-dtls-openssl (internal/release/rc8-test-suite.md,
+# The contract with zerodds-dtls-openssl (projector #5601,
 # "Crate tier"): this crate reaches zerodds-dtls-openssl only with `dtls`.
 [[test]]
 name = "contract_dtls_openssl"
 path = "tests/contract_dtls_openssl.rs"
 required-features = ["dtls"]
 
-# The contract with zerodds-bridge-security (internal/release/rc8-test-suite.md,
+# The contract with zerodds-bridge-security (projector #5601,
 # "Crate tier"): this crate reaches zerodds-bridge-security only with `daemon`.
 [[test]]
 name = "contract_bridge_security"
@@ -150,7 +150,7 @@ path = "tests/contract_bridge_security.rs"
 required-features = ["daemon"]
 
 # The contracts with the crates of a topic's type (internal/release/
-# rc8-test-suite.md, "Crate tier"): this crate reaches them only with
+# projector #5601, "Crate tier"): this crate reaches them only with
 # `daemon`.
 [[test]]
 name = "contract_types"

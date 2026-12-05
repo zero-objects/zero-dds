@@ -13,7 +13,7 @@
 # differently usable, and only a reader can say which difference matters.
 #
 # So this tool produces the material and states nothing. The judgement
-# is `docs/structural-review.md`, which is written for a reviewer —
+# is projector #10392, which is written for a reviewer —
 # human or agent — rather than for an assertion.
 #
 # ## How the material is produced
@@ -51,7 +51,7 @@ fi
 
 printf '# `%s` — the generated structure in each language\n\n' "$CASE"
 printf 'Collected by `tools/struct-compare/collect.sh`. The review\n'
-printf 'questions are in `docs/structural-review.md`.\n\n'
+printf 'questions are in projector #10392.\n\n'
 
 printf '## The IDL\n\n```idl\n'
 cat "$ROOT/tests/interop-corpus/$CASE/type.idl"

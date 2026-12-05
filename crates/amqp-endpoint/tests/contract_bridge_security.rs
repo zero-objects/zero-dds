@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-amqp-endpoint` with `zerodds-bridge-security`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-bridge-security`: `authenticate` with the bearer and SASL PLAIN modes (`src/bridge_security.rs`), `tls_provider` and `connection::build_client_tls_connector` (`src/broker.rs`).
 //!

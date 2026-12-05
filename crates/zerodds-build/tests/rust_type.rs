@@ -44,7 +44,7 @@ fn generate(configure: impl Fn(&mut Config)) -> Result<String, Error> {
 /// What a `rust_type` call names has to be a typedef, a struct member or
 /// a union branch of the compiled units, with an IDL type a Rust type can
 /// stand for — a `string` or a primitive other than `wchar` and `long
-/// double` (`rc8-rust-newtype.md`: "an unknown path, or a Rust type whose
+/// double` (projector #5610: "an unknown path, or a Rust type whose
 /// `Idl` does not match the member's IDL type, is a build error"). Each
 /// refusal names the path and why.
 #[test]

@@ -44,7 +44,7 @@ directory per case holding the IDL, the top-level type name, and the C
 or C++ statements that fill the sample. `gate.sh --cases <name>`
 generates, compiles and runs each vendor. It lived at
 `/root/byte-gate/gate` on the test host until it was brought into the
-repository; [`docs/interop-harnesses.md`](../../../../docs/interop-harnesses.md)
+repository; projector #10376
 is the index of every harness that produced a figure in this project.
 
 **Which of these rows a pipeline can regenerate** is in
@@ -1087,7 +1087,7 @@ frontend in `crates/idl-lower/src/complete.rs`, and `Dialect` is a
 `LayoutKey` policy that the planner consults after the ids already
 exist. Making it selectable means a member-id policy the lowering pass
 can see, which is a public-API change to `lower`. Recorded in
-`internal/release/OPEN-ITEMS.md`.
+projector #5522.
 
 Cyclone's `@hashid("")` is likewise not a dialect. It changes bytes, but
 only for a construct whose sole meaning is "the same as `@hashid`" — no
@@ -1177,7 +1177,7 @@ OpenDDS's `opendds_idl` and `tao_idl` (`Statement cannot be parsed`),
 and omniORB's `omniidl` (`Syntax error in definition`). eProsima Fast
 DDS parses it. There is no second oracle to find, and XTypes 1.3 states
 no serialisation rule for the type at all — established by exhaustion in
-`docs/refused-constructs.md`.
+projector #10360.
 
 ```idl
 bitset B1 { bitfield<8> a; };

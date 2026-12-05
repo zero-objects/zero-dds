@@ -25,7 +25,7 @@ workspace = true
 features = ["daemon"]
 
 # The crate tier runs the tests of this package once more with `daemon`
-# (internal/release/rc8-test-suite.md, "Crate tier"): the object-key
+# (projector #5601, "Crate tier"): the object-key
 # registry, the servant and the daemon with its end-to-end tests are
 # opt-in.
 [package.metadata.crate-tier]
@@ -89,7 +89,7 @@ zerodds-test-domains = { path = "../test-domains" }
 [target.'cfg(unix)'.dev-dependencies]
 libc = { workspace = true, features = ["std"] }
 
-# The contract with zerodds-bridge-security (internal/release/rc8-test-suite.md,
+# The contract with zerodds-bridge-security (projector #5601,
 # "Crate tier"): this crate reaches zerodds-bridge-security only with `daemon`.
 [[test]]
 name = "contract_bridge_security"

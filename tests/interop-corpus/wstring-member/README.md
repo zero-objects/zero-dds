@@ -2,7 +2,7 @@
 
 **Construct** — a `wstring` member
 
-The length is in code units under XTypes and in octets under some vendors — the divergence documented in docs/peer-defects.md for Cyclone. Two readings of one field.
+The length is in code units under XTypes and in octets under some vendors — the divergence documented in projector #10355 for Cyclone. Two readings of one field.
 
 ## The axis
 

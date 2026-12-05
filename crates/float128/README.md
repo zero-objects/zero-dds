@@ -45,7 +45,7 @@ long division, so the gap was a gap by choice.
 
 Arithmetic. No `Add`, no `Mul`, no `sqrt`. Nothing on the wire path needs
 them and a half-correct one is worse than none;
-`docs/float128-column.md` §6 says what adding them would take and how it
+projector #10384 §6 says what adding them would take and how it
 would be checked.
 
 ## The oracle
@@ -55,5 +55,5 @@ Linux test host, compared in both directions: their printer against our
 parser, and their parser against our printer. A crate that implements a
 format cannot be its own second opinion.
 
-See `docs/float128-column.md` for the vendor measurements this crate is
+See projector #10384 for the vendor measurements this crate is
 answering.

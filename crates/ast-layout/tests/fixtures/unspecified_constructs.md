@@ -267,7 +267,7 @@ OpenDDS's is not an accident: `dds/idl/marshal_generator.cpp`
 comment `// either DHeader or Map length`.
 
 This is OMG issue **DDSXTY14-72**, open since 2023-12-05. See
-`docs/omg-xtypes-issues.md` §A1.
+projector #10337 §A1.
 
 ## 6. `@try_construct` on an alias — the position §7.3.1.2.1.12 omits
 

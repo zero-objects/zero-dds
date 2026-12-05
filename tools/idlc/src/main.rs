@@ -1410,6 +1410,17 @@ fn run_generate(
     let Some(request) = &options.generate else {
         return tally;
     };
+    // Every `TypeObject` of this run in the dialect's form: under
+    // `--dialect cyclone` a union's branches are numbered from 0, as
+    // Cyclone DDS numbers them (`Dialect::union_branches_from_zero`).
+    let _type_object_form = type_metadata::TypeObjectFormScope::enter(
+        zerodds_types::from_ast::TypeObjectForm::default().with_union_branches_from_zero(
+            request
+                .dialect
+                .unwrap_or_default()
+                .union_branches_from_zero(),
+        ),
+    );
 
     let stem = std::path::Path::new(&unit.path)
         .file_stem()

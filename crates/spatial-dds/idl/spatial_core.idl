@@ -49,7 +49,7 @@
 // have left every member name as upstream has it. It was not taken
 // because the deviation is then invisible in the member list, and this
 // file is read by people who are matching it against a peer.
-// docs/peer-defects.md carries the reproduction.
+// projector #10355 carries the reproduction.
 
 module builtin {
   @extensibility(APPENDABLE) struct Time {

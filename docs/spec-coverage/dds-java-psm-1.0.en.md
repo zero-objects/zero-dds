@@ -5,7 +5,7 @@ formal/2013-11-02, November 2013) —
 [OMG DDS-Java 1.0](https://www.omg.org/spec/DDS-Java/1.0/)
 
 Item-by-item audit against the PDF following
-`internal/spec-coverage/PROCESS.md`. Page numbers without a further note are PDF
+projector #5637. Page numbers without a further note are PDF
 pages of this PDF (PDF page = printed page + 10; the cover is PDF page 1, the
 preface, printed iii and iv, is on PDF pages 9 and 10). Every normative sentence
 of §1 to §9 and of the annexes, every row of Table 7.1, Table 7.2, Table 8.1 and

@@ -481,7 +481,7 @@ fn mqttbridge_9_2_a_reload_that_withdraws_the_read_right_stops_the_samples() {
 /// PUBLISH carries the encapsulation header the sample came under. A
 /// `@mutable` sample written big-endian (`PL_CDR2_BE`, `00 0a`) went out as
 /// `CDR2_BE` (`00 06`): the header was built from the version and the byte
-/// order alone (OPEN-ITEMS 60). The octets are the vendors' of
+/// order alone. The octets are the vendors' of
 /// `struct Sample { long a; double b; short c; }` (`@mutable`, XCDR2 big
 /// endian, `tests/interop-corpus/expected-bytes.tsv`).
 #[test]

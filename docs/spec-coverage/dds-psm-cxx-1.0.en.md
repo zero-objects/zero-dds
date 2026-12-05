@@ -5,7 +5,7 @@ formal/2013-11-01, November 2013) —
 [OMG DDS-PSM-Cxx 1.0](https://www.omg.org/spec/DDS-PSM-Cxx/1.0/)
 
 Item-by-item audit against the PDF following
-`internal/spec-coverage/PROCESS.md`. Page numbers without a further note are
+projector #5637. Page numbers without a further note are
 PDF pages of this PDF (PDF page = printed page + 10). Every normative sentence
 of §1 to §8, every row of Table 7.1, Table 7.2 and Table 7.3 and of the tables
 of §7.4.5 and §7.4.6, and every operation of the classes the PDF writes out

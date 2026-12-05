@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-websocket-bridge` with `zerodds-ast-layout`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses (`src/daemon/json_frames.rs`, feature `daemon`):
 //! the `Encoding` and `Endianness` it names for a sample: from a

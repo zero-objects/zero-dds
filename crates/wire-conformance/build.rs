@@ -127,7 +127,7 @@ const SOURCE: &str = r"
     @id(3) long c;
 };
 
-// The three shapes `docs/refused-constructs.md` measured under the
+// The three shapes projector #10360 measured under the
 // heading `a collection directly inside a collection`. Cyclone and
 // Fast DDS are
 // byte-identical to this project's reflective probe on all three, and

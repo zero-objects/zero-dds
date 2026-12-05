@@ -2,7 +2,7 @@
 
 **Construct** — a `map` keyed by `wstring`
 
-IDL 4.2 §7.4.13 admits a `wstring` key. It is the key type on which the implementations already differ most, because the width of a `wchar` is left to the mapping — `docs/language-limits.md` and `crates/ast-layout` carry four measured widths — and the entries are written in the key's order. The corpus keys a map by `long`, `string`, `boolean`, `char`, an enumeration and `unsigned long long`, never by `wstring`.
+IDL 4.2 §7.4.13 admits a `wstring` key. It is the key type on which the implementations already differ most, because the width of a `wchar` is left to the mapping — projector #10388 and `crates/ast-layout` carry four measured widths — and the entries are written in the key's order. The corpus keys a map by `long`, `string`, `boolean`, `char`, an enumeration and `unsigned long long`, never by `wstring`.
 
 ## The axis
 

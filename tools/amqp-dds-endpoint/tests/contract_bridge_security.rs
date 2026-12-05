@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `amqp-dds-endpoint` with `zerodds-bridge-security`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-bridge-security`: `tls_provider` (`src/tls.rs`): the rustls provider of the TLS bracket.
 //!

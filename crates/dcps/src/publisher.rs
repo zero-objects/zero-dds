@@ -381,7 +381,7 @@ impl Publisher {
         self.inner.entity_state.check_enabled()?;
         self.inner
             .suspended
-            .fetch_update(
+            .try_update(
                 core::sync::atomic::Ordering::AcqRel,
                 core::sync::atomic::Ordering::Acquire,
                 |n| n.checked_sub(1),
@@ -485,7 +485,7 @@ impl Publisher {
         let depth = self
             .inner
             .coherent_depth
-            .fetch_update(
+            .try_update(
                 core::sync::atomic::Ordering::AcqRel,
                 core::sync::atomic::Ordering::Acquire,
                 |n| n.checked_sub(1),
@@ -577,6 +577,23 @@ impl Publisher {
         crate::participant::get_default(&self.inner.default_datawriter_qos)
     }
 
+    /// `dcps.endpoint_qos_from_topic` of the runtime this publisher writes
+    /// through (`RuntimeConfig::endpoint_qos_from_topic`);
+    /// `false` without a runtime.
+    fn endpoint_qos_from_topic(&self) -> bool {
+        #[cfg(feature = "std")]
+        {
+            self.inner
+                .runtime
+                .as_ref()
+                .is_some_and(|rt| rt.config.endpoint_qos_from_topic)
+        }
+        #[cfg(not(feature = "std"))]
+        {
+            false
+        }
+    }
+
     /// Spec §2.2.2.4.1.13 `copy_from_topic_qos` — "copies the policies in
     /// the a_topic_qos to the corresponding policies in the
     /// a_datawriter_qos (replacing values in the a_datawriter_qos, if
@@ -636,7 +653,10 @@ impl Publisher {
     /// `create_datawriter`. With [`DATAWRITER_QOS_DEFAULT`] the writer gets
     /// [`Self::get_default_datawriter_qos`]; with
     /// [`DATAWRITER_QOS_USE_TOPIC_QOS`], that QoS with the Topic QoS copied
-    /// over it ([`Self::copy_from_topic_qos`]).
+    /// over it ([`Self::copy_from_topic_qos`]). With the setting
+    /// `dcps.endpoint_qos_from_topic` (`RuntimeConfig::endpoint_qos_from_topic`)
+    /// [`DATAWRITER_QOS_DEFAULT`] takes the Topic QoS too; a QoS value is
+    /// taken as it is.
     ///
     /// [`DATAWRITER_QOS_DEFAULT`]: crate::psm_constants::DATAWRITER_QOS_DEFAULT
     /// [`DATAWRITER_QOS_USE_TOPIC_QOS`]: crate::psm_constants::DATAWRITER_QOS_USE_TOPIC_QOS
@@ -653,8 +673,10 @@ impl Publisher {
         self.inner.entity_state.check_not_deleted()?;
         let qos = match qos.into() {
             EndpointQosArg::Value(qos) => qos,
-            EndpointQosArg::Default => self.get_default_datawriter_qos(),
-            EndpointQosArg::UseTopicQos => {
+            EndpointQosArg::Default if !self.endpoint_qos_from_topic() => {
+                self.get_default_datawriter_qos()
+            }
+            EndpointQosArg::Default | EndpointQosArg::UseTopicQos => {
                 let mut qos = self.get_default_datawriter_qos();
                 Self::copy_from_topic_qos(&mut qos, &crate::entity::Entity::get_qos(topic))?;
                 qos
@@ -2033,16 +2055,29 @@ impl<T: DdsType> DataWriter<T> {
         // the announcement + encap use (the runtime slot), so the body encoder
         // agrees with the declared encapsulation. Emit XCDR1 for any non-XCDR2
         // offer (mirrors `user_payload_encap`), never a silent XCDR2 body under
-        // an XCDR1 header. The slot's offer override was set at
-        // `register_user_writer_kind` (see `create_datawriter`), so it is
-        // populated by now; an unknown eid (None) resolves from the qos the
-        // same way an offline writer does, so no path here decides on a
-        // literal that `DEFAULT_OFFER` could move away from.
+        // an XCDR1 header. The slot is registered at the writer's first
+        // `enable` (`WriterRegistration::register`), so here it is usually not
+        // there yet: the offer is then resolved as the registration will
+        // register it (`qos::writer_data_representation_offer`, with
+        // `RuntimeConfig::non_final_writers_offer_xcdr2` and the type's
+        // extensibility) and as
+        // `DcpsRuntime::user_writer_offer_first` will read it (the runtime's
+        // offer where the writer has none, then XCDR). A write reads the slot
+        // itself once it exists.
         let big_endian = runtime.config.wire_big_endian;
-        let emit_xcdr1 = runtime.user_writer_offer_first(entity_id).map_or_else(
-            || qos_emit_xcdr1(&qos),
-            |f| f != zerodds_rtps::publication_data::data_representation::XCDR2,
-        );
+        let emit_xcdr1 = runtime
+            .user_writer_offer_first(entity_id)
+            .unwrap_or_else(|| {
+                crate::qos::writer_data_representation_offer(
+                    qos.data_representation.as_deref(),
+                    topic.inner().metadata.extensibility,
+                    runtime.config.non_final_writers_offer_xcdr2,
+                )
+                .and_then(|offer| offer.first().copied())
+                .or_else(|| runtime.config.data_representation_offer.first().copied())
+                .unwrap_or(zerodds_rtps::publication_data::data_representation::XCDR)
+            })
+            != zerodds_rtps::publication_data::data_representation::XCDR2;
         let entity_state = crate::entity::EntityState::new();
         // The StatusChangedFlags (DDS 1.4 §2.2.4.1) as `get_status_changes`
         // and a StatusCondition see them: from the runtime's ledgers at the
@@ -3634,10 +3669,14 @@ impl WriterRegistration {
                 group_data: qos.group_data.value.clone(),
                 // F-TYPES-3: pass on the topic type identifier.
                 type_identifier: self.type_identifier.clone(),
-                // Per-writer DataRepresentation override from the QoS
-                // (`None` = runtime default). XTypes 1.3 §7.6.3.1.2.
-                data_representation_offer: crate::qos::effective_data_representation(
+                // Per-writer DataRepresentation override from the QoS, or
+                // `[XCDR2]` for a type that is not `@final` where a Cyclone
+                // dialect asks for it (`None` = runtime default). XTypes 1.3
+                // §7.6.3.1.1; see `qos::writer_data_representation_offer`.
+                data_representation_offer: crate::qos::writer_data_representation_offer(
                     qos.data_representation.as_deref(),
+                    self.extensibility,
+                    rt.config.non_final_writers_offer_xcdr2,
                 ),
                 group_entity_id: self.publisher.entity_id,
                 property: qos.property.clone(),

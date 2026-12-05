@@ -10,6 +10,65 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Added
 
+- **`xtypes.beta`: the writer default of DDS-XTypes 1.4 Beta 1** (env
+  `ZERODDS_XTYPES_BETA`, default `false`; GitHub #76). DDS-XTypes 1.4 Beta 1
+  (ptc/2026-02-06) §7.6.3.1.1 has writers of XTYPES 1.2 and later "default
+  to announce the XCDR2 representation identifier", which 1.3 does not say;
+  both keep the empty list as the single element XCDR. With the setting,
+  and `wire.data_representation_offer` not set, every DataWriter whose QoS
+  and Topic QoS leave DATA_REPRESENTATION unset offers `[XCDR2]` and writes
+  XCDR2, `@final` types included. A set `wire.data_representation_offer`
+  and a policy set on the writer or its topic win. Without the setting the
+  offer stays the XCDR of 1.3. A reader with the default QoS requests
+  `[XCDR2, XCDR1]` under both. Test:
+  `crates/dcps/tests/writer_data_representation_dialect.rs`.
+- **`dcps.endpoint_qos_from_topic`** (env `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`,
+  default `false`; GitHub #75). With it, `Publisher::create_datawriter` and
+  `Subscriber::create_datareader` take the Topic QoS for
+  `DATAWRITER_QOS_DEFAULT` / `DATAREADER_QOS_DEFAULT` as they do for
+  `*_QOS_USE_TOPIC_QOS` (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5): the default
+  QoS of the Publisher or Subscriber with the Topic QoS copied over it. A
+  QoS given to the call as a value, `DataWriterQos::default()` included, is
+  taken as it is; a reader of a MultiTopic keeps the default. Test:
+  `crates/dcps/tests/endpoint_qos_from_topic.rs`.
+- **XCDR2 as the default offer of a non-final writer under the Cyclone
+  dialects** (`RuntimeConfig::non_final_writers_offer_xcdr2`,
+  `Dialect::non_final_writers_offer_xcdr2`,
+  `qos::writer_data_representation_offer`). With `wire.rtps_dialect:
+  cyclone` or `wire.codec_dialect: cyclone` (or `ros-cyclone`), and
+  `wire.data_representation_offer` not set, a DataWriter of an
+  `@appendable` or `@mutable` type whose QoS leaves DATA_REPRESENTATION
+  unset offers `[XCDR2]` and writes its samples in XCDR2 (D_CDR2 / PL_CDR2
+  header); the announcement, the match, the encapsulation header and the
+  body encoder read the one offer the writer is registered with. A Cyclone
+  DDS 11.0.1 reader of such a type requests XCDR2: measured on the Linux
+  test host, a ZeroDDS writer of an `@appendable` type with the default QoS
+  offered XCDR1 and the pair did not match (OFFERED_INCOMPATIBLE_QOS,
+  DATA_REPRESENTATION, policy id 23); with XCDR2 set on the writer it
+  matched and the samples arrived. The switch follows
+  `xtypes.key_must_understand`: either dialect setting names the vendor, a
+  set `wire.data_representation_offer` wins, nothing is inferred from a
+  vendor id. Without a dialect the offer stays the XCDR of DDS-XTypes 1.3
+  §7.6.3.1.1; `@final` types keep it under every dialect; a
+  DataRepresentation set on the writer or its topic always wins. Writers
+  registered with the runtime directly (C API `zerodds_writer_create_typed`,
+  C++ `TypedWriter<T>`, bridges, durability service, XRCE agent) keep the
+  runtime's offer (projector #5592).
+- **Union branch ids in the Cyclone DDS numbering**
+  (`Dialect::union_branches_from_zero`,
+  `TypeObjectForm::union_branches_from_zero`, `from_ast::register_all_in`).
+  Under `zerodds-idlc generate --dialect cyclone` (or `ros-cyclone`) and
+  `zerodds-build`'s `Config::dialect(Dialect::Cyclone)` the TypeObjects and
+  type identifiers number a union's branches without `@id` from 0, as
+  Cyclone DDS 11.0.1's `idlc` does; the specification's numbering (the
+  discriminator 0, the branches from 1) stays the default. In the default,
+  no type holding a union matched a Cyclone DDS peer in either direction
+  (measured against Cyclone 11.0.1: `a union member name and member id do
+  not agree` as a reader, unequal hashes under DISALLOW_TYPE_COERCION as a
+  writer). `crates/types/tests/type_object_bridge.rs` compares the union
+  cases of the corpus with Cyclone's own objects in that numbering; its
+  former explanation (the discriminator's must-understand bit) was wrong,
+  Cyclone sets the bit too.
 - **`zerodds-corba-iiop`: `Acceptor::start_on`** starts the acceptor on a
   listener the caller has bound, for a server that names its port in what
   it hands out (an IOR) and binds port 0.
@@ -555,7 +614,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   `DomainParticipant::set_minimal_type_flags_kept`). RTI Connext 7.7.0,
   CoreDX 6.15.3, Cyclone DDS 11.0.1 and HDDS 1.4.8 keep `IS_AUTOID_HASH` in
   the MINIMAL object and leave `AppliedBuiltinMemberAnnotations::hash_id` out
-  of the COMPLETE one; the defaults stay Annex B's (`docs/omg-xtypes-issues.md`
+  of the COMPLETE one; the defaults stay Annex B's (projector #10338
   B11, B12). The OMG dds-xtypes client selects the vendors' form, the suite's
   answer, and its typeid cases `struct_hashid_1` and `_2` print the vendors'
   hashes (`--minimal-type-flags`, `--hash-id` give Annex B's). The client
@@ -615,10 +674,9 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   writes one with borrows of any lifetime through the writer of its
   `'static` form, whose `decode` refuses. Test
   `issue_33_a_borrowing_type_is_written_and_read_lent_through_dcps`: the
-  text and the octets read are inside the received body. OPEN-ITEMS 56 is
-  closed.
+  text and the octets read are inside the received body.
 - **`derive(DdsType)`: an enum with data as an IDL union, generic types,
-  borrowed fields** (GitHub #33, `rc8-rust-newtype.md`, "Derive route",
+  borrowed fields** (GitHub #33, projector #5610, "Derive route",
   maintainer's decision of 2026-11-05). An enum whose variants carry data
   is a `union`: `#[dds(discriminator = "…")]` (an integer, `bool`, `char` or
   a derived field-less enum, default `i32`), `case` labels written or
@@ -634,7 +692,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   `&'a [u8]`, `Cow<'a, str>` or `Cow<'a, [u8]>`, which `zerodds_codec::
   decode` lends out of the received bytes; such a type has no
   `zerodds_dcps::DdsType` impl, because the loaned take of
-  `rc8-zero-copy.md` is not built (OPEN-ITEMS 56). `DdsMember` no longer
+  projector #5608 is not built. `DdsMember` no longer
   reads: `DdsMemberRead<'de>` does, and the derive builds a member's default
   from its fields. Tests: `crates/zerodds-build/tests/dds_type.rs::
   xtypes_7_3_4_7_4_issue_33_a_derived_type_and_its_idl_are_one_type` (now
@@ -684,7 +742,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   `EvalError::Overflow`. The four operations give the bits GCC's
   `__float128` gives for 6072 operand pairs (oracle
   `crates/float128/tests/oracle/quad_ops.c`, test
-  `crates/float128/tests/gcc_binary128_ops.rs`). OPEN-ITEMS 35 is closed.
+  `crates/float128/tests/gcc_binary128_ops.rs`).
 - **`#include <orb.idl>` and `#include <TypeCode.idl>` bring the CORBA
   module** (OMG IDL 4.2 §7.4.6.4.7): the IDL of the CORBA module as the
   OMG publishes it with CORBA 3.3 is built into the preprocessor
@@ -731,7 +789,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   against the specification's answer).
 
 - **`zerodds-codec` and `zerodds-derive`: a DDS topic type defined in Rust**
-  (GitHub #33, `rc8-rust-newtype.md`, "Derive route" and "Codec API").
+  (GitHub #33, projector #5610, "Derive route" and "Codec API").
   `#[derive(DdsType)]` on a struct with named fields writes the type's
   description (`zerodds_wire::codec::DdsTypeInfo`: the members' Rust types
   as a type list, the declaration as a constant), its codec
@@ -742,7 +800,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   `key`, `id`, `hashid`, `bound`, `name`, `optional`, `with` on a field;
   `name`, `bit_bound` on a field-less enum and `name`, `value` on a
   variant. `#[derive(WireRepr)]` with `#[wire(idl = "string")]` reads
-  through `TryFrom<&str>` and writes through `Display`, with an IDL
+  through `FromStr` and writes through `Display`, with an IDL
   primitive through `TryFrom`/`Into`; such a type works as a member and as
   the target of `rust_type`. The description becomes IDL and goes through
   `zerodds-idl-compose`, `zerodds-types` and `zerodds-ast-layout` as a
@@ -865,7 +923,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 - **`zerodds_build::Config::rust_type` and `rust_type_with`: an IDL
   typedef, struct member or union branch held as a Rust type of one's
-  own** (GitHub #33, `rc8-rust-newtype.md`). `rust_type("app::Dtg",
+  own** (GitHub #33, projector #5610). `rust_type("app::Dtg",
   "crate::Dtg")` makes every use of the typedef — a member, a sequence,
   array or map element, a union branch, `@optional`, `@external` — hold
   the Rust type; `rust_type("app::Track.id", "core::num::NonZeroU32")`
@@ -895,7 +953,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   samples). Example: `examples/rust-type/`.
 
 - **`zerodds_wire::WireRepr`: a Rust type that stands for an IDL primitive
-  or `string`** (GitHub #33, `rc8-rust-newtype.md`). `type Idl` names the
+  or `string`** (GitHub #33, projector #5610). `type Idl` names the
   IDL type (`str`, `u32`, …); `to_wire` writes through an `IdlOut` for
   exactly that type and returns the `Written` only an `IdlOut` makes;
   `from_wire` reads `&Self::Idl`, a `string` lent out of the received
@@ -954,7 +1012,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   binding (`fixtures.py --cyclone`).
 
 - **The Java PSM, the WASM build and the Flutter binding exchange samples
-  with a Rust process** (zerodds-ffi-loader-1.0 §5, OPEN-ITEMS 30): a
+  with a Rust process** (zerodds-ffi-loader-1.0 §5): a
   DataReader of the Java PSM on its RTPS path (job `integration-java-psm`),
   the DCPS client of `zerodds-ts-wasm` through the daemon
   `zerodds-ws-bridged` with the crate's WebAssembly codec decoding every
@@ -993,9 +1051,9 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   the release column, measured on the Linux test host: every case run
   against both gave the same verdict (dds-xtypes 328 per direction,
   dds-rtps 68 and 70), master fails the same cases against itself, and the
-  seven deviations of OPEN-ITEMS 55 stay. The released
+  seven declared deviations stay. The released
   `eclipse_cyclone-11.0.1` executables are master builds of mid-2026, not
-  the tag (`rc8-test-suite.md`, "Interop").
+  the tag (projector #5602, "Interop").
 
 - **The weekly run without the duplicate dds-xtypes group**: `xtypes-cyclone-master`
   runs on a release candidate and when the Cyclone `master` pin moves
@@ -1009,10 +1067,10 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   (`tests/integration/provision.sh`): `integration-bridges-vendor-corba`
   downloaded both in every job, and the download of JacORB 3.9 stalled
   until the job's 5 minutes ran out (pipeline 9186, job 231150, 296.6 s
-  provisioning; OPEN-ITEMS 41). A download that stays below 1 KiB/s for
+  provisioning; projector #5555). A download that stays below 1 KiB/s for
   30 s is retried, and each download prints its duration.
 
-- **The speed pillar measures ZeroDDS against HDDS of the same run** (`tests/perf/speed/speed.py`): the row `zerodds-hdds-timing` runs ZeroDDS with the reliability timing HDDS 1.1.5 uses (its reader answers a HEARTBEAT at once and at most every 10 ms, its writer a NACK at once), the job `speed-zerodds-hdds-timing` measures it next to HDDS, and the report lists every ZeroDDS row against HDDS cell by cell (the targets of `rc8-plan.md` D3: equal or better). ZeroDDS' defaults stay the specification's.
+- **The speed pillar measures ZeroDDS against HDDS of the same run** (`tests/perf/speed/speed.py`): the row `zerodds-hdds-timing` runs ZeroDDS with the reliability timing HDDS 1.1.5 uses (its reader answers a HEARTBEAT at once and at most every 10 ms, its writer a NACK at once), the job `speed-zerodds-hdds-timing` measures it next to HDDS, and the report lists every ZeroDDS row against HDDS cell by cell (the targets of projector #5594 D3: equal or better). ZeroDDS' defaults stay the specification's.
 
 - **One weekly run of the core crates' tests**: the coverage jobs of
   `zerodds-wire`, `-types`, `-rtps`, `-discovery`, `-transport-udp` and
@@ -1029,7 +1087,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   6.0 minutes of the CI runner host in the weekly run 9186. `.vendor-live` and the byte
   gate take the new digest.
 
-- **Vendor pins and when they move** (`internal/release/release-playbook.md`,
+- **Vendor pins and when they move** (projector #5616,
   "Vendor pins"): every vendor version is pinned in one place per artifact
   and moves before a release candidate run (Cyclone `master`), on a new
   release of the vendor, or by hand for a fix, with the result of every
@@ -1059,7 +1117,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   where one exists.
 
 - **The bindings over `libzerodds` exchange samples with a Rust process**
-  (zerodds-ffi-loader-1.0 §5 and §8.3, OPEN-ITEMS 46). A subscriber in C,
+  (zerodds-ffi-loader-1.0 §5 and §8.3). A subscriber in C,
   C++, Python (the ctypes loader), TypeScript (the koffi binding) and C#
   (`DllImport`), each in a process of its own, takes the 16 samples of a Rust
   publisher in another process on a leased domain and prints their bodies;
@@ -1069,14 +1127,14 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   (`tests/integration/ffi_peers.sh` builds the subscribers).
 
 - **reliable-endpoint-1.0 §5 point 4 for Ada, Ada 83, native Ada, Kotlin,
-  Node and Rust** (OPEN-ITEMS 44): `reliable_5_4_<lang>_the_producer_enqueue_costs_less_than_the_inline_send`
+  Node and Rust**: `reliable_5_4_<lang>_the_producer_enqueue_costs_less_than_the_inline_send`
   runs each SDK's bench mode and checks that the decoupled enqueue is below
   the inline send. Ada 83 has a decoupled writer now
   (`endpoints/ada-83/src/zerodds_ada83_async_writer`, an Ada 83 task
   draining the SPSC ring `zerodds_ada83_ring`).
 
 - **The five runtime operations no corpus case reaches are checked in all 20
-  runtimes** (OPEN-ITEMS 30): `write_pid_extended` against Cyclone DDS's
+  runtimes**: `write_pid_extended` against Cyclone DDS's
   recording of `annotation-autoid-sequential`, `write_union_overlay` against
   Cyclone DDS 11.0.1's union storage, `reader_clear_discard`, and
   `reader_save`/`reader_restore` over the counting pass of a delimited map.
@@ -1092,7 +1150,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   items whose cited tests are green, red or skipped, or ran in no job of the
   new suite; `--test-run` prints a document's Test-Lauf block. The 15
   coverage documents without a Test-Lauf line have it now, and `merge-docs`
-  declares no finding (OPEN-ITEMS 34). A pipeline started by hand with
+  declares no finding (projector #5534). A pipeline started by hand with
   `MERGE_PACKAGES="<package> ..."` runs the crate tier of the named packages
   (`ci/merge_lane.py`): 45 packages whose crate tier had run in no pipeline
   since the merge lane began ran in pipeline 8996, all 45 crate-tier jobs
@@ -1100,8 +1158,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   ran and `dds-ts-1.0.md` cites.
 
 - **The C#, Java and Kotlin column tests of `zerodds-wire-probe` read and
-  write the octets of `tests/interop-corpus/expected-bytes.tsv`** (OPEN-ITEMS
-  83). They held the columns against the Rust column's recordings, and the
+  write the octets of `tests/interop-corpus/expected-bytes.tsv`**. They held the columns against the Rust column's recordings, and the
   Java round trip read back only what the Java column wrote. Now
   `csharp_column_gate` and `java_column_gate` run the probe under the
   dialect of the table's row and compare with its octets, `java_reads_the_table`
@@ -1127,7 +1184,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 - **The C and the Python column hold their octets against
   `tests/interop-corpus/expected-bytes.tsv`** (decision 3 of
-  `internal/release/rc8-test-suite.md`; OPEN-ITEMS 82).
+  projector #5601).
   `tools/wireprobe/wireprobe-zerodds-{c,python}-gen/tests/expected_bytes.rs`
   run each column's matrix driver per configuration (new option
   `--encoding`) and hold the payloads to the vendors' octets and the
@@ -1143,7 +1200,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   was refused under Fast DDS, RTI and the ROS middlewares, which write it.
 
 - **The tiers of the Java PSM, the C# binding and the Gradle plugin
-  (`rc8-test-suite.md`, "Crate tier" point 3).** A change to
+  (projector #5601, "Crate tier" point 3).** A change to
   `crates/java-omgdds` (or to the Java sources its POM compiles in) runs
   `merge-java-omgdds`, the JUnit tests under Maven; a change to `crates/cs`
   or `zerodds-c-api` runs `merge-cs`, the C# binding's xUnit tests against
@@ -1158,7 +1215,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   The cutover list of the three is empty; `endpoints-java-async` and
   `cs-smoke` left `ci/full.yml`.
 
-- **The platform jobs (`rc8-test-suite.md`, decision 6).** The core crates
+- **The platform jobs (projector #5604, decision 6).** The core crates
   (`zerodds-wire`, `-types`, `-rtps`, `-discovery`, `-transport-udp`,
   `-dcps`) run as the crate tier runs them on Linux arm64 (the macOS runner,
   in colima's VM) and on Windows, weekly, on a release candidate and
@@ -1171,7 +1228,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   hold on Windows (a path built with a slash, a scan that read each file
   once per function and ran past its 25 s).
 
-- **The integration pillar (`rc8-test-suite.md`, "Pillars → Integration").**
+- **The integration pillar (projector #5601, "Pillars → Integration").**
   `tests/integration` runs ZeroDDS end to end in processes of its own,
   each scenario on a leased DDS domain, waiting on events instead of
   sleeping, against an oracle outside the code under test: DCPS over UDPv4,
@@ -1189,7 +1246,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   candidate; on merge where the merge pipeline stays within its budget),
   `ci/run_integration.py` runs one.
 
-- **The speed setup and its baseline (`rc8-plan.md` D1, D2).**
+- **The speed setup and its baseline (projector #5594 D1, D2).**
   `tests/perf/speed/speed.py` measures ZeroDDS, Cyclone DDS, Fast DDS, RTI
   Connext, OpenDDS and OpenSplice the same way on one host: each stack's
   self pair over UDPv4, 64 B, 1 KiB and 64 KiB, BEST_EFFORT and RELIABLE
@@ -1201,7 +1258,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   `main` and five per vendor; `ci/jobs/speed-pillar.yml` measures weekly and
   on a release candidate on the exclusive host and reports against it.
 
-- **Expected wire bytes from the matrix (`rc8-test-suite.md` decision 3).**
+- **Expected wire bytes from the matrix (projector #5604 decision 3).**
   `tests/interop-corpus/expected-bytes.tsv`, written by
   `tools/expected-bytes/generate.py` from one `zerodds-matrix` commit, holds
   the octets other implementations wrote for 417 corpus cases per ZeroDDS
@@ -1270,7 +1327,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   the reader (`type.inconsistent`), so the direction DLRL to Cyclone failed
   in every run since the test came (weekly pipeline 9999, job 238912; on
   the Linux test host 10 of 10 runs, also at the test's own commit `d380dbfcb1c`; with
-  the setting 0 of 10; OPEN-ITEMS 59).
+  the setting 0 of 10; projector #5515).
 - **The coverage of `zerodds-dcps` builds in a job of its own,
   `coverage-dcps-build`.** `coverage-dcps-1` built the instrumented test
   binaries (2:37), ran its share (0:51), wrote the tracefile (0:47) and
@@ -1299,6 +1356,47 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   that runs as `SYSTEM` gets one ACL entry, `D:P(A;OICI;FA;;;SY)`, as
   Windows kept anyway (the test expected two equal entries; weekly
   pipeline 9999, jobs 238929, 238930 and 238934).
+- **The lock files of the Rust ports of the dds-chat tutorial
+  (`examples/tutorials/dds-chat/code`, `00-base/03-rust-tui`) list what the
+  workspace crates depend on now**: `stringprep` with its dependencies,
+  `windows-sys` 0.52 under `zerodds-transport-tcp`, at the versions of the
+  workspace's lock file. `cargo test --locked` refused to update them
+  (weekly pipelines 9999 and 10093, `integration-dds-chat`).
+- **The Artemis instance of the AMQP tests lies under the temporary
+  directory, its data in `/dev/shm`.** A Docker container mounts
+  `/dev/shm` `noexec`, and `artemis run` of an instance there ended in
+  EACCES (weekly pipeline 10093, job 239792; on the Linux test host with
+  `/dev/shm` mounted `noexec` the same, with the change `artemis_txn_e2e`
+  4 of 4 and `bridge_artemis_e2e` 8 of 8). `tests/integration/provision.sh`
+  builds Qpid Dispatch without its web console, whose build ended with
+  `ERR_OSSL_EVP_UNSUPPORTED` on the Node.js 26 of the CI image.
+- **`external_storage_is_finite_and_round_trips_without_changing_wire_values`
+  of `zerodds-build` runs in `integration-codegen-build`**, as every other
+  test that builds a crate around the generated module; without the
+  `#[ignore]` it built that crate in the merge job of the crate and ran
+  past 25 s there (weekly pipeline 10093, crate tier).
+- **The weekly jobs with service containers (`integration-bridges-vendor`,
+  `-amqp-solace`, the three Autobahn jobs) reach their services on
+  127.0.0.1, each service on ports of its own.** The runner of these jobs
+  runs a job and its services in the host's network: the aliases (`emqx`,
+  `solace`, `autobahn`) did not resolve, the two EMQX nodes, HiveMQ and
+  Aedes collided on 4370 and 1883, and the three Autobahn jobs on 9001
+  (weekly pipelines 9999 and 10093). EMQX gets its listeners, node name
+  and gen_rpc port from variables, HiveMQ its ports from an edited
+  `config.xml`, Aedes `--port`, the Autobahn service its ports from the
+  job's variables and `--webport 0`. The MQTT broker matrix (`emqx_auth`,
+  `cross_vendor` of `zerodds-mqtt-bridge`) runs in a job of its own,
+  `integration-bridges-vendor-mqtt`: with the four broker services
+  `integration-bridges-vendor` ran past its 5 minutes. The Solace job waits
+  for the broker's AMQP port before the tests (`tests/integration/wait_amqp.py`;
+  the broker answered about a minute after its start, each test waits
+  20 s), and the tests wait for its AMQP TLS port once they have set its
+  server certificate.
+- **`mqttbridge_7_2_mtls_and_the_dn_subject_against_mosquitto` injects its
+  samples once `mosquitto_sub` has its SUBACK** (`-d` under `stdbuf -oL`)
+  instead of after 800 ms, and a failure shows what the watcher wrote to
+  stdout and stderr (weekly job, pipeline 10103: the watcher printed
+  nothing, its stderr was dropped). On the Linux test host 10 of 10 runs.
 - **`zerodds-time-service` with the feature `serve` compiles again**: the
   pseudo-operations of `CORBA::Object` get the request body as an
   `AlignedBody` at its offset, as `object_ops::dispatch_with_bases` takes it
@@ -1322,7 +1420,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   and the gate reported no count. Copied code in the bridge daemons and their
   tests is shared, which brings Rust from 1204 to 1153 blocks (baseline 1154).
 - **`zerodds-corba-giop` and its users: a GIOP 1.0/1.1 body is read and
-  written at its offset in the message** (OPEN-ITEMS 133) — requests, replies,
+  written at its offset in the message** (projector #5508) — requests, replies,
   user exceptions, AMI and Bi-Directional replies, the DII result, the POA,
   the naming service and the DSI; before, 8-octet arguments of a servant that
   read the body itself were misaligned.
@@ -1549,7 +1647,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   by its crate (`Float128::ZERO` did not resolve).
 
 - **Discovery asks the routing table once per destination, not once per pair
-  of endpoints** (`zerodds-dcps`, OPEN-ITEMS 114). Choosing among the UDPv4
+  of endpoints** (`zerodds-dcps`, projector #5561). Choosing among the UDPv4
   locators a peer announced cost a socket, `bind`, `connect` and
   `getsockname` per locator for every pair of a local and a remote endpoint
   matched; in a ring of 20 processes with 40 writers and 40 readers each,
@@ -1563,8 +1661,8 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   `monitor_reader_configs`, `MonitorReader`). Their readers were VOLATILE,
   and a VOLATILE reader is sent nothing written before it matched (DDS 1.4
   §2.2.3.4); since `9351ab2d37c` the runtime holds to that, and a recording
-  started after its writers lacked the samples written before (OPEN-ITEMS
-  113; a measured topic went from 14 samples per recording to 0). A third
+  started after its writers lacked the samples written before (a measured
+  topic went from 14 samples per recording to 0). A third
   reader, RELIABLE and TRANSIENT_LOCAL, matches the writers that offer
   TRANSIENT_LOCAL or more; a sample that reaches several readers is kept
   once, by writer GUID and sequence number. Test:
@@ -1638,7 +1736,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   ZeroDDS -> Connext 7.7.0: SN 13 and 14 sent again 300 ms after their source
   timestamp with a lifespan of 250 ms. Removed, a repair of them is a GAP.
   `Test_Lifespan_0`/`_1` ZeroDDS -> Connext under load: 19 of 20 green (1 of
-  9 red before); the one left is OPEN-ITEMS 109.
+  9 red before); the one left is projector #5518.
 
 - **An OpenDDS reader's `TypeConsistencyKind` 2 reads as
   `ALLOW_TYPE_COERCION`.** OpenDDS numbers the kind one more than XTypes 1.3
@@ -1663,7 +1761,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   §7.6.3.3.4 has a peer answer for any identifier it announced; Dust DDS
   0.16.0 files only COMPLETE TypeObjects, leaves a request for its MINIMAL
   identifier unanswered, and its minimal hash agrees with neither computation
-  of `docs/omg-xtypes-issues.md` C2. Measured on the Linux test host, every
+  of projector #10338 C2. Measured on the Linux test host, every
   dds-xtypes case with the client of the OMG pull request, no flags: Dust
   0.16.0 335 of 335 in each direction (305 before); HDDS 1.3.0 335/335 both
   ways; CoreDX 6.15.3 332 and 335; Cyclone 11.0.1 328 and 321 with 7 declared
@@ -1683,7 +1781,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   green in each direction, the 30 left a type ZeroDDS cannot obtain from
   Dust 0.16.0 (it files only COMPLETE TypeObjects and leaves the request for
   the MINIMAL identifier it announces unanswered). Filed as
-  `docs/omg-xtypes-issues.md` B10.
+  projector #10338 B10.
 
 - **A participant pinned to an interface names it as its SPDP multicast
   device** (`IP_MULTICAST_IF`). It bound the sender to the pinned address
@@ -1757,7 +1855,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   `zerodds-derive`; six recursive functions state their depth. Two files
   carry an exception marker with the reason: the key holder's held
   members in `zerodds-wire` (`dyn`, XTypes 1.3 §7.6.8), and
-  `encode_key_holder_be` of `zerodds-codec` (`panic!`, OPEN-ITEMS 35).
+  `encode_key_holder_be` of `zerodds-codec` (`panic!`, projector #5528).
 - **A BEST_EFFORT DataReader with finite RESOURCE_LIMITS holds no more
   than them while the application does not take** (`zerodds-dcps`,
   `ReaderRoom`, DDS 1.4 §2.2.3.18, §2.2.3.19): past the limit, the thread
@@ -1768,7 +1866,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   15 s, the subscriber taking every 3 s): peak 310 MB instead of 6.88 GB;
   the receive thread admits each sample past the limit itself and no longer
   keeps up, 791 374 datagrams dropped by the kernel instead of 5 523
-  (OPEN-ITEMS 50). A RELIABLE reader is unchanged.
+ . A RELIABLE reader is unchanged.
 - **A DataReader with a full cache counted it again for every sample it
   admitted** (`zerodds-dcps`, `DataReader` admission, DDS 1.4 §2.2.3.19
   RESOURCE_LIMITS `max_samples`): the count of samples with data is now
@@ -1778,7 +1876,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   taken, a 22 s stall and 80.7 % of the subscriber's CPU in the admission;
   after, 2 395 136 of 2 395 136, the admission 3.4 %. Over 15 s the
   subscriber had run into an 8 GB limit; now 9 148 976 of 9 149 184 samples
-  arrive. OPEN-ITEMS 50 (a `take` of the full cache took 47 s) is closed.
+  arrive. A `take` of the full cache no longer takes 47 s.
 - **A RELIABLE writer sent changes again that no reader had asked for.**
   An ACKNACK whose SequenceNumberSet was empty requested every change past
   its base (`ReliableWriter::handle_acknack_window`), also the changes still
@@ -1823,7 +1921,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   (integration-codegen-build).
 
 - **One simple type name in two IDL modules compiles through `zerodds-build`**
-  (OPEN-ITEMS 56). The constants of `type_objects_<unit>` and
+ . The constants of `type_objects_<unit>` and
   `type_identifiers_<unit>` were named after the type's simple name in one
   flat module, so `module v1 { struct Part … }; module v2 { struct Part … };`
   gave `pub const Part` twice and `error[E0428]`. Each constant now sits in
@@ -1864,8 +1962,8 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   of `cyclone_live_type_lookup` pass.
 
 - **The Java PSM counts the endpoints of other processes in
-  SUBSCRIPTION_MATCHED and PUBLICATION_MATCHED** (DDS 1.4 §2.2.4.1,
-  OPEN-ITEMS 30). Both statuses counted the endpoints of their own process
+  SUBSCRIPTION_MATCHED and PUBLICATION_MATCHED** (DDS 1.4 §2.2.4.1).
+  Both statuses counted the endpoints of their own process
   only: a writer or reader matched over SEDP was in
   `getMatchedPublications`/`getMatchedSubscriptions` and not in
   `current_count`, `total_count` or the change counts, and no listener was
@@ -1904,7 +2002,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   profile; it was refused.
 
 - **`zerodds-ts-wasm` speaks the binary frames of zerodds-ws-bridge-1.0**
-  (OPEN-ITEMS 40). Its WebSocket transport sent JSON messages
+ . Its WebSocket transport sent JSON messages
   (`{"op":"subscribe","topic"…}`, `publish` with base64 data) the daemon
   `zerodds-ws-bridged` does not have, and waited for a `notify` it never
   sends, so the browser DCPS client exchanged no sample with a bridge. It
@@ -1914,7 +2012,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   state from the flags, and keeps the daemon's `error` messages (§4.4). The
   base64 helpers are gone from the package's exports.
 
-- **Every test that binds a socket leases its DDS domain** (OPEN-ITEMS 63).
+- **Every test that binds a socket leases its DDS domain**.
   `simulation_clock_e2e` ran on domain 93 with fixed GUID prefixes,
   `participant_config_user_data` on 173, and about 230 call sites in
   `zerodds-dcps`, `zerodds-c-api` and `zerodds-dcps-async` on literal
@@ -1925,7 +2023,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   of 2.6 s on the CI runner host (pipelines 9094 and 9051).
 
 - **The tests of `zerodds-dcps` that start a `DcpsRuntime` shut it down on
-  their own thread** (OPEN-ITEMS 39). 27 of its 1583 test processes ended
+  their own thread** (projector #5557). 27 of its 1583 test processes ended
   with threads of a runtime still running; none does now (pipelines 9094
   and 9113), and the five weekly coverage jobs had no negative line count in
   three runs (pipelines 9114, 9117, 9124).
@@ -1948,7 +2046,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   it now, and `ReaderClearDiscard` returns whether it cleared.
 
 - **The reliable end-to-end tests of the endpoint SDKs use generated code**
-  (OPEN-ITEMS 31). All 21 `crates/endpoint-e2e/tests/*_reliable.rs` build
+ . All 21 `crates/endpoint-e2e/tests/*_reliable.rs` build
   their app from the `Ping` the language's generator writes from the IDL of
   `crates/endpoint-e2e/src/codegen.rs` and the SDK's reliable writer, and
   `assert_reliable_pings` reads every delivered body by the IDL's XCDR2
@@ -1959,7 +2057,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   the former senders that nothing builds any more, are removed.
 
 - **The test `transient_backend_restore_keys_and_times_history_and_serves_every_late_joiner_once`
-  of `zerodds-dcps` raced the runtime's own tick** (OPEN-ITEMS 60). It
+  of `zerodds-dcps` raced the runtime's own tick**. It
   ticks the writer itself and looks at a reader proxy between a match and
   its own tick; a tick of the runtime's scheduler in between pushed the
   history to the new reader, and the proxy's `highest_sent_sn` read 4
@@ -1985,7 +2083,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   `TypeIdentifier::is_fully_descriptive` decides it in all three.
 
 - **`zerodds-dcps`: a participant that sends no multicast stops without
-  waiting a second** (OPEN-ITEMS 39). `DcpsRuntime::shutdown` woke its
+  waiting a second**. `DcpsRuntime::shutdown` woke its
   receive threads with a datagram to their own sockets, and the one to the
   SPDP multicast group went out only where the participant sends multicast:
   with `discovery.no_multicast`, or not yet enabled, the thread of the SPDP
@@ -2016,14 +2114,13 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   `ulimit -n 1024` both tests pass (pipeline 8916); the test now starts the
   TAO programs that way, the job runs them weekly again (pipeline 8917, job
   229347: 2 tests in 18.3 s), `zerodds-corba-bridge-1.0` §10 and §12.3 cite
-  them (OPEN-ITEMS 101).
+  them.
 
 - **`bench-regression` passed a cell that measured nothing.** A ping
   without an echo ends at its maximum runtime with an empty histogram whose
   quantiles read 0; the SHM cells stood at 0.00 µs as OK (pipeline 8827).
   The gate counts the samples now and fails a cell with fewer than half of
-  them (SETUP_FAIL): the SHM cells get 0 of 30 000 (pipeline 8888,
-  OPEN-ITEMS 41).
+  them (SETUP_FAIL): the SHM cells get 0 of 30 000 (pipeline 8888).
 
 - **The Gradle plugin of `build-integration/java-gradle` did not compile.**
   Its Kotlin used `it` in `Action` lambdas, which `kotlin-dsl` gives their
@@ -2095,7 +2192,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 - `zerodds-record` records a dispose with unregister of one instance
   (DDSI-RTPS 2.5 §9.6.4.9, the D and U bits of a status info) as two
   entries, `NotAliveDisposed` and then `NotAliveUnregistered`; it recorded
-  the unregister alone and the dispose was lost (OPEN-ITEMS 46).
+  the unregister alone and the dispose was lost.
 
 - **What the integration pillar found in the services and bridges.**
   `zerodds-durability-service`'s replay writer offered TRANSIENT_LOCAL, so
@@ -2138,7 +2235,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   in `zerodds-dcps`.
 
 - **What the contract tests of the core crates found in their consumers
-  (`rc8-test-suite.md`, "Crate tier").** `zerodds-opcua-bridge` gave an
+  (projector #5601, "Crate tier").** `zerodds-opcua-bridge` gave an
   unbounded sequence or map the bound 4294967295 (`LENGTH_UNLIMITED`,
   DDS-XTypes 1.3 §7.5.2.4.2), so the gateway announced ArrayDimensions
   `[4294967295]` instead of `[0]`, and it now enables the `dynamic` feature
@@ -2196,15 +2293,15 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   `build_tao_naming_service.sh`.
 
 - **`tests/cross_lang_live` and the step `cross-lang-live` of
-  `tools/interop-gate`** (OPEN-ITEMS 46). The six scripts printed `PASS`
+  `tools/interop-gate`**. The six scripts printed `PASS`
   without starting a publisher or reading a sample. A subscriber of a
   binding over `libzerodds` against a Rust publisher in another process is
   still missing; the binding jobs of `crates/endpoint-e2e` check the
   endpoint SDKs over DDS-XRCE, not these bindings.
 
 - **`zerodds-corba-dds-bridge`: the six library modules no code used**
-  (`locate`, `notify`, `qos_translation`, `servant`, `sync`, `wire`;
-  OPEN-ITEMS 98). The daemon implements LocateRequest, the request, reply
+  (`locate`, `notify`, `qos_translation`, `servant`, `sync`, `wire`).
+  The daemon implements LocateRequest, the request, reply
   and notify mappings and the QoS of `zerodds-corba-bridge-1.0` §4.3, §4.4,
   §4.7 and §6 in `bridge_daemon`; the modules described designs the spec
   does not have. Their 24 tests and the 6 of `mapping` checked the code
@@ -2212,6 +2309,15 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   dds-warehouse demo describe their mappings with it.
 
 ### Changed
+
+- **BREAKING (`zerodds-derive`): `derive(WireRepr)` with
+  `#[wire(idl = "string")]` reads through `FromStr` instead of
+  `TryFrom<&str>`** (GitHub #68, #69). zerodds-derive 1.0.0-rc.7.2 on
+  crates.io generates the call of `TryFrom<&str>`. Migration: implement
+  `core::str::FromStr` for the type, with the error type its
+  `TryFrom<&str>` had (the generated code turns the error into text through
+  `Display`), e.g. by moving the body of `try_from` into `from_str`;
+  `"…".parse::<T>()` then works too. Writing is unchanged (`Display`).
 
 - **IDL4 to C++, CORBA platform: each TypeCode is written once.** The `_tc_`
   constant of a type declared in an interface or a value type is declared in
@@ -2230,7 +2336,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   `CorbaConnection::invoke` takes `MarshalArgs`; `ZiopConfig`,
   `cidl::{HomeExecutor, StorageType, StorageHome}` and `corba-ccm::time_psm`
   are removed (the second CosTimerEvent implementation, replaced by
-  `zerodds_time_service::timer_event`; OPEN-ITEMS 134); corba-iiop no longer
+  `zerodds_time_service::timer_event`); corba-iiop no longer
   depends on corba-ccm.
 - **BREAKING (`zerodds-transport-uds`):** `AbstractDgramConfig::recv_buf` is
   renamed `max_datagram` (default 65 536, was 212 992), `DEFAULT_RECV_BUF` is
@@ -2689,7 +2795,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   sample is unchanged within the spread of the measurement.
 - **The Windows platform jobs of the weekly run and of a release candidate
   start after every job on the CI runner host** (the stage `windows`;
-  `internal/release/rc8-test-suite.md`, decision 12): the Windows runner shares the
+  projector #5604, decision 12): the Windows runner shares the
   virtualization host's disk with the CI runner host, and its tests ran into
   their 25 s beside the CI runner host's builds. `crate-tier-record` moved to the stage `record`
   after them. Weekly run 9186: the Windows jobs started 3 s after the last
@@ -2706,7 +2812,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 - **`wireprobe-c-matrix` hands the units of a run to the compiler in
   groups**, one compiler call and one program for up to 48 units, where it
-  compiled and linked each unit alone (OPEN-ITEMS 61): a configuration with
+  compiled and linked each unit alone: a configuration with
   an empty cache 8.4 to 9.7 s on the CI runner host (pipelines 9068 and 9075). Its
   `expected_bytes` test runs a configuration per encoding, and the CORBA and
   ROS 2 configurations, whose rows in the table are `xcdr1` only, no longer
@@ -2714,7 +2820,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   test host (two runs).
 
 - **`ros-rmw-deb` takes rustup's toolchain and the crates.io registry from
-  the cache volume of the runner host** (OPEN-ITEMS 97): 1.4 GiB written by
+  the cache volume of the runner host** (projector #5553): 1.4 GiB written by
   a job instead of 4.3 to 4.4 GiB (jobs 230660, 229526, 229706).
 
 - **`integration-bindings-ffi` runs on merge** for every change to
@@ -2737,7 +2843,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 - **The Flutter app of the dds-chat tutorial writes and reads XCDR2**: a
   DHEADER and members aligned to at most four octets, where it wrote neither.
 - **The round trip gate compares with the last release in the same
-  window** (OPEN-ITEMS 41, the maintainer's decision). `speed-regression-1`
+  window** (the maintainer's decision). `speed-regression-1`
   and `-2` measure `roundtrip-1us` of the release tag (v1.0.0-rc.7, built
   by `speed-build-reference` with the checked tree's `roundtrip_1us.rs`)
   and of the checked tree in turn, five repetitions per side and cell; a
@@ -2779,13 +2885,13 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   appendable position in its TypeObject flags.
 
 - **A coverage item whose cited test runs in no CI job is `partial`**
-  (`internal/spec-coverage/PROCESS.md`: `done` needs a test that is green in
+  (projector #5637: `done` needs a test that is green in
   CI), and the missing run is an `open` item of its own beside it:
   `ros2-rmw.md` 17 items and `zerodds-py-1.0.md` §6.4 (the ROS 2 tests and
-  check programs, OPEN-ITEMS 42), `zerodds-ffi-loader-1.0.md` §3.6 (the
+  check programs, projector #5540), `zerodds-ffi-loader-1.0.md` §3.6 (the
   Flutter tests, 59), `cross-vendor-validation.md` CV-18b and CV-21b (62). A
   test of `ci/manual-tests.tsv` with a green last run counts as green
-  (decision 11 of `rc8-test-suite.md`), shown apart: `dds-tsn-1.0.md` Annex A
+  (decision 11 of projector #5604), shown apart: `dds-tsn-1.0.md` Annex A
   stays `done`; so does a test only the speed pillar's `speed-async-write`
   runs, by that job's status (three items of `zerodds-async-1.0.md`). CV-3 cites the OMG cases by their
   names in the JUnit report of `omg-rtps-fastdds`. Every coverage document's
@@ -2799,7 +2905,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   lane runs a package's own tests only when the package changes. Its first
   run (pipeline 9041): 200 jobs, 74.2 minutes of job time, two red, one a
   test of `zerodds-routing-service` that dropped its sink runtime (fixed),
-  one a C column case past 25 s under load (OPEN-ITEMS 61). The
+  one a C column case past 25 s under load. The
   `security-pki` contract with `zerodds-security` holds that a class id
   without versions is not PKI-DH 1.x.
 
@@ -2841,7 +2947,7 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   tests are one job, `integration-codegen-elixir`: 107.0 s on the CI runner host (pipeline
   8976) instead of three jobs of 497.0 s together (pipeline 8967).
 
-- **The weekly run checks each property once** (internal/release/rc8-test-suite.md,
+- **The weekly run checks each property once** (projector #5602,
   "Interop" and "The weekly run measured"). The OMG dds-rtps suite runs
   every case against Cyclone and the cases that carry a vendor's dialect
   (one per family) against Fast DDS and Connext, Connext with the
@@ -3036,10 +3142,10 @@ Fourteen crates on crates.io only; no other channel.
   Unreleased section above). `zerodds-build` 1.0.0-rc.7.3 takes them on a
   `cargo update`.
 - `zerodds-dcps`: discovery asks the routing table once per destination
-  (OPEN-ITEMS 114).
+  (projector #5561).
 - `zerodds-record`, `zerodds-spy`, `zerodds-recorder-bridge` and
   `zerodds-cli-common` record the history a TRANSIENT_LOCAL writer keeps
-  (OPEN-ITEMS 113). Their last release was 1.0.0-rc.7, so they carry
+  (projector #5530). Their last release was 1.0.0-rc.7, so they carry
   everything since, and so do `zerodds-recorder` and
   `zerodds-recorder-decode`, which they build on (capture format 3).
 - `zerodds-recorder-decode` links SQLite through rusqlite 0.41
@@ -5257,7 +5363,7 @@ on the new foundation. That single fact explains most of what follows.
   with `DomainParticipant::set_minimal_type_object_camp`. Default is the
   Cyclone camp (unchanged); with the axis on, the tree reproduces RTI's
   minimal hash octet-for-octet, recursively through nested members.
-  `docs/omg-xtypes-issues.md` C2.
+  projector #10338 C2.
 
 - **A new IDL and wire stack.** `zerodds-ast-core` and `zerodds-ast` (the
   source-neutral node space), `zerodds-ast-layout` (XCDR1/XCDR2 member plans
@@ -6507,7 +6613,7 @@ on the new foundation. That single fact explains most of what follows.
   are in place now. `from_ast` writes an `AppliedAnnotation` whose
   `annotation_typeid` is the `EK_COMPLETE` hash of that declaration's own
   `CompleteTypeObject` (Table 29's `TK_ANNOTATION` row, which Annex B's
-  `TypeIdentifier` union has no case for — `docs/omg-xtypes-issues.md` §B9),
+  `TypeIdentifier` union has no case for — projector #10338 §B9),
   with one `AppliedAnnotationParameter` per parameter given, each named by
   its `NameHash` and holding the value in its declared kind, both sequences
   in the order §7.3.4.5 requires. `to_ast` looks the hash up in the

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-mqtt-bridge` with `zerodds-bridge-security`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-bridge-security`: `build_client_tls_connector`, `SecurityError`, `mtls_subject_from_der`, `rustls_pemfile`, `ScramClient`, `oauthbearer_initial_response`, `OAUTHBEARER_ERROR_ACK`, `jwt_subject_unverified`, `SCRAM_SHA_256`, `OAUTHBEARER` and `tls_provider` (`src/daemon/security.rs`, `acl.rs`, `auth.rs`, feature `daemon`); `serve_tls_handshake` (`src/server/tls.rs`, feature `tls`, the TLS listeners of the broker server): the handshake with the caller's `rustls::ServerConfig` on the accepted socket, each read of it bounded by the timeout, the same socket and the finished connection returned.
 //!

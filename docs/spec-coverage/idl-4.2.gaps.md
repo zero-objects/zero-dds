@@ -764,7 +764,7 @@ Rust-Emission gehen.
   einem Compiler, ein Konstrukt, das er nicht unterstützt, zu ignorieren
   oder davor zu warnen, „rather than halting with an error". Welche der
   beiden für `generate --lang rust` gilt, wenn das Interface einer Datei
-  außerhalb der Dienstgrammatik liegt, ist offen (OPEN-ITEMS 31).
+  außerhalb der Dienstgrammatik liegt, ist offen.
 
 ---
 

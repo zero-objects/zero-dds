@@ -33,7 +33,7 @@ it cannot carry a `long double` at all. Measured:
 `numpy.float128` is an alias for the platform's `long double` and a
 promise about its *size*, never about its format. Taking numpy as this
 runtime's first dependency would buy the x86 dialect, the padding leak
-and a platform where the type is missing. `docs/float128-column.md` §3
+and a platform where the type is missing. projector #10384 §3
 has the runs.
 
 Python needs no dependency for this: `int` is arbitrary precision, which
@@ -88,7 +88,7 @@ class Float128:
     `ieee_eq`, spelled out so that neither meaning is reached by accident.
 
     No arithmetic. Nothing in the wire path needs it and a half-correct
-    `__add__` is worse than none; `docs/float128-column.md` §6 says what
+    `__add__` is worse than none; projector #10384 §6 says what
     adding it would take.
     """
 

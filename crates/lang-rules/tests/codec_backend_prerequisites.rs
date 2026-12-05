@@ -3,7 +3,7 @@
 //! What a column needs before `src/emit/<lang>.rs` can be written, and
 //! which columns have it.
 //!
-//! `docs/language-columns-status.md` records a decision: seven of the
+//! projector #10363 records a decision: seven of the
 //! seventeen columns in `Language::ALL` are types columns and get no
 //! codec backend in this pass, because three parts a backend rests on do
 //! not exist for them. A decision written only in prose goes stale
@@ -227,7 +227,7 @@ fn runtime_exists(root: &Path, language: &str) -> bool {
 ///
 /// What a member the stream did not carry takes. A reader without it has
 /// no defined value to put at five kinds of position; see
-/// `docs/language-columns-status.md`.
+/// projector #10363.
 fn table_9_exists(root: &Path, language: &str) -> bool {
     root.join("crates/lang-rules/src")
         .join(format!("default_{language}.rs"))
@@ -291,7 +291,7 @@ fn xtypes_7_4_the_operations_the_walks_emit_all_exist_in_the_reference_runtime()
 #[test]
 fn xtypes_7_5_1_a_codec_backend_never_exists_without_the_three_parts_it_needs() {
     // The invariant behind the decision recorded in
-    // `docs/language-columns-status.md`: a `CodecTarget` backend is the
+    // projector #10363: a `CodecTarget` backend is the
     // last of four parts, not the first. It builds `lang_cst` statements,
     // so the CST needs a statement layer; the source it generates calls a
     // runtime, so one has to exist; and its reader has to answer Table 9,
@@ -340,7 +340,7 @@ fn xtypes_7_5_1_a_codec_backend_never_exists_without_the_three_parts_it_needs() 
 
 #[test]
 fn xtypes_7_5_1_the_type_only_columns_are_each_missing_a_part_a_codec_backend_rests_on() {
-    // The ledger `docs/language-columns-status.md` quotes. Each column
+    // The ledger projector #10363 quotes. Each column
     // in the tier is missing at least one of the three, so the decision
     // not to write `emit/<lang>.rs` for it in this pass has a named
     // cause rather than a preference.
@@ -372,7 +372,7 @@ fn xtypes_7_5_1_the_type_only_columns_are_each_missing_a_part_a_codec_backend_re
         settled.is_empty(),
         "{settled:?} now has every part a codec backend rests on. \
          Write `crates/lang-rules/src/emit/<lang>.rs` for it, or move it out of the \
-         type-only tier in `docs/language-columns-status.md` — the reason recorded \
+         type-only tier in projector #10363 — the reason recorded \
          there for that column has stopped being true."
     );
 
@@ -386,7 +386,7 @@ fn xtypes_7_5_1_the_type_only_columns_are_each_missing_a_part_a_codec_backend_re
     assert!(
         built.is_empty(),
         "{built:?} now has a codec backend. Move it out of the type-only tier in \
-         `docs/language-columns-status.md`; the tier list there says it has none."
+         projector #10363; the tier list there says it has none."
     );
 
     // Read from the tree, so the two tiers together are the whole set of
@@ -413,7 +413,7 @@ fn xtypes_7_5_1_the_type_only_columns_are_each_missing_a_part_a_codec_backend_re
     assert!(
         unlisted.is_empty(),
         "{unlisted:?}: a CST column in neither tier. Add it to `COMPLETE` or to \
-         `TYPE_ONLY` and to `docs/language-columns-status.md` — until then no gate \
+         `TYPE_ONLY` and to projector #10363 — until then no gate \
          in this file has looked at it."
     );
 }

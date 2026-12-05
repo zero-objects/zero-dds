@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-bench-suite` with `zerodds-build`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-build`: its build script compiles
 //! `idl/roundtrip.idl` (byte-equal to the IDL the Cyclone, RTI and Fast DDS

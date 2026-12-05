@@ -4,7 +4,7 @@
 formal/2013-11-01, November 2013) —
 [OMG DDS-PSM-Cxx 1.0](https://www.omg.org/spec/DDS-PSM-Cxx/1.0/)
 
-Audit Item für Item gegen die PDF nach `internal/spec-coverage/PROCESS.md`.
+Audit Item für Item gegen die PDF nach projector #5637.
 Seitenangaben ohne weiteren Zusatz sind PDF-Seiten dieser PDF (PDF-Seite =
 gedruckte Seite + 10). Jeder normative Satz von §1 bis §8, jede Zeile von
 Table 7.1, Table 7.2 und Table 7.3 und der Tabellen von §7.4.5 und §7.4.6 und

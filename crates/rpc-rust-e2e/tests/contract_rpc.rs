@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-rpc-rust-e2e` with `zerodds-rpc`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-rpc`: the code `build.rs` generates and `src/lib.rs` includes: `requester::Requester` (`with_options`, `send_request_blocking`), `replier::{Replier, ReplierHandler}`, `qos_profile::RpcQos`, `topic_naming::{AnnotatedTopics, TopicNameOverrides, BindingStyle::RequestReply}`, `endpoint_options::{RpcEndpointOptions, RpcMapping::Enhanced}` and `error::{RpcResult, RpcError::Codec}`.
 //!

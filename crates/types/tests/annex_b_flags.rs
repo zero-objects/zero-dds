@@ -17,7 +17,7 @@
 //! ```
 //!
 //! Two places differ from the list on purpose, each measured against the
-//! vendors or required by another clause (`docs/omg-xtypes-issues.md` §B2,
+//! vendors or required by another clause (projector #10337 §B2,
 //! §B8): the union discriminator carries `M`, because §7.2.2.4.4.4.6
 //! requires its must-understand attribute to be always true and Cyclone DDS
 //! and Fast DDS write `0x11` (`M` and `T1`); an enumeration writes its
@@ -305,7 +305,7 @@ fn xtypes_annex_b_the_minimal_object_keeps_the_flags_that_decide_assignability()
 
 /// Annex B declares `EnumTypeFlag` unused; Table 18 compares the
 /// extensibility of two enumerations and RTI Connext, OpenDDS and Cyclone DDS
-/// write it into `enum_flags` (`docs/omg-xtypes-issues.md` §B8), as this does.
+/// write it into `enum_flags` (projector #10338 §B8), as this does.
 /// DDS-XTypes 1.4 Beta 1 gives `EnumTypeFlag` and `BitmaskTypeFlag` "F, A.
 /// No flags == A", and CycloneDDS 11.0.1 refuses a bitmask whose word holds
 /// neither (`ddsi_typewrap.c`, `xt_valid_type_flags`), so a bitmask writes

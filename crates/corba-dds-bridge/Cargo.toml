@@ -135,14 +135,14 @@ zerodds-types = { version = "1.0.0-rc.7", path = "../types" }
 [target.'cfg(unix)'.dev-dependencies]
 libc = { workspace = true, features = ["std"] }
 
-# The contract with zerodds-dcps (internal/release/rc8-test-suite.md, "Crate
+# The contract with zerodds-dcps (projector #5601, "Crate
 # tier"): this crate reaches zerodds-dcps only with `std`.
 [[test]]
 name = "contract_dcps"
 path = "tests/contract_dcps.rs"
 required-features = ["std"]
 
-# The contract with zerodds-bridge-security (internal/release/rc8-test-suite.md,
+# The contract with zerodds-bridge-security (projector #5601,
 # "Crate tier"): this crate reaches zerodds-bridge-security only with `std`.
 [[test]]
 name = "contract_bridge_security"

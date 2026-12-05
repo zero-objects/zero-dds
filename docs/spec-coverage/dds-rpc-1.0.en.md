@@ -4,7 +4,7 @@
 [OMG DDS-RPC 1.0](https://www.omg.org/spec/DDS-RPC/1.0/)
 
 Item-by-item audit against the PDF according to
-`internal/spec-coverage/PROCESS.md`. Page numbers are PDF pages (PDF page =
+projector #5637. Page numbers are PDF pages (PDF page =
 printed page + 4). Every rule of the mapping to topics and types, every
 annotation, every field of the discovery extensions, every rule of interface
 evolution, every step of the correlation and every class of the language

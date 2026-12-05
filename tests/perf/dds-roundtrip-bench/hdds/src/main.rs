@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // HDDS roundtrip bench app: the row `hdds` of the speed setup
-// (tests/perf/speed/speed.py, rc8-plan.md D1). The same modes, environment
+// (tests/perf/speed/speed.py, projector #5594 D1). The same modes, environment
 // and output lines as the C++ apps of this directory (bench_common.hpp),
 // over the HDDS Rust API, the one its C and C++ SDKs wrap.
 //

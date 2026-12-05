@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-codec` with `zerodds-ast-layout`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-ast-layout` (`src/model.rs`): the
 //! answers it copies into the serializer's plans — `xcdr::plan` under

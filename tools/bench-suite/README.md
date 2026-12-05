@@ -22,7 +22,7 @@ ZeroDDS transports over a fixed payload axis.
 
 ## How to produce the baseline
 
-See `internal/perf/methodology.md` for details. Short version:
+See projector #5632 for details. Short version:
 
 ```bash
 # on a bare-metal Debian 12 host (Threadripper 3955WX):

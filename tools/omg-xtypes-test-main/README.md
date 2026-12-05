@@ -196,7 +196,7 @@ otherwise than this tree's default (`zerodds_types::from_ast::TypeObjectForm`):
 |---|---|---|
 | `--minimal-type-flags` | `kept`: the MINIMAL object keeps `IS_AUTOID_HASH` and `IS_NESTED` (`DomainParticipant::set_minimal_type_flags_kept`) | `masked`: `TypeFlagMinimalMask` |
 | `--hash-id` | `omitted`: the COMPLETE object has no `hash_id` for a member with `@hashid` | `written` |
-| `--minimal-hash-camp` | `cyclone`: no trailing octet per minimal member | `rti`: one (`docs/omg-xtypes-issues.md` §C2) |
+| `--minimal-hash-camp` | `cyclone`: no trailing octet per minimal member | `rti`: one (projector #10338 §C2) |
 
 The first two decide `struct_hashid_1` and `struct_hashid_2`, red against every vendor with
 Annex B's reading in the fork runs 42504601421 and 42504609519
@@ -214,5 +214,5 @@ runs against itself pass, as every other product's do. Seven types with `int8`, 
 
 The TypeLookup samples of ZeroDDS are CDR2_LE (XCDR2) by default (XTypes 1.4 Beta 1
 §7.6.3.3.3), the form Cyclone DDS 11.0.1, OpenDDS 3.34.0 and RTI Connext 7.7.0 write and the
-only one they read (`internal/release/evidence/rc7-typelookup-encapsulation`).
+only one they read (projector #5620).
 `run_configs.sh` sets nothing for it.

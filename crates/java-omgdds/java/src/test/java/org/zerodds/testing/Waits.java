@@ -2,7 +2,7 @@
 package org.zerodds.testing;
 
 /**
- * Waits on an event of another thread instead of sleeping (internal/release/rc8-test-suite.md,
+ * Waits on an event of another thread instead of sleeping (projector #5601,
  * "Rules": no sleep as synchronisation, wait on an event with a timeout).
  *
  * <p>A test whose second thread has to act while the first one is blocked in a call waits until

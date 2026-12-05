@@ -14,7 +14,7 @@
 # column puts on the wire. It does not answer what each column's front
 # end *wrote*, and that question has no home: every probe generates a
 # file, measures the bytes it produces, and deletes the file with its
-# `mktemp -d`. `docs/structural-review.md` had to reconstruct the
+# `mktemp -d`. projector #10392 had to reconstruct the
 # comparison by hand — which is how it found that five columns flatten
 # an inherited struct where HDDS nests it.
 #
@@ -113,7 +113,7 @@ for entry in "${in_process[@]}"; do
     # The same manifest the probe loop writes, so a reader gets a
     # reason from every column and not only from the ones that run a
     # toolchain. These columns either render a case or their corpus
-    # test names it — `docs/language-limits.md` is where the naming
+    # test names it — projector #10388 is where the naming
     # lives, so that is where the pane points.
     manifest="$out/.collected/$system.tsv"
     mkdir -p "$out/.collected"
@@ -146,7 +146,7 @@ for entry in "${in_process[@]}"; do
             printf '%s\tkept\tok\t\n' "$case_name" >> "$manifest"
         else
             printf '%s\tnone\trefused\t%s\n' "$case_name" \
-                "the materialiser produced nothing for this case; the rule that stops it is in docs/language-limits.md" \
+                "the materialiser produced nothing for this case; the rule that stops it is in projector #10388" \
                 >> "$manifest"
         fi
     done

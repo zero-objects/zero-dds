@@ -10,7 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   in (DDSI-RTPS 2.5 §10.5, DDS-XTypes 1.3 Table 60), from the pump and,
   after a restart, from the store. The service kept the XCDR version and
   the byte order only and replayed a `D_CDR2` or `PL_CDR2` body under
-  `CDR2`, the header of an `@final` type (OPEN-ITEMS 60). A sample under an
+  `CDR2`, the header of an `@final` type. A sample under an
   identifier of no CDR form is reported (`ReplayWriteFailed`) and not
   stored.
 - The replay writer is registered with the first sample it replays and
@@ -25,7 +25,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ### Changed
 
-- The tests: by B3 of internal/release/rc8-test-suite.md. The late joiner
+- The tests: by B3 of projector #5601. The late joiner
   after the writer, the restart and the auto-discovery go to the integration
   pillar's scenario `services::durability_outlives_writer_and_daemon`; the
   external Cyclone harness becomes `tests/cyclone_late_joiner.rs` (a Cyclone

@@ -102,7 +102,7 @@ where the specification contradicts itself: the question there is not
 whether the tree is wrong but which of the two sentences it follows, and
 that is a decision rather than a repair. They are written up as **B7**,
 **B8** and **B9** in
-[`docs/omg-xtypes-issues.md`](../omg-xtypes-issues.md), in the shape the
+projector #10338, in the shape the
 OMG issue form takes.
 
 The probe count went from 199 to **201**: two cases were added that tell
@@ -252,7 +252,7 @@ nothing about the verdict.
 read `||`, which let one side alone decide about the other's names. That
 writes one bit of a flag word Annex B calls `// Unused` — the
 extensibility bits of the same word are still **not** written, see
-B.8/B.9 and `omg-xtypes-issues.md` §B8. Test:
+B.8/B.9 and projector #10338 §B8. Test:
 `crates/types/tests/table19_key_members.rs::xtypes_7_2_4_4_7_ignore_literal_names_needs_the_annotation_on_both_types`.
 
 ### A.6 Table 18 puts no condition on the bitmask flags; the tree does
@@ -314,7 +314,7 @@ which says nothing about this. Table 60 says the opposite.
 **Probe:** `enc-xcdr-appendable`
 
 **Open, and not as a gap in this tree.** The contradiction is written up
-as **B7** in [`docs/omg-xtypes-issues.md`](../omg-xtypes-issues.md). The
+as **B7** in projector #10338. The
 refusal stays as it is: changing it would be to pick one of the two
 tables, and picking is the RTF's to do.
 
@@ -491,7 +491,7 @@ rendering; `from_ast.rs` now writes the bits the same way and
 **Probes:** `as-enum-ext`, `as-enum-final`
 
 **Open, and not as a gap in this tree.** The contradiction is written up
-as **B8** in [`docs/omg-xtypes-issues.md`](../omg-xtypes-issues.md). One
+as **B8** in projector #10338. One
 half of it has since been decided and is named there: the one bit
 §7.3.1.2.1.11 needs for `@ignore_literal_names` is written (A.5); the
 extensibility bits are not.
@@ -596,12 +596,12 @@ contradiction as a check so that it cannot quietly disappear.
 **Probe:** `ti-annotation-hash`
 
 **Open, and not as a gap in this tree.** The contradiction is written up
-as **B9** in [`docs/omg-xtypes-issues.md`](../omg-xtypes-issues.md). The
+as **B9** in projector #10338. The
 behaviour changed all the same, and for the better: with the `default:`
 arm framed (C.3), `50` followed by fourteen hash octets is **refused**
 rather than silently shortened to one. The tree follows Annex B, out
 loud. Which of the two sentences is the right one is not decided by the
-page in `omg-xtypes-issues.md` — it is reported there.
+page in projector #10337 — it is reported there.
 
 ### C.5 The specification's SCC form comes back shortened
 
@@ -703,7 +703,7 @@ stay distinguishable.
 `crates/types/src/from_ast.rs` sets
 `UnionDiscriminatorFlag::IS_MUST_UNDERSTAND` unconditionally and gives
 its reason on the spot: §7.2.2.4.4.4.6 ("shall always be true") and
-`docs/omg-xtypes-issues.md` §B2, which records that no implementation
+projector #10337 §B2, which records that no implementation
 sets this bit. That is a deliberate departure from measured vendor
 behaviour in favour of the specification's text.
 
@@ -726,7 +726,7 @@ on the first literal of an enumeration without `@default_literal`; Fast
 DDS writes neither. RTI rehashes a received enumeration from its own
 rendering and, without the bits, did not find the object under the
 announced hash. The tree writes the bits as the three vendors do;
-`docs/omg-xtypes-issues.md` §B8 holds the contradiction and the
+projector #10338 §B8 holds the contradiction and the
 measurement.
 
 ---
@@ -846,7 +846,7 @@ estimate, not one day for CORBA.
 itself, the question is not whether the tree is wrong but which of the
 two sentences it follows. Three findings here are of that kind (A.8,
 B.8/B.9, C.4), and each of them would have been written down wrongly as
-"a gap in the tree". `docs/omg-xtypes-issues.md` is the place for that
+"a gap in the tree". projector #10337 is the place for that
 half.
 
 ## Decision records

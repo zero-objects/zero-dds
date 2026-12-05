@@ -8,7 +8,7 @@
 //! table's XCDR2 little-endian octets of a case, under the dialect of
 //! their first writer, and the values that come out have to be the case's
 //! sample. No column of this project is read (decision 3 of
-//! `internal/release/rc8-test-suite.md`); it replaces a self round trip,
+//! projector #5601); it replaces a self round trip,
 //! which passed a reader wrong in the same way as its own writer.
 //!
 //! It catches a member dropped, a length misread, a union's discriminator

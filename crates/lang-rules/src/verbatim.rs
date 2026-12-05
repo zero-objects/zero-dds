@@ -42,7 +42,7 @@
 //!   `begin` slot (`BEGIN_FILE`/`END_FILE` keep their file meaning):
 //!   the four columns declare an aggregate's body as one node, and the
 //!   inside of that body is the position the tree can express today.
-//!   `internal/release/OPEN-ITEMS.md` records exact member positioning as
+//!   projector #5521 records exact member positioning as
 //!   open.
 
 use zerodds_ast::{Ast, TypeKind, TypeNode, VerbatimPlacement};

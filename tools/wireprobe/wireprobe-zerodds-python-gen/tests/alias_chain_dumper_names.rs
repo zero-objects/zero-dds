@@ -5,7 +5,7 @@
 //!
 //! `crates/wire-probe/tests/three_column_gate.rs`'s Python column found
 //! both shapes as soon as it ran the whole corpus rather than the one
-//! case `docs/python-column.md` had recorded:
+//! case projector #10382 had recorded:
 //!
 //! - **A typedef of a typedef of a typedef of a primitive**
 //!   (`typedef-chain-primitive` and its four siblings below) —

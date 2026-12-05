@@ -25,7 +25,7 @@
 # `docs/wire-feature-inventory.md` have one implementation and can have
 # no second one. The diagnostic is kept because the two front ends that
 # reject `@try_construct` on an alias name *different* permitted sets,
-# which is the substance of `docs/omg-xtypes-issues.md` §B4.
+# which is the substance of projector #10337 §B4.
 #
 # Accepting is not the same as implementing. A front end that parses an
 # annotation and drops it writes the unannotated bytes; `bitset-bytes.sh`

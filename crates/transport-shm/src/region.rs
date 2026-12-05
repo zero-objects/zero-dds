@@ -598,7 +598,7 @@ impl<W: RingWait> Drop for RegionShmTransport<W> {
                 }
             }
             ShmRole::Consumer => {
-                let _ = self.ring.consumer_attached().fetch_update(
+                let _ = self.ring.consumer_attached().try_update(
                     Ordering::AcqRel,
                     Ordering::Acquire,
                     |n| n.checked_sub(1),

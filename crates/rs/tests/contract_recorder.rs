@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 
 //! The contract of `zerodds-rs` with `zerodds-recorder`
-//! (internal/release/rc8-test-suite.md, "Crate tier"). The facade
+//! (projector #5601, "Crate tier"). The facade
 //! re-exports the crate as `zerodds_rs::recorder`; what an application
 //! reaches through it is the recorder's API. Checked here: the re-export
 //! carries the session and the reader, a capture written through it reads

@@ -29,7 +29,7 @@
 //! Has TypeObject. Uses Hash of the TypeObject representation of the
 //! Annotation declaration" — and Annex B's `union TypeIdentifier switch
 //! (octet)` has **no case for it**. This tree follows Annex B
-//! (`docs/omg-xtypes-issues.md` §B9 writes the contradiction up), so the
+//! (projector #10338 §B9 writes the contradiction up), so the
 //! hash goes in the `EK_COMPLETE` case, which is the only arm that can
 //! carry fourteen hash octets. `EK_COMPLETE` and not `EK_MINIMAL`
 //! because `ann_custom` is a member of `CompleteTypeDetail` and of

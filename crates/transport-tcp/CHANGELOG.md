@@ -7,6 +7,7 @@ SemVer per [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The reads of a connection keep its receiving side in delayed-ACK mode on Linux and Android (`TCP_QUICKACK` 0, §5.5): the first read sets it, and a read that begins 1 ms or more after the last setting sets it again; a failure is counted (`TcpTransport::delayed_ack_errors`, new). A connection carries messages one way and its receiving side sends no data, so once the kernel had left the mode (a delayed ACK that fell due, as during the discovery traffic since metatraffic uses the TCP leg) the read that emptied the receive buffer sent one ACK per message before it returned. Measured on the Linux test host with `roundtrip-1us` over TCPv4: 0.50 instead of 1.00 ACK segments per data segment; against rc.7 the median round trip is +3.2 % instead of +16.2 % at 64 octets and +18.2 % instead of +28.0 % at 4096 octets.
 - On Windows `close` ends the reading of an accepted connection whose peer holds it open: a read waits with `WSAPoll`, at most 50 ms at a time, and looks at the closed flag in between (`UntilClosed`). The shutdown of the connection did not end a `recv` waiting on it there, and `serve` waited on the reading thread (the shutdown of a runtime did not end within 25 s, `tcp_4_1` and `tcp_4_3` of `zerodds-dcps` on the Windows CI runner). On every platform a read after `close` is the end of the connection. The crate depends on `windows-sys` (`Win32_Networking_WinSock`) on Windows.
 
 ### Changed

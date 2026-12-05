@@ -120,7 +120,7 @@
 //!
 //! ```ignore
 //! #[derive(WireRepr)]
-//! #[wire(idl = "string")] // reads through TryFrom<&str>, writes through Display
+//! #[wire(idl = "string")] // reads through FromStr, writes through Display
 //! struct Dtg(DateTimeGroup);
 //!
 //! #[derive(WireRepr, Clone)]
@@ -136,10 +136,9 @@
 use proc_macro::TokenStream;
 use proc_macro2::{Span, TokenStream as Tokens};
 use quote::{format_ident, quote};
-use syn::spanned::Spanned;
 use syn::{
     Attribute, Data, DeriveInput, Expr, ExprLit, Fields, GenericParam, Lit, LitInt, LitStr, Path,
-    Type, parse_macro_input,
+    Type, ext::IdentExt, parse_macro_input, spanned::Spanned,
 };
 
 /// `derive(DdsType)`: see the crate documentation.
@@ -325,14 +324,10 @@ fn variant_attrs(attrs: &[Attribute]) -> syn::Result<VariantAttrs> {
 
 /// The IDL name: the attribute's, else the Rust identifier without a raw
 /// prefix.
+#[inline]
+#[must_use]
 fn idl_name(given: Option<&LitStr>, ident: &syn::Ident) -> String {
-    given.map_or_else(
-        || {
-            let text = ident.to_string();
-            text.strip_prefix("r#").map_or(text.clone(), str::to_string)
-        },
-        LitStr::value,
-    )
+    given.map_or_else(|| ident.unraw().to_string(), LitStr::value)
 }
 
 fn check_scoped_name(name: &str, span: Span) -> syn::Result<()> {
@@ -2103,7 +2098,7 @@ fn wire_repr(input: &DeriveInput) -> syn::Result<Tokens> {
                 }
 
                 fn from_wire(__wire: &str) -> ::core::result::Result<Self, #wire::WireError> {
-                    <Self as ::core::convert::TryFrom<&str>>::try_from(__wire).map_err(|__error| {
+                    <Self as ::core::str::FromStr>::from_str(__wire).map_err(|__error| {
                         #wire::WireError::invalid_value(::std::string::ToString::to_string(&__error))
                     })
                 }

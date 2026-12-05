@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-ts-wasm` with `zerodds-wire`
-//! (internal/release/rc8-test-suite.md, "Crate tier").
+//! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-wire` (`src/lib.rs`): `CdrEncoder` wraps
 //! a `Writer::with_max_align(Endianness, 8 or 4)` and forwards `write_u8`, `write_u16`,

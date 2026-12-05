@@ -635,7 +635,7 @@ they are checked non-existences elsewhere:
   on x86-64. The GIOP message header's flag byte carries it (§9.4), so
   it is a transport decision and no CDR stream reports it. JacORB
   assigns that byte the constant `0` and has no code that emits the
-  other order; `docs/peer-defects.md` carries the line.
+  other order; projector #10355 carries the line.
 - **Fast DDS delivers nothing over the network by default on one host.**
   With data sharing at its default the payload never reaches a socket;
   `data_sharing().off()` on both endpoints is what puts the samples on
