@@ -1,0 +1,13 @@
+{
+  "header": {
+    "serial": 7,
+    "stamp": -2
+  },
+  "body": {
+    "_d": "BRANCH_KIND_B",
+    "b": {
+      "name": "nested",
+      "flag": true
+    }
+  }
+}

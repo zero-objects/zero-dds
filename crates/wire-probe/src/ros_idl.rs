@@ -806,6 +806,14 @@ fn is_wide_char(ast: &Ast, type_: Id<TypeNode>) -> bool {
 /// bytes to compare. A scalar `wchar` takes a different branch and does
 /// build.
 ///
+/// Measured again with `rosidl_typesupport_fastrtps_c` 3.9.7 (ROS 2
+/// Lyrical, RoboStack, zerodds projector arc 32) for `wchar[3]` and
+/// `sequence<wchar>`: the generator itself stops in
+/// `generate_member_for_cdr_serialize` with `AttributeError: 'BasicType'
+/// object has no attribute 'namespaced_name'`, so there is no file to
+/// compile at all. Still the target's generator failing on the
+/// construct, and still no serialiser; the sentence below is Humble's.
+///
 /// Refused here, by name, rather than left to surface as a compiler log:
 /// a compile failure in the run reads as "this harness is broken", and
 /// this one is a property of `rosidl`.

@@ -25,8 +25,9 @@ use zerodds_ast_core::{Id, Ref};
 use zerodds_ast_layout::{
     CollectionDelimiterPolicy, DepCollector, Dialect, Encoding, Endianness, Extent,
     KeyHolderExtensibility, KeyHolderNesting, KeyHolderOrder, LayoutKey, LengthCodePolicy,
-    MustUnderstandPolicy, PlCdr1HeaderPolicy, Purpose, TypeLayout, UnionLabelMatch, WcharPosition,
-    WstringLengthPolicy, WstringUnitOrder, key_members_with, plan, primitive_layout,
+    MustUnderstandPolicy, MutableUnionFraming, PlCdr1HeaderPolicy, Purpose, TypeLayout,
+    UnionLabelMatch, WcharPosition, WstringLengthPolicy, WstringUnitOrder, key_members_with, plan,
+    primitive_layout,
 };
 
 struct Model {
@@ -549,10 +550,16 @@ fn a_fresh_layout_key_is_in_the_specification_dialect() {
         "the default reads an unannotated aggregate as `@final`, which is \
          §7.3.1.2.1.8 read the other way"
     );
-    // The dialect keeps every one of them and loses only its standing.
+    // The dialect keeps every one of them and loses only its standing;
+    // the union labels went to `cyclone-11.0` when Cyclone DDS 11.1.0
+    // started writing the branch.
     assert!(!Dialect::Cyclone.is_default());
     assert_eq!(
         Dialect::Cyclone.union_label(),
+        UnionLabelMatch::SignExtended
+    );
+    assert_eq!(
+        Dialect::Cyclone11_0.union_label(),
         UnionLabelMatch::NegativeLabelUnmatchedBelow32
     );
     assert_eq!(
@@ -615,6 +622,32 @@ fn each_dialect_holds_what_its_implementation_was_measured_writing() {
         PlCdr1HeaderPolicy::Specification
     );
 
+    // `mut_union` under XCDR2, Cyclone DDS 11.1.0 (`vendor_bytes.rows.tsv`):
+    // `18000000 000000c0 04000000 01000000 01000040 04000000 07000000`,
+    // the discriminator and the branch each with LC4 and a NEXTINT,
+    // where RTI and Fast DDS write `20000000`/`20000001`, LC2.
+    // 11.0.1 wrote no `@mutable` union.
+    assert_eq!(
+        Dialect::Cyclone.union_framing(),
+        MutableUnionFraming::NextIntMembers
+    );
+    for dialect in [
+        Dialect::Cyclone11_0,
+        Dialect::Rti,
+        Dialect::FastDds,
+        Dialect::Specification,
+    ] {
+        assert_eq!(dialect.union_framing(), MutableUnionFraming::Specification);
+    }
+
+    // The end of a PL_CDR1 stream after a final `@optional` parameter:
+    // Cyclone DDS 11.1.0 stops at the value
+    // (`annotation-must-understand-unannotated`, 30 octets), RTI pads to
+    // four, Fast DDS stops.
+    assert!(!Dialect::Cyclone.pl_cdr1_headers().pads_after_value());
+    assert!(Dialect::Rti.pl_cdr1_headers().pads_after_value());
+    assert!(!Dialect::FastDds.pl_cdr1_headers().pads_after_value());
+
     // Default extensibility — the `robot` rows. Fast DDS has none:
     // `fastddsgen` rejects that IDL, so the preset takes §7.3.1.2.1.8's
     // appendable rather than guessing.
@@ -663,9 +696,16 @@ fn each_dialect_holds_what_its_implementation_was_measured_writing() {
         Dialect::FastDds.must_understand(),
         MustUnderstandPolicy::Omitted
     );
-    for dialect in [Dialect::Cyclone, Dialect::Rti] {
+    for dialect in [Dialect::Cyclone11_0, Dialect::Rti] {
         assert_eq!(dialect.must_understand(), MustUnderstandPolicy::Declared);
     }
+    // Cyclone DDS 11.1.0 adds §7.2.2.4.4.4.6's flag on a `@mutable`
+    // union's discriminator and still leaves the keys clear (read from
+    // `dds_stream_write_mutable_uniBO` at tag `11.1.0`).
+    assert_eq!(
+        Dialect::Cyclone.must_understand(),
+        MustUnderstandPolicy::DeclaredAndDiscriminator
+    );
     // The specification dialect parts from all three vendors here, and
     // it is the only line in this table where it does. §7.2.2.4.4.4.8:
     // "Key members shall never be optional, and they shall always have

@@ -961,7 +961,7 @@ fn exactly_the_two_products_that_write_it_select_the_unswapped_form() {
         .collect();
     assert_eq!(
         taken,
-        vec![Dialect::Cyclone, Dialect::RosFastRtps],
+        vec![Dialect::Cyclone, Dialect::RosFastRtps, Dialect::Cyclone11_0],
         "the unswapped order is Cyclone's and rosidl_typesupport_fastrtps_c's, and nobody          else's"
     );
     // And it is reachable by name, for a caller who wants the point

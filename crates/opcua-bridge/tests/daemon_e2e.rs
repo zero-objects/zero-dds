@@ -1398,7 +1398,7 @@ fn opcuabridge_1_dds_publish_reaches_an_in_tree_pubsub_subscriber() {
 fn generate_rsa_cert(common_name: &str, key_der: &[u8]) -> (Vec<u8>, String, String) {
     use rsa::pkcs8::{DecodePrivateKey, EncodePrivateKey, EncodePublicKey, LineEnding};
 
-    let rsa_key = rsa::RsaPrivateKey::from_pkcs8_der(key_der).expect("rsa key");
+    let rsa_key = rsa::PrivateKey::from_pkcs8_der(key_der).expect("rsa key");
     let private_key_pem = rsa_key
         .to_pkcs8_pem(LineEnding::LF)
         .expect("pkcs8 pem")
@@ -1467,7 +1467,7 @@ fn opcuabridge_4_1_secured_basic256sha256_sign_and_encrypt_session_through_the_d
         certificate: client_cert_der,
         server_certificate: server_cert_der,
         server_public_key,
-        rng: Box::new(rand::rngs::OsRng),
+        rng: Box::new(rand::rand_core::UnwrapErr(rand::rngs::SysRng)),
     });
     let mut transport = TcpTransport::connect(&handle.local_addr.to_string()).expect("tcp connect");
     client
@@ -2247,7 +2247,7 @@ fn sks_client(
             certificate: files.client_cert_der.clone(),
             server_certificate: files.server_cert_der.clone(),
             server_public_key,
-            rng: Box::new(rand::rngs::OsRng),
+            rng: Box::new(rand::rand_core::UnwrapErr(rand::rngs::SysRng)),
         });
         client.set_identity(
             zerodds_opcua_server::identity::UserIdentityToken::user_name("user", name, password),

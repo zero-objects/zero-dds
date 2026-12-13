@@ -44,16 +44,34 @@ fn a_module_table_is_declared_before_the_types_in_it() {
     assert!(table < first_type, "{text}");
 }
 
+/// The interpreter: `LUA` when it is set (the merge lane sets
+/// `LUA=lua5.4`, ci/run_merge_scope.py), else the first of `lua5.4`,
+/// `lua5.3`, `lua` that is 5.3 or later. The runtime needs 5.3 (integers,
+/// `string.pack`); on a Debian host whose `lua` is 5.1 this test failed
+/// with `lua5.4` installed beside it (Arc 29).
+fn lua() -> Option<String> {
+    if let Some(named) = std::env::var("LUA").ok().filter(|name| !name.is_empty()) {
+        return Some(named);
+    }
+    ["lua5.4", "lua5.3", "lua"]
+        .into_iter()
+        .find(|candidate| {
+            Command::new(candidate)
+                .args(["-e", "assert(math.type)"])
+                .output()
+                .is_ok_and(|o| o.status.success())
+        })
+        .map(str::to_owned)
+}
+
 #[test]
 fn the_generated_file_loads_and_round_trips_a_sample() {
-    if !Command::new("lua")
-        .arg("-v")
-        .output()
-        .is_ok_and(|o| o.status.success())
-    {
-        eprintln!("SKIP: no `lua` on PATH; the declaration order is still checked above");
+    let Some(lua) = lua() else {
+        eprintln!(
+            "SKIP: no Lua 5.3 or later on PATH; the declaration order is still checked above"
+        );
         return;
-    }
+    };
     let (dir, _) = generated("lua-modules-run");
     let runtime = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runtime/lua");
     let lua_path = format!(
@@ -72,7 +90,7 @@ local v = ZD.zd_dec_Robot_Pose(r, "discard")
 assert(v.robot_id == "r2d2" and v.x == 1.5 and v.y == -2.5 and v.theta == 0.75)
 print(#bytes)
 "#;
-    let output = Command::new("lua")
+    let output = Command::new(lua)
         .env("LUA_PATH", lua_path)
         .arg("-e")
         .arg(script)

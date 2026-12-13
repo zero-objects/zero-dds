@@ -1,1 +1,3 @@
 wireprobe-fill: zd_c12::Sample.rows[0]: a map, which no CORBA IDL front end on the test host parses
+genC.cpp:358:18: error: redefinition of 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c2::Table&)'
+genC.cpp:3969:18: error: redefinition of 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c43::Table&)'

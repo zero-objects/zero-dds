@@ -84,6 +84,7 @@ fn publication_data_roundtrip_preserves_all_new_qos_policies() {
         destination_order: zerodds_qos::DestinationOrderQosPolicy {
             kind: zerodds_qos::DestinationOrderKind::BySourceTimestamp,
         },
+        history: zerodds_qos::HistoryQosPolicy::default(),
         lifespan: LifespanQosPolicy {
             duration: Duration::from_millis(10_000),
         },
@@ -175,6 +176,7 @@ fn minimal_publication() -> PublicationBuiltinTopicData {
         deadline: DeadlineQosPolicy::default(),
         latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
         destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+        history: zerodds_qos::HistoryQosPolicy::default(),
         lifespan: LifespanQosPolicy::default(),
         presentation: PresentationQosPolicy::default(),
         partition: Vec::new(),
@@ -217,6 +219,7 @@ fn minimal_subscription() -> SubscriptionBuiltinTopicData {
         time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
         latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
         destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+        history: zerodds_qos::HistoryQosPolicy::default(),
         presentation: PresentationQosPolicy::default(),
         partition: Vec::new(),
         user_data: vec![],
@@ -276,6 +279,7 @@ fn subscription_data_roundtrip_preserves_reader_qos_policies() {
         destination_order: zerodds_qos::DestinationOrderQosPolicy {
             kind: zerodds_qos::DestinationOrderKind::BySourceTimestamp,
         },
+        history: zerodds_qos::HistoryQosPolicy::default(),
         presentation: PresentationQosPolicy {
             access_scope: PresentationAccessScope::Topic,
             coherent_access: false,
@@ -354,6 +358,7 @@ fn defaults_roundtrip_stays_default() {
         deadline: DeadlineQosPolicy::default(),
         latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
         destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+        history: zerodds_qos::HistoryQosPolicy::default(),
         lifespan: LifespanQosPolicy::default(),
         presentation: PresentationQosPolicy::default(),
         partition: Vec::new(),

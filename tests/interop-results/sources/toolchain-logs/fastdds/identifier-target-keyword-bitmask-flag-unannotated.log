@@ -1,1 +1,2 @@
 genCdrAux.hpp:40:22: error: 'Sample' in namespace 'zd_c1' does not name a type
+genCdrAux.hpp:398:23: error: 'Sample' in namespace 'zd_c38' does not name a type

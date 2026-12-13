@@ -1,0 +1,14 @@
+# What opendds's front end said about optional-nested-struct. Not why a slot carries no
+# bytes — that is STATUS beside this file — but what the front end printed
+# while it did take the case. tests/interop-results/WARNINGS.md says what
+# each of these means and which of them changes a verdict.
+# program	warning
+tao_idl	Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 208: @optional annotation isn't fully supported
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 208: error in lookup of symbol: optional
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 332: error in lookup of symbol: optional
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 226: error in lookup of symbol: optional
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 242: error in lookup of symbol: optional
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 258: error in lookup of symbol: optional
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 280: error in lookup of symbol: optional
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 295: error in lookup of symbol: optional
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 310: error in lookup of symbol: optional

@@ -313,18 +313,30 @@ namespace ZeroDds.Wire
         /// clause puts it at eight, and <c>typedef-of-struct</c> is the same
         /// inside two <c>@final</c> members.
         /// </remarks>
-        /// <returns>The origin displaced, for <see cref="FinishPackedElement"/>.</returns>
-        public int BeginPackedElement()
+        /// <returns>
+        /// The origin displaced, for <see cref="FinishPackedElement"/>, as a
+        /// <c>long</c>: the generated codec holds it in a local of
+        /// <c>Scalar::Size</c>, which is <c>long</c> in C#, and passes that
+        /// local back. With <c>int</c> here the hand-back did not compile and
+        /// every cell of the dialect <c>hdds</c> in the matrix column
+        /// <c>zerodds-csharp</c> was a generator defect (CS1503).
+        /// </returns>
+        public long BeginPackedElement()
         {
-            int saved = origin;
+            long saved = origin;
             origin = length;
             return saved;
         }
 
         /// <summary>Restore the origin <see cref="BeginPackedElement"/> displaced.</summary>
-        public void FinishPackedElement(int saved)
+        /// <remarks>
+        /// <paramref name="saved"/> is an origin this writer handed out, so it
+        /// fits the <c>int</c> the writer counts in, as the target of
+        /// <c>Reader.ReaderSkipTo</c> does.
+        /// </remarks>
+        public void FinishPackedElement(long saved)
         {
-            origin = saved;
+            origin = (int)saved;
         }
 
         // -- primitives -------------------------------------------------------

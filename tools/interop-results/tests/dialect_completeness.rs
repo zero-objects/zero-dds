@@ -147,6 +147,13 @@ struct DialectGap {
 /// decides the header form for the sample's type, and a recursion has no
 /// maximum size; `crates/wire-probe/tests/rti_large_sample_headers.rs`
 /// holds the measurements that placed the step.
+///
+/// One entry while Cyclone DDS 11.1.0 joined the record (projector arc
+/// 31, #12915): `evolution-union-unselected` under XCDR1, whose union
+/// branch Cyclone declares with the value's own length. Empty since
+/// `MutableUnionFraming::NextIntMembers` closes a `@mutable` union
+/// member's parameter in an `@optional` member's role (projector arc 32,
+/// #12985).
 const DIALECT_GAPS: &[DialectGap] = &[];
 
 #[test]
@@ -254,21 +261,37 @@ fn one_dialect_alone_reproduces_every_row_of_its_own_system() {
     // valid form (the base's key only), which all three refused while it
     // keyed the derived type as well; re-recorded with `--cases
     // key-in-base-struct` alone.
+    //
+    // Re-measured after the re-record against Cyclone DDS 11.1.0, Fast DDS
+    // 3.6.3 and OpenDDS 3.34 (`747342bb067`, projector arc 30), which this
+    // test had not followed: it is `#[ignore]`d and its weekly job was red
+    // since then for the rows below (projector #12983). Cyclone 1148 ->
+    // 1342 (11.1.0's column, 1344 rows; the count projector #12983 names
+    // at the end of projector arc 31) -> 1344: `evolution-union-unselected` under XCDR1,
+    // both byte orders, since `MutableUnionFraming::NextIntMembers` closes
+    // a union member in an `@optional` member's role (#12985). Fast DDS
+    // 1412 -> 1456, the 44 rows the re-record added. OpenDDS 1168 -> 1236,
+    // the 68 rows the re-record added, twelve of which
+    // (`map-key-enum`, `map-value-struct`, their unannotated twins,
+    // `map-struct-value` and `recursive-through-map`, XCDR2, both orders)
+    // were missed until `dialect_fit::Assignment::of` took the dialect's
+    // map entry count (`Dialect::map_count_omitted_when_delimited`,
+    // #12983). Measured on the Linux test host, board job 8968.
     let counts: BTreeMap<&str, (usize, usize)> = [
-        ("cyclone", (1148, 0)),
+        ("cyclone", (1344, 0)),
         // Every row RTI wrote, the four XCDR1 rows of `recursive-optional`
         // and `recursive-mutual-optional` included since the header form
         // is decided for the sample's type.
         ("rti", (1090, 0)),
         // +8: `annotation-external-union-branch` and its twin, written
         // once the fill reached the `@external` branch's pointee.
-        ("fastdds", (1412, 0)),
+        ("fastdds", (1456, 0)),
         // +16: `fixed-basic`, `fixed-scales` and their unannotated twins,
         // four rows each, written through OpenDDS's FACE mapping with the
         // declared digit count `Dialect::OpenDds` takes. +4:
         // `key-on-union-discriminator`, both encoding versions by both byte
         // orders; OpenDDS is the one system that writes the case.
-        ("opendds", (1168, 0)),
+        ("opendds", (1236, 0)),
         // Joined with `Dialect::Hdds`: 326 rows (163 per encoding
         // version, little-endian only), every one byte-for-byte. The
         // four departures the dialect carries — packed collection
@@ -398,7 +421,7 @@ fn the_default_configuration_is_the_default_dialect() {
         results::rust_column::CONFIGURATIONS
             .iter()
             .any(|configuration| configuration.name == results::rust_column::DEFAULT),
-        "the default configuration is not one of the twelve"
+        "the default configuration is not one of the thirteen"
     );
 }
 
@@ -428,7 +451,14 @@ fn no_single_axis_separates_the_default_from_every_measured_system() {
         .into_iter()
         .filter(|dialect| *dialect != Dialect::Specification)
         .collect();
-    assert_eq!(measured.len(), 11, "eleven measured systems and one clause");
+    // Eleven measured systems and the clause; `cyclone-11.0` is the
+    // twelfth measured dialect, Cyclone DDS 11.0.x beside the `cyclone`
+    // of 11.1.0.
+    assert_eq!(
+        measured.len(),
+        12,
+        "twelve measured dialects and one clause"
+    );
 
     let mut alone: Vec<String> = Vec::new();
     let mut compared = 0_usize;
@@ -459,11 +489,14 @@ fn no_single_axis_separates_the_default_from_every_measured_system() {
         "the sweep did not reach every axis in both versions"
     );
     // The one axis value the clause alone holds: §7.2.2.4.4.4.6's must-understand
-    // attribute on the discriminator of a `@mutable` union. RTI Connext and OpenDDS
-    // were measured writing the bit clear (`union-mutable`, `vendor-corpus.tsv`); the
-    // other measured toolchains refuse a `@mutable` union. It is the maintainer's
-    // decision that the default follows the clause and the vendors' reading is a
-    // dialect (`MustUnderstandPolicy::DeclaredAndKey`).
+    // attribute on the discriminator of a `@mutable` union together with
+    // §7.2.2.4.4.4.8's on a `@key` member. RTI Connext and OpenDDS 3.34.0 were
+    // measured writing the discriminator's bit clear (`union-mutable`,
+    // `vendor-corpus.tsv`), OpenDDS setting the keys'; Cyclone DDS 11.1.0 sets the
+    // discriminator's and leaves the keys' clear (read from its source,
+    // `MustUnderstandPolicy::DeclaredAndDiscriminator`). It is the maintainer's
+    // decision that the default follows the clause and the vendors' readings are
+    // dialects.
     let by_the_clause: Vec<String> = ["xcdr1", "xcdr2"]
         .iter()
         .map(|version| format!("{version}/must-understand = declared-key-and-discriminator"))
@@ -503,10 +536,13 @@ fn no_single_axis_separates_the_default_from_every_measured_system() {
 /// | `identifier-keyword-member-ids`, `struct-inheritance-mutable`, `combined-keyed-topic*`, `evolution-mutable-optional` | 12 | `@mutable` framing under version 1: the short parameter header wherever §7.4.1.2.2 allows it, with the clause's padded `@optional` length. Cyclone writes the extended header throughout, Fast DDS the true length, OpenDDS its own parameter id. |
 /// | `evolution-mutable-key` | 2 | §7.2.2.4.4.4.8's must-understand attribute on a `@key` member under version 1: `4001` where Cyclone, RTI and Fast DDS write `0001` and OpenDDS `c001`. OpenDDS is the one system that reaches the bit, and it reaches it by setting `PID_MUST_UNDERSTAND` on every member rather than on the keys. |
 ///
-/// **It is fewer than the default it replaced, and that is measured
-/// here too.** Under `Dialect::Cyclone` the same sweep gives 147 slots.
-/// The reversal did not trade interoperability for correctness on this
-/// record; it lowered both numbers that matter.
+/// The count is not compared with any other dialect's. Until projector
+/// arc 32 the test also held it below the count of the default it
+/// replaced, the Cyclone DDS 11.0.1 preset (`Dialect::Cyclone11_0`), as
+/// an argument for that reversal; the re-record of projector arc 30 put
+/// the two at 159 and 153, and the maintainer's decision (projector
+/// #13749) is that how far a former preset stands alone says nothing
+/// about ZeroDDS. The default rests on the clause.
 ///
 /// What this does not say: that any of the 84 is undecodable — a
 /// conforming reader reads all of them, which is
@@ -546,7 +582,13 @@ fn the_default_writes_octets_no_measured_system_wrote() {
     //
     // 1616 -> 1620: the four slots of `key-on-union-discriminator`. OpenDDS
     // is the one system that writes octets for the case.
-    assert_eq!(slots, 1620, "the recorded slot count moved");
+    //
+    // 1620 -> 1636: the re-record against Cyclone DDS 11.1.0, Fast DDS 3.6.3
+    // and OpenDDS 3.34 (`747342bb067`, projector arc 30); this test, weekly
+    // and red since then for other rows, had not followed it (projector
+    // #12983). Measured on the Linux test host, board job 8968; the sixteen
+    // slots are not broken down per case here.
+    assert_eq!(slots, 1636, "the recorded slot count moved");
 
     let mut by_case: BTreeMap<&str, usize> = BTreeMap::new();
     for key in &lonely {
@@ -569,45 +611,16 @@ fn the_default_writes_octets_no_measured_system_wrote() {
     // optional cases, which only RTI writes (4 + 4).
     // 102 -> 146: the 44 slots the exact PL_CDR1 length and the must-understand
     // discriminator add (20 cases, named in the list above).
-    assert_eq!(lonely.len(), 146, "the slot count moved");
-
-    // The comparison the reversal rests on, measured rather than
-    // recalled: the default this one replaced stands alone on more
-    // recorded slots than it does.
-    // 161 -> 163 with the seven cases that stood as not-measured, and
-    // the two are named: `annotation-external-union-branch-unannotated`
-    // under `plain-cdr2`, both byte orders. Under `Dialect::Cyclone` an
-    // unannotated aggregate is `@final`, so it writes the branch with no
-    // DHEADER where OpenDDS, RTI and Fast DDS write one; under the
-    // default it agrees with them and the slot is attested. The other
-    // six new cases attest under both. Established by diffing the slot
-    // list against the commit this number was last measured on.
-    // 163 -> 171: the eight slots of the two recursive optional cases,
-    // which only RTI writes, stand alone under this dialect as under the
-    // default.
-    // 171 -> 165: HDDS's rows joined the sweep. Cyclone reads an
-    // unannotated aggregate as `@final` and so does HDDS, so six slots
-    // that stood alone under Cyclone now have HDDS's octets as a
-    // witness; the default's own 102 are unmoved, because the four
-    // positions where HDDS departs are positions the default also
-    // writes and the slots are already attested by another system.
-    // 165 -> 169: the XCDR2 slots (both byte orders) of
-    // `fixed-basic-unannotated` and `fixed-scales-unannotated`, which only
-    // OpenDDS writes. It frames the unannotated struct `@appendable`, with
-    // a DHEADER, as the default does; `Dialect::Cyclone` frames it
-    // `@final` and stands alone there.
-    let (_, cyclone) = unattested_slots(Dialect::Cyclone);
-    assert_eq!(
-        cyclone.len(),
-        169,
-        "the count for the previous default moved; the sentence \"fewer than the default it \
-         replaced\" is this number against 102"
-    );
-    assert!(
-        lonely.len() < cyclone.len(),
-        "the shipped default now stands alone on more recorded slots than `Dialect::Cyclone` \
-         did, which is the one outcome the reversal was not supposed to have"
-    );
+    // 146 -> 159: the re-record of projector arc 30 (`747342bb067`), which
+    // this weekly test had not followed (projector #12983): +18 slots over
+    // `enum-bitbound-8-value` and its twin, `map-key-enum` and its twin,
+    // `recursive-optional-external` and `recursive-through-map`, -5 over
+    // `recursive-optional`, `combined-keyed-topic` and
+    // `annotation-optional-mixed-unannotated`. Measured on the Linux test
+    // host (board jobs 8970, 8971); the causes named in the list above are
+    // read from the record, not diffed slot by slot against the previous
+    // commit.
+    assert_eq!(lonely.len(), 159, "the slot count moved");
 }
 
 /// The cases of [`the_default_writes_octets_no_measured_system_wrote`],
@@ -621,12 +634,18 @@ const DEFAULT_WRITES_WHAT_NOBODY_WROTE: &[(&str, usize)] = &[
     ("array-3d-enum-unannotated", 2),
     ("combined-everything", 4),
     ("combined-everything-unannotated", 4),
-    ("combined-keyed-topic", 2),
+    // 2 -> 1 with the re-record of projector arc 30 (see below).
+    ("combined-keyed-topic", 1),
     ("combined-keyed-topic-unannotated", 2),
     ("enum-bitbound-16-plain-unannotated", 2),
     ("enum-bitbound-16-value-unannotated", 2),
     ("enum-bitbound-8-plain-unannotated", 2),
-    ("enum-bitbound-8-value-unannotated", 2),
+    // The re-record of projector arc 30 (`747342bb067`) moved the next
+    // two: `idlc` 11.1.0 refuses `enum-bitbound-8-value` and its twin
+    // (projector #12877), and Cyclone DDS 11.0.1, which wrote the declared
+    // eight-bit holder as the default does, is no longer in the record.
+    ("enum-bitbound-8-value", 4),
+    ("enum-bitbound-8-value-unannotated", 4),
     ("evolution-mutable-key", 2),
     ("evolution-mutable-map", 2),
     ("evolution-mutable-optional", 2),
@@ -642,6 +661,12 @@ const DEFAULT_WRITES_WHAT_NOBODY_WROTE: &[(&str, usize)] = &[
     ("map-key-boolean-unannotated", 4),
     ("map-key-char", 4),
     ("map-key-char-unannotated", 4),
+    // Joined with the re-record of projector arc 30: OpenDDS 3.34 writes
+    // the case, ascending by key and, under XCDR2, with no entry count
+    // after the DHEADER; the default writes the sample's order and the
+    // count.
+    ("map-key-enum", 4),
+    ("map-key-enum-unannotated", 4),
     ("map-key-long", 4),
     ("map-key-long-unannotated", 4),
     ("map-key-string", 2),
@@ -660,7 +685,13 @@ const DEFAULT_WRITES_WHAT_NOBODY_WROTE: &[(&str, usize)] = &[
     // (`--dialect rti` reaches it) and takes PID_EXTENDED for the member
     // under XCDR1 (registered in DIALECT_GAPS).
     ("recursive-mutual-optional", 4),
-    ("recursive-optional", 4),
+    // 4 -> 2, and the next two joined, with the re-record of projector
+    // arc 30, which writes the recursive cases from Cyclone DDS 11.1.0,
+    // Fast DDS 3.6.3 and OpenDDS 3.34 (`recursive-through-map` under XCDR2,
+    // where OpenDDS writes no entry count).
+    ("recursive-optional", 2),
+    ("recursive-optional-external", 2),
+    ("recursive-through-map", 2),
     ("resolve-module-named-as-type", 4),
     ("sequence-bitmask-unannotated", 2),
     ("struct-inheritance-mutable", 2),
@@ -677,8 +708,10 @@ const DEFAULT_WRITES_WHAT_NOBODY_WROTE: &[(&str, usize)] = &[
     ("annotation-id-explicit", 2),
     ("annotation-must-understand", 2),
     ("annotation-must-understand-unannotated", 2),
+    // `annotation-optional-mixed-unannotated` (2) left with the re-record
+    // of projector arc 30: a re-recorded system writes the default's
+    // octets there now.
     ("annotation-optional-mixed", 2),
-    ("annotation-optional-mixed-unannotated", 2),
     ("array-1d-struct-mutable", 2),
     ("evolution-mutable-default-annotation", 2),
     ("evolution-mutable-defaults", 2),
@@ -760,13 +793,6 @@ const SELECTED_BY_NO_DIALECT: &[(&str, &str, &str)] = &[
          more per member than any measured implementation writes, and none writes it",
     ),
     (
-        "map-length",
-        "rule-15-omits",
-        "rule (15) read as written, which is what OpenDDS's generated `operator<<` does — but \
-         from its source and not from octets: its probe refuses a `map` before OpenDDS sees \
-         one, so no recorded row separates the two readings.",
-    ),
-    (
         "pl-cdr1-headers",
         "short-rounded-length",
         "the short header and a parameter length rounded up to four, DDSI-RTPS 2.5 \
@@ -846,4 +872,82 @@ fn every_value_no_dialect_selects_is_named_with_a_reason() {
         stale.len(),
         stale.join("\n")
     );
+}
+
+/// Why the ROS columns of `docs/wire-axis-flags.md` show
+/// `(sign-extended)` for `union-labels` (projector #12916).
+///
+/// No recorded row of either ROS column carries a union
+/// (`Dialect::union_label`), so no row pins the axis and the value in
+/// parentheses is the one of the seed the search started from:
+/// `dialect_fit::fit` tries `Dialect::ALL` in its order and stops at the
+/// first seed whose ascent reproduces every row, and an axis no row
+/// pins keeps that seed's value. The first seed is `Dialect::Cyclone`;
+/// the table showed `(negative-unmatched-below-32)` while that dialect
+/// held the rule and `(sign-extended)` since Cyclone DDS 11.1.0's
+/// (projector #12877). Measured both ways here: the search from the
+/// shipped seeds, and from the column's own dialect put first, which
+/// leaves the axis as unpinned and on that dialect's value.
+#[test]
+#[ignore = "builds the results from the whole corpus, 22 to 75 s in the test profile; runs in the weekly job interop-results under the cargo profile corpus"]
+fn the_ros_columns_take_their_union_labels_from_the_seed() {
+    use zerodds_ast_layout::{Dialect, Encoding};
+    let root = results::repository_root();
+    let cases = results::corpus(&root).expect("the corpus");
+    let inputs = Inputs::read(&results::results_root(&root).join("sources")).expect("the sources");
+    let axis = dialect_fit::AXES
+        .iter()
+        .find(|axis| axis.name == "union-labels")
+        .expect("the axis");
+    let seeds = dialect_fit::dialect_seeds(Encoding::PlainCdr1);
+    assert_eq!(Dialect::ALL[0], Dialect::Cyclone, "the first seed");
+    for id in ["ros-fastrtps", "ros-cyclone"] {
+        let system = SYSTEMS
+            .iter()
+            .find(|system| system.id == id)
+            .expect("a system");
+        let rows: Vec<Row> = dialect_fit::rows(system, &cases, &inputs.foreign, &inputs.orbs)
+            .into_iter()
+            .filter(|row| row.encoding == Encoding::PlainCdr1)
+            .collect();
+        let fit = dialect_fit::fit(system, &cases, &rows, &seeds);
+        let seed = Dialect::ALL[fit.seed];
+        assert_eq!(
+            fit.answers.same() + fit.answers.padding_only(),
+            rows.len(),
+            "{id}: the search reproduces every row"
+        );
+        assert_eq!(
+            fit.pinned.get("union-labels"),
+            Some(&false),
+            "{id}: a recorded row pins `union-labels`"
+        );
+        assert_eq!(
+            (seed, fit.point.value_on(axis)),
+            (
+                Dialect::Cyclone,
+                dialect_fit::Assignment::of(Dialect::Cyclone, Encoding::PlainCdr1).value_on(axis)
+            ),
+            "{id}: the value is not the first seed's"
+        );
+        let own = dialect_fit::dialect_of(system).expect("the column's own dialect");
+        let mut own_first = vec![dialect_fit::Assignment::of(own, Encoding::PlainCdr1)];
+        own_first.extend(seeds.iter().copied());
+        let from_own = dialect_fit::fit(system, &cases, &rows, &own_first);
+        assert_eq!(
+            from_own.seed, 0,
+            "{id}: its own dialect reproduces every row"
+        );
+        assert_eq!(
+            (
+                from_own.pinned.get("union-labels"),
+                from_own.point.value_on(axis)
+            ),
+            (
+                Some(&false),
+                dialect_fit::Assignment::of(own, Encoding::PlainCdr1).value_on(axis)
+            ),
+            "{id}: from its own dialect the axis is unpinned and on that dialect's value"
+        );
+    }
 }

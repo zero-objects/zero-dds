@@ -187,8 +187,8 @@ mod tests {
     #[test]
     fn security_8_3_the_group_has_the_structure_of_rfc_5114_2_3() {
         let (p, g, q) = (modulus(), U2048::from_be_hex(G_HEX), order());
-        assert_eq!(p.bits_vartime(), 2048);
-        assert_eq!(q.bits_vartime(), 256);
+        assert_eq!(p.bit_width_vartime(), 2048);
+        assert_eq!(q.bit_width_vartime(), 256);
         let p_minus_1 = p.wrapping_sub(&U2048::ONE);
         let q_wide = U2048::from_be_slice(&{
             let mut b = [0u8; MODULUS_LEN];

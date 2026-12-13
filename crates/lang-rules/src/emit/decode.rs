@@ -59,7 +59,7 @@ use zerodds_ast_layout::key::{
     ElementPadding, FixedDigitCount, LayoutKey, WcharPosition, WcharWidth, WstringCodeUnits,
     WstringLengthCounts, WstringLengthPolicy, WstringUnitOrder, WstringUnitWidth,
 };
-use zerodds_ast_layout::plan::{Extent, MemberHeader, ScalarWrite, scalar_write};
+use zerodds_ast_layout::plan::{Extent, MemberHeader, PidRole, ScalarWrite, scalar_write};
 use zerodds_ast_layout::xcdr::DepCollector;
 use zerodds_lang_cst::common::{Doc, Literal};
 
@@ -2736,11 +2736,11 @@ fn read_union_member<T: CodecTarget>(
 ) -> Vec<T::Stmt> {
     match header {
         // Rule (28), the parameter list.
-        Some(MemberHeader::PidCdr1 { .. }) => vec![
+        Some(MemberHeader::PidCdr1 { role, .. }) => vec![
             T::declare(
                 T::handle(Handle::PidRead),
                 handle,
-                Some(call_expr::<T>("read_pid", Vec::new())),
+                Some(read_pid_in::<T>(role)),
             ),
             T::when(
                 T::header_field(name::<T>(handle), "end"),
@@ -2779,6 +2779,25 @@ fn read_union_member<T: CodecTarget>(
     }
 }
 
+/// The read of a PL_CDR1 parameter header in the role the plan gave it.
+///
+/// A structure's member is read with the bare `read_pid`, which every
+/// runtime reads in that role, so the code generated for every framing
+/// but Cyclone DDS 11.1.0's union members is what it was. The other role
+/// is named: `read_pid_as` checks the declared length against the
+/// convention the writer closed the parameter with
+/// (`MutableUnionFraming::member_role`), and a reader in the wrong role
+/// refuses a length the peer declared correctly.
+fn read_pid_in<T: CodecTarget>(role: PidRole) -> T::Expr {
+    match role {
+        PidRole::Member => call_expr::<T>("read_pid", Vec::new()),
+        PidRole::Optional => call_expr::<T>(
+            "read_pid_as",
+            vec![T::constant(crate::emit::encode::parameter_role(role))],
+        ),
+    }
+}
+
 /// One value behind the `MMEMBER` header the plan gave it, or bare.
 ///
 /// `None` is a union of any extensibility but `@mutable`. The id is
@@ -2804,11 +2823,11 @@ fn read_mmember<T: CodecTarget>(
     };
     match header {
         None | Some(MemberHeader::NoHeader) => vec![value],
-        Some(MemberHeader::PidCdr1 { .. }) => vec![
+        Some(MemberHeader::PidCdr1 { role, .. }) => vec![
             T::declare(
                 T::handle(Handle::PidRead),
                 handle,
-                Some(call_expr::<T>("read_pid", Vec::new())),
+                Some(read_pid_in::<T>(role)),
             ),
             wrong_id(T::binary(
                 "&&",

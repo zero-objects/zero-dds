@@ -228,6 +228,19 @@ impl SedpStack {
         self.topics_writer.set_behaviour(behaviour);
     }
 
+    /// Sets how `TypeConsistencyKind` is numbered in the PID 0x0074 of the
+    /// local subscriptions announced from now on, over the plaintext and
+    /// the secure subscriptions writer
+    /// (`xtypes.type_consistency_kind_encoding`).
+    pub fn set_type_consistency_kind_encoding(
+        &mut self,
+        encoding: zerodds_types::qos::TypeConsistencyKindEncoding,
+    ) {
+        self.sub_writer.set_type_consistency_kind_encoding(encoding);
+        self.secure_sub_writer
+            .set_type_consistency_kind_encoding(encoding);
+    }
+
     /// Sets the RTPS behaviour for one matched peer, by its participant
     /// `GuidPrefix`. The override reaches the SEDP reader GUID of that peer
     /// on each of the four writers, which is the GUID the writers key their
@@ -451,6 +464,10 @@ impl SedpStack {
         // Cyclone/FastDDS announce both, but with strictly separate roles.
         let unicast_locators: Vec<_> = p.data.metatraffic_or_default_unicast_locators();
         let flags = p.data.builtin_endpoint_set;
+        // PID 0x0074 of its subscriptions is read in the numbering its
+        // SPDP announcement names (OpenDDS before 3.35: kind + 1).
+        self.sub_reader
+            .set_type_consistency_kind_encoding(remote_prefix, p.type_consistency_kind_encoding());
 
         // Does the remote have a publications announcer (writer)?
         //  → our SedpPublicationsReader gets a WriterProxy
@@ -524,6 +541,8 @@ impl SedpStack {
         }
         let unicast_locators: Vec<_> = p.data.metatraffic_or_default_unicast_locators();
         let flags = p.data.builtin_endpoint_set;
+        self.secure_sub_reader
+            .set_type_consistency_kind_encoding(remote_prefix, p.type_consistency_kind_encoding());
         if flags & endpoint_flag::PUBLICATIONS_SECURE_WRITER != 0 {
             self.secure_pub_reader.add_writer_proxy(WriterProxy::new(
                 Guid::new(
@@ -623,6 +642,14 @@ impl SedpStack {
             prefix,
             EntityId::SEDP_BUILTIN_SUBSCRIPTIONS_SECURE_WRITER,
         ));
+        self.sub_reader.set_type_consistency_kind_encoding(
+            prefix,
+            zerodds_types::qos::TypeConsistencyKindEncoding::Specification,
+        );
+        self.secure_sub_reader.set_type_consistency_kind_encoding(
+            prefix,
+            zerodds_types::qos::TypeConsistencyKindEncoding::Specification,
+        );
         self.topics_writer
             .remove_reader_proxy(Guid::new(prefix, EntityId::SEDP_BUILTIN_TOPICS_READER));
         self.topics_reader
@@ -1127,6 +1154,7 @@ mod tests {
         DiscoveredParticipant {
             sender_prefix: prefix,
             sender_vendor: VendorId::ZERODDS,
+            vendor_flags: Default::default(),
             data: ParticipantBuiltinTopicData {
                 guid: Guid::new(prefix, EntityId::PARTICIPANT),
                 protocol_version: ProtocolVersion::V2_5,
@@ -1179,6 +1207,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
@@ -1223,6 +1252,7 @@ mod tests {
             time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: zerodds_rtps::publication_data::PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
             user_data: alloc::vec::Vec::new(),
@@ -2280,5 +2310,116 @@ mod tests {
             .map(|s| s.topic_name.as_str())
             .collect();
         assert_eq!(topics, alloc::vec!["StillRead"]);
+    }
+
+    /// The kind a stack reads off the subscription `writer` announces with
+    /// `encoding`, for a reader stack that knows `writer`'s participant as
+    /// `vendor` with `opendds_flags` in `PID_OPENDDS_PARTICIPANT_FLAGS`.
+    fn kind_read(
+        encoding: zerodds_types::qos::TypeConsistencyKindEncoding,
+        vendor: VendorId,
+        opendds_flags: Option<u32>,
+        policy: zerodds_types::qos::TypeConsistencyEnforcement,
+    ) -> zerodds_types::qos::TypeConsistencyKind {
+        let writer = GuidPrefix::from_bytes([0x31; 12]);
+        let reader = GuidPrefix::from_bytes([0x32; 12]);
+        let mut a = SedpStack::new(writer, vendor);
+        a.set_type_consistency_kind_encoding(encoding);
+        a.on_participant_discovered(&remote_participant(reader, DET));
+        let mut b = SedpStack::new(reader, VendorId::ZERODDS);
+        let mut peer = remote_participant(writer, DET);
+        peer.sender_vendor = vendor;
+        peer.data.vendor_id = vendor;
+        peer.vendor_flags.opendds = opendds_flags;
+        b.on_participant_discovered(&peer);
+        let mut sub = sample_sub(writer, "Tce");
+        sub.type_consistency = policy;
+        let mut kinds = Vec::new();
+        for dg in a.announce_subscription(&sub).unwrap() {
+            let events = b
+                .handle_datagram(&dg.bytes, Duration::from_secs(1))
+                .unwrap();
+            kinds.extend(
+                events
+                    .new_subscriptions
+                    .iter()
+                    .map(|s| s.type_consistency.kind),
+            );
+        }
+        assert_eq!(kinds.len(), 1, "one announcement");
+        kinds[0]
+    }
+
+    /// OpenDDS before 3.35 numbers `DISALLOW_TYPE_COERCION` 1 and
+    /// `ALLOW_TYPE_COERCION` 2; OpenDDS 3.35 reads that numbering from an
+    /// OpenDDS participant without `PFLAGS_XTYPES_TYPE_CONSISTENCY_KIND`
+    /// (0x10) in `PID_OPENDDS_PARTICIPANT_FLAGS`, and so does this stack.
+    /// A stack that writes with `opendds-legacy` (kind + 1) is read as it
+    /// meant by such a reader; the same octets from a participant with the
+    /// bit, or of another vendor, are Annex D's numbering.
+    #[test]
+    fn xtypes_7_6_3_4_3_the_kind_of_an_opendds_participant_without_bit_0x10_is_read_as_before_3_35()
+    {
+        use zerodds_types::qos::{
+            TypeConsistencyEnforcement, TypeConsistencyKind, TypeConsistencyKindEncoding,
+        };
+        let legacy = TypeConsistencyKindEncoding::OpenDdsLegacy;
+        let spec = TypeConsistencyKindEncoding::Specification;
+        let disallow = TypeConsistencyEnforcement::not_announced();
+        let allow = TypeConsistencyEnforcement::default();
+        // OpenDDS 3.34.0 announces PFLAGS_DIRECTED_HEARTBEAT |
+        // PFLAGS_NO_ASSOCIATED_WRITERS = 3 (vendor-discovery fixture).
+        assert_eq!(
+            kind_read(legacy, VendorId::OPENDDS, Some(3), disallow),
+            TypeConsistencyKind::DisallowTypeCoercion
+        );
+        assert_eq!(
+            kind_read(legacy, VendorId::OPENDDS, Some(3), allow),
+            TypeConsistencyKind::AllowTypeCoercion
+        );
+        assert_eq!(
+            kind_read(legacy, VendorId::OPENDDS, None, disallow),
+            TypeConsistencyKind::DisallowTypeCoercion
+        );
+        // Kind 1 from a participant with the bit is Annex D's ALLOW.
+        assert_eq!(
+            kind_read(legacy, VendorId::OPENDDS, Some(0x13), disallow),
+            TypeConsistencyKind::AllowTypeCoercion
+        );
+        assert_eq!(
+            kind_read(spec, VendorId::OPENDDS, Some(0x13), disallow),
+            TypeConsistencyKind::DisallowTypeCoercion
+        );
+        // Another vendor: Annex D, and 0xB005 is not read.
+        assert_eq!(
+            kind_read(legacy, VendorId::FASTDDS, Some(3), disallow),
+            TypeConsistencyKind::AllowTypeCoercion
+        );
+        assert_eq!(
+            kind_read(spec, VendorId::FASTDDS, None, disallow),
+            TypeConsistencyKind::DisallowTypeCoercion
+        );
+    }
+
+    /// The numbering of a participant is set when it is discovered and
+    /// dropped when it is lost.
+    #[test]
+    fn a_lost_participant_takes_its_kind_numbering_with_it() {
+        use zerodds_types::qos::TypeConsistencyKindEncoding;
+        let local = GuidPrefix::from_bytes([0x41; 12]);
+        let remote = GuidPrefix::from_bytes([0x42; 12]);
+        let mut stack = SedpStack::new(local, VendorId::ZERODDS);
+        let mut peer = remote_participant(remote, DET);
+        peer.sender_vendor = VendorId::OPENDDS;
+        stack.on_participant_discovered(&peer);
+        assert_eq!(
+            stack.sub_reader().type_consistency_kind_encoding(remote),
+            TypeConsistencyKindEncoding::OpenDdsLegacy
+        );
+        stack.on_participant_lost(remote);
+        assert_eq!(
+            stack.sub_reader().type_consistency_kind_encoding(remote),
+            TypeConsistencyKindEncoding::Specification
+        );
     }
 }

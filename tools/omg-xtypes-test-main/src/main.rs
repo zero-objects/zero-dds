@@ -39,13 +39,33 @@ fn run() -> i32 {
         return EXIT_USAGE;
     }
 
+    // Under `--type-object-form configured` the runtime configuration is
+    // read first: the `TypeObject`s take the form it names
+    // (`RuntimeConfig::type_object_form`, from `wire.codec_dialect` and the
+    // `xtypes.*` form settings), not the form of the flags.
+    let configured = if options.type_object_form_configured {
+        match runtime_config(&options) {
+            Ok(config) => Some(config),
+            Err(e) => {
+                eprintln!("ERROR reading the runtime configuration: {e}");
+                return EXIT_ERROR;
+            }
+        }
+    } else {
+        None
+    };
+    let object_form = configured.as_ref().map_or_else(
+        || options.object_form(),
+        zerodds_dcps::runtime::RuntimeConfig::type_object_form,
+    );
+
     let type_name = options.type_name.clone().unwrap_or_default();
     let loaded = match model::load(
         options.type_folder.as_deref(),
         options.type_file.as_deref(),
         &type_name,
         options.key_on_union_discriminator,
-        options.object_form(),
+        object_form,
     ) {
         Ok(m) => m,
         Err(e) => {
@@ -67,7 +87,7 @@ fn run() -> i32 {
     // COMPLETE form, and the suite's typeid tests compare them across
     // two products.
     if options.print_typeid {
-        return print_typeid(&loaded, options.type_object_version, options.object_form());
+        return print_typeid(&loaded, options.type_object_version, object_form);
     }
 
     // The Table 19 axis is the runtime's, not a QoS: both sides of a
@@ -77,12 +97,15 @@ fn run() -> i32 {
     // compiled defaults: `RuntimeConfig::default()` reads nothing, and a
     // client that started from it would silently drop ZERODDS_OBSERVABILITY
     // and every file-borne setting the plain `create_participant` honours.
-    let base = match &options.runtime_config {
-        Some(path) => zerodds_dcps::runtime::ConfigSource::from_path(path)
-            .and_then(|source| zerodds_dcps::runtime::RuntimeConfig::from_source(&source)),
-        None => zerodds_dcps::runtime::RuntimeConfig::from_standard_paths(),
+    //
+    // Under `--type-object-form configured` the configuration is taken as
+    // it was read, and nothing of the suite's is set on it.
+    let base = match configured {
+        Some(config) => Ok(config),
+        None => runtime_config(&options),
     };
     let mut runtime = match base {
+        Ok(base) if options.type_object_form_configured => base,
         Ok(base) => zerodds_dcps::runtime::RuntimeConfig {
             key_member_bounds: options.key_member_bounds,
             // The suite's answer unless the flag or the environment names
@@ -102,7 +125,15 @@ fn run() -> i32 {
             return EXIT_ERROR;
         }
     };
-    suite_settings(&mut runtime, |name| std::env::var_os(name).is_some());
+    if !options.type_object_form_configured {
+        suite_settings(&mut runtime, |name| std::env::var_os(name).is_some());
+        // The TypeInformation of a type in a strongly connected component in
+        // the form `--component-dependents` names, beside the objects this run
+        // builds in the form of `--component-hash`: the objects are this
+        // client's and not `wire.codec_dialect`'s, so neither is the
+        // announcement.
+        runtime.component_dependents_as_members = options.component_dependents_as_members;
+    }
 
     // The leak is one `&'static str` per process. `DdsType::type_name`
     // hands out a `&'static str` because a compiled-in type's name is a
@@ -144,13 +175,18 @@ fn run() -> i32 {
         }
     };
 
-    if let Err(e) = participant.set_minimal_type_object_camp(options.minimal_hash_camp) {
-        eprintln!("ERROR selecting minimal-hash camp: {e}");
-        return EXIT_ERROR;
-    }
-    if let Err(e) = participant.set_minimal_type_flags_kept(options.minimal_type_flags_kept) {
-        eprintln!("ERROR selecting the minimal type flags: {e}");
-        return EXIT_ERROR;
+    // The minimal objects the participant projects and announces, in the
+    // form of the flags. Under `--type-object-form configured` the
+    // participant keeps the form its configuration gave it.
+    if !options.type_object_form_configured {
+        if let Err(e) = participant.set_minimal_type_object_camp(options.minimal_hash_camp) {
+            eprintln!("ERROR selecting minimal-hash camp: {e}");
+            return EXIT_ERROR;
+        }
+        if let Err(e) = participant.set_minimal_type_flags_kept(options.minimal_type_flags_kept) {
+            eprintln!("ERROR selecting the minimal type flags: {e}");
+            return EXIT_ERROR;
+        }
     }
 
     let result = if options.publish {
@@ -165,6 +201,17 @@ fn run() -> i32 {
             EXIT_ERROR
         }
     }
+}
+
+/// The runtime configuration of the run: `--runtime-config`'s file, or the
+/// standard paths and the environment.
+fn runtime_config(options: &cli::Options) -> Result<zerodds_dcps::runtime::RuntimeConfig, String> {
+    match &options.runtime_config {
+        Some(path) => zerodds_dcps::runtime::ConfigSource::from_path(path)
+            .and_then(|source| zerodds_dcps::runtime::RuntimeConfig::from_source(&source)),
+        None => zerodds_dcps::runtime::RuntimeConfig::from_standard_paths(),
+    }
+    .map_err(|e| e.to_string())
 }
 
 /// The settings the OMG dds-xtypes suite needs of a ZeroDDS process that

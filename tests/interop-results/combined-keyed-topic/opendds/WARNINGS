@@ -10,3 +10,6 @@ tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: bit_bou
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: final
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: key
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: optional
+tao_idl	Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 268: @optional annotation isn't fully supported
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 263: error in lookup of symbol: key
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 268: error in lookup of symbol: optional

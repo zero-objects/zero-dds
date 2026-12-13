@@ -5,3 +5,5 @@
 # program	warning
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: external
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: final
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 24: error in lookup of symbol: final
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 25: error in lookup of symbol: external

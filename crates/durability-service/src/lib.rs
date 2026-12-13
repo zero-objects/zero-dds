@@ -1326,6 +1326,7 @@ fn user_writer_cfg(topic_name: &str, type_name: &str) -> UserWriterConfig {
         latency_budget: Default::default(),
         destination_order: Default::default(),
         lifespan: LifespanQosPolicy::default(),
+        history: zerodds_qos::HistoryQosPolicy::default(),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
             ..Default::default()

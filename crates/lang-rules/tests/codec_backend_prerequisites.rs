@@ -502,8 +502,9 @@ const OPERATION_CASES: [&str; 17] = [
 /// - `write_pid_extended`: a member id above the short PL_CDR1 header's
 ///   0x3F00 (§7.4.1.2.2) under XCDR1;
 /// - `write_union_overlay`: a negative label of a discriminator narrower
-///   than 32 bits under the Cyclone DDS dialect, whose union storage the
-///   overlay reproduces (`UnionLabelMatch::NegativeLabelUnmatchedBelow32`).
+///   than 32 bits under the Cyclone DDS 11.0.x dialect (`cyclone-11.0`),
+///   whose union storage the overlay reproduces
+///   (`UnionLabelMatch::NegativeLabelUnmatchedBelow32`).
 ///
 /// Each runtime's self-test holds the five to an oracle outside the code
 /// (`runtime/<lang>`, "the operations no corpus case reaches"); this gate
@@ -644,8 +645,10 @@ fn what_the_generator_writes(root: &Path, language: Language) -> BTreeSet<String
         for encoding in Encoding::ALL {
             for key in [
                 LayoutKey::data(encoding, Endianness::Little),
+                // Cyclone DDS 11.0.x's dialect: the union overlay is
+                // written only under its negative-label rule.
                 LayoutKey::in_dialect(
-                    Dialect::Cyclone,
+                    Dialect::Cyclone11_0,
                     encoding,
                     Endianness::Little,
                     Purpose::Data,

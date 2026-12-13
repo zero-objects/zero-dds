@@ -29,4 +29,5 @@ zerodds-wire = { version = "1.0.0-rc.7", path = "../wire", features = ["std"] }
 
 
 [dev-dependencies]
+zerodds-config = { path = "../config" }
 zerodds-test-domains = { path = "../test-domains" }

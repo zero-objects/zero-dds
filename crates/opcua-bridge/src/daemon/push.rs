@@ -834,7 +834,7 @@ fn push_once(
         certificate: identity.certificate.clone(),
         server_public_key: public_key_of(&server_certificate)?,
         server_certificate,
-        rng: std::boxed::Box::new(rand::rngs::OsRng),
+        rng: std::boxed::Box::new(rand::rand_core::UnwrapErr(rand::rngs::SysRng)),
     });
     let mut transport = TcpTransport::connect(&address).map_err(error)?;
     client

@@ -2,7 +2,7 @@
 // Copyright 2026 ZeroDDS Contributors
 //! The TypeObjects of the interop corpus against the ones CycloneDDS writes.
 //!
-//! `tests/interop-corpus/cyclone-type-objects.tsv` holds the MINIMAL and
+//! `tests/interop-corpus/cyclone*-type-objects.tsv` hold the MINIMAL and
 //! COMPLETE TypeObjects Cyclone's `idlc` writes for the type of every corpus
 //! case it compiles, with their TypeIdentifiers
 //! (`tools/expected-bytes/type_objects.py`, from one commit of
@@ -11,15 +11,37 @@
 //! output; nothing here compares this project's encoder with its own
 //! decoder.
 //!
+//! Each corpus file names, in its `# dialect:` header line, the dialect its
+//! `idlc` corresponds to, and is held to that dialect: `cyclone` for
+//! `idlc` 11.1.0, `cyclone-11.0` for `idlc` 11.0.x and for 11.1.0 under
+//! `-f legacy-union-member-ids`. The two part on the numbering of a
+//! `@final` or `@appendable` union's branches (from 1 under 11.1.0, from
+//! 0 under 11.0.x; `Dialect::union_branches_from_zero`).
+//! `cyclone-type-objects.tsv` is `idlc` 11.1.0's and names `cyclone`;
+//! `cyclone-11.0-type-objects.tsv` is the same `idlc` under
+//! `-f legacy-union-member-ids` and names `cyclone-11.0`. Both come from
+//! the `cyclone-11.1` and `cyclone-11.1-legacy-ids` columns of one
+//! `zerodds-matrix` commit (`tools/expected-bytes/type_objects.py`'s
+//! docstring has the commands).
+//!
 //! - The TypeIdentifiers this project computes for a case's type, from its
 //!   IDL read as Cyclone's `idlc` reads it, are Cyclone's (XTypes 1.3
 //!   §7.3.4.6.5, §7.3.4.6.6: the MD5 of the serialized TypeObject,
-//!   §7.3.4.5), formed as the Cyclone dialect forms them (a union's
-//!   branches numbered from 0, `Dialect::union_branches_from_zero`), but
-//!   where a construct of the case parts them: the three readings
-//!   [`Constructs`] names, each with its clause.
+//!   §7.3.4.5), formed as the file's dialect forms them, and its COMPLETE
+//!   objects octet for octet. Under the specification's readings of the
+//!   three constructs [`Constructs`] names, each with its clause, the
+//!   identifiers part from Cyclone's exactly where the case has one.
+//! - A recursive case, which `idlc` 11.1.0 identifies by a strongly
+//!   connected component (`TI_STRONGLY_CONNECTED_COMPONENT`, §7.3.4.9.2):
+//!   the component's members, their order and numbering, their TypeObjects
+//!   and the component hash are Cyclone's under the file's dialect, which
+//!   takes the hash without the `DHEADER` of the `TypeObjectSeq`; the
+//!   specification's form parts from them in the hash alone
+//!   ([`components_are_cyclones`]). The TypeInformation of the topic type
+//!   is Cyclone's too (§7.6.3.2.1, [`type_information_is_cyclones`]).
 //! - The model rebuilt from Cyclone's COMPLETE TypeObject and its
-//!   dependencies (`dynamic::dynamic_type`) writes the case's sample as
+//!   dependencies (`dynamic::dynamic_type`), or from the members of its
+//!   component (`TypeRegistry::insert_component`), writes the case's sample as
 //!   Cyclone does (§7.3.4.3: back to IDL without loss): every property of
 //!   the type that reaches the wire — extensibility, member ids, `@optional`,
 //!   `@key`, bounds, dimensions, enumerator values, bit positions — has to
@@ -36,12 +58,17 @@ use serde_json::Value;
 use zerodds_ast::{Ast, Extensibility};
 use zerodds_ast_layout::{Dialect, Encoding, Endianness};
 use zerodds_types::from_ast::{
-    FromAstError, TypeObjectForm, complete_type_object_in, minimal_type_object_in,
+    Form, FromAstError, HashIdForm, TypeObjectForm, complete_type_object_in,
+    dependency_type_objects_in, minimal_type_object_in, type_component_in, type_identifier_in,
 };
-use zerodds_types::hash::{compute_complete_hash, compute_minimal_hash, hash_bytes};
+use zerodds_types::hash::{
+    complete_hash_input, compute_complete_hash, compute_minimal_hash, hash_bytes,
+    minimal_hash_input_with,
+};
 use zerodds_types::resolve::TypeRegistry;
-use zerodds_types::type_identifier::EquivalenceHash;
-use zerodds_types::{CompleteTypeObject, TypeObject};
+use zerodds_types::type_identifier::kinds::{EK_COMPLETE, EK_MINIMAL};
+use zerodds_types::type_identifier::{EquivalenceHash, TypeIdentifier};
+use zerodds_types::{CompleteTypeObject, TypeInformation, TypeObject};
 use zerodds_wire_codec::encode;
 use zerodds_wire_codec::value::ProbeRequest;
 
@@ -80,21 +107,147 @@ struct CycloneTypes {
     /// Every COMPLETE object of the case's mapping, the topic type's among
     /// them, by its identifier.
     complete: BTreeMap<[u8; 14], CompleteTypeObject>,
+    /// The octets of each of [`Self::complete`], `DHEADER` included, by
+    /// its identifier.
+    complete_octets: BTreeMap<[u8; 14], Vec<u8>>,
+    /// The MINIMAL component the topic type is in, for a recursive case.
+    minimal_component: Option<CycloneComponent>,
+    /// The COMPLETE component the topic type is in, for a recursive case.
+    complete_component: Option<CycloneComponent>,
+    /// The topic type's TypeInformation (`TYPE_INFO_CDR_<type>`), for a
+    /// recursive case.
+    information: Option<Vec<u8>>,
 }
 
-/// `cyclone-type-objects.tsv`, by case. Each COMPLETE object is read back
-/// from Cyclone's octets and its identifier checked: MD5 of the octets.
-fn cyclone_types() -> BTreeMap<String, CycloneTypes> {
-    let path = corpus_root().join("cyclone-type-objects.tsv");
-    let text = std::fs::read_to_string(&path).expect("cyclone-type-objects.tsv");
+impl CycloneTypes {
+    fn is_component(&self) -> bool {
+        self.minimal_component.is_some() || self.complete_component.is_some()
+    }
+}
+
+/// One form of the strongly connected component `idlc` puts a recursive
+/// type in: the rows of a `TI_STRONGLY_CONNECTED_COMPONENT` identifier
+/// (XTypes 1.3 §7.3.4.9.2), whose `component` column is
+/// `<scc_index>/<scc_length>`.
+#[derive(Default)]
+struct CycloneComponent {
+    /// The hash of `sc_component_id`, the component's.
+    hash: Option<EquivalenceHash>,
+    /// `scc_length`.
+    length: i32,
+    /// The topic type's `scc_index`.
+    topic: Option<i32>,
+    /// Each member's serialized TypeObject, `DHEADER` included, by
+    /// `scc_index`.
+    members: BTreeMap<i32, Vec<u8>>,
+}
+
+/// The corpus files, `cyclone*-type-objects.tsv`, each with the dialect
+/// its `# dialect:` header line names. A file without that line, or with
+/// a name `Dialect::parse` does not take, fails here.
+fn corpora() -> Vec<(String, Dialect)> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(corpus_root()).expect("tests/interop-corpus") {
+        let name = entry
+            .expect("a directory entry")
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        if !(name.starts_with("cyclone") && name.ends_with("-type-objects.tsv")) {
+            continue;
+        }
+        let text = std::fs::read_to_string(corpus_root().join(&name))
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        let dialect = text
+            .lines()
+            .take_while(|line| line.starts_with('#'))
+            .find_map(|line| line.strip_prefix("# dialect: "))
+            .map(|value| value.split_whitespace().next().unwrap_or_default())
+            .unwrap_or_else(|| panic!("{name}: no `# dialect:` header line"));
+        let dialect =
+            Dialect::parse(dialect).unwrap_or_else(|| panic!("{name}: `{dialect}` is no dialect"));
+        out.push((name, dialect));
+    }
+    out.sort();
+    assert!(
+        !out.is_empty(),
+        "no cyclone*-type-objects.tsv in the corpus"
+    );
+    out
+}
+
+/// The form `dialect` forms its `TypeObject`s in, as `zerodds-idlc
+/// generate --dialect` and `zerodds-build` put it together.
+fn form_of(dialect: Dialect) -> TypeObjectForm {
+    TypeObjectForm::default()
+        .with_union_branches_from_zero(dialect.union_branches_from_zero())
+        .with_mutable_union_branches_from_zero(dialect.mutable_union_branches_from_zero())
+        .with_minimal_type_flags_kept(dialect.minimal_type_flags_kept())
+        .with_hash_id(if dialect.hash_id_as_written() {
+            HashIdForm::Argument
+        } else {
+            HashIdForm::HashedName
+        })
+        .with_key_must_understand_declared(dialect.key_must_understand_declared())
+        .with_component_hash_without_dheader(dialect.component_hash_without_dheader())
+        .with_component_dependents_as_members(dialect.component_dependents_as_members())
+}
+
+/// `form` with the three readings [`Constructs`] names taken as the
+/// specification takes them, and everything else (the numbering of union
+/// branches, the component forms) left as it is.
+fn specification_readings(form: TypeObjectForm) -> TypeObjectForm {
+    form.with_minimal_type_flags_kept(false)
+        .with_hash_id(HashIdForm::HashedName)
+        .with_key_must_understand_declared(false)
+}
+
+/// One corpus file, by case. Each COMPLETE object of a hash identifier is
+/// read back from Cyclone's octets and its identifier checked: MD5 of the
+/// octets. The rows of a component identifier are gathered by form, and the
+/// `typeinformation` row of a recursive case is kept as its octets.
+fn cyclone_types(file: &str) -> BTreeMap<String, CycloneTypes> {
+    let path = corpus_root().join(file);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{file}: {error}"));
     let mut out: BTreeMap<String, CycloneTypes> = BTreeMap::new();
     for line in text.lines().filter(|line| !line.starts_with('#')).skip(1) {
         let fields: Vec<&str> = line.split('\t').collect();
-        assert_eq!(fields.len(), 5, "{line}");
-        let (case, equivalence, role, hash, octets) =
-            (fields[0], fields[1], fields[2], fields[3], fields[4]);
+        assert_eq!(fields.len(), 6, "{line}");
+        let (case, equivalence, role, hash, component, octets) = (
+            fields[0], fields[1], fields[2], fields[3], fields[4], fields[5],
+        );
         let types = out.entry(case.to_string()).or_default();
+        if equivalence == "typeinformation" {
+            assert!(
+                types.information.replace(unhex(octets)).is_none(),
+                "{case}: two TypeInformation rows"
+            );
+            continue;
+        }
         let hash = hash_of(hash);
+        if !component.is_empty() {
+            let (index, length) = component
+                .split_once('/')
+                .unwrap_or_else(|| panic!("{case}: component `{component}`"));
+            let index: i32 = index.parse().expect("scc_index");
+            let length: i32 = length.parse().expect("scc_length");
+            let held = match equivalence {
+                "minimal" => &mut types.minimal_component,
+                "complete" => &mut types.complete_component,
+                other => panic!("{case}: equivalence {other}"),
+            }
+            .get_or_insert_with(CycloneComponent::default);
+            if let Some(earlier) = held.hash {
+                assert_eq!(earlier, hash, "{case}: two components in one form");
+            }
+            held.hash = Some(hash);
+            held.length = length;
+            if role == "topic" {
+                held.topic = Some(index);
+            }
+            held.members.insert(index, unhex(octets));
+            continue;
+        }
         match (equivalence, role) {
             ("minimal", "topic") => types.topic_minimal = Some(hash),
             ("complete", "topic") => types.topic_complete = Some(hash),
@@ -111,14 +264,16 @@ fn cyclone_types() -> BTreeMap<String, CycloneTypes> {
                 ),
             };
             types.complete.insert(hash.0, object);
+            types.complete_octets.insert(hash.0, octets);
         }
     }
     out
 }
 
 /// Cyclone's octets of a case's sample, little endian, by case and
-/// encoding (`expected-bytes.tsv`, the rows of the `cyclone` dialect).
-fn cyclone_octets() -> BTreeMap<(String, Encoding), Vec<u8>> {
+/// encoding (`expected-bytes.tsv`, the rows of `dialect`: `cyclone` holds
+/// Cyclone DDS 11.1.0's, `cyclone-11.0` 11.0.1's).
+fn cyclone_octets(dialect: Dialect) -> BTreeMap<(String, Encoding), Vec<u8>> {
     let path = corpus_root().join("expected-bytes.tsv");
     let text = std::fs::read_to_string(&path).expect("expected-bytes.tsv");
     let mut out = BTreeMap::new();
@@ -127,7 +282,7 @@ fn cyclone_octets() -> BTreeMap<(String, Encoding), Vec<u8>> {
         assert_eq!(fields.len(), 6, "{line}");
         if fields[1] != "values"
             || fields[3] != "le"
-            || !fields[4].split(',').any(|dialect| dialect == "cyclone")
+            || !fields[4].split(',').any(|name| name == dialect.as_str())
         {
             continue;
         }
@@ -187,30 +342,36 @@ fn find(ast: &Ast, name: &str) -> Option<zerodds_ast_core::Id<zerodds_ast::TypeN
         .and_then(zerodds_ast::AnyId::as_type)
 }
 
-/// Where this project's TypeObjects and Cyclone's part, by the construct
-/// in the IDL, measured over the corpus. Each is a reading of XTypes 1.3
-/// that this project follows and Cyclone's `idlc` does not:
+/// Where the specification's readings and Cyclone's `idlc` part, by the
+/// construct in the IDL, measured over the corpus. Each is a reading of
+/// XTypes 1.3 that this project's default follows and `idlc` (11.0.1 and
+/// 11.1.0) does not, and each is a field of [`TypeObjectForm`] that the
+/// dialects `cyclone` and `cyclone-11.0` set to `idlc`'s:
 ///
 /// - a `@key` member: its `IS_MUST_UNDERSTAND`, §7.2.2.4.4.4.8: key members
-///   "shall always have their must understand attribute set to true".
-///   Both forms.
-/// - a `@hashid` member: the COMPLETE object carries it in
-///   `AppliedBuiltinMemberAnnotations::hash_id` (Annex B), so that the type
-///   goes back to its IDL (§7.3.4.3); Cyclone writes none.
+///   "shall always have their must understand attribute set to true";
+///   `idlc` sets it from `@must_understand` alone. Both forms
+///   (`TypeObjectForm::key_must_understand_declared`).
+/// - a `@hashid` member without an argument (or with `""`): the COMPLETE
+///   object's `AppliedBuiltinMemberAnnotations::hash_id` (Annex B) holds
+///   the name the member id is hashed from, so that the type goes back to
+///   its IDL (§7.3.4.3); `idlc` writes the argument as written, `""`
+///   without one (`TypeObjectForm::hash_id`, `HashIdForm::Argument`).
 /// - `@nested`, `@default_nested` or `@autoid(HASH)`: the MINIMAL object's
 ///   type flags are masked with Annex B's `TypeFlagMinimalMask`, which
-///   takes `IS_NESTED` and `IS_AUTOID_HASH` out; Cyclone keeps them.
+///   takes `IS_NESTED` and `IS_AUTOID_HASH` out; `idlc` keeps them
+///   (`TypeObjectForm::minimal_type_flags_kept`).
 ///
 /// A union is not among them. It was, under a wrong reason: the
 /// discriminator's `IS_MUST_UNDERSTAND`, which Cyclone sets as well (its
 /// discriminator flags are `0x0011`, ours too). What parted every union
-/// was the numbering of its branches, 0 and on in Cyclone's objects and 1
-/// and on in the specification's reading; the objects below are formed
-/// in the Cyclone dialect's numbering, and a union case that parts them
-/// now is a finding.
+/// was the numbering of its branches, 0 and on in Cyclone 11.0.1's objects
+/// and 1 and on in the specification's reading and in 11.1.0's; the
+/// objects below are formed in the numbering of the file's dialect, and a
+/// union case that parts them now is a finding.
 struct Constructs {
     key: bool,
-    hashid: bool,
+    hashid_without_argument: bool,
     nested_or_autoid_hash: bool,
 }
 
@@ -222,9 +383,20 @@ impl Constructs {
             .collect::<Vec<_>>()
             .join("\n");
         let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+        // `@key` on a union's discriminator parts nothing: the identifiers
+        // of key-on-union-discriminator are Cyclone's (`idlc` 11.1.0, both
+        // numberings). Only a `@key` elsewhere counts.
+        let keys = compact.matches("@key").count();
+        let discriminator_keys = compact.matches("switch(@key").count();
+        // `@hashid("name")` is written as the name in both readings; only
+        // `@hashid` and `@hashid("")` part them.
+        let hashid_without_argument = compact.match_indices("@hashid").any(|(at, word)| {
+            let rest = &compact[at + word.len()..];
+            !rest.starts_with('(') || rest.starts_with("(\"\")")
+        });
         Self {
-            key: text.contains("@key") || text.contains("#pragma keylist"),
-            hashid: text.contains("@hashid"),
+            key: keys > discriminator_keys || text.contains("#pragma keylist"),
+            hashid_without_argument,
             nested_or_autoid_hash: text.contains("@nested")
                 || text.contains("@default_nested")
                 || compact.contains("@autoid(HASH)"),
@@ -232,7 +404,7 @@ impl Constructs {
     }
 
     fn complete_differs(&self) -> bool {
-        self.key || self.hashid
+        self.key || self.hashid_without_argument
     }
 
     fn minimal_differs(&self) -> bool {
@@ -242,75 +414,669 @@ impl Constructs {
 
 #[test]
 fn xtypes_7_3_4_6_the_type_identifiers_of_the_corpus_types_are_cyclones() {
-    let cyclone = cyclone_types();
-    assert!(cyclone.len() >= 333, "{} cases", cyclone.len());
-    let form = TypeObjectForm::default()
-        .with_union_branches_from_zero(Dialect::Cyclone.union_branches_from_zero());
+    for (file, dialect) in corpora() {
+        identifiers_are_cyclones(&file, dialect);
+    }
+}
+
+/// Each case of `file` but the recursive ones, twice.
+///
+/// Under the file's dialect every identifier is Cyclone's, MINIMAL and
+/// COMPLETE, and every COMPLETE object of the case's mapping in Cyclone's
+/// file is one this project forms, octet for octet. Under the
+/// specification's readings of the three [`Constructs`] (everything else
+/// as the dialect forms it) the identifiers part from Cyclone's exactly
+/// where a construct of the case says they do.
+fn identifiers_are_cyclones(file: &str, dialect: Dialect) {
+    let cyclone = cyclone_types(file);
+    assert!(cyclone.len() >= 333, "{file}: {} cases", cyclone.len());
+    let form = form_of(dialect);
+    let specification = specification_readings(form);
     let mut moved: Vec<String> = Vec::new();
-    let mut same = 0usize;
+    let mut cases = 0usize;
+    let mut same_under_the_dialect = 0usize;
+    let mut same_under_the_specification = 0usize;
+    let mut objects = 0usize;
     for (case, types) in &cyclone {
+        // A recursive case has no hash identifier of its own; its
+        // component is held by `components_are_cyclones`.
+        if types.is_component() {
+            continue;
+        }
+        cases += 1;
         let ast = model_as_cyclone_reads_it(case);
         let type_name = read(case, "type").trim().to_string();
         let Some(type_) = find(&ast, &type_name) else {
             panic!("{case}: `{type_name}` is not in the model");
         };
-        let complete = complete_type_object_in(&ast, type_, form)
-            .map_err(|error: FromAstError| error.to_string())
-            .and_then(|object| compute_complete_hash(&object).map_err(|e| format!("{e:?}")))
-            .unwrap_or_else(|error| panic!("{case}: our COMPLETE TypeObject: {error}"));
-        let minimal = minimal_type_object_in(&ast, type_, form)
-            .map_err(|error: FromAstError| error.to_string())
-            .and_then(|object| compute_minimal_hash(&object).map_err(|e| format!("{e:?}")))
-            .unwrap_or_else(|error| panic!("{case}: our MINIMAL TypeObject: {error}"));
         let constructs = Constructs::of(&read(case, "type.idl"));
-        for (form, ours, theirs, differs) in [
+        for (reading, under_the_dialect, object_form, complete_differs, minimal_differs) in [
+            ("the dialect", true, form, false, false),
             (
-                "COMPLETE",
-                complete,
-                types.topic_complete,
+                "the specification's readings",
+                false,
+                specification,
                 constructs.complete_differs(),
-            ),
-            (
-                "MINIMAL",
-                minimal,
-                types.topic_minimal,
                 constructs.minimal_differs(),
             ),
         ] {
-            let theirs = theirs.expect("Cyclone's identifier");
-            match (ours == theirs, differs) {
-                (true, false) => same += 1,
-                (false, true) => {}
-                (true, true) => moved.push(format!(
-                    "  {case} {form}: Cyclone's identifier, where a construct of the case \
-                     should part them"
+            let complete = complete_type_object_in(&ast, type_, object_form)
+                .map_err(|error: FromAstError| error.to_string())
+                .and_then(|object| compute_complete_hash(&object).map_err(|e| format!("{e:?}")))
+                .unwrap_or_else(|error| panic!("{case}: our COMPLETE TypeObject: {error}"));
+            let minimal = minimal_type_object_in(&ast, type_, object_form)
+                .map_err(|error: FromAstError| error.to_string())
+                .and_then(|object| compute_minimal_hash(&object).map_err(|e| format!("{e:?}")))
+                .unwrap_or_else(|error| panic!("{case}: our MINIMAL TypeObject: {error}"));
+            for (equivalence, ours, theirs, differs) in [
+                ("COMPLETE", complete, types.topic_complete, complete_differs),
+                ("MINIMAL", minimal, types.topic_minimal, minimal_differs),
+            ] {
+                let theirs = theirs.expect("Cyclone's identifier");
+                match (ours == theirs, differs) {
+                    (true, false) if under_the_dialect => same_under_the_dialect += 1,
+                    (true, false) => same_under_the_specification += 1,
+                    (false, true) => {}
+                    (true, true) => moved.push(format!(
+                        "  {case} {equivalence} under {reading}: Cyclone's identifier, where a \
+                         construct of the case should part them"
+                    )),
+                    (false, false) => moved.push(format!(
+                        "  {case} {equivalence} under {reading}: ours {}, Cyclone's {}",
+                        hex(&ours.0),
+                        hex(&theirs.0)
+                    )),
+                }
+            }
+        }
+        // The COMPLETE objects octet for octet: each one Cyclone's file
+        // holds for the case (the topic type's and its dependencies') is
+        // one this project forms under the dialect.
+        let mut ours: BTreeMap<[u8; 14], Vec<u8>> = BTreeMap::new();
+        let topic = complete_type_object_in(&ast, type_, form)
+            .unwrap_or_else(|error| panic!("{case}: our COMPLETE TypeObject: {error}"));
+        let dependencies = dependency_type_objects_in(&ast, type_, form)
+            .unwrap_or_else(|error| panic!("{case}: our dependencies: {error}"));
+        for object in std::iter::once(topic).chain(dependencies) {
+            let octets = complete_hash_input(&object).expect("our COMPLETE object serialises");
+            ours.insert(hash_bytes(&octets).0, octets);
+        }
+        for (hash, theirs) in &types.complete_octets {
+            match ours.get(hash) {
+                Some(octets) if octets == theirs => objects += 1,
+                Some(octets) => moved.push(format!(
+                    "  {case} COMPLETE {}: ours {}, Cyclone's {}",
+                    hex(hash),
+                    hex(octets),
+                    hex(theirs)
                 )),
-                (false, false) => moved.push(format!(
-                    "  {case} {form}: ours {}, Cyclone's {}",
-                    hex(&ours.0),
-                    hex(&theirs.0)
+                None => moved.push(format!(
+                    "  {case} COMPLETE {}: Cyclone's object is none of ours",
+                    hex(hash)
                 )),
             }
         }
     }
     assert!(
         moved.is_empty(),
-        "{} identifiers moved against Cyclone's:\n{}",
+        "{file} under {}: {} identifiers or objects moved against Cyclone's:\n{}",
+        dialect.as_str(),
         moved.len(),
         moved.join("\n")
     );
-    // 263 COMPLETE and 266 MINIMAL identifiers of 333 cases the same as
-    // Cyclone's when this was written.
-    assert!(same >= 529, "{same} identifiers the same as Cyclone's");
+    // 332 cases of 339 over each of `idlc` 11.1.0's two files, the seven
+    // recursive ones aside.
+    assert!(cases >= 332, "{file}: {cases} cases compared");
+    assert_eq!(same_under_the_dialect, 2 * cases, "{file}");
+    assert!(
+        objects >= cases,
+        "{file}: {objects} COMPLETE objects compared"
+    );
+    // 263 COMPLETE and 266 MINIMAL identifiers of 333 cases over `idlc`
+    // 11.0.1's file; 637 of 339 cases over each of `idlc` 11.1.0's two.
+    assert!(
+        same_under_the_specification >= 637,
+        "{file}: {same_under_the_specification} identifiers the same as Cyclone's under the \
+         specification's readings"
+    );
+}
+
+/// The recursive cases of the corpus against the strongly connected
+/// components `idlc` 11.1.0 puts them in (XTypes 1.3 §7.3.4.9.2), formed as
+/// the file's dialect forms them.
+#[test]
+fn xtypes_7_3_4_9_2_the_recursive_corpus_types_are_cyclones_components() {
+    for (file, dialect) in corpora() {
+        components_are_cyclones(&file, dialect);
+    }
+}
+
+/// `octets` with every reference to the component `hash` of kind `kind`
+/// carrying hash zero, the temporary identifier of §7.3.4.9.2 step 4b.i
+/// that the objects of step 4b.ii are built with, and the number of
+/// references. A reference is a `StronglyConnectedComponentId`: from its
+/// `DHEADER` (24, four-aligned, the `TI_STRONGLY_CONNECTED_COMPONENT`
+/// octet before it) on, the `TypeObjectHashId` discriminator and the
+/// fourteen octets.
+fn with_hash_zero(octets: &[u8], kind: u8, hash: &EquivalenceHash) -> (Vec<u8>, usize) {
+    let mut pattern = vec![24u8, 0, 0, 0, kind];
+    pattern.extend_from_slice(&hash.0);
+    let mut out = octets.to_vec();
+    let mut found = 0usize;
+    let mut at = 0usize;
+    while at + pattern.len() <= out.len() {
+        if out[at..at + pattern.len()] == pattern[..] {
+            assert!(
+                at.is_multiple_of(4) && out[at.saturating_sub(4)..at].contains(&0xB0),
+                "the component hash at {at} of {} is not in an identifier",
+                hex(octets)
+            );
+            out[at + 5..at + pattern.len()].fill(0);
+            found += 1;
+            at += pattern.len();
+        } else {
+            at += 1;
+        }
+    }
+    (out, found)
+}
+
+/// The stream `idlc` 11.1.0 takes a component's hash over
+/// (`get_scc_type_hash`, `src/tools/idlc/libidl/src/descriptor_type_meta.c`):
+/// the member count as a `UInt32`, then each member's TypeObject on a
+/// four-octet boundary. No `DHEADER`.
+fn cyclone_component_stream(members: &[Vec<u8>]) -> Vec<u8> {
+    let mut stream = u32::try_from(members.len())
+        .expect("a count")
+        .to_le_bytes()
+        .to_vec();
+    for member in members {
+        while !stream.len().is_multiple_of(4) {
+            stream.push(0);
+        }
+        stream.extend_from_slice(member);
+    }
+    stream
+}
+
+/// §7.3.4.9.2 step 4d, "the XCDR serialization for sequences with
+/// encoding version 2": rule (12) of §7.4.3.5.3 for a sequence whose
+/// element, `TypeObject`, is not primitive, a `DHEADER` before the count
+/// and the elements.
+fn xcdr2_type_object_seq(members: &[Vec<u8>]) -> Vec<u8> {
+    let body = cyclone_component_stream(members);
+    let mut stream = u32::try_from(body.len())
+        .expect("a length")
+        .to_le_bytes()
+        .to_vec();
+    stream.extend_from_slice(&body);
+    stream
+}
+
+/// The serialized members of a component, MINIMAL and COMPLETE, each with
+/// its `DHEADER`: the octets the corpus files hold and the hash is taken
+/// over.
+fn member_octets(
+    component: &zerodds_types::resolve::TypeComponent,
+    object_form: TypeObjectForm,
+) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    let minimal = component
+        .minimal
+        .iter()
+        .map(|object| {
+            minimal_hash_input_with(object, object_form.minimal_member_trailing_octet)
+                .expect("our MINIMAL member serialises")
+        })
+        .collect();
+    let complete = component
+        .complete
+        .iter()
+        .map(|object| complete_hash_input(object).expect("our COMPLETE member serialises"))
+        .collect();
+    (minimal, complete)
+}
+
+/// Each recursive case of `file`, both forms, against Cyclone's component.
+///
+/// Under the file's dialect (`cyclone` or `cyclone-11.0`, both of which
+/// set `TypeObjectForm::component_hash_without_dheader`) everything meets:
+/// the members of the component and their order (step 4b: by fully
+/// qualified name, numbered from 1), `scc_length`, the topic type's
+/// `scc_index`, the component hash and every member's TypeObject, octet for
+/// octet with the hash its references carry.
+///
+/// The specification's form, the same dialect with the hash over the
+/// `TypeObjectSeq` under rule (12) of §7.4.3.5.3 ([`xcdr2_type_object_seq`]),
+/// parts from it in the hash alone: its members are Cyclone's once the hash
+/// is set aside on both sides, its hash is the MD5 of them with the
+/// `DHEADER`, and Cyclone's the MD5 of the same members without it
+/// ([`cyclone_component_stream`]). A case where anything else parts them is
+/// a finding.
+fn components_are_cyclones(file: &str, dialect: Dialect) {
+    let cyclone = cyclone_types(file);
+    let object_form = form_of(dialect);
+    assert!(
+        object_form.component_hash_without_dheader,
+        "{file}: `{}` does not form Cyclone's component hash",
+        dialect.as_str()
+    );
+    let specification = object_form.with_component_hash_without_dheader(false);
+    let mut moved: Vec<String> = Vec::new();
+    let mut compared = 0usize;
+    for (case, types) in &cyclone {
+        if !types.is_component() {
+            continue;
+        }
+        let ast = model_as_cyclone_reads_it(case);
+        let type_name = read(case, "type").trim().to_string();
+        let Some(type_) = find(&ast, &type_name) else {
+            panic!("{case}: `{type_name}` is not in the model");
+        };
+        let component = |form: TypeObjectForm| match type_component_in(&ast, type_, form) {
+            Ok(Some(component)) => Ok(component),
+            Ok(None) => Err(format!("  {case}: in no component here")),
+            Err(error) => Err(format!("  {case}: our component: {error}")),
+        };
+        let (ours, spec) = match (component(object_form), component(specification)) {
+            (Ok(ours), Ok(spec)) => (ours, spec),
+            (Err(error), _) | (_, Err(error)) => {
+                moved.push(error);
+                continue;
+            }
+        };
+        let (minimal, complete) = member_octets(&ours, object_form);
+        let (spec_minimal, spec_complete) = member_octets(&spec, specification);
+        for (label, form, kind, (our_hash, our_members), (spec_hash, spec_members), theirs) in [
+            (
+                "MINIMAL",
+                Form::Minimal,
+                EK_MINIMAL,
+                (ours.minimal_hash, &minimal),
+                (spec.minimal_hash, &spec_minimal),
+                &types.minimal_component,
+            ),
+            (
+                "COMPLETE",
+                Form::Complete,
+                EK_COMPLETE,
+                (ours.complete_hash, &complete),
+                (spec.complete_hash, &spec_complete),
+                &types.complete_component,
+            ),
+        ] {
+            let Some(theirs) = theirs else {
+                moved.push(format!("  {case} {label}: Cyclone wrote no component"));
+                continue;
+            };
+            let their_hash = theirs.hash.expect("Cyclone's component hash");
+            let identifier = match type_identifier_in(&ast, type_, form, object_form) {
+                Ok(TypeIdentifier::StronglyConnectedComponent(id)) => id,
+                other => {
+                    moved.push(format!("  {case} {label}: our identifier is {other:?}"));
+                    continue;
+                }
+            };
+            assert_eq!(identifier.hash, our_hash, "{case} {label}");
+            assert_eq!(identifier.equivalence_kind, kind, "{case} {label}");
+            if identifier.scc_length != theirs.length
+                || Some(identifier.scc_index) != theirs.topic
+                || our_members.len() != theirs.members.len()
+            {
+                moved.push(format!(
+                    "  {case} {label}: ours index {} of {} ({} objects), Cyclone's {:?} of {} \
+                     ({} objects)",
+                    identifier.scc_index,
+                    identifier.scc_length,
+                    our_members.len(),
+                    theirs.topic,
+                    theirs.length,
+                    theirs.members.len()
+                ));
+                continue;
+            }
+            if our_hash != their_hash {
+                moved.push(format!(
+                    "  {case} {label}: our component hash {}, Cyclone's {}",
+                    hex(&our_hash.0),
+                    hex(&their_hash.0)
+                ));
+                continue;
+            }
+            let mut objects_differ = false;
+            for (index, (our_object, their_object)) in
+                our_members.iter().zip(theirs.members.values()).enumerate()
+            {
+                if our_object != their_object {
+                    objects_differ = true;
+                    moved.push(format!(
+                        "  {case} {label} member {}: ours {}, Cyclone's {}",
+                        index + 1,
+                        hex(our_object),
+                        hex(their_object)
+                    ));
+                }
+            }
+            if objects_differ {
+                continue;
+            }
+            // Cyclone's hash is its computation over its members, with the
+            // references set to hash zero (step 4b.i).
+            let mut references = 0usize;
+            let theirs_zeroed: Vec<Vec<u8>> = theirs
+                .members
+                .values()
+                .map(|octets| {
+                    let (zeroed, found) = with_hash_zero(octets, kind, &their_hash);
+                    references += found;
+                    zeroed
+                })
+                .collect();
+            assert!(
+                references > 0,
+                "{case} {label}: no reference to the component"
+            );
+            assert_eq!(
+                hash_bytes(&cyclone_component_stream(&theirs_zeroed)),
+                their_hash,
+                "{case} {label}: Cyclone's hash over Cyclone's members"
+            );
+            // The specification's form: the same members, the hash under
+            // rule (12), and no other difference.
+            let spec_zeroed: Vec<Vec<u8>> = spec_members
+                .iter()
+                .map(|octets| with_hash_zero(octets, kind, &spec_hash).0)
+                .collect();
+            assert_eq!(
+                hash_bytes(&xcdr2_type_object_seq(&spec_zeroed)),
+                spec_hash,
+                "{case} {label}: the specification's hash over its members, rule (12)"
+            );
+            if spec_zeroed != theirs_zeroed {
+                moved.push(format!(
+                    "  {case} {label}: under the specification's form the members part from \
+                     Cyclone's beyond the hash"
+                ));
+            } else if spec_hash == their_hash {
+                moved.push(format!(
+                    "  {case} {label}: Cyclone's hash under the specification's form, where \
+                     the DHEADER should part them"
+                ));
+            } else {
+                compared += 1;
+            }
+        }
+    }
+    assert!(
+        moved.is_empty(),
+        "{file} under {}: {} components moved against Cyclone's:\n{}",
+        dialect.as_str(),
+        moved.len(),
+        moved.join("\n")
+    );
+    // recursive-array, -mutual, -optional, -optional-external,
+    // -self-sequence, -typedef-sequence and -union-branch, both forms.
+    assert!(compared >= 14, "{file}: {compared} components compared");
+}
+
+/// The TypeInformation of each recursive corpus type against the one
+/// `idlc` 11.1.0 writes for it (`TYPE_INFO_CDR_<type>`, XTypes 1.3
+/// §7.6.3.2.1).
+#[test]
+fn xtypes_7_6_3_2_1_the_type_information_of_a_recursive_corpus_type_is_cyclones() {
+    for (file, dialect) in corpora() {
+        type_information_is_cyclones(&file, dialect);
+    }
+}
+
+/// Each recursive case of `file`: the TypeInformation the runtime announces
+/// for the topic type (`TypeInformation::from_component_in`, over a
+/// registry holding the component in both forms), formed as the file's
+/// dialect forms it, is Cyclone's, as a value and octet for octet. Cyclone
+/// names the type by its own `scc_index` and lists the other members of
+/// the component, each by its own index with the size of its own object;
+/// for a component of one type the list is empty.
+///
+/// The specification's form (§7.6.3.2.1: "the identifier of the whole
+/// Strongly-Connected Component (SCCIdentifier)") names the component with
+/// `scc_index` 0 instead, which Cyclone DDS 11.1.0's `libddsc` refuses
+/// (`type_add_deps`, `ddsi_typelib.c`): held to differ.
+fn type_information_is_cyclones(file: &str, dialect: Dialect) {
+    let cyclone = cyclone_types(file);
+    let object_form = form_of(dialect);
+    let mut moved: Vec<String> = Vec::new();
+    let mut compared = 0usize;
+    for (case, types) in &cyclone {
+        if !types.is_component() {
+            continue;
+        }
+        let Some(octets) = &types.information else {
+            moved.push(format!("  {case}: no TypeInformation row"));
+            continue;
+        };
+        let theirs = TypeInformation::from_bytes_le(octets)
+            .unwrap_or_else(|error| panic!("{case}: Cyclone's TypeInformation: {error:?}"));
+        let ast = model_as_cyclone_reads_it(case);
+        let type_name = read(case, "type").trim().to_string();
+        let Some(type_) = find(&ast, &type_name) else {
+            panic!("{case}: `{type_name}` is not in the model");
+        };
+        let Ok(Some(component)) = type_component_in(&ast, type_, object_form) else {
+            moved.push(format!("  {case}: in no component here"));
+            continue;
+        };
+        let Ok(TypeIdentifier::StronglyConnectedComponent(scc)) =
+            type_identifier_in(&ast, type_, Form::Complete, object_form)
+        else {
+            moved.push(format!("  {case}: no component identifier"));
+            continue;
+        };
+        let mut registry = TypeRegistry::new();
+        registry.insert_type_component(&component);
+        let ours = TypeInformation::from_component_in(&scc, &registry, object_form)
+            .unwrap_or_else(|error| panic!("{case}: our TypeInformation: {error:?}"));
+        if ours != theirs {
+            moved.push(format!("  {case}: ours {ours:?}\n    Cyclone's {theirs:?}"));
+            continue;
+        }
+        let our_octets = ours.to_bytes_le().expect("our TypeInformation encodes");
+        if &our_octets != octets {
+            moved.push(format!(
+                "  {case}: the same value in other octets: ours {}, Cyclone's {}",
+                hex(&our_octets),
+                hex(octets)
+            ));
+            continue;
+        }
+        let specification = TypeInformation::from_component_in(
+            &scc,
+            &registry,
+            object_form.with_component_dependents_as_members(false),
+        )
+        .unwrap_or_else(|error| panic!("{case}: the specification's TypeInformation: {error:?}"));
+        let names_the_component = |side: &zerodds_types::TypeIdentifierWithDependencies| {
+            matches!(
+                side.dependent_typeids.first().map(|dependency| &dependency.type_id),
+                Some(TypeIdentifier::StronglyConnectedComponent(id)) if id.scc_index == 0
+            )
+        };
+        if specification == theirs
+            || !names_the_component(&specification.minimal)
+            || !names_the_component(&specification.complete)
+        {
+            moved.push(format!(
+                "  {case}: the specification's form does not name the component by its \
+                 SCCIdentifier: {specification:?}"
+            ));
+            continue;
+        }
+        compared += 1;
+    }
+    assert!(
+        moved.is_empty(),
+        "{file} under {}: {} TypeInformation moved against Cyclone's:\n{}",
+        dialect.as_str(),
+        moved.len(),
+        moved.join("\n")
+    );
+    // The seven recursive cases: recursive-mutual and recursive-union-branch
+    // with one dependency, recursive-typedef-sequence with the alias in the
+    // component, the four components of one type with none.
+    assert!(compared >= 7, "{file}: {compared} TypeInformation compared");
 }
 
 #[test]
 fn xtypes_7_3_4_3_a_type_rebuilt_from_cyclones_type_object_writes_cyclones_octets() {
-    let cyclone = cyclone_types();
-    let octets = cyclone_octets();
+    for (file, dialect) in corpora() {
+        let octets = cyclone_octets(dialect);
+        rebuilt_types_write_cyclones_octets(&file, dialect, &octets);
+        rebuilt_components_write_cyclones_octets(&file, dialect, &octets);
+    }
+}
+
+/// The recursive cases of `file`: the type rebuilt from the members of
+/// Cyclone's COMPLETE component (`TypeRegistry::insert_component` under
+/// Cyclone's component hash, the topic type at its `scc_index`) writes the
+/// case's sample as Cyclone does, in the cells `expected-bytes.tsv` holds
+/// for the file's dialect. §7.3.4.3 for a recursive type: every property
+/// that reaches the wire comes back from the objects of the component,
+/// through references that name the component and a position in it.
+fn rebuilt_components_write_cyclones_octets(
+    file: &str,
+    dialect: Dialect,
+    octets: &BTreeMap<(String, Encoding), Vec<u8>>,
+) {
+    let cyclone = cyclone_types(file);
     let mut compared = 0usize;
     let mut moved: Vec<String> = Vec::new();
     for (case, types) in &cyclone {
+        let Some(component) = &types.complete_component else {
+            continue;
+        };
+        let cells: Vec<(Encoding, &Vec<u8>)> = [Encoding::PlainCdr2, Encoding::PlainCdr1]
+            .into_iter()
+            .filter_map(|encoding| {
+                octets
+                    .get(&(case.clone(), encoding))
+                    .map(|expected| (encoding, expected))
+            })
+            .collect();
+        // recursive-array has no cell (no implementation writes a value of
+        // it, and this project plans no layout for it: the case's README);
+        // under `cyclone-11.0` the cells are 11.0.1's, whose `idlc`
+        // compiles no recursive type.
+        if cells.is_empty() {
+            continue;
+        }
+        let members: Vec<CompleteTypeObject> = component
+            .members
+            .values()
+            .map(|octets| match TypeObject::from_bytes_le(octets) {
+                Ok(TypeObject::Complete(object)) => object,
+                other => panic!("{case}: Cyclone's COMPLETE component member: {other:?}"),
+            })
+            .collect();
+        let topic = component
+            .topic
+            .and_then(|index| usize::try_from(index).ok()?.checked_sub(1))
+            .and_then(|position| members.get(position))
+            .unwrap_or_else(|| panic!("{case}: the topic type's scc_index"))
+            .clone();
+        let mut registry = TypeRegistry::new();
+        for (hash, object) in &types.complete {
+            registry.insert_complete(EquivalenceHash(*hash), object.clone());
+        }
+        registry.insert_component(component.hash.expect("Cyclone's component hash"), members);
+        let rebuilt = match zerodds_types::dynamic::dynamic_type(&topic, &registry) {
+            Ok(view) => view,
+            Err(error) => {
+                moved.push(format!(
+                    "  {case}: Cyclone's component does not rebuild: {error}"
+                ));
+                continue;
+            }
+        };
+        let values: Value = serde_json::from_str(&read(case, "values.json"))
+            .unwrap_or_else(|error| panic!("{case}/values.json: {error}"));
+        for (encoding, expected) in cells {
+            let request = ProbeRequest::in_dialect(
+                &rebuilt.qualified_name(),
+                encoding,
+                Endianness::Little,
+                dialect,
+            );
+            match encode::<Value>(rebuilt.ast(), &request, &values) {
+                Ok(written) if &written == expected => compared += 1,
+                Ok(written) => moved.push(format!(
+                    "  {case} {encoding:?}: the rebuilt type wrote {}, Cyclone {}",
+                    hex(&written),
+                    hex(expected)
+                )),
+                Err(error) => moved.push(format!(
+                    "  {case} {encoding:?}: the rebuilt type does not write the sample: {error}"
+                )),
+            }
+        }
+    }
+    assert!(
+        moved.is_empty(),
+        "{file} under {}: {} of Cyclone's cells of a recursive case are not written by the type \
+         rebuilt from its component:\n{}",
+        dialect.as_str(),
+        moved.len(),
+        moved.join("\n")
+    );
+    // `cyclone`: recursive-mutual, -optional, -optional-external,
+    // -self-sequence, -typedef-sequence and -union-branch, XCDR2 and XCDR1
+    // little endian (matrix column `cyclone-11.1`). `cyclone-11.0`: none.
+    let least = if dialect == Dialect::Cyclone { 12 } else { 0 };
+    assert!(
+        compared >= least,
+        "{file}: {compared} cells of a recursive case compared"
+    );
+}
+
+/// The little-endian cells of Cyclone DDS 11.1.0 (`expected-bytes.tsv`,
+/// dialect `cyclone`) that no value of the axes reproduces, so that a
+/// type rebuilt from 11.1.0's TypeObject and written under the dialect
+/// `cyclone` writes other octets. The same cells are declared in
+/// `crates/wire-probe/tests/fixtures/expected_bytes_gaps.tsv`. A listed
+/// cell that is written as Cyclone writes it fails the test too.
+///
+/// Empty since projector arc 32 (#12985). The four #12889 named are
+/// written: `annotation-must-understand-unannotated` under XCDR1 since
+/// `PlCdr1HeaderPolicy::AlwaysExtended` pads nothing after a final
+/// parameter, `evolution-union-unselected` and `union-mutable` under
+/// XCDR2 since the dialect takes `MutableUnionFraming::NextIntMembers`,
+/// and `evolution-union-unselected` under XCDR1 since that value closes a
+/// `@mutable` union member's parameter in an `@optional` member's role,
+/// as `dds_stream_write_mutable_uniBO` does at tag 11.1.0.
+const CYCLONE_11_1_UNREPRODUCED: [(&str, &str); 0] = [];
+
+/// The octets of `expected-bytes.tsv` are the matrix's Cyclone columns:
+/// the rows of the dialect `cyclone` are `idlc` and `libddsc` 11.1.0's
+/// (column `cyclone-11.1`), those of `cyclone-11.0` 11.0.1's (column
+/// `cyclone`). Each file is held to the rows of its own dialect.
+fn rebuilt_types_write_cyclones_octets(
+    file: &str,
+    dialect: Dialect,
+    octets: &BTreeMap<(String, Encoding), Vec<u8>>,
+) {
+    let cyclone = cyclone_types(file);
+    let declared: &[(&str, &str)] = if dialect == Dialect::Cyclone {
+        &CYCLONE_11_1_UNREPRODUCED
+    } else {
+        &[]
+    };
+    let mut compared = 0usize;
+    let mut unreproduced: Vec<(String, String)> = Vec::new();
+    let mut moved: Vec<String> = Vec::new();
+    for (case, types) in &cyclone {
+        // A type rebuilt from a component (`TypeRegistry::insert_component`)
+        // is held to Cyclone's octets in
+        // `rebuilt_components_write_cyclones_octets`.
+        if types.is_component() {
+            continue;
+        }
         let topic = types.topic_complete.expect("a topic type");
         let mut registry = TypeRegistry::new();
         for (hash, object) in &types.complete {
@@ -336,9 +1102,16 @@ fn xtypes_7_3_4_3_a_type_rebuilt_from_cyclones_type_object_writes_cyclones_octet
                 &rebuilt.qualified_name(),
                 encoding,
                 Endianness::Little,
-                Dialect::Cyclone,
+                dialect,
             );
-            match encode::<Value>(rebuilt.ast(), &request, &values) {
+            let written = encode::<Value>(rebuilt.ast(), &request, &values);
+            if !matches!(&written, Ok(octets) if octets == expected)
+                && declared.contains(&(case.as_str(), format!("{encoding:?}").as_str()))
+            {
+                unreproduced.push((case.clone(), format!("{encoding:?}")));
+                continue;
+            }
+            match written {
                 Ok(written) if &written == expected => compared += 1,
                 Ok(written) => moved.push(format!(
                     "  {case} {encoding:?}: the rebuilt type wrote {}, Cyclone {}",
@@ -353,10 +1126,42 @@ fn xtypes_7_3_4_3_a_type_rebuilt_from_cyclones_type_object_writes_cyclones_octet
     }
     assert!(
         moved.is_empty(),
-        "{} of Cyclone's cells are not written by the type rebuilt from its TypeObject:\n{}",
+        "{file} under {}: {} of Cyclone's cells are not written by the type rebuilt from its \
+         TypeObject:\n{}",
+        dialect.as_str(),
         moved.len(),
         moved.join("\n")
     );
-    // 630 when this was written: the little-endian cells of the 333 cases.
-    assert!(compared >= 630, "{compared} cells compared");
+    let stale: Vec<String> = declared
+        .iter()
+        .filter(|(case, encoding)| !unreproduced.iter().any(|(c, e)| c == case && e == encoding))
+        .map(|(case, encoding)| format!("  {case} {encoding}"))
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "{file} under {}: declared in CYCLONE_11_1_UNREPRODUCED and written as Cyclone writes \
+         it, or not in the table; remove it:\n{}",
+        dialect.as_str(),
+        stale.join("\n")
+    );
+    // The little-endian `values` cells of `expected-bytes.tsv` (matrix
+    // 5a5aeaaadd1) of the file's dialect whose case the file holds,
+    // measured: `cyclone` 648 over the file's 339 cases, none of them
+    // declared above (4 until projector #12915, 1 until #12985);
+    // `cyclone-11.0` 626, the file (`idlc` 11.1.0
+    // under `-f legacy-union-member-ids`) holding neither
+    // enum-bitbound-8-value nor its twin, which 11.0.1 writes. The table of
+    // the full run of December 2026 adds two `cyclone-11.0` cells the file
+    // holds the case of (key-in-base-struct, xcdr1 and xcdr2, the octets of
+    // the `cyclone` rows; projector arc 32, #13714): 628 expected there, not
+    // measured, and the bound stays the measured one. Neither
+    // file holds evolution-mutable-map (`idlc` wrote no gen.c for it), and
+    // the seven `recursive-*` cases the files hold are left out above;
+    // 11.1.0 writes all eight.
+    let least = if dialect == Dialect::Cyclone {
+        648
+    } else {
+        626
+    };
+    assert!(compared >= least, "{file}: {compared} cells compared");
 }

@@ -343,6 +343,58 @@ pub trait DdsType: Sized {
         None
     }
 
+    /// [`Self::type_identifier`] in the form `form` gives the
+    /// `TypeObject`s (`zerodds_types::from_ast::TypeObjectForm`).
+    ///
+    /// The participant a topic is created on asks for its type's identity
+    /// in its own form (`RuntimeConfig::type_object_form`: the
+    /// `xtypes.*` form settings and `wire.codec_dialect`, under `cyclone`
+    /// the form of Cyclone DDS's `idlc`). A type whose objects are formed
+    /// when the program runs, such as one of `derive(DdsType)` or a
+    /// built-in type of DDS-XTypes 1.3 Annex E, answers it in that form.
+    ///
+    /// Default: [`Self::type_identifier`]. The objects of code
+    /// `zerodds-build` or `zerodds-idlc` generated carry the form of their
+    /// generation (`--dialect`, `Config::dialect`) and keep it.
+    #[must_use]
+    fn type_identifier_in(
+        form: zerodds_types::from_ast::TypeObjectForm,
+    ) -> zerodds_types::TypeIdentifier {
+        let _ = form;
+        Self::type_identifier()
+    }
+
+    /// [`Self::type_object`] in the form `form`; see
+    /// [`Self::type_identifier_in`]. Default: [`Self::type_object`].
+    #[must_use]
+    fn type_object_in(
+        form: zerodds_types::from_ast::TypeObjectForm,
+    ) -> Option<zerodds_types::type_object::TypeObject> {
+        let _ = form;
+        Self::type_object()
+    }
+
+    /// [`Self::type_object_dependencies`] in the form `form`; see
+    /// [`Self::type_identifier_in`]. Default:
+    /// [`Self::type_object_dependencies`].
+    #[must_use]
+    fn type_object_dependencies_in(
+        form: zerodds_types::from_ast::TypeObjectForm,
+    ) -> Vec<zerodds_types::type_object::TypeObject> {
+        let _ = form;
+        Self::type_object_dependencies()
+    }
+
+    /// [`Self::type_component`] in the form `form`; see
+    /// [`Self::type_identifier_in`]. Default: [`Self::type_component`].
+    #[must_use]
+    fn type_component_in(
+        form: zerodds_types::from_ast::TypeObjectForm,
+    ) -> Option<zerodds_types::resolve::TypeComponent> {
+        let _ = form;
+        Self::type_component()
+    }
+
     /// Serializes `self` into the XCDR2 payload sent as the
     /// `serialized_payload` of a DATA submessage. Default endianness:
     /// little-endian (RTPS 2.5 §10.5: the writer's encapsulation header

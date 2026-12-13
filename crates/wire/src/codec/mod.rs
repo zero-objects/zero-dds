@@ -88,7 +88,7 @@ pub use desc::{
 };
 pub use key::key_holder_from_body;
 pub use members::{
-    IdlType, With, default_repr, deserialize_repr, repr_field_value, serialize_repr,
+    IdlType, With, default_repr, deserialize_repr, octet_desc, repr_field_value, serialize_repr,
     with_field_value,
 };
 pub use plan::{

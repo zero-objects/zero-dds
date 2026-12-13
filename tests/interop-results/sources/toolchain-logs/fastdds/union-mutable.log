@@ -1,1 +1,2 @@
 driver.cpp:151:35: error: 'ChoicePubSubType' is not a member of 'zd_c1'
+driver.cpp:681:37: error: 'ChoicePubSubType' is not a member of 'zd_c48'

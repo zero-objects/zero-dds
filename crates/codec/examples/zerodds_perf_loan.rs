@@ -38,6 +38,8 @@ const PERF_TOPIC: &str = "PerfTest";
 
 /// OMG `shape.idl`'s `ShapeType` with the fields that have a length
 /// borrowed: the type `zerodds_dcps::interop::ShapeType` is on the wire.
+/// `shape.idl` declares the payload `sequence<uint8>`, which a `&[u8]` is
+/// (GitHub #88; before projector #14231 it was `sequence<octet>`).
 #[derive(DdsType, Debug, Clone, PartialEq)]
 #[dds(name = "ShapeType", extensibility = "appendable")]
 struct ShapeView<'a> {

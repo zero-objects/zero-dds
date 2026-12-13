@@ -420,11 +420,32 @@ fn qos_duration(ns: u64) -> zerodds_qos::Duration {
     zerodds_qos::Duration::from_sec_nanosec(secs as i32, (ns % 1_000_000_000) as u32)
 }
 
+/// The HISTORY a DataWriter or DataReader of the DCPS entry points
+/// announces as `PID_HISTORY` (GitHub #87): its QoS's, with a KEEP_LAST
+/// depth below 1 as 1. These entry points keep such an endpoint at depth 1
+/// (`set_user_writer_history_depth`, the reader's cache) rather than refuse
+/// it, and Cyclone DDS refuses a whole announcement whose KEEP_LAST depth is
+/// below 1 (11.1.0 `validate_history_qospolicy`).
+pub(crate) fn announced_history(
+    history: zerodds_qos::HistoryQosPolicy,
+) -> zerodds_qos::HistoryQosPolicy {
+    match history.kind {
+        zerodds_qos::HistoryKind::KeepLast => zerodds_qos::HistoryQosPolicy {
+            kind: zerodds_qos::HistoryKind::KeepLast,
+            depth: history.depth.max(1),
+        },
+        zerodds_qos::HistoryKind::KeepAll => history,
+    }
+}
+
 /// The checked parts of a [`ZeroDdsEndpointQos`].
 struct EndpointQos {
     reliable: bool,
     durability: DurabilityKind,
     keep_last: Option<usize>,
+    /// HISTORY as the endpoint announces it (`PID_HISTORY`, GitHub #87):
+    /// the kind and the depth the caller gave.
+    history: zerodds_qos::HistoryQosPolicy,
     deadline: DeadlineQosPolicy,
     lifespan: LifespanQosPolicy,
     liveliness: LivelinessQosPolicy,
@@ -491,9 +512,18 @@ fn endpoint_qos(q: &ZeroDdsEndpointQos) -> Result<EndpointQos, String> {
     } else {
         qos_duration(q.max_blocking_time_ns)
     };
+    let history = zerodds_qos::HistoryQosPolicy {
+        kind: if keep_all {
+            zerodds_qos::HistoryKind::KeepAll
+        } else {
+            zerodds_qos::HistoryKind::KeepLast
+        },
+        depth: i32::try_from(q.history_depth).unwrap_or(i32::MAX),
+    };
     Ok(EndpointQos {
         resource_limits,
         max_blocking_time,
+        history,
         reliable: flag(q.reliable, "reliable")?,
         durability: if flag(q.transient_local, "transient_local")? {
             DurabilityKind::TransientLocal
@@ -541,6 +571,7 @@ pub fn user_writer_config(
         latency_budget: Default::default(),
         destination_order: Default::default(),
         lifespan: q.lifespan,
+        history: q.history,
         liveliness: q.liveliness,
         ownership: OwnershipKind::Shared,
         ownership_strength: 0,
@@ -597,6 +628,7 @@ pub fn user_reader_config(
         reliable: q.reliable,
         durability: q.durability,
         deadline: q.deadline,
+        history: q.history,
         liveliness: q.liveliness,
         resource_limits: q.resource_limits,
         user_data,
@@ -1803,6 +1835,7 @@ pub unsafe extern "C" fn zerodds_writer_create(
         latency_budget: Default::default(),
         destination_order: Default::default(),
         lifespan: LifespanQosPolicy::default(),
+        history: zerodds_qos::HistoryQosPolicy::default(),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
             ..Default::default()
@@ -1879,6 +1912,7 @@ pub unsafe extern "C" fn zerodds_writer_create_kind(
         latency_budget: Default::default(),
         destination_order: Default::default(),
         lifespan: LifespanQosPolicy::default(),
+        history: zerodds_qos::HistoryQosPolicy::default(),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
             ..Default::default()
@@ -2066,6 +2100,7 @@ pub unsafe extern "C" fn zerodds_writer_create_typed(
         latency_budget: Default::default(),
         destination_order: Default::default(),
         lifespan: LifespanQosPolicy::default(),
+        history: zerodds_qos::HistoryQosPolicy::default(),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
             ..Default::default()

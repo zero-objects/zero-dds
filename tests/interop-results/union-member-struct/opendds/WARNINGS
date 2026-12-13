@@ -5,3 +5,6 @@
 # program	warning
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: appendable
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: final
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 12: error in lookup of symbol: final
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: appendable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 367: error in lookup of symbol: appendable

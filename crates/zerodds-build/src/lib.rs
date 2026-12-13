@@ -1133,11 +1133,22 @@ impl Config {
         // Rust type whose `WireRepr::Idl` is another type fails the build
         // here, at a line that names both.
         code.push_str(&rust_types.assertions);
-        // The objects in the dialect's form: a Cyclone DDS peer numbers a
-        // union's branches from 0 and matches no union of ours otherwise
-        // (`Dialect::union_branches_from_zero`).
-        let object_form = zerodds_types::from_ast::TypeObjectForm::default()
-            .with_union_branches_from_zero(self.dialect.union_branches_from_zero());
+        // The objects in the dialect's form: a Cyclone DDS 11.0.x or OpenDDS
+        // 3.34.0 peer numbers a union's branches from 0 and matches no union
+        // of ours otherwise (`Dialect::union_branches_from_zero`,
+        // `Dialect::mutable_union_branches_from_zero`), and a Cyclone DDS
+        // 11.1.0 peer takes a component's hash without the `DHEADER` and
+        // refuses a component whose hash is not its own
+        // (`Dialect::component_hash_without_dheader`). Under `cyclone` and
+        // `cyclone-11.0` the rest is Cyclone's `idlc` too: the MINIMAL type
+        // flags kept, `hash_id` as the argument is written, a key member
+        // without `IS_MUST_UNDERSTAND` (`Dialect::minimal_type_flags_kept`,
+        // `Dialect::hash_id_as_written`, `Dialect::key_must_understand_declared`).
+        // The TypeInformation of a recursive type and the MINIMAL objects
+        // the runtime projects are the runtime's, which follow
+        // `wire.codec_dialect` (`RuntimeConfig::component_dependents_as_members`,
+        // `RuntimeConfig::minimal_type_flags_kept`).
+        let object_form = type_object_form(self.dialect);
         if self.typeobject {
             code.push_str(&type_objects_module(ast, stem, object_form));
         }
@@ -1160,6 +1171,26 @@ impl Config {
         }
         Ok(code)
     }
+}
+
+/// The form of every `TypeObject` generated under `dialect`: each answer
+/// the dialect gives for one (`Dialect::union_branches_from_zero` to
+/// `Dialect::key_must_understand_declared`), as `zerodds-idlc generate
+/// --dialect` forms them.
+fn type_object_form(dialect: Dialect) -> zerodds_types::from_ast::TypeObjectForm {
+    use zerodds_types::from_ast::{HashIdForm, TypeObjectForm};
+    TypeObjectForm::default()
+        .with_union_branches_from_zero(dialect.union_branches_from_zero())
+        .with_mutable_union_branches_from_zero(dialect.mutable_union_branches_from_zero())
+        .with_minimal_type_flags_kept(dialect.minimal_type_flags_kept())
+        .with_hash_id(if dialect.hash_id_as_written() {
+            HashIdForm::Argument
+        } else {
+            HashIdForm::HashedName
+        })
+        .with_key_must_understand_declared(dialect.key_must_understand_declared())
+        .with_component_hash_without_dheader(dialect.component_hash_without_dheader())
+        .with_component_dependents_as_members(dialect.component_dependents_as_members())
 }
 
 /// The type-identifier module: one `zerodds_types::TypeIdentifier`
@@ -1525,6 +1556,84 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("scratch dir");
         dir
+    }
+
+    /// `Config::dialect(Dialect::Cyclone)` generates Cyclone DDS's
+    /// `TypeObject`s: every form the dialect answers is applied, and the
+    /// default dialect forms the specification's.
+    #[test]
+    fn xtypes_annex_b_the_cyclone_dialect_generates_cyclones_type_object_form() {
+        use zerodds_types::from_ast::{HashIdForm, TypeObjectForm};
+        assert_eq!(
+            type_object_form(Dialect::default()),
+            TypeObjectForm::default()
+        );
+        for dialect in [Dialect::Cyclone, Dialect::Cyclone11_0] {
+            let form = type_object_form(dialect);
+            assert!(form.minimal_type_flags_kept, "{dialect:?}");
+            assert_eq!(form.hash_id, HashIdForm::Argument, "{dialect:?}");
+            assert!(form.key_must_understand_declared, "{dialect:?}");
+            assert!(form.component_hash_without_dheader, "{dialect:?}");
+            assert!(form.component_dependents_as_members, "{dialect:?}");
+            assert!(!form.minimal_member_trailing_octet, "{dialect:?}");
+        }
+        assert!(type_object_form(Dialect::Cyclone11_0).union_branches_from_zero);
+        assert!(!type_object_form(Dialect::Cyclone).union_branches_from_zero);
+    }
+
+    /// A keyed type generated under `cyclone` writes its key member as
+    /// Cyclone's `idlc` does, `0x21`, in the generated COMPLETE object.
+    #[test]
+    fn the_cyclone_dialect_writes_a_key_member_without_must_understand() {
+        let dir = scratch("cyclone-key");
+        let idl = dir.join("Keyed.idl");
+        std::fs::write(
+            &idl,
+            "@final @nested struct Inner { long v; };\n\
+             @topic @final struct Keyed { @key string id; Inner a; };",
+        )
+        .expect("write idl");
+        let form = type_object_form(Dialect::Cyclone);
+        let source = std::fs::read_to_string(&idl).expect("read idl");
+        let parsed = zerodds_idl_parse::parse(&source);
+        assert!(!parsed.has_errors());
+        let mut ast = zerodds_idl_lower::lower(&parsed.syntax(), "Keyed.idl").ast;
+        assert!(ast.resolve_all_by_name().expect("resolve").is_clean());
+        let id = ast
+            .find_by_scoped_name(&zerodds_ast_core::ScopedName::absolute(vec![
+                "Keyed".to_string(),
+            ]))
+            .ok()
+            .and_then(zerodds_ast::AnyId::as_type)
+            .expect("Keyed");
+        let object =
+            zerodds_types::from_ast::complete_type_object_in(&ast, id, form).expect("complete");
+        let zerodds_types::type_object::CompleteTypeObject::Struct(object) = object else {
+            panic!("a structure");
+        };
+        assert_eq!(object.member_seq[0].common.member_flags.0, 0x21);
+        let minimal =
+            zerodds_types::from_ast::minimal_type_object_in(&ast, id, form).expect("minimal");
+        let zerodds_types::type_object::MinimalTypeObject::Struct(minimal) = minimal else {
+            panic!("a structure");
+        };
+        assert_eq!(minimal.member_seq[0].common.member_flags.0, 0x21);
+        // The `@nested` member type keeps `IS_NESTED` (0x08) in its own
+        // MINIMAL object.
+        let inner = ast
+            .find_by_scoped_name(&zerodds_ast_core::ScopedName::absolute(vec![
+                "Inner".to_string(),
+            ]))
+            .ok()
+            .and_then(zerodds_ast::AnyId::as_type)
+            .expect("Inner");
+        let zerodds_types::type_object::MinimalTypeObject::Struct(inner) =
+            zerodds_types::from_ast::minimal_type_object_in(&ast, inner, form).expect("minimal")
+        else {
+            panic!("a structure");
+        };
+        assert_eq!(inner.struct_flags.0 & 0x0008, 0x0008);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -193,7 +193,12 @@ fn put_value(w: &mut Writer, value: &AnnotationMemberValue) {
         }
         V::Float128(v) => {
             w.write_i16(kind::FLOAT_128_TYPE);
-            w.write_f128(Float128::from_be_bytes(*v));
+            // Binary128 whatever `wire.long_double_format` says, as in
+            // the TypeObject of XTypes 1.3.
+            w.write_f128_as(
+                Float128::from_be_bytes(*v),
+                zerodds_wire::LongDoubleFormat::Binary128,
+            );
         }
         V::Char8(v) => {
             w.write_i16(kind::CHAR_8_TYPE);
@@ -585,7 +590,10 @@ fn get_value(r: &mut Reader<'_>) -> R<AnnotationMemberValue> {
         kind::UINT_64_TYPE => V::UInt64(r.read_u64()?),
         kind::FLOAT_32_TYPE => V::Float32Bits(r.read_u32()?),
         kind::FLOAT_64_TYPE => V::Float64Bits(r.read_u64()?),
-        kind::FLOAT_128_TYPE => V::Float128(r.read_f128()?.to_be_bytes()),
+        kind::FLOAT_128_TYPE => V::Float128(
+            r.read_f128_as(zerodds_wire::LongDoubleFormat::Binary128)?
+                .to_be_bytes(),
+        ),
         kind::CHAR_8_TYPE => V::Char8(r.read_u8()?),
         kind::CHAR_32_TYPE => V::Char32(r.read_u32()?),
         kind::ENUMERATION_TYPE => V::Enumeration(r.read_i32()?),

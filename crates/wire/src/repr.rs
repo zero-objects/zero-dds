@@ -151,13 +151,13 @@ mod sealed {
 /// The Rust type of an IDL primitive, as [`WireRepr::Idl`] names it.
 ///
 /// Sealed: what the wire carries for each is fixed by XTypes 1.3 §7.4.
-/// `bool` is `boolean`, `u8` `octet` and `uint8`, `i8` `int8`, `i16`
+/// `bool` is `boolean`, `u8` `uint8` and `octet`, `i8` `int8`, `i16`
 /// `short`, `u16` `unsigned short`, `i32` `long`, `u32` `unsigned long`,
 /// `i64` `long long`, `u64` `unsigned long long`, `f32` `float`, `f64`
 /// `double`, `char` `char`.
 pub trait IdlPrimitive: sealed::Sealed + Copy {
     /// The IDL primitive, as the codec's descriptions name it (`u8` is
-    /// `octet`).
+    /// `uint8`).
     const PRIMITIVE: crate::codec::Primitive;
 
     /// The IDL default, XTypes 1.3 Table 9: zero, `false`, NUL.
@@ -226,10 +226,14 @@ primitives! {
 }
 
 impl sealed::Sealed for u8 {}
-/// `octet` and `uint8` both: the two IDL types share one Rust type, and a
-/// description names `octet`.
+/// `uint8` and `octet` both: the two IDL types share one Rust type, and a
+/// description names `uint8` (GitHub #88). DDS-XTypes 1.3 keeps the two
+/// apart (`TK_UINT8`, `TK_BYTE`); a member that is IDL `octet` says so,
+/// `#[dds(idl = "octet")]` on a field or a union branch
+/// ([`crate::codec::MemberDesc::octet`]), or `#[wire(idl = "octet")]` on a
+/// `WireRepr` type ([`crate::codec::octet_desc`]).
 impl IdlPrimitive for u8 {
-    const PRIMITIVE: crate::codec::Primitive = crate::codec::Primitive::Octet;
+    const PRIMITIVE: crate::codec::Primitive = crate::codec::Primitive::UInt8;
     const ZERO: Self = 0;
     fn stands_for(kind: crate::codec::Primitive) -> bool {
         matches!(

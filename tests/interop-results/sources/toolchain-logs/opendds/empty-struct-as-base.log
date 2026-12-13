@@ -1,1 +1,2 @@
 Error - /opt/opendds/bin/tao_idl: gen.idl:164: Illegal syntax following struct '{' opener
+Error - /opt/opendds/bin/tao_idl: gen.idl:328: Illegal syntax following struct '{' opener

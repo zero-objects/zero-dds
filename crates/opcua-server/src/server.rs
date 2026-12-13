@@ -46,7 +46,7 @@ use crate::status;
 use alloc::boxed::Box;
 #[cfg(feature = "crypto")]
 use zerodds_opcua_uacp::crypto::{
-    AsymmetricContext, CryptoRngCore, RsaPrivateKey, RsaPublicKey, SecuredMode, SecurityPolicy,
+    AsymmetricContext, CryptoRng, RsaPrivateKey, RsaPublicKey, SecuredMode, SecurityPolicy,
     build_asymmetric_chunk, derive_keys, open_asymmetric_chunk,
 };
 #[cfg(feature = "crypto")]
@@ -70,8 +70,11 @@ pub struct ServerSecurity {
     pub client_certificate: Vec<u8>,
     /// The trusted client's RSA public key (verifies the client's OPN).
     pub client_public_key: RsaPublicKey,
-    /// A cryptographically secure RNG (OS RNG under `std`).
-    pub rng: Box<dyn CryptoRngCore + Send>,
+    /// A cryptographically secure RNG (under `std` the OS RNG, e.g.
+    /// `rand_core::UnwrapErr(getrandom::SysRng)`). It draws the OAEP seeds
+    /// and PSS salts and blinds every operation with the private key — the
+    /// decryption of each client OPN included.
+    pub rng: Box<dyn CryptoRng + Send>,
 }
 
 /// StatusCode `Good`.
@@ -543,11 +546,16 @@ impl Server {
         let policy = sec.policy;
         let mode = sec.mode;
 
-        // 1. Open the client's asymmetric OPN (decrypt with our key, verify with
-        //    the trusted client public key).
-        let opened =
-            open_asymmetric_chunk(policy, &sec.private_key, &sec.client_public_key, incoming)
-                .map_err(|_| ServerError::Protocol("secured OPN open/verify failed"))?;
+        // 1. Open the client's asymmetric OPN (decrypt with our key, blinded
+        //    with our RNG; verify with the trusted client public key).
+        let opened = open_asymmetric_chunk(
+            sec.rng.as_mut(),
+            policy,
+            &sec.private_key,
+            &sec.client_public_key,
+            incoming,
+        )
+        .map_err(|_| ServerError::Protocol("secured OPN open/verify failed"))?;
         let mut br = UaReader::new(&opened.body);
         let _type_id = NodeId::decode(&mut br)?;
         let req = OpenSecureChannelRequest::decode_body(&mut br)?;
@@ -619,11 +627,8 @@ impl Server {
             receiver_certificate: &sec.client_certificate,
             receiver_public_key: &sec.client_public_key,
         };
-        // `&mut dyn` is Sized and implements CryptoRngCore, satisfying the
-        // generic `R: CryptoRngCore` bound of the (Sized) chunk builder.
-        let mut rng_ref: &mut dyn CryptoRngCore = sec.rng.as_mut();
         let out = build_asymmetric_chunk(
-            &mut rng_ref,
+            sec.rng.as_mut(),
             &ctx,
             channel_id,
             seq,

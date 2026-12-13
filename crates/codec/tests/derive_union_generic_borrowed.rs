@@ -96,12 +96,12 @@ fn idl_4_2_7_4_1_4_4_4_a_data_carrying_enum_exports_its_union() {
     assert_eq!(
         Reading::idl().expect("the IDL"),
         "module u { @final union Reading switch (short) { case 1: double celsius; case 2: case 3: \
-         double kelvin; default: sequence<octet> raw; }; };\n"
+         double kelvin; default: sequence<uint8> raw; }; };\n"
     );
     assert_eq!(
         Toggle::idl().expect("the IDL"),
         "module u { enum Mode { OFF, @value(7) ON }; };\n\
-         module u { @appendable union Toggle switch (::u::Mode) { case ::u::ON: octet level; }; };\n"
+         module u { @appendable union Toggle switch (::u::Mode) { case ::u::ON: uint8 level; }; };\n"
     );
     assert_eq!(
         Counted::idl().expect("the IDL"),
@@ -181,6 +181,15 @@ fn issue_33_each_instantiation_of_a_generic_type_has_its_own_name() {
     assert_eq!(
         <Window<i16, 4> as zerodds_dcps::DdsType>::type_name(),
         "u::Window_short_4"
+    );
+    // GitHub #88: a `u8` is `uint8`, as argument too.
+    assert_eq!(
+        <Pair<u8> as zerodds_dcps::DdsType>::type_name(),
+        "Pair_uint8"
+    );
+    assert_eq!(
+        <Window<u8, 2> as zerodds_dcps::DdsType>::type_name(),
+        "u::Window_uint8_2"
     );
     assert_eq!(
         Pair::<Vec<Point>>::idl().expect("the IDL"),

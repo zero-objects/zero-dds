@@ -1,1 +1,2 @@
 gen.hpp:871:26: error: invalid use of 'class zd_c2::package::Sample::m_lambda'
+gen.hpp:10770:26: error: invalid use of 'class zd_c44::package::Sample::m_lambda'

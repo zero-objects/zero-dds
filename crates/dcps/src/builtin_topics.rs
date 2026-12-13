@@ -1306,6 +1306,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy { period: ms(1_250) },
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy { duration: ms(5) },
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy { duration: ms(500) },
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec!["P".to_string()],
@@ -1368,6 +1369,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec![],
@@ -1413,6 +1415,7 @@ mod tests {
             time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec![],
             user_data: alloc::vec![],
@@ -1505,6 +1508,7 @@ mod tests {
             },
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec!["A".to_string()],
             user_data: alloc::vec![4],
@@ -1622,6 +1626,7 @@ mod tests {
             destination_order: zerodds_qos::DestinationOrderQosPolicy {
                 kind: zerodds_qos::DestinationOrderKind::BySourceTimestamp,
             },
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy {
                 access_scope: zerodds_qos::PresentationAccessScope::Group,
@@ -1685,6 +1690,7 @@ mod tests {
             destination_order: zerodds_qos::DestinationOrderQosPolicy {
                 kind: zerodds_qos::DestinationOrderKind::BySourceTimestamp,
             },
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy {
                 access_scope: zerodds_qos::PresentationAccessScope::Group,
                 coherent_access: true,
@@ -1788,6 +1794,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec![],
@@ -2004,6 +2011,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy { period: ms(1_250) },
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy { duration: ms(5) },
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy { duration: ms(500) },
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec!["P".to_string()],

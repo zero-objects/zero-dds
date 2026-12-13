@@ -870,6 +870,43 @@ fn xtypes_7_2_2_4_4_4_7_an_optional_member_of_a_mutable_type_omits_the_whole_par
     );
 }
 
+/// A `@mutable` union's parameters are written and read in the role the
+/// plan gives them: an `@optional` member's under Cyclone DDS 11.1.0's
+/// framing (`MutableUnionFraming::NextIntMembers`), a structure's
+/// member's under the clause's (projector #12985).
+#[test]
+fn xtypes_7_4_1_2_a_mutable_union_takes_its_parameter_role_from_the_plan() {
+    let idl = "@mutable union U switch (short) { case 1: short a; default: long b; };";
+    let plan =
+        |dialect| LayoutKey::data(Encoding::PlainCdr1, Endianness::Little).with_dialect(dialect);
+    let cyclone = codec(idl, "U", plan(Dialect::Cyclone));
+    assert!(!cyclone.contains("ParameterRole::Member"), "{cyclone}");
+    assert!(
+        cyclone
+            .matches("r.read_pid_as(ParameterRole::Optional)?")
+            .count()
+            >= 2,
+        "{cyclone}"
+    );
+    assert!(
+        cyclone.contains("w.write_pid_extended(0, ParameterRole::Optional, true)?"),
+        "{cyclone}"
+    );
+    for dialect in [Dialect::Specification, Dialect::Cyclone11_0] {
+        let generated = codec(idl, "U", plan(dialect));
+        assert!(
+            !generated.contains("ParameterRole::Optional"),
+            "{}: {generated}",
+            dialect.as_str()
+        );
+        assert!(
+            generated.contains("ParameterRole::Member"),
+            "{}: {generated}",
+            dialect.as_str()
+        );
+    }
+}
+
 /// An enumeration member writes through the enumeration's own codec.
 ///
 /// This test used to require `w.write_u16(self.state);`, and that line

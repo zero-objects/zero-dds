@@ -167,6 +167,8 @@ wire:
   data_representation_offer: [XCDR1]  # ZERODDS_DATA_REPR_OFFER; first = encoding
   data_representation_match: strict  # ZERODDS_DATA_REPR_MATCH; strict | tolerant
   big_endian: false                  # ZERODDS_WIRE_BIG_ENDIAN
+  long_double_format: binary128      # ZERODDS_LONG_DOUBLE_FORMAT; binary128 | x87 (OpenDDS <= 3.34,
+                                     # Fast CDR on x86-64); process-wide
   accept_empty_acknack_base_zero: false  # ZERODDS_WIRE_ACCEPT_EMPTY_ACKNACK_BASE_ZERO; true: accept the empty
                                      # readerSNState 0/0 of OpenDDS and RTI (spec: invalid);
                                      # one runtime turning it on turns it on for every
@@ -186,8 +188,22 @@ time:
 xtypes:
   key_member_bounds: enforced        # ZERODDS_KEY_MEMBER_BOUNDS; enforced | ignored
   strong_assignability: equivalence  # ZERODDS_STRONG_ASSIGNABILITY; equivalence | names_ignored
-  key_must_understand: flagged       # ZERODDS_KEY_MUST_UNDERSTAND; flagged | implied
-  type_consistency_absent: disallow  # ZERODDS_TYPE_CONSISTENCY_ABSENT; disallow | allow
+  # Unset, implied when wire.codec_dialect is cyclone, cyclone-11.0, fastdds or
+  # opendds or wire.rtps_dialect is cyclone, fastdds or opendds, flagged
+  # otherwise; set, it wins over the dialects.
+  # key_must_understand: flagged     # ZERODDS_KEY_MUST_UNDERSTAND; flagged | implied
+  # The forms of the TypeObjects; unset, each follows wire.codec_dialect
+  # (cyclone, cyclone-11.0: the second value, Cyclone DDS's idlc).
+  # minimal_type_flags: masked       # ZERODDS_MINIMAL_TYPE_FLAGS; masked | kept
+  # hash_id: name                    # ZERODDS_HASH_ID; name | argument | omitted
+  # key_must_understand_written: always  # ZERODDS_KEY_MUST_UNDERSTAND_WRITTEN; always | declared
+  # component_hash: dheader          # ZERODDS_COMPONENT_HASH; dheader | no-dheader
+  # component_dependents: component  # ZERODDS_COMPONENT_DEPENDENTS; component | members
+  type_consistency_absent: vendor    # ZERODDS_TYPE_CONSISTENCY_ABSENT; vendor | disallow | allow
+                                     # (vendor: allow for OpenDDS and Cyclone DDS without
+                                     # flag 0x40 in PID 0x8007, disallow for every other)
+  type_consistency_kind_encoding: specification  # ZERODDS_TYPE_CONSISTENCY_KIND_ENCODING;
+                                     # specification | opendds-legacy (kind + 1, OpenDDS <= 3.34)
   annotation_parameter_order: member-index  # ZERODDS_ANNOTATION_PARAMETER_ORDER; member-index | name
   beta: false                        # ZERODDS_XTYPES_BETA; true: XTypes 1.4 Beta 1, a writer offers XCDR2 by default
 

@@ -16,6 +16,9 @@
 // quietly checks nothing is worse than one that says it did not run.
 #![allow(clippy::expect_used, clippy::panic, clippy::print_stderr)]
 
+#[path = "support/lua.rs"]
+mod lua_tool;
+
 use zerodds_ast::Ast;
 use zerodds_lang_rules::emit::lua::Lua;
 use zerodds_lang_rules::{ModelGraph, apply};
@@ -96,7 +99,13 @@ fn decoder(idl: &str, type_name: &str) -> String {
 /// `function ZD.name()` statement is syntax whatever `ZD` holds.
 fn compiles(text: &str) {
     let program = format!("local ZD = {{}}\nlocal M = {{}}\nlocal zdw = {{}}\n{text}");
-    let Ok(output) = std::process::Command::new("lua")
+    let Some(lua) = lua_tool::lua() else {
+        eprintln!(
+            "no Lua 5.3 or later on the path: the syntax of the generated chunk was not checked"
+        );
+        return;
+    };
+    let Ok(output) = std::process::Command::new(lua)
         .arg("-e")
         .arg("local source = io.read('a'); assert(load(source, '=generated'))")
         .stdin(std::process::Stdio::piped())
@@ -111,7 +120,9 @@ fn compiles(text: &str) {
             child.wait_with_output()
         })
     else {
-        eprintln!("no lua on the path: the syntax of the generated chunk was not checked");
+        eprintln!(
+            "the Lua interpreter did not start: the syntax of the generated chunk was not checked"
+        );
         return;
     };
     assert!(

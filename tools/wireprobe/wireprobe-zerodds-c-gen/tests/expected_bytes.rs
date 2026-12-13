@@ -105,12 +105,20 @@ fn matches_the_table(configuration: &str, xcdr: &str) {
     );
     let report = verdict.report("C", configuration, &table);
     assert!(report.is_empty(), "{report}");
-    // The cells no reader can return the sample from are Cyclone's
-    // (crates/wire-probe/tests/expected_bytes.rs,
-    // `the_unreadable_cells_are_cyclones_24`).
-    if configuration != "cyclone" {
-        assert_eq!(verdict.nothing_to_read, 0, "cells without a branch to read");
-    }
+    // The cells no reader can return the sample from are Cyclone DDS
+    // 11.0.x's, under `cyclone-11.0`: the 24 of
+    // crates/wire-probe/tests/expected_bytes.rs,
+    // `the_unreadable_cells_are_cyclones_24`, twelve in each encoding.
+    // `cyclone` is 11.1.0, which writes the branch.
+    let unreadable = if configuration == "cyclone-11.0" {
+        12
+    } else {
+        0
+    };
+    assert_eq!(
+        verdict.nothing_to_read, unreadable,
+        "cells without a branch to read"
+    );
 }
 
 mod specification {
@@ -134,6 +142,22 @@ mod cyclone {
     #[test]
     fn xcdr2() {
         super::matches_the_table("cyclone", "xcdr2");
+    }
+}
+
+/// Cyclone DDS 11.0.1's rows: the table's `cyclone-11.0`
+/// (`tools/expected-bytes/generate.py` reads them from the matrix column
+/// `cyclone`), the one configuration with the rule
+/// `negative-unmatched-below-32` (projector #12916).
+mod cyclone_11_0 {
+    #[test]
+    fn xcdr1() {
+        super::matches_the_table("cyclone-11.0", "xcdr1");
+    }
+
+    #[test]
+    fn xcdr2() {
+        super::matches_the_table("cyclone-11.0", "xcdr2");
     }
 }
 

@@ -221,7 +221,7 @@ all.
 | `--strip-enum-prefix` | `generate --lang rust` only: cut each enumeration's name off its enumerators' Rust names (`MY_ENUM_A` of `MyEnum` is `A`) where a valid identifier is left; two that come out as one name stop the generation. Default: the IDL names |
 | `--rust-naming idl\|rust` | `generate --lang rust` only: the naming scheme — `idl` (default; the IDL names) or `rust` (RFC 430: `UpperCamelCase` types, traits and variants, `snake_case` fields, modules, methods and parameters, `SCREAMING_SNAKE_CASE` constants). `@rust_mapping(apply_naming_convention = RUST_NAMING_CONVENTION \| IDL_NAMING_CONVENTION)` sets it for a module or a declaration. Two declarations that come out as one name stop the generation |
 | `--xcdr-endianness BE\|LE` | DDS-TS spelling of `--endian` |
-| `--dialect NAME` | `generate` only: reproduce one peer's answers to every wire axis at once, before any axis flag below overrides one of them. Default `specification`, which is what `generate` always emitted; `docs/wire-axis-flags.md` has the other ten and what each answers. `cyclone` and `ros-cyclone` also number a union's branches without `@id` from 0 in the generated TypeObjects, as Cyclone's `idlc` does |
+| `--dialect NAME` | `generate` only: reproduce one peer's answers to every wire axis at once, before any axis flag below overrides one of them. Default `specification`, which is what `generate` always emitted; `docs/wire-axis-flags.md` has the others and what each answers. The dialect also decides how the generated TypeObjects number a union's branches without `@id`: `cyclone-11.0` (Cyclone DDS 11.0.x; 11.1.0 under `idlc -f legacy-union-member-ids` numbers so too, and writes the octets of `cyclone`) and `ros-cyclone` from 0 for a `@final` or `@appendable` union, `opendds` (OpenDDS 3.34.0) from 0 for every union, every other dialect, `cyclone` (Cyclone DDS 11.1.0) among them, from 1 as XTypes 1.3 §7.3.1.2.1.1 does |
 | `--<axis> VALUE` | `generate` only: override one answer of the dialect. One flag per axis in `docs/wire-axis-flags.md`'s table — `--length-codes`, `--pid-flags`, `--wstring-length`, and the rest — each taking one of the values that axis's column lists. Applied after `--dialect`, in the order given |
 | `--stamp`/`--depfile`/`--output-manifest FILE` | `generate`/`dlrl` only: written last and only on success (`--stamp`), a Make-format dependency file naming every IDL file read (`--depfile`), JSON of the files read/written (`--output-manifest`) |
 | `-h`, `--help` | command reference |
@@ -260,7 +260,7 @@ on every run to lex back to the identical stream and to be idempotent.
 
 ## What `lint` reports
 
-Six rules, and each is about a choice the specification permits:
+Seven rules. Six are about a choice the specification permits:
 
 - a `@mutable` aggregate above sixteen members, because each of them
   carries an EMHEADER on the wire (XTypes 1.3 §7.4.3.4.2) — at least
@@ -278,6 +278,15 @@ Six rules, and each is about a choice the specification permits:
   string exemption ends, because the key is serialized for every
   keyhash;
 - a `typedef` nothing in the unit references.
+
+The seventh is a shape the front end accepts for interoperability: an
+enumerator outside the integer its enumeration's `@bit_bound` serializes
+it as (XTypes 1.3 §7.4.1.1.3.1, Table 32: 1–8 an Int8, 9–16 an Int16).
+`@value(200)` under `@bit_bound(8)` goes out as its low eight bits, `c8`,
+which a reader of the Int8 holds as `-56`. Cyclone DDS 11.0.1 wrote
+exactly that and the readers here match it on the bit pattern; Cyclone
+DDS 11.1.0 refuses the type. It is a lint rule and not an error because
+the interop corpus keeps the case for the peers that wrote it.
 
 Deliberately absent: two members that resolve to one id, and a member
 that is both `@key` and `@optional`. `check` already reports both as

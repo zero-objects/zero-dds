@@ -1,9 +1,13 @@
 # The (encoding, byte order) slots of enum-bitbound-8-value that cyclone produced no
-# bytes for, and why. The rest are the .bin files beside this one.
+# bytes for, and why. There are no bytes from this system for this case at all.
 # encoding	endian	status	detail
-pl-cdr1	le	version-alias	plain-cdr1
-pl-cdr1	be	version-alias	plain-cdr1
-delimited-cdr	le	version-alias	plain-cdr2
-delimited-cdr	be	version-alias	plain-cdr2
-pl-cdr2	le	version-alias	plain-cdr2
-pl-cdr2	be	version-alias	plain-cdr2
+plain-cdr1	le	refused	Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
+plain-cdr1	be	refused	Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
+pl-cdr1	le	refused	Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
+pl-cdr1	be	refused	Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
+plain-cdr2	le	refused	Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
+plain-cdr2	be	refused	Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
+delimited-cdr	le	refused	Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
+delimited-cdr	be	refused	Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
+pl-cdr2	le	refused	Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
+pl-cdr2	be	refused	Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)

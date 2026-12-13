@@ -2236,6 +2236,7 @@ mod tests {
         DiscoveredParticipant {
             sender_prefix: remote_prefix(),
             sender_vendor: VendorId::ZERODDS,
+            vendor_flags: Default::default(),
             data: ParticipantBuiltinTopicData {
                 guid: Guid::new(remote_prefix(), EntityId::PARTICIPANT),
                 protocol_version: ProtocolVersion::V2_5,

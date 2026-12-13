@@ -962,6 +962,58 @@ fn an_optional_member_outside_a_mutable_type_writes_its_marker() {
     assert!(guard < finish, "{parameter}");
 }
 
+/// A `@mutable` union's parameters are closed and read in the role the
+/// plan gives them: an `@optional` member's under Cyclone DDS 11.1.0's
+/// framing (`MutableUnionFraming::NextIntMembers`), the discriminator
+/// included, and a structure's member's under every other dialect, whose
+/// generated code is what it was (projector #12985).
+#[test]
+fn xtypes_7_4_1_2_a_mutable_union_takes_its_parameter_role_from_the_plan() {
+    let idl = "@mutable union U switch (short) { case 1: short a; default: long b; };";
+    let key = |dialect| {
+        LayoutKey::in_dialect(
+            dialect,
+            Encoding::PlainCdr1,
+            Endianness::Little,
+            Purpose::Data,
+        )
+    };
+    let write = |dialect| {
+        render(c_codec(&model(idl), key(dialect), CCodecOptions::default()).expect("codec"))
+    };
+    let read = |dialect| {
+        render(c_decoder(&model(idl), key(dialect), CCodecOptions::default()).expect("decoder"))
+    };
+    let cyclone = write(Dialect::Cyclone);
+    assert!(!cyclone.contains("ZDW_PARAM_MEMBER"), "{cyclone}");
+    // The discriminator and both branches.
+    assert!(
+        cyclone.matches("ZDW_PARAM_OPTIONAL").count() >= 3,
+        "{cyclone}"
+    );
+    let cyclone = read(Dialect::Cyclone);
+    assert!(
+        cyclone
+            .matches("zdw_read_pid_as(r, ZDW_PARAM_OPTIONAL)")
+            .count()
+            >= 3,
+        "{cyclone}"
+    );
+    for dialect in [
+        Dialect::Specification,
+        Dialect::Cyclone11_0,
+        Dialect::Rti,
+        Dialect::FastDds,
+        Dialect::OpenDds,
+    ] {
+        let written = write(dialect);
+        assert!(written.contains("ZDW_PARAM_MEMBER"), "{written}");
+        assert!(!written.contains("ZDW_PARAM_OPTIONAL"), "{written}");
+        let decoded = read(dialect);
+        assert!(!decoded.contains("ZDW_PARAM_OPTIONAL"), "{decoded}");
+    }
+}
+
 #[test]
 fn xtypes_7_2_2_4_4_4_7_a_mutable_member_that_did_not_arrive_takes_its_default() {
     // §7.4.1.2.3: "if the receiver's member is not optional, it

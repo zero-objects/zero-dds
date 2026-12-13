@@ -439,9 +439,9 @@ fn the_branchless_exemption_is_not_in_force_under_the_default() {
         NO_BRANCH_ON_THE_WIRE.join(", ")
     );
     assert_eq!(
-        zerodds_ast_layout::Dialect::Cyclone.union_label(),
+        zerodds_ast_layout::Dialect::Cyclone11_0.union_label(),
         zerodds_ast_layout::UnionLabelMatch::NegativeLabelUnmatchedBelow32,
-        "`--dialect cyclone` stopped suppressing the label, which would make the assertion \
+        "`--dialect cyclone-11.0` stopped suppressing the label, which would make the assertion \
          above pass for the wrong reason"
     );
 }

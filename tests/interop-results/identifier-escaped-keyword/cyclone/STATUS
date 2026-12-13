@@ -1,13 +1,13 @@
 # The (encoding, byte order) slots of identifier-escaped-keyword that cyclone produced no
 # bytes for, and why. There are no bytes from this system for this case at all.
 # encoding	endian	status	detail
-plain-cdr1	le	refused	the fill: error: 'zd_c23_Sample' has no member named '_long'
-plain-cdr1	be	refused	the fill: error: 'zd_c23_Sample' has no member named '_long'
-pl-cdr1	le	refused	the fill: error: 'zd_c23_Sample' has no member named '_long'
-pl-cdr1	be	refused	the fill: error: 'zd_c23_Sample' has no member named '_long'
-plain-cdr2	le	refused	the fill: error: 'zd_c23_Sample' has no member named '_long'
-plain-cdr2	be	refused	the fill: error: 'zd_c23_Sample' has no member named '_long'
-delimited-cdr	le	refused	the fill: error: 'zd_c23_Sample' has no member named '_long'
-delimited-cdr	be	refused	the fill: error: 'zd_c23_Sample' has no member named '_long'
-pl-cdr2	le	refused	the fill: error: 'zd_c23_Sample' has no member named '_long'
-pl-cdr2	be	refused	the fill: error: 'zd_c23_Sample' has no member named '_long'
+plain-cdr1	le	refused	2941 | DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_SGN, offsetof (zd_c31_Sample, long),
+plain-cdr1	be	refused	2941 | DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_SGN, offsetof (zd_c31_Sample, long),
+pl-cdr1	le	refused	2941 | DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_SGN, offsetof (zd_c31_Sample, long),
+pl-cdr1	be	refused	2941 | DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_SGN, offsetof (zd_c31_Sample, long),
+plain-cdr2	le	refused	2941 | DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_SGN, offsetof (zd_c31_Sample, long),
+plain-cdr2	be	refused	2941 | DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_SGN, offsetof (zd_c31_Sample, long),
+delimited-cdr	le	refused	2941 | DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_SGN, offsetof (zd_c31_Sample, long),
+delimited-cdr	be	refused	2941 | DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_SGN, offsetof (zd_c31_Sample, long),
+pl-cdr2	le	refused	2941 | DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_SGN, offsetof (zd_c31_Sample, long),
+pl-cdr2	be	refused	2941 | DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_SGN, offsetof (zd_c31_Sample, long),

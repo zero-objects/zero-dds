@@ -1,13 +1,9 @@
 # The (encoding, byte order) slots of annotation-must-understand-unannotated that cyclone produced no
-# bytes for, and why. There are no bytes from this system for this case at all.
+# bytes for, and why. The rest are the .bin files beside this one.
 # encoding	endian	status	detail
-plain-cdr1	le	refused	@must_understand can only be set to true on members of a mutable type
-plain-cdr1	be	refused	@must_understand can only be set to true on members of a mutable type
-pl-cdr1	le	refused	@must_understand can only be set to true on members of a mutable type
-pl-cdr1	be	refused	@must_understand can only be set to true on members of a mutable type
-plain-cdr2	le	refused	@must_understand can only be set to true on members of a mutable type
-plain-cdr2	be	refused	@must_understand can only be set to true on members of a mutable type
-delimited-cdr	le	refused	@must_understand can only be set to true on members of a mutable type
-delimited-cdr	be	refused	@must_understand can only be set to true on members of a mutable type
-pl-cdr2	le	refused	@must_understand can only be set to true on members of a mutable type
-pl-cdr2	be	refused	@must_understand can only be set to true on members of a mutable type
+pl-cdr1	le	version-alias	plain-cdr1
+pl-cdr1	be	version-alias	plain-cdr1
+delimited-cdr	le	version-alias	plain-cdr2
+delimited-cdr	be	version-alias	plain-cdr2
+pl-cdr2	le	version-alias	plain-cdr2
+pl-cdr2	be	version-alias	plain-cdr2

@@ -1,1 +1,2 @@
 genC.cpp: In function 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c12::robotics::Telemetry&)':
+genTypeSupportImpl.cpp: In function 'bool OpenDDS::DCPS::vwrite(ValueWriter&, const zd_c24::robotics::Telemetry&)':

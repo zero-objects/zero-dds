@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 ZeroDDS Contributors
+#
+# The expected outcome of every run of matrix.sh, read by `table.py --expect`
+# (matrix.sh check). Taken from the runs of Arc 30 (logs/table.txt of the
+# attachment arc30-live-logs.tar.gz of projector #12401; the column
+# `projector` names the measurement): pub, sub and incons as measured; recv,
+# same and notsame as 0 or >0; values the peer printed (smoke: without the
+# memory octets, which carry the writer's stack); events of the ZeroDDS
+# process, where the binary128 reader of an x87 writer has
+# sample.long_double.x87_suspected once since 114db4a087c (#12399); the SPDP
+# flags of the peer's vendor; TypeLookup instanceName with <prefix> for the 24
+# hex digits of the GUID prefix; user data as encapsulation, options, length.
+# `-` is not compared, `none` is expected absent. The rows of section scc are
+# the runs of Arc 32 (board job 8974, projector #13766), the rows of section
+# gh79 those of board job 8991 (projector #13870). The rows of section gh88
+# are the outcome expected before the first run (projector #14182, written
+# from idlc 11.1.0's TypeObjects and the gh79 runs, not measured; since
+# #14231 a `u8` of derive(DdsType) is `uint8`, so the union-enum rows are
+# the issue's Rust types as written, and the octet-uint8 rows the same types
+# with #[dds(idl = "octet")] against the issue's IDL); the run that
+# measures them replaces them. `typeids`: the MINIMAL and
+# COMPLETE identifiers of the topic type in the SEDP announcements of both
+# sides, `-` for the rows written before the column.
+section	label	pub	sub	incons	recv	same	notsame	values	events	peer_tce	zerodds_tce	spdp	tl_req	tl_rep	user_data	projector	typeids
+tce	z2cy11-a1-vendor	yes	yes	0/0	>0	>0	0	-	none	absent	none	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12393	-
+tce	z2cypr-a1-vendor	yes	yes	0/0	>0	>0	0	-	none	raw=0100010100000000 kind16=1	none	Eclipse:0x8007=0000000040000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12393	-
+tce	z2odm-a1-vendor	yes	yes	0/0	>0	0	0	x1=1	none	absent	none	OpenDDS:0xb005=13000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12392	-
+tce	z2odmleg-a1-vendor	yes	yes	0/0	>0	0	0	x1=1	none	absent	none	OpenDDS:0xb005=03000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12392	-
+tce	z2cy11-a2-vendor	yes	yes	0/0	>0	>0	0	-	none	absent	none	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12393	-
+tce	z2cypr-a2-vendor	yes	yes	0/0	>0	>0	0	-	none	raw=0100010100000000 kind16=1	none	Eclipse:0x8007=0000000040000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12393	-
+tce	z2odm-a2-vendor	yes	yes	0/0	>0	0	0	x1=1 x2=0	none	absent	none	OpenDDS:0xb005=13000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12392	-
+tce	z2odmleg-a2-vendor	yes	yes	0/0	>0	0	0	x1=1 x2=0	none	absent	none	OpenDDS:0xb005=03000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12392	-
+tce	z2cy11-a1-disallow	yes	yes	0/0	>0	>0	0	-	none	absent	none	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12393	-
+tce	z2cypr-a1-disallow	yes	yes	0/0	>0	>0	0	-	none	raw=0100010100000000 kind16=1	none	Eclipse:0x8007=0000000040000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12393	-
+tce	z2odm-a1-disallow	yes	yes	0/0	>0	0	0	x1=1	none	absent	none	OpenDDS:0xb005=13000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12392	-
+tce	z2odmleg-a1-disallow	yes	yes	0/0	>0	0	0	x1=1	none	absent	none	OpenDDS:0xb005=03000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12392	-
+tce	z2cy11-a2-disallow	no	yes	1/0	0	0	0	-	none	absent	none	Eclipse:0x8007=0000000000000000	none	none	none	12393	-
+tce	z2cypr-a2-disallow	yes	yes	0/0	>0	>0	0	-	none	raw=0100010100000000 kind16=1	none	Eclipse:0x8007=0000000040000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12393	-
+tce	z2odm-a2-disallow	no	no	1/0	0	0	0	-	none	absent	none	OpenDDS:0xb005=13000000	none	none	none	12392	-
+tce	z2odmleg-a2-disallow	no	no	1/0	0	0	0	-	none	absent	none	OpenDDS:0xb005=03000000	none	none	none	12392	-
+tce	z2odm-a2-explicit-allow	yes	yes	0/0	>0	0	0	x1=1 x2=0	none	raw=0100010101000000 kind16=1	none	OpenDDS:0xb005=13000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12392	-
+tce	z2odmleg-a2-explicit-allow	yes	yes	0/0	>0	0	0	x1=1 x2=0	none	raw=0200010101000000 kind16=2	none	OpenDDS:0xb005=03000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12392	-
+tce	z2odm-a2-explicit-disallow	no	no	1/1	0	0	0	-	none	raw=0000010100000000 kind16=0	none	OpenDDS:0xb005=13000000	none	none	none	12392	-
+tce	z2odmleg-a2-explicit-disallow	no	no	1/1	0	0	0	-	none	raw=0100010100000000 kind16=1	none	OpenDDS:0xb005=03000000	none	none	none	12392	-
+tce	cy11-2z-a1	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	Eclipse:0x8007=0000000000000000	none	none	Eclipse:enc=0009,opt=0000,len=12	12393	-
+tce	cypr-2z-a1	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	Eclipse:0x8007=0000000040000000	none	none	Eclipse:enc=0009,opt=0000,len=12	12393	-
+tce	odm-2z-a1	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	OpenDDS:0xb005=13000000	none	none	OpenDDS:enc=0009,opt=0000,len=12	12392	-
+tce	odmleg-2z-a1	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0009,opt=0000,len=12	12392	-
+tce	cy11-2z-a2	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	Eclipse:0x8007=0000000000000000	none	none	Eclipse:enc=0009,opt=0000,len=12	12393	-
+tce	cypr-2z-a2	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	Eclipse:0x8007=0000000040000000	none	none	Eclipse:enc=0009,opt=0000,len=12	12393	-
+tce	odm-2z-a2	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	OpenDDS:0xb005=13000000	none	none	OpenDDS:enc=0009,opt=0000,len=12	12392	-
+tce	odmleg-2z-a2	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0009,opt=0000,len=12	12392	-
+tcerev	cy11-2z-a1-disallow	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	Eclipse:0x8007=0000000000000000	none	none	Eclipse:enc=0009,opt=0000,len=12	12393	-
+tcerev	cypr-2z-a1-disallow	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	Eclipse:0x8007=0000000040000000	none	none	Eclipse:enc=0009,opt=0000,len=12	12393	-
+tcerev	odm-2z-a1-disallow	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	OpenDDS:0xb005=13000000	none	none	OpenDDS:enc=0009,opt=0000,len=12	12392	-
+tcerev	odmleg-2z-a1-disallow	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0009,opt=0000,len=12	12392	-
+tcerev	cy11-2z-a2-disallow	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	Eclipse:0x8007=0000000000000000	none	none	Eclipse:enc=0009,opt=0000,len=12	12393	-
+tcerev	cypr-2z-a2-disallow	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	Eclipse:0x8007=0000000040000000	none	none	Eclipse:enc=0009,opt=0000,len=12	12393	-
+tcerev	odm-2z-a2-disallow	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	OpenDDS:0xb005=13000000	none	none	OpenDDS:enc=0009,opt=0000,len=12	12392	-
+tcerev	odmleg-2z-a2-disallow	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010100000000 kind16=1	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0009,opt=0000,len=12	12392	-
+tce34	z2od34-a2-vendor	yes	yes	0/0	>0	0	0	x1=1 x2=0	none	absent	none	OpenDDS:0xb005=03000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12394	-
+tce34	z2od34-a2-disallow	no	no	1/0	0	0	0	-	none	absent	none	OpenDDS:0xb005=03000000	none	none	none	12394	-
+tce34	z2od34-a2-explicit-allow	yes	yes	0/0	>0	0	0	x1=1 x2=0	none	raw=0200010101000000 kind16=2	none	OpenDDS:0xb005=03000000	none	none	ZeroDDS:enc=0009,opt=0000,len=12	12394	-
+tce34	z2od34-a2-explicit-disallow	no	no	1/1	0	0	0	-	none	raw=0100010100000000 kind16=1	none	OpenDDS:0xb005=03000000	none	none	none	12394	-
+tce34	od34-2z-a2-specification	no	no	1/0	0	0	0	-	none	none	raw=0100010100000000 kind16=1	OpenDDS:0xb005=03000000	none	none	none	12394	-
+tce34	od34-2z-a2-opendds-legacy	yes	yes	0/0	>0	>0	0	-	none	none	raw=0200010100000000 kind16=2	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0009,opt=0000,len=12	12394	-
+tl	z2fd363-discover	no	no	0/0	0	0	0	-	none	none	none	-	none	none	none	12396	-
+tl	z2fd361-discover	no	no	0/0	0	0	0	-	none	none	none	-	none	none	none	12396	-
+tl	z2odm-a3	yes	yes	0/0	>0	0	0	x1=1	none	absent	none	OpenDDS:0xb005=13000000	OpenDDS:'dds.builtin.TOS.<prefix>000001c1'	ZeroDDS:remoteEx=0	ZeroDDS:enc=0009,opt=0000,len=20	12395	-
+tl	z2odmleg-a3	yes	yes	0/0	>0	0	0	x1=1	none	absent	none	OpenDDS:0xb005=03000000	OpenDDS:'dds.builtin.TOS.<prefix>000001c1'	ZeroDDS:remoteEx=0	ZeroDDS:enc=0009,opt=0000,len=20	12395	-
+tl	z2od34-a3	yes	yes	0/0	>0	0	0	x1=1	none	absent	none	OpenDDS:0xb005=03000000	OpenDDS:'dds.builtin.TOS.<prefix>000001c1'	ZeroDDS:remoteEx=0	ZeroDDS:enc=0009,opt=0000,len=20	12395	-
+tl	z2fd363-a3-discover	no	no	0/0	0	0	0	-	none	none	none	-	none	none	none	12396	-
+tl	z2cy11-a3	yes	yes	0/0	>0	>0	0	-	none	absent	none	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0009,opt=0000,len=20	12395	-
+tl	z2cypr-a3	yes	yes	0/0	>0	>0	0	-	none	raw=0100010100000000 kind16=1	none	Eclipse:0x8007=0000000040000000	none	none	ZeroDDS:enc=0009,opt=0000,len=20	12395	-
+pad	od34-2z-byte-x2	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0007,opt=0003,len=5	12400	-
+pad	odm-2z-byte-x2	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=13000000	none	none	OpenDDS:enc=0007,opt=0003,len=8	12400	-
+pad	od34-2z-byte-x1	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0001,opt=0003,len=5	12400	-
+pad	odm-2z-byte-x1	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=13000000	none	none	OpenDDS:enc=0001,opt=0003,len=8	12400	-
+ld	od34-2z-0.5-x87	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2od34-0.5-x87	yes	yes	0/0	>0	0	0	x1=0.5 octets(memory)=0000000000000080fe3f000000000000	none	absent	none	OpenDDS:0xb005=03000000	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	od34-2z-0.5-binary128	yes	yes	0/0	>0	0	>0	-	sample.long_double.x87_suspected=1	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2od34-0.5-binary128	yes	yes	0/0	>0	0	0	x1=0 octets(memory)=0000000000000000000000000000fe3f	none	absent	none	OpenDDS:0xb005=03000000	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	fd363-2z-0.5-x87	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	-	none	none	FastDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2fd363-0.5-x87	yes	yes	0/0	>0	0	0	x1=0.5 octets(memory)=0000000000000080fe3f000000000000	none	absent	none	-	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	fd363-2z-0.5-binary128	yes	yes	0/0	>0	0	>0	-	sample.long_double.x87_suspected=1	none	raw=0100010101000000 kind16=1	-	none	none	FastDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2fd363-0.5-binary128	yes	yes	0/0	>0	0	0	x1=0 octets(memory)=0000000000000000000000000000fe3f	none	absent	none	-	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	fd361-2z-0.5-x87	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	-	none	none	FastDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2fd361-0.5-x87	yes	yes	0/0	>0	0	0	x1=0.5 octets(memory)=0000000000000080fe3f000000000000	none	absent	none	-	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	fd361-2z-0.5-binary128	yes	yes	0/0	>0	0	>0	-	sample.long_double.x87_suspected=1	none	raw=0100010101000000 kind16=1	-	none	none	FastDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2fd361-0.5-binary128	yes	yes	0/0	>0	0	0	x1=0 octets(memory)=0000000000000000000000000000fe3f	none	absent	none	-	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	odm-2z-0.5-x87	yes	yes	0/0	>0	0	>0	-	none	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=13000000	none	none	OpenDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2odm-0.5-x87	yes	yes	0/0	>0	0	0	x1=1.95682242825632612928e-4942 octets(memory)=0040ff1f000000000000000000000000	none	absent	none	OpenDDS:0xb005=13000000	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	odm-2z-0.5-binary128	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=13000000	none	none	OpenDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2odm-0.5-binary128	yes	yes	0/0	>0	0	0	x1=0.5 octets(memory)=0000000000000080fe3f000000000000	none	absent	none	OpenDDS:0xb005=13000000	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	od34-2z-123456789.125-x87	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2od34-123456789.125-x87	yes	yes	0/0	>0	0	0	x1=123456789.125 octets(memory)=00000000a4a279eb1940000000000000	none	absent	none	OpenDDS:0xb005=03000000	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	od34-2z-123456789.125-binary128	yes	yes	0/0	>0	0	>0	-	sample.long_double.x87_suspected=1	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2od34-123456789.125-binary128	yes	yes	0/0	>0	0	0	x1=0 octets(memory)=000000000000000000004845f3d61940	none	absent	none	OpenDDS:0xb005=03000000	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	fd363-2z-123456789.125-x87	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	-	none	none	FastDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2fd363-123456789.125-x87	yes	yes	0/0	>0	0	0	x1=123456789.125 octets(memory)=00000000a4a279eb1940000000000000	none	absent	none	-	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	fd363-2z-123456789.125-binary128	yes	yes	0/0	>0	0	>0	-	sample.long_double.x87_suspected=1	none	raw=0100010101000000 kind16=1	-	none	none	FastDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2fd363-123456789.125-binary128	yes	yes	0/0	>0	0	0	x1=0 octets(memory)=000000000000000000004845f3d61940	none	absent	none	-	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	fd361-2z-123456789.125-x87	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	-	none	none	FastDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2fd361-123456789.125-x87	yes	yes	0/0	>0	0	0	x1=123456789.125 octets(memory)=00000000a4a279eb1940000000000000	none	absent	none	-	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	fd361-2z-123456789.125-binary128	yes	yes	0/0	>0	0	>0	-	sample.long_double.x87_suspected=1	none	raw=0100010101000000 kind16=1	-	none	none	FastDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2fd361-123456789.125-binary128	yes	yes	0/0	>0	0	0	x1=0 octets(memory)=000000000000000000004845f3d61940	none	absent	none	-	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	odm-2z-123456789.125-x87	yes	yes	0/0	>0	0	>0	-	none	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=13000000	none	none	OpenDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2odm-123456789.125-x87	yes	yes	0/0	>0	0	0	x1=1.96009761451932580954e-4942 octets(memory)=bdf50c20000000000000000000000000	none	absent	none	OpenDDS:0xb005=13000000	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld	odm-2z-123456789.125-binary128	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=13000000	none	none	OpenDDS:enc=0007,opt=0000,len=20	12397	-
+ld	z2odm-123456789.125-binary128	yes	yes	0/0	>0	0	0	x1=123456789.125 octets(memory)=00000000a4a279eb1940000000000000	none	absent	none	OpenDDS:0xb005=13000000	none	none	ZeroDDS:enc=0007,opt=0000,len=20	12397	-
+ld2	od34-2z-0.5-binary128	yes	yes	0/0	>0	0	>0	-	sample.long_double.x87_suspected=1	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0007,opt=0000,len=20	12399	-
+ld2	fd363-2z-0.5-binary128	yes	yes	0/0	>0	0	>0	-	sample.long_double.x87_suspected=1	none	raw=0100010101000000 kind16=1	-	none	none	FastDDS:enc=0007,opt=0000,len=20	12399	-
+ld2	fd361-2z-0.5-binary128	yes	yes	0/0	>0	0	>0	-	sample.long_double.x87_suspected=1	none	raw=0100010101000000 kind16=1	-	none	none	FastDDS:enc=0007,opt=0000,len=20	12399	-
+ld2	odm-2z-0.5-binary128	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=13000000	none	none	OpenDDS:enc=0007,opt=0000,len=20	12399	-
+ld2	od34-2z-123456789.125-binary128	yes	yes	0/0	>0	0	>0	-	sample.long_double.x87_suspected=1	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0007,opt=0000,len=20	12399	-
+ld2	fd363-2z-123456789.125-binary128	yes	yes	0/0	>0	0	>0	-	sample.long_double.x87_suspected=1	none	raw=0100010101000000 kind16=1	-	none	none	FastDDS:enc=0007,opt=0000,len=20	12399	-
+ld2	fd361-2z-123456789.125-binary128	yes	yes	0/0	>0	0	>0	-	sample.long_double.x87_suspected=1	none	raw=0100010101000000 kind16=1	-	none	none	FastDDS:enc=0007,opt=0000,len=20	12399	-
+ld2	odm-2z-123456789.125-binary128	yes	yes	0/0	>0	>0	0	-	none	none	raw=0100010101000000 kind16=1	OpenDDS:0xb005=13000000	none	none	OpenDDS:enc=0007,opt=0000,len=20	12399	-
+smoke	odm-a1	yes	yes	0/0	>0	0	0	x1=5	none	absent	none	OpenDDS:0xb005=13000000	none	none	OpenDDS:enc=0009,opt=0000,len=12	12401	-
+smoke	od34-ld	yes	yes	0/0	>0	0	0	x1=0.5	none	absent	none	OpenDDS:0xb005=03000000	none	none	OpenDDS:enc=0007,opt=0000,len=20	12401	-
+smoke	fd363-ld	yes	yes	0/0	>0	0	0	x1=0.5	none	absent	none	-	none	none	-	12401	-
+smoke	fd363-discover	yes	yes	0/0	>0	0	0	{"x1":5}	none	absent	none	-	FastDDS:'dds.builtin.TOS.<prefix>000003c2';FastDDS:'dds.builtin.TOS.<prefix>000301c3'	FastDDS:remoteEx=0	-	12396	-
+smoke	cy11-a1	yes	yes	0/0	>0	>0	0	-	none	absent	none	Eclipse:0x8007=0000000000000000	none	none	Eclipse:enc=0009,opt=0000,len=12	12401	-
+scc	z2cyi-mutual-specification	yes	no	0/0	0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	-	-	-	13766	-
+scc	cyi-2z-mutual-specification	no	no	0/0	0	0	0	-	-	-	-	Eclipse:0x8007=0000000000000000	-	-	-	13766	-
+scc	z2cyi-mutual-cyclone	yes	yes	0/0	>0	0	0	{"value":1,"bs":[{"weight":2,"as":[]}]}	-	absent	-	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0009	13766	-
+scc	cyi-2z-mutual-cyclone	yes	yes	0/0	>0	>0	0	-	-	-	-	Eclipse:0x8007=0000000000000000	none	none	Eclipse:enc=0009	13766	-
+scc	z2cyi-mutual-hash-only	yes	no	0/0	0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	-	-	-	13766	-
+scc	z2cyi-mutual-dependents-only	yes	no	0/0	0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	-	-	-	13766	-
+scc	z2cyi-mutual-specification-disallow	no	no	1/0	0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	-	-	none	13766	-
+scc	z2cyi-mutual-cyclone-disallow	yes	yes	0/0	>0	0	0	{"value":1,"bs":[{"weight":2,"as":[]}]}	-	absent	-	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0009	13766	-
+scc	z2cyi-self-sequence-specification	yes	no	0/0	0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	-	-	-	13766	-
+scc	cyi-2z-self-sequence-specification	no	no	0/0	0	0	0	-	-	-	-	Eclipse:0x8007=0000000000000000	-	-	-	13766	-
+scc	z2cyi-self-sequence-cyclone	yes	yes	0/0	>0	0	0	{"value":7,"children":[{"value":8,"children":[]}]}	-	absent	-	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0009	13766	-
+scc	cyi-2z-self-sequence-cyclone	yes	yes	0/0	>0	>0	0	-	-	-	-	Eclipse:0x8007=0000000000000000	none	none	Eclipse:enc=0009	13766	-
+scc	z2cyi-union-branch-specification	yes	no	0/0	0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	-	-	-	13766	-
+scc	cyi-2z-union-branch-specification	no	no	0/0	0	0	0	-	-	-	-	Eclipse:0x8007=0000000000000000	-	-	-	13766	-
+scc	z2cyi-union-branch-cyclone	yes	yes	0/0	>0	0	0	{"value":7,"link":{"_d":1,"nodes":[{"value":8,"link":{"_d":0,"leaf":3}}]}}	-	absent	-	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0009	13766	-
+scc	cyi-2z-union-branch-cyclone	yes	yes	0/0	>0	-	-	-	-	-	-	Eclipse:0x8007=0000000000000000	none	none	Eclipse:enc=0009	13766	-
+gh79	z2cyi-cyclone	yes	yes	0/0	>0	0	0	{"id":"gh79","a":{"count":7,"ratio":0.5},"b":{"name":"nested","flag":true}}	-	absent	-	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0007	13870	M=same,C=same
+gh79	cyi-2z-cyclone	yes	yes	0/0	>0	>0	0	-	-	-	-	Eclipse:0x8007=0000000000000000	none	none	Eclipse:enc=0007	13870	M=same,C=same
+gh79	z2cyi-cyclone-disallow	yes	yes	0/0	>0	0	0	{"id":"gh79","a":{"count":7,"ratio":0.5},"b":{"name":"nested","flag":true}}	-	absent	-	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0007	13870	M=same,C=same
+gh79	z2cyi-specification	yes	no	0/0	0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	-	-	-	13870	M=differ,C=differ
+gh79	cyi-2z-specification	no	no	0/0	0	0	0	-	-	-	-	Eclipse:0x8007=0000000000000000	-	-	-	13870	M=differ,C=differ
+gh79	z2cyi-specification-disallow	no	no	1/0	0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	-	-	none	13870	M=differ,C=differ
+gh79	z2cyi-api-flags	yes	yes	0/0	>0	0	0	{"id":"gh79","a":{"count":7,"ratio":0.5},"b":{"name":"nested","flag":true}}	-	absent	-	Eclipse:0x8007=0000000000000000	-	-	ZeroDDS:enc=0007	13870	M=differ,C=differ
+gh79	cyi-2z-api-flags	yes	yes	0/0	>0	>0	0	-	-	-	-	Eclipse:0x8007=0000000000000000	-	-	Eclipse:enc=0007	13870	M=differ,C=differ
+gh88	z2cyi-union-enum	yes	yes	0/0	>0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0007	14182	M=same,C=same
+gh88	cyi-2z-union-enum	yes	yes	0/0	>0	>0	0	-	-	-	-	Eclipse:0x8007=0000000000000000	none	none	Eclipse:enc=0007	14182	M=same,C=same
+gh88	z2cyi-union-struct-branches	yes	yes	0/0	>0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0007	14182	M=same,C=same
+gh88	cyi-2z-union-struct-branches	yes	yes	0/0	>0	>0	0	-	-	-	-	Eclipse:0x8007=0000000000000000	none	none	Eclipse:enc=0007	14182	M=same,C=same
+gh88	z2cyi-union-enum-disallow	yes	yes	0/0	>0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0007	14182	M=same,C=same
+gh88	z2cyi-octet-uint8	-	no	-	0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	-	-	-	14231	M=differ,C=differ
+gh88	cyi-2z-octet-uint8	-	no	-	0	0	0	-	-	-	-	Eclipse:0x8007=0000000000000000	-	-	-	14231	M=differ,C=differ
+gh88	z2cyi-octet	yes	yes	0/0	>0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	none	none	ZeroDDS:enc=0007	14182	M=same,C=same
+gh88	z2cyi-union-enum-specification	-	no	-	0	0	0	-	-	absent	-	Eclipse:0x8007=0000000000000000	-	-	-	14182	M=differ,C=same

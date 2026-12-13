@@ -2128,12 +2128,12 @@ fn build_server_security(
         certificate,
         client_certificate,
         client_public_key,
-        // `rand::rngs::OsRng` (rand 0.8) implements `rand_core` 0.6's
-        // `RngCore + CryptoRng`, which is exactly what `rsa` 0.9's
-        // `CryptoRngCore` (re-exported as `zerodds_opcua_uacp::crypto::
-        // CryptoRngCore`) blanket-implements over — the same OS CSPRNG
+        // The OS CSPRNG (`rand::rngs::SysRng`, rand 0.10). `UnwrapErr` makes
+        // it the infallible `rand_core` 0.10 `CryptoRng` the field holds
+        // (re-exported as `zerodds_opcua_uacp::crypto::CryptoRng`): a failing
+        // OS RNG panics, as rand 0.8's `OsRng` did — the same RNG
         // `crates/opcua-server`'s own secured-handshake test uses.
-        rng: Box::new(rand::rngs::OsRng),
+        rng: Box::new(rand::rand_core::UnwrapErr(rand::rngs::SysRng)),
     }))
 }
 

@@ -12,11 +12,17 @@
 // `DDS_CDR` mode, `serialize_encapsulation()`, and then the type
 // support's own `cdr_serialize` callback. Nothing here decides a wire
 // question — the callback is the generated code, unread.
+//
+// Fast CDR 2 (ROS 2 Jazzy and later) has no `DDS_CDR` mode; there
+// rmw_fastrtps_shared_cpp (9.4.10, Lyrical) constructs the `Cdr` with
+// `CdrVersion::XCDRv1` and sets `EncodingAlgorithmFlag::PLAIN_CDR`
+// before `serialize_encapsulation()`, and this does the same.
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
+#include <fastcdr/config.h>
 #include <fastcdr/Cdr.h>
 #include <fastcdr/FastBuffer.h>
 
@@ -104,11 +110,20 @@ int main(int argc, char **argv)
   size_t length = 0;
   try {
     eprosima::fastcdr::FastBuffer buffer(zd_buffer, sizeof(zd_buffer));
+#if FASTCDR_VERSION_MAJOR >= 2
+    eprosima::fastcdr::Cdr serializer(
+      buffer,
+      zd_big ? eprosima::fastcdr::Cdr::BIG_ENDIANNESS
+             : eprosima::fastcdr::Cdr::LITTLE_ENDIANNESS,
+      eprosima::fastcdr::CdrVersion::XCDRv1);
+    serializer.set_encoding_flag(eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR);
+#else
     eprosima::fastcdr::Cdr serializer(
       buffer,
       zd_big ? eprosima::fastcdr::Cdr::BIG_ENDIANNESS
              : eprosima::fastcdr::Cdr::LITTLE_ENDIANNESS,
       eprosima::fastcdr::Cdr::DDS_CDR);
+#endif
     // The four-byte encapsulation header, and the alignment origin it
     // pushes. `--emit payload` drops the header again below; it is
     // written here because dropping it and *not* writing it are
@@ -122,7 +137,11 @@ int main(int argc, char **argv)
       std::fprintf(stderr, "wireprobe-ros: cdr_serialize refused the sample\n");
       return 3;
     }
+#if FASTCDR_VERSION_MAJOR >= 2
+    length = serializer.get_serialized_data_length();
+#else
     length = serializer.getSerializedDataLength();
+#endif
   } catch (const std::exception & error) {
     std::fprintf(stderr, "wireprobe-ros: %s\n", error.what());
     return 6;

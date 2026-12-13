@@ -116,9 +116,14 @@ fn xtypes_7_2_2_4_4_4_8_cyclone_writes_the_key_member_without_must_understand() 
 }
 
 /// The writer is this crate's `ShapeType`, the reader Cyclone's. Under the
-/// policy a reader without PID 0x0074 is held to, the clause refuses the
-/// pair; read with `IS_KEY` implying the bit, the two are one type. Under
-/// ALLOW_TYPE_COERCION the bit decides nothing.
+/// policy XTypes 1.3 §7.6.3.4.1 gives a reader without PID 0x0074
+/// (`not_announced`, DISALLOW_TYPE_COERCION), the clause refuses the pair;
+/// read with `IS_KEY` implying the bit, the two are one type. Under
+/// ALLOW_TYPE_COERCION the bit decides nothing. The runtime holds a reader
+/// of Cyclone DDS 11.x without PID 0x0074 to ALLOW_TYPE_COERCION by default
+/// (`xtypes.type_consistency_absent: vendor`; Cyclone without
+/// `DDSI_CYCLONE_FL_DISCOVERY_TCE_DISALLOW`), and to this policy with
+/// `disallow` or for a Cyclone DDS participant with that flag.
 #[test]
 fn xtypes_7_6_3_4_2_disallow_refuses_cyclone_unless_the_key_implies_must_understand() {
     let (reader, theirs) = cyclone();

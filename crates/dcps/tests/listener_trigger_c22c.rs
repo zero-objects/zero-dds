@@ -371,6 +371,7 @@ fn requested_deadline_missed_via_runtime_counter() {
             latency_budget: Default::default(),
             destination_order: Default::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             liveliness: zerodds_qos::LivelinessQosPolicy::default(),
             ownership: zerodds_qos::OwnershipKind::Shared,
             ownership_strength: 0,

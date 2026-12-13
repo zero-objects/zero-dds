@@ -1,0 +1,1 @@
+genTypeSupportImpl.cpp:43231:19: error: cannot bind non-const lvalue reference of type 'zd_c20::Evo::_sq_seq&' {aka 'zd_c20::Evo::_tao_seq_CORBA_Long_&'} to an rvalue of type 'zd_c20::Evo::_sq_seq' {a

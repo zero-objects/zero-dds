@@ -1,0 +1,11 @@
+{
+  "id": "gh79",
+  "a": {
+    "count": 7,
+    "ratio": 0.5
+  },
+  "b": {
+    "name": "nested",
+    "flag": true
+  }
+}

@@ -67,21 +67,30 @@ tools/expected-bytes/generate.py --matrix ../matrix --check  # compare
 
 A vendor dialect expects its own matrix column's octets; `specification`
 expects the octets every DDS implementation that wrote the cell agrees on, at
-least two of them. No ZeroDDS column of the matrix is read: this project's
+least two of them. The two Cyclone dialects read the columns of their
+releases: `cyclone` the column `cyclone-11.1` (`idlc` and `libddsc` 11.1.0),
+`cyclone-11.0` the column `cyclone` (11.0.1); the agreement behind
+`specification` counts `cyclone-11.1` as Cyclone. No ZeroDDS column of the matrix is read: this project's
 own earlier output is not an oracle. A matrix case enters only where its IDL,
 type and sample are this corpus's. Every producer of ZeroDDS bytes checks its
 output against the table in its own crate; the reflective codec's check is
 `cargo test -p zerodds-wire-probe --test expected_bytes`.
 
-`cyclone-type-objects.tsv` holds, from the same matrix commit, the TypeObjects
-CycloneDDS's `idlc` writes for each case's type (the `TYPE_MAP_CDR` and
-`TYPE_INFO_CDR` arrays of the cell's generated C): the COMPLETE objects with
-their octets, the MINIMAL ones by identifier. `crates/types/tests/type_object_bridge.rs`
-holds this project's TypeObjects to them.
+`cyclone-type-objects.tsv` holds the TypeObjects CycloneDDS's `idlc` 11.1.0
+writes for each case's type (the `TYPE_MAP_CDR` and `TYPE_INFO_CDR` arrays of
+the generated C of the matrix column `cyclone-11.1`): the COMPLETE objects
+with their octets, the MINIMAL ones by identifier.
+`cyclone-11.0-type-objects.tsv` holds the same from the column
+`cyclone-11.1-legacy-ids`, `idlc` 11.1.0 under `-f legacy-union-member-ids`,
+whose union branch ids are 11.0.x's. Each names its matrix commit and its
+dialect in its header; `crates/types/tests/type_object_bridge.rs` holds this
+project's TypeObjects to both.
 
 ```sh
 tools/expected-bytes/type_objects.py --matrix ../matrix          # write
 tools/expected-bytes/type_objects.py --matrix ../matrix --check  # compare
+tools/expected-bytes/type_objects.py --matrix ../matrix --column cyclone-11.1-legacy-ids \
+    --dialect cyclone-11.0 --out tests/interop-corpus/cyclone-11.0-type-objects.tsv
 ```
 
 ### The samples

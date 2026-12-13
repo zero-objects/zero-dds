@@ -40,6 +40,8 @@ GENERATE="$TOOLS/rosidl-generate.py"
 PACKAGE=zdros
 # shellcheck source=probe-cache.sh
 . "$TOOLS/probe-cache.sh"
+# The installation goes into every cache key (probe-cache.sh, projector #12671).
+PROBE_TOOLCHAIN="$(probe_toolchain_id "$ROS_PREFIX" "$ROS_PREFIX/lib/libfastcdr.so")"
 # shellcheck source=diagnostics.sh
 . "$TOOLS/diagnostics.sh"
 

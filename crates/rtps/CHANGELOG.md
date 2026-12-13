@@ -7,6 +7,7 @@ SemVer per [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- BREAKING: `PublicationBuiltinTopicData` and `SubscriptionBuiltinTopicData` have the field `history` (`zerodds_qos::HistoryQosPolicy`, GitHub #87): written as `PID_HISTORY` (0x0040) when it is not KEEP_LAST 1, read as KEEP_LAST 1 when absent; a `PID_HISTORY` that does not decode is `WireError::ValueOutOfRange`. DDS 1.4 §2.2.5 has no such member and DDSI-RTPS 2.5 Table 9.19 maps the parameter to the topic alone; Cyclone DDS reads it on an endpoint announcement and takes KEEP_LAST 1 where it is absent. `as_writer_qos` / `as_reader_qos` and `with_writer_qos` / `with_reader_qos` carry it. A struct literal of either type names the field.
 - BREAKING: `set_tcp_kinds_fast_dds` is removed; the process-wide switch made every TCP locator of a process go out with 4 and 8. `LocatorKind` has the variants `Tcpv4Kind4` (4) and `Tcpv6Kind8` (8) beside `Tcpv4` (`0x01F0_0004`) and `Tcpv6` (`0x01F0_0005`); `from_i32` keeps the kind a locator was written with (it read 4 and 8 as `Tcpv4` and `Tcpv6`), and `as_i32` is the value of the variant. `TcpKindSet`, `LocatorKind::tcp_v4`, `tcp_v6`, `is_tcp_v4`, `is_tcp_v6`, `tcp_kind_set`, `transport_kind` and `Locator::with_tcp_kind_set` choose and query the set per locator (`zerodds-tcp-transport-1.0` §1.1).
 - `Payload` holds either an `Arc<[u8]>` or a shared `Vec<u8>` (`Payload::of_shared_vec`, `From<Vec<u8>>` takes the vector over without copying it); `Payload::sub` narrows a payload, `shares_buffer_with` and `is_range_of` replace `buffer()`, which is gone with `range()`. `DataSubmessage::read_body_in` and `datagram::decode_datagram_payload_into` decode a datagram that is a `Payload`; the `Arc<[u8]>` functions stay.
 - `ReliableWriter` counts the length of a sample's in-line QoS from its parts (the writer's QoS, the change's own parameters, the coherent-set and group parameters, the key hash) instead of building the list and measuring it. For the largest list, which the fragment size is made of, that copied every parameter of the writer's QoS for each sample written: 53 % of the writing thread's allocations. Linux test host, 1 kB samples, BEST_EFFORT: 4.1 instead of 14.1 allocations per sample, 707–712 instead of 596–610 kS/s written. Test: `the_counted_inline_qos_length_is_the_built_lists`.
@@ -23,6 +24,25 @@ SemVer per [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 
 ### Added
+
+- `vendor_participant_flags` (feature `alloc`): `VendorParticipantFlags`
+  with `opendds` (`PID_OPENDDS_PARTICIPANT_FLAGS`, 0xB005) and `eclipse` (the
+  `flags` word of `PID_ADLINK_PARTICIPANT_VERSION_INFO`, 0x8007), each read
+  only from a participant of that vendor (DDSI-RTPS 2.5 Table 9.6);
+  `type_consistency_kind_encoding` (OpenDDS without bit 0x10: the numbering of
+  OpenDDS before 3.35) and `absent_type_consistency_kind` (ALLOW_TYPE_COERCION
+  for OpenDDS and for Cyclone DDS without bit 0x40, DISALLOW_TYPE_COERCION for
+  every other, DDS-XTypes 1.3 §7.6.3.4.1). Neither PID is written. Tests in
+  the module; `zerodds-discovery`'s `tests/type_consistency_vendor_flags.rs`
+  reads them off the recorded SPDP announcements of OpenDDS 3.34.0, Cyclone
+  DDS 11.0.1, Fast DDS and RTI Connext.
+- `SubscriptionBuiltinTopicData::to_pl_cdr_le_with` and
+  `from_pl_cdr_le_with`: PID 0x0074 with `TypeConsistencyKind` numbered as a
+  `zerodds_types::qos::TypeConsistencyKindEncoding` says; `to_pl_cdr_le` and
+  `from_pl_cdr_le` use Annex D's. A PID 0x0074 of twelve octets (DDS-XTypes
+  1.4 Beta 1 §7.6.3.4.1) is read up to `force_type_validation`. Tests
+  `opendds_legacy_kind_numbering_is_written_and_read`,
+  `xtypes_1_4_beta_1_a_twelve_octet_policy_parameter_is_read`.
 
 - `HeaderExtension::with_message_length`: a message with a HeaderExtension that states its length, inserted behind the RTPS header or set in the extension the message has, the checksum computed anew (DDSI-RTPS 2.5 §8.3.3; what a stream transport needs, `zerodds-tcp-transport-1.0` §2.5).
 

@@ -186,6 +186,14 @@ const AXES: &[(&str, &str, &str, &str)] = &[
         "specification",
         "branches-from-zero",
     ),
+    // The third value moves the length code of a `@mutable` union's
+    // members, which only an EMHEADER carries.
+    (
+        "--union-framing",
+        "pl-cdr2",
+        "specification",
+        "nextint-members",
+    ),
     (
         "--short-pid-range",
         "pl-cdr1",

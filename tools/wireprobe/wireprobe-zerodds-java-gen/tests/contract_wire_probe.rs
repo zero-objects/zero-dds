@@ -12,7 +12,7 @@
 //!
 //! So the crate relies on:
 //! - the aggregates on a cycle are exactly the recursive ones;
-//! - the slot coordinates (twelve configurations, five encodings, two byte
+//! - the slot coordinates (thirteen configurations, five encodings, two byte
 //!   orders) and their names, which the Java column keys its cells by;
 //! - a configuration being its dialect plus only the overrides it names.
 //!
@@ -82,7 +82,7 @@ fn idl_7_4_1_4_4_4_4_a_recursion_without_a_collection_is_no_model() {
 }
 
 #[test]
-fn xtypes_7_6_3_1_2_the_slot_coordinates_are_twelve_configurations_five_encodings_two_orders() {
+fn xtypes_7_6_3_1_2_the_slot_coordinates_are_thirteen_configurations_five_encodings_two_orders() {
     let names: Vec<&str> = CONFIGURATIONS.iter().map(|c| c.name).collect();
     assert_eq!(
         names,
@@ -97,6 +97,7 @@ fn xtypes_7_6_3_1_2_the_slot_coordinates_are_twelve_configurations_five_encoding
             "opendds",
             "ros-fastrtps",
             "ros-cyclone",
+            "cyclone-11.0",
             "universal-nextint",
             "rule-15-omits",
         ]
@@ -131,7 +132,9 @@ fn xtypes_7_6_3_1_2_the_slot_coordinates_are_twelve_configurations_five_encoding
 
 #[test]
 fn a_configuration_is_its_dialect_and_only_the_overrides_it_names() {
-    for settings in &CONFIGURATIONS[..10] {
+    // The dialects, then the two settings no dialect selects (the
+    // matrix's order).
+    for settings in &CONFIGURATIONS[..CONFIGURATIONS.len() - 2] {
         let settings: &Configuration = settings;
         assert_eq!(
             settings.flags(),
@@ -152,13 +155,13 @@ fn a_configuration_is_its_dialect_and_only_the_overrides_it_names() {
         assert_eq!(request.length_codes, plain.length_codes);
         assert_eq!(request.map_length, plain.map_length);
     }
-    let nextint = &CONFIGURATIONS[10];
+    let nextint = &CONFIGURATIONS[CONFIGURATIONS.len() - 2];
     assert_eq!(
         nextint.flags()[..2],
         ["--dialect".to_string(), "specification".to_string()]
     );
     assert!(nextint.flags().contains(&"--length-codes".to_string()));
-    let rule15 = &CONFIGURATIONS[11];
+    let rule15 = &CONFIGURATIONS[CONFIGURATIONS.len() - 1];
     assert_eq!(
         rule15.flags()[2..],
         ["--map-length".to_string(), "rule-15-omits".to_string()]

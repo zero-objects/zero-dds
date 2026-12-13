@@ -66,6 +66,77 @@ impl TypeConsistencyKind {
             other => Err(UnknownTypeConsistencyKind(other)),
         }
     }
+
+    /// The `unsigned short` this kind is written as under `encoding`.
+    #[must_use]
+    pub const fn to_u16_in(self, encoding: TypeConsistencyKindEncoding) -> u16 {
+        match encoding {
+            TypeConsistencyKindEncoding::Specification => self.to_u16(),
+            TypeConsistencyKindEncoding::OpenDdsLegacy => self.to_u16() + 1,
+        }
+    }
+
+    /// Reads a wire value under `encoding`, leniently.
+    ///
+    /// `Specification`: 0 and 1 as Annex D numbers them; 2 as
+    /// `ALLOW_TYPE_COERCION`, which is what a reader of OpenDDS before
+    /// 3.35 means by it (`OpenDdsLegacy` below) when this side does not know
+    /// the peer uses that numbering. `OpenDdsLegacy`: 1 and 2 as OpenDDS
+    /// numbers them, 0 as Annex D's `DISALLOW_TYPE_COERCION` (OpenDDS
+    /// `ParameterListConverter.cpp`, `decode_type_consistency_kind`, leaves
+    /// it as it is). Any other value reads as `DISALLOW_TYPE_COERCION`, the
+    /// stricter of the two.
+    #[must_use]
+    pub const fn from_u16_in(v: u16, encoding: TypeConsistencyKindEncoding) -> Self {
+        match (encoding, v) {
+            (TypeConsistencyKindEncoding::Specification, 1 | 2)
+            | (TypeConsistencyKindEncoding::OpenDdsLegacy, 2) => Self::AllowTypeCoercion,
+            _ => Self::DisallowTypeCoercion,
+        }
+    }
+}
+
+/// How `TypeConsistencyKind` is numbered in PID_TYPE_CONSISTENCY_ENFORCEMENT
+/// (0x0074).
+///
+/// OpenDDS before 3.35 declares `DISALLOW_TYPE_COERCION = 1` and
+/// `ALLOW_TYPE_COERCION = 2` (`dds/DdsDcpsCore.idl` of 3.34.0), one more
+/// than Annex D. OpenDDS 3.35 numbers them as Annex D does, announces that
+/// with the bit `PFLAGS_XTYPES_TYPE_CONSISTENCY_KIND` (0x10) of
+/// `PID_OPENDDS_PARTICIPANT_FLAGS` (0xB005) in its SPDP announcement, and
+/// reads the old numbering from an OpenDDS participant without that bit;
+/// with `UseLegacyTypeConsistencyKind` it writes the old numbering and
+/// leaves the bit off (OpenDDS `RtpsDiscoveryConfig.cpp`,
+/// `participant_flags`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TypeConsistencyKindEncoding {
+    /// Annex D: `DISALLOW_TYPE_COERCION` = 0, `ALLOW_TYPE_COERCION` = 1.
+    #[default]
+    Specification,
+    /// OpenDDS before 3.35: `DISALLOW_TYPE_COERCION` = 1,
+    /// `ALLOW_TYPE_COERCION` = 2.
+    OpenDdsLegacy,
+}
+
+impl TypeConsistencyKindEncoding {
+    /// The spelling of the setting `xtypes.type_consistency_kind_encoding`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Specification => "specification",
+            Self::OpenDdsLegacy => "opendds-legacy",
+        }
+    }
+
+    /// Reads the spelling.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "specification" => Some(Self::Specification),
+            "opendds-legacy" => Some(Self::OpenDdsLegacy),
+            _ => None,
+        }
+    }
 }
 
 /// TypeConsistencyEnforcement QoS-Policy (DDS-XTypes 1.3 §7.6.3.4.1).
@@ -161,7 +232,18 @@ impl TypeConsistencyEnforcement {
     /// Encode in the given byte order. See [`Self::to_bytes_le`].
     #[must_use]
     pub fn to_bytes(self, little_endian: bool) -> Vec<u8> {
-        let kind = self.kind.to_u16();
+        self.to_bytes_in(little_endian, TypeConsistencyKindEncoding::Specification)
+    }
+
+    /// Encode in the given byte order with `kind` numbered as `encoding`
+    /// says ([`TypeConsistencyKindEncoding`]).
+    #[must_use]
+    pub fn to_bytes_in(
+        self,
+        little_endian: bool,
+        encoding: TypeConsistencyKindEncoding,
+    ) -> Vec<u8> {
+        let kind = self.kind.to_u16_in(encoding);
         let mut out = Vec::with_capacity(8);
         out.extend_from_slice(&if little_endian {
             kind.to_le_bytes()
@@ -188,23 +270,56 @@ impl TypeConsistencyEnforcement {
     /// §9.6.3.1 says an absent policy means.
     ///
     /// A `kind` that Annex D does not define: `2` reads as
-    /// `ALLOW_TYPE_COERCION`, the value OpenDDS gives it (its
+    /// `ALLOW_TYPE_COERCION`, the value OpenDDS before 3.35 gives it (its
     /// `dds/DdsDcpsCore.idl` numbers `DISALLOW_TYPE_COERCION = 1` and
     /// `ALLOW_TYPE_COERCION = 2`, one more than Annex D; measured: an
-    /// OpenDDS 3.35.0-dev reader with its default policy announces
-    /// `02 00 01 01 01 00 00 00`); any other as `DISALLOW_TYPE_COERCION`,
-    /// the stricter of the two. The booleans after it are read either
-    /// way. A caller that has to tell the cases apart uses
-    /// [`Self::try_from_bytes`].
+    /// OpenDDS 3.35.0-dev reader, built before OpenDDS #5299, whose policy
+    /// sets `ignore_member_names` announces `02 00 01 01 01 00 00 00`);
+    /// any other as `DISALLOW_TYPE_COERCION`, the stricter of the two.
+    /// The booleans after it are read either way. A caller that has to
+    /// tell the cases apart uses [`Self::try_from_bytes`]; one that knows
+    /// the peer numbers the kind as OpenDDS before 3.35 does uses
+    /// [`Self::from_bytes_in`].
+    ///
+    /// OpenDDS writes PID 0x0074 only for a reader whose policy differs
+    /// from OpenDDS's default (`ParameterListConverter.cpp`,
+    /// `not_default`), which is §7.6.3.4.1's default; a reader at the
+    /// default announces none.
+    ///
+    /// A value longer than eight octets is read as far as this type has
+    /// members. DDS-XTypes 1.4 Beta 1 appends `ignore_literal_names`,
+    /// `ignore_units`, `ignore_unspecified_units`, `ignore_ranges` and
+    /// `use_xtypes_1_3_union_assignability` (§7.6.3.4.1) to the
+    /// `@appendable` structure; an APPENDABLE type and one with members
+    /// appended to its end "may remain assignable" (XTypes 1.3 §7.2.3), so
+    /// the members after `force_type_validation` are left unread.
     #[must_use]
     pub fn from_bytes(bytes: &[u8], little_endian: bool) -> Self {
-        match Self::try_from_bytes(bytes, little_endian) {
-            Ok(v) => v,
-            Err(UnknownTypeConsistencyKind(2)) => {
-                Self::with_flags_of(bytes, TypeConsistencyKind::AllowTypeCoercion)
-            }
-            Err(_) => Self::with_flags_of(bytes, TypeConsistencyKind::DisallowTypeCoercion),
-        }
+        Self::from_bytes_in(
+            bytes,
+            little_endian,
+            TypeConsistencyKindEncoding::Specification,
+        )
+    }
+
+    /// Decode in the given byte order with `kind` numbered as `encoding`
+    /// says, leniently as [`TypeConsistencyKind::from_u16_in`] reads it.
+    /// The rest as [`Self::from_bytes`].
+    #[must_use]
+    pub fn from_bytes_in(
+        bytes: &[u8],
+        little_endian: bool,
+        encoding: TypeConsistencyKindEncoding,
+    ) -> Self {
+        let [k0, k1, ..] = *bytes else {
+            return Self::default();
+        };
+        let kind = if little_endian {
+            u16::from_le_bytes([k0, k1])
+        } else {
+            u16::from_be_bytes([k0, k1])
+        };
+        Self::with_flags_of(bytes, TypeConsistencyKind::from_u16_in(kind, encoding))
     }
 
     /// `kind`, and the five booleans the parameter carries after its first
@@ -543,8 +658,9 @@ mod tests {
             TypeConsistencyEnforcement::try_from_bytes(&body, true),
             Err(UnknownTypeConsistencyKind(2))
         );
-        // The lenient decoder reads 2 as OpenDDS numbers it, ALLOW, with the
-        // booleans the parameter carries; any other value as the stricter.
+        // The lenient decoder reads 2 as OpenDDS before 3.35 numbers it,
+        // ALLOW, with the booleans the parameter carries; any other value
+        // as the stricter.
         let read = TypeConsistencyEnforcement::from_bytes(&body, true);
         assert_eq!(read.kind, TypeConsistencyKind::AllowTypeCoercion);
         assert!(read.ignore_sequence_bounds && read.ignore_string_bounds);
@@ -557,5 +673,123 @@ mod tests {
         let read = TypeConsistencyEnforcement::from_bytes(&seven, true);
         assert_eq!(read.kind, TypeConsistencyKind::DisallowTypeCoercion);
         assert!(read.ignore_sequence_bounds && read.ignore_string_bounds);
+    }
+
+    /// OpenDDS before 3.35 numbers `DISALLOW_TYPE_COERCION` 1 and
+    /// `ALLOW_TYPE_COERCION` 2 (`dds/DdsDcpsCore.idl` of 3.34.0). Read
+    /// under that numbering, 1 is DISALLOW — under Annex D's it is ALLOW —
+    /// and 2 is ALLOW; 0, which OpenDDS's legacy decoder leaves as it is,
+    /// and any other value read as DISALLOW.
+    #[test]
+    fn opendds_legacy_numbering_reads_one_as_disallow_and_two_as_allow() {
+        let legacy = TypeConsistencyKindEncoding::OpenDdsLegacy;
+        let body = |kind: u8| [kind, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00];
+        let read = |kind: u8, encoding| {
+            TypeConsistencyEnforcement::from_bytes_in(&body(kind), true, encoding).kind
+        };
+        assert_eq!(read(1, legacy), TypeConsistencyKind::DisallowTypeCoercion);
+        assert_eq!(read(2, legacy), TypeConsistencyKind::AllowTypeCoercion);
+        assert_eq!(read(0, legacy), TypeConsistencyKind::DisallowTypeCoercion);
+        assert_eq!(read(3, legacy), TypeConsistencyKind::DisallowTypeCoercion);
+        let spec = TypeConsistencyKindEncoding::Specification;
+        assert_eq!(read(0, spec), TypeConsistencyKind::DisallowTypeCoercion);
+        assert_eq!(read(1, spec), TypeConsistencyKind::AllowTypeCoercion);
+        assert_eq!(read(2, spec), TypeConsistencyKind::AllowTypeCoercion);
+        // The booleans do not depend on the numbering.
+        let flags = TypeConsistencyEnforcement::from_bytes_in(&body(1), true, legacy);
+        assert!(flags.ignore_sequence_bounds && flags.ignore_string_bounds);
+        assert!(!flags.ignore_member_names && !flags.prevent_type_widening);
+        // Big-endian: the kind's two octets swap.
+        let be = [0x00, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00];
+        assert_eq!(
+            TypeConsistencyEnforcement::from_bytes_in(&be, false, legacy).kind,
+            TypeConsistencyKind::DisallowTypeCoercion
+        );
+    }
+
+    /// Written under the OpenDDS legacy numbering the kind is one more
+    /// than Annex D's, in either byte order; the booleans are the same.
+    #[test]
+    fn opendds_legacy_numbering_writes_the_kind_plus_one() {
+        let legacy = TypeConsistencyKindEncoding::OpenDdsLegacy;
+        let allow = TypeConsistencyEnforcement::default();
+        assert_eq!(
+            allow.to_bytes_in(true, legacy),
+            alloc::vec![0x02, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00]
+        );
+        let disallow = TypeConsistencyEnforcement::not_announced();
+        assert_eq!(
+            disallow.to_bytes_in(true, legacy),
+            alloc::vec![0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00]
+        );
+        assert_eq!(disallow.to_bytes_in(false, legacy)[..2], [0x00, 0x01]);
+        for policy in [allow, disallow] {
+            assert_eq!(
+                TypeConsistencyEnforcement::from_bytes_in(
+                    &policy.to_bytes_in(true, legacy),
+                    true,
+                    legacy
+                ),
+                policy
+            );
+            assert_eq!(
+                policy.to_bytes_in(true, TypeConsistencyKindEncoding::Specification),
+                policy.to_bytes_le()
+            );
+        }
+    }
+
+    /// The setting's two spellings, and nothing else.
+    #[test]
+    fn type_consistency_kind_encoding_spellings() {
+        for encoding in [
+            TypeConsistencyKindEncoding::Specification,
+            TypeConsistencyKindEncoding::OpenDdsLegacy,
+        ] {
+            assert_eq!(
+                TypeConsistencyKindEncoding::parse(encoding.as_str()),
+                Some(encoding)
+            );
+        }
+        assert_eq!(
+            TypeConsistencyKindEncoding::default(),
+            TypeConsistencyKindEncoding::Specification
+        );
+        assert_eq!(TypeConsistencyKindEncoding::parse("opendds"), None);
+    }
+
+    /// DDS-XTypes 1.4 Beta 1 §7.6.3.4.1 adds `ignore_literal_names`,
+    /// `ignore_units`, `ignore_unspecified_units`, `ignore_ranges` and
+    /// `use_xtypes_1_3_union_assignability` to the `@appendable` policy:
+    /// a body of twelve octets. The seven this type has members for are
+    /// read, the five after them are left, and the reading does not fail.
+    #[test]
+    fn xtypes_1_4_beta_1_a_twelve_octet_policy_reads_its_first_seven() {
+        let body = [
+            0x00, 0x00, // kind: DISALLOW_TYPE_COERCION
+            0x01, 0x00, 0x01, 0x01, 0x00, // the five booleans of 1.3
+            0x01, 0x01, 0x01, 0x01, 0x01, // the five booleans of 1.4 Beta 1
+        ];
+        let expected = TypeConsistencyEnforcement {
+            kind: TypeConsistencyKind::DisallowTypeCoercion,
+            ignore_sequence_bounds: true,
+            ignore_string_bounds: false,
+            ignore_member_names: true,
+            prevent_type_widening: true,
+            force_type_validation: false,
+        };
+        assert_eq!(TypeConsistencyEnforcement::from_bytes_le(&body), expected);
+        assert_eq!(
+            TypeConsistencyEnforcement::try_from_bytes(&body, true),
+            Ok(expected)
+        );
+        assert_eq!(
+            TypeConsistencyEnforcement::from_bytes_in(
+                &body,
+                true,
+                TypeConsistencyKindEncoding::OpenDdsLegacy
+            ),
+            expected
+        );
     }
 }

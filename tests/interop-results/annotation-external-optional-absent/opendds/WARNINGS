@@ -3,7 +3,7 @@
 # while it did take the case. tests/interop-results/WARNINGS.md says what
 # each of these means and which of them changes a verdict.
 # program	warning
-tao_idl	Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 8: @optional annotation isn't fully supported
-tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 6: error in lookup of symbol: final
-tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 8: error in lookup of symbol: external
-tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 8: error in lookup of symbol: optional
+tao_idl	Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 29: @optional annotation isn't fully supported
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 27: error in lookup of symbol: final
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 29: error in lookup of symbol: external
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 29: error in lookup of symbol: optional

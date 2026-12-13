@@ -1,1 +1,2 @@
 Error - /opt/opendds/bin/tao_idl: gen.idl:119: Illegal syntax following module '{' opener
+Error - /opt/opendds/bin/tao_idl: gen.idl:250: Illegal syntax following module '{' opener

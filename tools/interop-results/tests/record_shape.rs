@@ -825,6 +825,65 @@ fn a_cache_key_hashes_the_template_it_compiles() {
     );
 }
 
+/// Every vendor driver keys its probes on the installation it builds
+/// against.
+///
+/// The key held the case, the generated statements and the template, and
+/// nothing of the vendor's generator or library; a probe links that
+/// library by RUNPATH. The cache the agents on the Linux test host share
+/// held 659 Cyclone probes linked against Cyclone DDS 11.1.0 and 732 Fast
+/// DDS probes against 3.6.3, and a run asked to measure Cyclone 11.0.1
+/// and Fast DDS 3.6.1 took them (projector #12671, 2026-12-06): its
+/// "old peers" were the new ones, and the drift it reported was the
+/// cache's. A driver with a vendor installation sets `PROBE_TOOLCHAIN`
+/// from `probe_toolchain_id`, and the key hashes it. The ZeroDDS language
+/// drivers key on their compiler's version instead.
+#[test]
+fn a_cache_key_carries_the_vendor_installation() {
+    let directory = wireprobe(&results::repository_root());
+    let cache = std::fs::read_to_string(directory.join("probe-cache.sh"))
+        .expect("tools/wireprobe/probe-cache.sh");
+    let key = cache
+        .split("probe_cache_key() {")
+        .nth(1)
+        .expect("probe_cache_key");
+    assert!(
+        key.contains("$PROBE_TOOLCHAIN"),
+        "probe_cache_key does not hash PROBE_TOOLCHAIN, so a probe built against one release \
+         of a vendor is a hit for a run against another"
+    );
+    let mut offenders: Vec<String> = Vec::new();
+    let mut drivers = 0;
+    for entry in std::fs::read_dir(&directory).expect("tools/wireprobe") {
+        let path = entry.expect("a directory entry").path();
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        if !name.starts_with("wireprobe-") || name.starts_with("wireprobe-zerodds-") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        if !text.contains("probe_cache_key") {
+            continue;
+        }
+        drivers += 1;
+        if !text.contains("PROBE_TOOLCHAIN=\"$(probe_toolchain_id ") {
+            offenders.push(name);
+        }
+    }
+    assert!(
+        drivers >= 9,
+        "{drivers} vendor drivers with a cache key found"
+    );
+    assert!(
+        offenders.is_empty(),
+        "these drivers key their probes without the installation they build against: {}",
+        offenders.join(", ")
+    );
+}
+
 /// A sweep that could not measure does not delete what was measured.
 ///
 /// Four sweeps truncated their own output file when the toolchain they
@@ -1009,5 +1068,28 @@ fn a_recorded_payload_has_a_read_verdict_about_that_payload() {
             .cloned()
             .collect::<Vec<_>>()
             .join("\n")
+    );
+}
+
+/// The vendor sweep answers in one locale, whoever starts it.
+///
+/// A refusal row is the compiler's own sentence, and gcc and g++ quote
+/// with `‘ ’` under a UTF-8 character set and with `' '` under C.
+/// `verify_record.py` starts the sweep from Python, which sets
+/// `LC_CTYPE=C.UTF-8` for its children when it finds the C locale (PEP
+/// 538); `record.sh` starts it from the shell. The same sweep wrote 64
+/// cases with other quotes under the one than under the other, and
+/// `results-record` could not pass against a record `record.sh` made.
+/// `LC_ALL` set stops Python from coercing.
+#[test]
+fn the_vendor_sweep_runs_its_tools_in_one_locale() {
+    let root = results::repository_root();
+    let text = std::fs::read_to_string(root.join("tools/interop-results/vendor-corpus-sweep.sh"))
+        .expect("tools/interop-results/vendor-corpus-sweep.sh");
+    assert!(
+        text.lines().any(|line| line.trim() == "export LC_ALL=C"),
+        "vendor-corpus-sweep.sh does not pin LC_ALL, so a refusal's quotes depend on the \
+         caller's locale and a record made by record.sh differs from what results-record \
+         measures"
     );
 }

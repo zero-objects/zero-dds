@@ -12,9 +12,10 @@ std::thread_local! {
 }
 
 /// The form every `TypeObject` this thread generates takes, for one
-/// `generate` run: the dialect's (`Dialect::union_branches_from_zero`), so that
-/// a binding generated with `--dialect cyclone` announces the objects a
-/// Cyclone DDS peer forms itself. A scope on this thread like the C++
+/// `generate` run: the dialect's (`Dialect::union_branches_from_zero`,
+/// `Dialect::mutable_union_branches_from_zero`), so that a binding generated
+/// with `--dialect cyclone-11.0` or `--dialect opendds` announces the objects
+/// a Cyclone DDS 11.0.x or OpenDDS 3.34.0 peer forms itself. A scope on this thread like the C++
 /// mapping's (`CppMappingScope`), because the generators that build the
 /// objects are reached through functions that take no options.
 pub(crate) struct TypeObjectFormScope(zerodds_types::from_ast::TypeObjectForm);

@@ -195,8 +195,19 @@ otherwise than this tree's default (`zerodds_types::from_ast::TypeObjectForm`):
 | flag | default (the suite's answer) | Annex B's reading |
 |---|---|---|
 | `--minimal-type-flags` | `kept`: the MINIMAL object keeps `IS_AUTOID_HASH` and `IS_NESTED` (`DomainParticipant::set_minimal_type_flags_kept`) | `masked`: `TypeFlagMinimalMask` |
-| `--hash-id` | `omitted`: the COMPLETE object has no `hash_id` for a member with `@hashid` | `written` |
+| `--hash-id` | `omitted`: the COMPLETE object has no `hash_id` for a member with `@hashid` | `written`: the name the member id is hashed from; `argument` is Cyclone DDS's `idlc`: the argument as written, `""` without one |
 | `--minimal-hash-camp` | `cyclone`: no trailing octet per minimal member | `rti`: one (projector #10338 §C2) |
+
+Two more flags form a recursive type, which no case of the suite has; their default is the
+specification's, and `cyclone` is Cyclone DDS 11.1.0's form
+(`zerodds_ast_layout::Dialect::component_hash_without_dheader`,
+`Dialect::component_dependents_as_members`). The live measurements of
+`tools/interop-live-peers` (section `scc`) run the client with them on corpus cases:
+
+| flag | default | `cyclone` |
+|---|---|---|
+| `--component-hash` | `specification`: the hash of a strongly connected component over the `TypeObjectSeq` with its `DHEADER` (XTypes 1.3 §7.3.4.9.2 step 4d, §7.4.3.5.3 rule (12)) | without the `DHEADER` |
+| `--component-dependents` | `specification`: the TypeInformation names the component by its `SCCIdentifier` (§7.6.3.2.1) | the other members by their own `scc_index` (`RuntimeConfig::component_dependents_as_members`) |
 
 The first two decide `struct_hashid_1` and `struct_hashid_2`, red against every vendor with
 Annex B's reading in the fork runs 42504601421 and 42504609519
@@ -204,6 +215,16 @@ Annex B's reading in the fork runs 42504601421 and 42504609519
 no setting that meets both camps: the harness starts each executable alone
 (`print_ids.py`) and reads one hash, and Connext and CoreDX print the octet, Cyclone and
 HDDS do not. In the data cases ZeroDDS meets both camps.
+
+`--type-object-form configured` takes the form of every `TypeObject` from the runtime
+configuration instead (`RuntimeConfig::type_object_form`: `wire.codec_dialect` and the
+settings `xtypes.minimal_type_flags`, `xtypes.hash_id`, `xtypes.key_must_understand_written`,
+`xtypes.component_hash`, `xtypes.component_dependents`, from the files, the environment or
+`--runtime-config`). The five flags above are then not read, and the client sets nothing on
+the configuration or the participant: none of the suite's settings, no
+`set_minimal_type_object_camp`, no `set_minimal_type_flags_kept`. A run with
+`ZERODDS_CODEC_DIALECT=cyclone` is then what a program that sets `wire.codec_dialect: cyclone`
+and nothing else announces (`tools/interop-live-peers`, section `gh79`).
 
 With `--type-object-version 1` the client prints the `_TypeId` of DDS-XTypes 1.1 (XTypes 1.3
 Annex D `TypeIdV1`, `zerodds_types::type_object_v1`) as `Type ID: <number>`. No two

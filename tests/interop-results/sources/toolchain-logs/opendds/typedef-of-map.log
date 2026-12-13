@@ -1,1 +1,2 @@
 wireprobe-fill: zd_c42::Sample.entries: a map, which no CORBA IDL front end on the test host parses
+genTypeSupportImpl.cpp:45746:51: error: no match for 'operator[]' (operand types are 'zd_c45::Lookup' {aka 'std::map<TAO::String_Manager_T<char>, int>'} and 'OpenDDS::DCPS::String' {aka 'std::__cxx11:

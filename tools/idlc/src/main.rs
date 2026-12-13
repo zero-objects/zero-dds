@@ -1411,15 +1411,33 @@ fn run_generate(
         return tally;
     };
     // Every `TypeObject` of this run in the dialect's form: under
-    // `--dialect cyclone` a union's branches are numbered from 0, as
-    // Cyclone DDS numbers them (`Dialect::union_branches_from_zero`).
+    // `--dialect cyclone-11.0`, `ros-cyclone` and `opendds` the branches of
+    // a `@final` or `@appendable` union are numbered from 0, as Cyclone DDS
+    // 11.0.x and OpenDDS 3.34.0 number them
+    // (`Dialect::union_branches_from_zero`), and under `opendds` those of a
+    // `@mutable` union too, as its frame numbers them
+    // (`Dialect::mutable_union_branches_from_zero`). Under `cyclone` and
+    // `cyclone-11.0` a strongly connected component's hash is taken without
+    // the `DHEADER`, as Cyclone DDS 11.1.0 takes it
+    // (`Dialect::component_hash_without_dheader`), and the rest is `idlc`'s
+    // too: the MINIMAL type flags kept, `hash_id` as the argument is
+    // written, a key member without `IS_MUST_UNDERSTAND`
+    // (`Dialect::minimal_type_flags_kept`, `Dialect::hash_id_as_written`,
+    // `Dialect::key_must_understand_declared`).
+    let dialect = request.dialect.unwrap_or_default();
     let _type_object_form = type_metadata::TypeObjectFormScope::enter(
-        zerodds_types::from_ast::TypeObjectForm::default().with_union_branches_from_zero(
-            request
-                .dialect
-                .unwrap_or_default()
-                .union_branches_from_zero(),
-        ),
+        zerodds_types::from_ast::TypeObjectForm::default()
+            .with_union_branches_from_zero(dialect.union_branches_from_zero())
+            .with_mutable_union_branches_from_zero(dialect.mutable_union_branches_from_zero())
+            .with_minimal_type_flags_kept(dialect.minimal_type_flags_kept())
+            .with_hash_id(if dialect.hash_id_as_written() {
+                zerodds_types::from_ast::HashIdForm::Argument
+            } else {
+                zerodds_types::from_ast::HashIdForm::HashedName
+            })
+            .with_key_must_understand_declared(dialect.key_must_understand_declared())
+            .with_component_hash_without_dheader(dialect.component_hash_without_dheader())
+            .with_component_dependents_as_members(dialect.component_dependents_as_members()),
     );
 
     let stem = std::path::Path::new(&unit.path)
@@ -1486,7 +1504,6 @@ fn run_generate(
         tally.merge(report::emit(unit, &warnings, options.form));
     }
 
-    let dialect = request.dialect.unwrap_or_default();
     let overrides: Vec<(AxisFlag, &str)> = request
         .axis_overrides
         .iter()

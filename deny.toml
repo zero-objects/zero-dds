@@ -58,34 +58,50 @@ ignore = [
     # parents are zerodds-bridge-security, zerodds-corba-iiop and
     # zerodds-grpc-bridge — all default-feature crates.
     { id = "RUSTSEC-2025-0134", reason = "default features; read-only PEM parsing in the bridges" },
-    # RUSTSEC-2023-0071 (rsa 0.9.10): the Marvin attack — a timing side
-    # channel on **private key** operations. There is no safe upgrade:
-    # https://github.com/RustCrypto/RSA/issues/626.
+    # RUSTSEC-2023-0071 (rsa < 0.10.0): the Marvin attack — a timing side
+    # channel on operations with the RSA **private key**; patched in rsa
+    # 0.10.0 (2026-11-08). The OPC-UA crates, the only crates of the
+    # workspace that call rsa themselves and that decrypt and sign with it
+    # at run time, are on rsa 0.10.0 (zerodds-opcua-uacp, -opcua-server,
+    # -opcua-bridge; projector arc 32, #13861). This entry covers rsa 0.9.10,
+    # which two foreign crates still require.
     #
-    # Where it actually sits, measured with `cargo tree --workspace -i rsa`
-    # on default features: `cms 0.2.3` is the only direct parent, reached
-    # through `zerodds-security-permissions` and `tools/secure-permissions`
-    # -> `zerodds-security-runtime` -> `zerodds-dcps`. Under
-    # `--all-features`, `zenoh-transport` and `zerodds-opcua-uacp` come in
-    # as two further parents. This is the **default** DDS-Security path,
-    # not an opt-in bridge.
+    # Measured with `cargo tree --workspace [--all-features] -i rsa@0.9.10`
+    # (2026-12-09): the direct parents are `cms 0.2.3` and `zenoh-transport
+    # 1.10.0`, in both feature sets.
     #
-    # Why it is carried anyway, on that path: the runtime only *verifies*.
-    # `crates/security-permissions` exposes `CmsPkcs7Verifier` and
-    # `verify_and_extract` and holds no private key — its single `sign`
-    # call is in `#[cfg(test)]` and uses ECDSA P-256. Verification is a
-    # public-key operation, which the Marvin attack does not reach.
+    # (1) cms 0.2.3, through its feature `builder`, which only
+    # `tools/secure-permissions` turns on (`cargo tree -p` of
+    # zerodds-security-permissions, -security-runtime and -dcps finds no
+    # rsa; the workspace graph shows it under them by feature
+    # unification). That CLI signs a permissions document with the
+    # Permissions CA's ECDSA P-256 key through ring (`SignedDataBuilder`
+    # and `SignerInfoBuilder` with a ring signer,
+    # tools/secure-permissions/src/lib.rs); it runs no RSA operation, and
+    # it runs offline on the operator's machine. The runtime side, `crates/security-permissions`
+    # (`CmsPkcs7Verifier`, `verify_and_extract`), only verifies — a
+    # public-key operation the attack does not reach — and holds no private
+    # key. cms 0.2.3 is the newest stable cms and requires rsa ^0.9.6; cms
+    # 0.3 (on rsa 0.10) exists only as 0.3.0-rc.2 (2026-11-09).
     #
-    # The private key appears in exactly one place: `tools/secure-permissions
-    # sign`, the operator CLI that signs a permissions document with the
-    # Permissions CA key. That runs offline, on the operator's own machine,
-    # against input the operator wrote. An attacker who could time it
-    # already holds the key file.
-    #
-    # Follow-up if that changes: a runtime that ever *signs* with RSA — or
-    # decrypts — moves this out of the verify-only reading and needs a real
-    # answer, not this one.
-    { id = "RUSTSEC-2023-0071", reason = "default DDS-Security path via cms; the runtime verifies only, the private key lives in the offline signing CLI" },
+    # (2) zenoh-transport 1.10.0, through zenoh's default features
+    # `auth_pubkey` and `transport_multilink` (zerodds-zenoh-bridge, default
+    # through its `daemon` feature). zenoh decrypts with an RSA private key
+    # (PKCS#1 v1.5, `decrypt_blinded`, on the peer's handshake message) in
+    # two cases only, both off in zenoh's defaults: `transport/auth/pubkey`
+    # with a key pair (unicast/establishment/ext/auth/pubkey.rs), and
+    # `transport/unicast/max_links` above 1, which generates a 512-bit key
+    # per session manager (ext/multilink.rs; the default is 1,
+    # zenoh-config defaults.rs). zerodds-zenoh-bridged starts from
+    # `zenoh::Config::default()` and reaches either only through an
+    # operator's `zenoh.config_file`. With either set, the bridge is
+    # exposed to the attack; there is no answer on our side but not
+    # enabling them. No zenoh release is on rsa 0.10: zenoh-transport
+    # 1.10.2 (the newest, 2026-10-28) requires rsa ^0.9.9, as does zenoh
+    # main (eclipse-zenoh/zenoh Cargo.toml, read 2026-12-09; upstream issue
+    # eclipse-zenoh/zenoh#2589, open). Goes away when zenoh moves to rsa
+    # 0.10.
+    { id = "RUSTSEC-2023-0071", reason = "rsa 0.9.10 only via cms 0.2.3 (builder, used by the offline CLI that signs with ECDSA; the runtime verifies) and zenoh-transport 1.10 (private key only with transport/auth/pubkey or max_links > 1, both off by default); no stable cms or zenoh on rsa 0.10; the OPC-UA crates are on rsa 0.10.0" },
     # RUSTSEC-2024-0449 (unsafe-libyaml 0.2.11): unmaintained, the repository
     # is archived; no safe upgrade exists. Measured with `cargo tree
     # --workspace -i unsafe-libyaml`: the only parent is serde_yaml
@@ -143,7 +159,7 @@ ignore = [
     # RUSTSEC-2026-0387 (crypto-bigint 0.5.5): operations meant to be
     # constant-time (subtraction, division, Montgomery multiplication) could
     # branch on secret values; fixed only in 0.7.6. The default build no
-    # longer has 0.5.5: zerodds-security-crypto and -keyexchange are on 0.7.9,
+    # longer has 0.5.5: zerodds-security-crypto and -keyexchange are on 0.7.12,
     # and tools/secure-permissions signs with ring instead of p256 0.13.
     # FEATURE: `zerodds-coap-bridge/dtls` and `zerodds-xrce/dtls`. Chain:
     # crypto-bigint 0.5.5 <- elliptic-curve 0.13.8 <- p256 0.13.2 / p384
@@ -392,6 +408,40 @@ skip = [
     { crate = "sha2" },
     # fallible-iterator 0.2 (postgres-protocol) vs 0.3 (tokio-postgres stack).
     { crate = "fallible-iterator" },
+
+    # ----- rsa 0.10 in the OPC-UA crates, rsa 0.9 below cms and zenoh -----
+    # (projector arc 32, #13861; RUSTSEC-2023-0071). zerodds-opcua-uacp,
+    # -opcua-server and -opcua-bridge are on rsa 0.10.0 and its RustCrypto
+    # line; cms 0.2.3 (its `builder`, tools/secure-permissions) and
+    # zenoh-transport 1.10 (zerodds-zenoh-bridge) require rsa ^0.9 and no
+    # stable release of either moves (see RUSTSEC-2023-0071 above). Each pair
+    # below is the 0.9 line's version next to the 0.10 line's, measured with
+    # `cargo tree --workspace --all-features -i <crate>@<version>`; only the
+    # --all-features scan sees them, rsa 0.10 being under `crypto` features
+    # and dev-dependencies. Remove all eight entries below as soon as a
+    # stable cms (0.3 or later) and a zenoh release require rsa 0.10; both
+    # were checked 2026-12-09 and neither exists (projector #13875; kept with
+    # this condition by Sandra, 2026-12-09).
+    # rsa 0.9.10 (cms, zenoh-transport) vs 0.10.0 (the OPC-UA crates).
+    { crate = "rsa" },
+    # pkcs1 0.7 (rsa 0.9) vs 0.8 (rsa 0.10).
+    { crate = "pkcs1" },
+    # pkcs8 0.10 (rsa 0.9, elliptic-curve 0.13, sec1, zerodds-security-pki)
+    # vs 0.11 (rsa 0.10).
+    { crate = "pkcs8" },
+    # spki 0.7 (rsa 0.9, cms, x509-cert 0.2, ecdsa 0.16) vs 0.8 (rsa 0.10).
+    { crate = "spki" },
+    # der 0.7 (cms, x509-cert 0.2, spki 0.7, zerodds-security-permissions)
+    # vs 0.8 (pkcs1 0.8, pkcs8 0.11, spki 0.8).
+    { crate = "der" },
+    # pem-rfc7468 0.7 (der 0.7, elliptic-curve 0.13) vs 1.0 (der 0.8).
+    { crate = "pem-rfc7468" },
+    # signature 2 (rsa 0.9, cms, x509-cert 0.2, ecdsa 0.16) vs 3 (rsa 0.10).
+    { crate = "signature" },
+    # sha1 0.10 (cms, x509-cert 0.2, tungstenite 0.24, webrtc-dtls 0.12,
+    # zerodds-security-pki) vs 0.11 (zerodds-opcua-uacp: RSA-OAEP-SHA1 and
+    # the certificate thumbprint, on rsa 0.10's digest 0.11).
+    { crate = "sha1" },
     # wasi 0.11 vs 0.14 — getrandom backend split (parallels the getrandom skew).
     { crate = "wasi" },
 ]

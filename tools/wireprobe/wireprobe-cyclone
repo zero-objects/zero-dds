@@ -32,6 +32,8 @@ TEMPLATE="$TOOLS/cyclone-template.c"
 DECODE_TEMPLATE="$TOOLS/cyclone-decode-template.c"
 # shellcheck source=probe-cache.sh
 . "$TOOLS/probe-cache.sh"
+# The installation goes into every cache key (probe-cache.sh, projector #12671).
+PROBE_TOOLCHAIN="$(probe_toolchain_id "$CYCLONE" "$CYCLONE/bin/idlc" "$CYCLONE/lib/libddsc.so")"
 # shellcheck source=bounded.sh
 . "$TOOLS/bounded.sh"
 # shellcheck source=diagnostics.sh

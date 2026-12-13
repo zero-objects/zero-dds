@@ -7,20 +7,20 @@
 //! thousand process launches would measure the loader. It is the same
 //! library the binary is a shell around.
 //!
-//! ## Why twelve configurations and not one
+//! ## Why thirteen configurations and not one
 //!
 //! The last column of both tables answers "which setting makes this
 //! difference disappear". That answer is a **measurement**: for a
-//! foreign byte string this sweeps the twelve configurations and
+//! foreign byte string this sweeps the thirteen configurations and
 //! reports the one whose bytes are equal to it. A column that named
 //! `--dialect fastdds` because the differing peer was Fast DDS would be
 //! restating the question.
 //!
-//! The twelve are the twelve of
-//! `crates/wire-probe/tests/three_column_gate.rs` — the **ten dialects**
-//! plus the two settings no dialect selects — and
-//! `the_configurations_are_the_gates` fails if the two lists stop
-//! naming the same twelve.
+//! The thirteen are the thirteen of `zerodds_wire_probe::matrix` — the
+//! **eleven dialects** plus the two settings no dialect selects — and
+//! `the_configurations_are_the_matrix_s` fails if the two lists stop
+//! naming the same thirteen. `cyclone-11.0` joined `cyclone` when that
+//! one became Cyclone DDS 11.1.0 (projector #12916).
 //!
 //! **It was twenty-three.** Eleven of those were a dialect plus one or
 //! two overrides, and every one of them existed because some peer's
@@ -55,7 +55,7 @@ use crate::ledger::Outcome;
 
 /// One configuration: a dialect, and the policy overrides on top of it.
 ///
-/// Ten of the twelve carry **no** override, because a dialect is now
+/// Eleven of the thirteen carry **no** override, because a dialect is now
 /// the whole of what a measured peer writes;
 /// `tools/interop-results/tests/dialect_completeness.rs` is that claim
 /// as a gate. The two that do carry one are the two settings no peer
@@ -108,10 +108,10 @@ pub struct Configuration {
     map_length: Option<MapLengthPolicy>,
 }
 
-/// The twelve, in the order the gate lists them. The first is the
+/// The thirteen, in the order the matrix lists them. The first is the
 /// default this project ships and the one the tree's `zerodds-*` columns
 /// hold.
-pub const CONFIGURATIONS: [Configuration; 12] = [
+pub const CONFIGURATIONS: [Configuration; 13] = [
     Configuration {
         name: "specification",
         flag: "--dialect specification",
@@ -141,13 +141,18 @@ pub const CONFIGURATIONS: [Configuration; 12] = [
     Configuration {
         name: "cyclone",
         flag: "--dialect cyclone",
-        what: "Eclipse Cyclone DDS 11.0.1 — a dialect like the other eight, and no longer the \
-               default. An aggregate whose IDL carried no extensibility annotation is taken to \
-               be `@final`, so it gains no delimiter header under encoding version 2; a \
-               `@mutable` member under version 1 always takes the extended parameter header; an \
-               EMHEADER takes the compact length code; a `wstring`'s code units go out in the \
-               host's byte order; a negative case label of a signed discriminator narrower than \
-               32 bits selects no branch at all. The last two are why the default moved.",
+        what: "Eclipse Cyclone DDS 11.1.0 (11.0.x is the dialect `cyclone-11.0`, which differs \
+               in numbering a union's cases from 0 and in a negative case label of a signed \
+               discriminator narrower than 32 bits selecting no branch at all) — a dialect like \
+               the other eight, and no longer the default. An aggregate whose IDL carried no \
+               extensibility annotation is taken to be `@final`, so it gains no delimiter header \
+               under encoding version 2; a `@mutable` member under version 1 always takes the \
+               extended parameter header and no padding after a final `@optional` value, and a \
+               `@mutable` union's member declares its value's own length there; an EMHEADER takes \
+               the compact length code, except a `@mutable` union's members, which take LC4 with \
+               a NEXTINT; a `wstring`'s code units go out in the host's byte order. 11.1.0 under \
+               `idlc -f legacy-union-member-ids` writes these octets too. \
+               That, and the union labels of 11.0.x, are why the default moved.",
         dialect: Dialect::Cyclone,
         length_codes: None,
         wstring_length: None,
@@ -186,7 +191,7 @@ pub const CONFIGURATIONS: [Configuration; 12] = [
     Configuration {
         name: "fastdds",
         flag: "--dialect fastdds",
-        what: "eProsima Fast DDS with Fast CDR 2.3.5. An unannotated aggregate is \
+        what: "eProsima Fast DDS 3.6.3 with Fast CDR 2.3.8. An unannotated aggregate is \
                `@appendable`; an enumeration counts as a primitive when deciding whether a \
                collection is delimited; an EMHEADER takes the short length code wherever the \
                length fits in it; a member's must-understand bit is left off the wire.",
@@ -331,6 +336,31 @@ pub const CONFIGURATIONS: [Configuration; 12] = [
         map_length: None,
     },
     Configuration {
+        name: "cyclone-11.0",
+        flag: "--dialect cyclone-11.0",
+        what: "Eclipse Cyclone DDS 11.0.x — the release ROS 2 ships. `cyclone` on every axis \
+               but three: a negative case label of a signed discriminator narrower than 32 bits \
+               selects no branch, so the frame of such a sample carries none (what Cyclone DDS \
+               11.0.1 wrote); the discriminator of a `@mutable` union carries no must-understand \
+               flag; and a `@mutable` union's members take the clause's framing, which 11.0.x, \
+               refusing such a union, does not contradict. Beyond the octets, a union's branches \
+               without `@id` are numbered from 0 in its TypeObjects, as 11.1.0 numbers them under \
+               `idlc -f legacy-union-member-ids`; that peer's octets are `cyclone`'s.",
+        dialect: Dialect::Cyclone11_0,
+        length_codes: None,
+        wstring_length: None,
+        wstring_unit_order: None,
+        pid_flags: None,
+        enum_holder: None,
+        union_label: None,
+        map_entries: None,
+        enumerator_value: None,
+        union_framing: None,
+        short_pid_range: None,
+        fixed_digits: None,
+        map_length: None,
+    },
+    Configuration {
         name: "universal-nextint",
         flag: "--length-codes universal-nextint",
         what: "One question, changed on its own: every `@mutable` member's EMHEADER carries an \
@@ -456,7 +486,7 @@ pub type Slots = BTreeMap<String, (Outcome, Outcome)>;
 /// Every configuration's answer for one case.
 pub type CaseSweep = BTreeMap<&'static str, Slots>;
 
-/// One case through all twelve configurations, both directions.
+/// One case through all thirteen configurations, both directions.
 ///
 /// The read direction compares against the case's **sample**, never
 /// against another column's reading of the same bytes: two decoders
@@ -749,7 +779,7 @@ mod tests {
         assert_eq!(orders, crate::ORDERS.to_vec());
     }
 
-    /// The twelve here are the twelve the matrix measures, in its order:
+    /// The thirteen here are the thirteen the matrix measures, in its order:
     /// `zerodds_wire_probe::matrix::CONFIGURATIONS`, which the Python
     /// column's driver reads and `wireprobe-c-matrix`'s list is held to
     /// (`tools/wireprobe/wireprobe-zerodds-c-gen/tests/configurations.rs`).

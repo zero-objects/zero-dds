@@ -24,7 +24,9 @@ use std::time::{Duration, Instant};
 
 use zerodds_dcps::runtime::{DcpsRuntime, RuntimeConfig, UserReaderConfig, UserWriterConfig};
 use zerodds_rtps::wire_types::{Guid, GuidPrefix};
-use zerodds_types::from_ast::{Form, type_component, type_identifier};
+use zerodds_types::from_ast::{
+    Form, TypeObjectForm, type_component, type_component_in, type_identifier, type_identifier_in,
+};
 use zerodds_types::type_identifier::{StronglyConnectedComponentId, kinds};
 use zerodds_types::{TypeIdentifier, TypeInformation};
 
@@ -46,13 +48,16 @@ fn wait_until(timeout: Duration, mut pred: impl FnMut() -> bool) -> bool {
 }
 
 fn two_runtimes(domain: i32) -> (common::ShutsDown, common::ShutsDown) {
+    two_runtimes_with(domain, RuntimeConfig::default())
+}
+
+fn two_runtimes_with(domain: i32, cfg: RuntimeConfig) -> (common::ShutsDown, common::ShutsDown) {
     let prefix_a = GuidPrefix::from_bytes([0x5A; 12]);
     let prefix_b = {
         let mut p = [0x6B; 12];
         p[..6].copy_from_slice(&prefix_a.to_bytes()[..6]);
         GuidPrefix::from_bytes(p)
     };
-    let cfg = RuntimeConfig::default();
     let rt_a = common::ShutsDown(DcpsRuntime::start(domain, prefix_a, cfg.clone()).expect("rt_a"));
     let rt_b = common::ShutsDown(DcpsRuntime::start(domain, prefix_b, cfg).expect("rt_b"));
     for rt in [&rt_a, &rt_b] {
@@ -198,5 +203,145 @@ fn xtypes_7_2_2_4_a_recursive_topic_type_is_announced_matched_and_fetched_as_a_c
         "complete form held: {}, minimal form held: {}",
         holds(&rt_b, &complete_scc),
         holds(&rt_b, &minimal_scc)
+    );
+}
+
+/// Cyclone DDS 11.1.0's forms between two runtimes: the component hash
+/// without the `DHEADER` (`TypeObjectForm::component_hash_without_dheader`)
+/// and a TypeInformation that names the other member of the component by
+/// its own position instead of the `SCCIdentifier`
+/// (`RuntimeConfig::component_dependents_as_members`, which
+/// `wire.codec_dialect: cyclone` sets). The announcement carries that form,
+/// the reader matches, and `getTypes` for the dependency as announced (a
+/// member identifier, not the `SCCIdentifier`) brings the whole component.
+#[test]
+fn xtypes_7_6_3_2_1_a_recursive_topic_type_in_cyclones_forms_is_announced_and_matched() {
+    let (rt_a, rt_b) = two_runtimes_with(
+        common::unique_domain(),
+        RuntimeConfig {
+            component_dependents_as_members: true,
+            ..RuntimeConfig::default()
+        },
+    );
+
+    let parsed = zerodds_idl_parse::parse(
+        "module m { struct B; \
+         @appendable struct A { long value; sequence<B> bs; }; \
+         @appendable struct B { long weight; sequence<A> items; }; };",
+    );
+    assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics());
+    let mut ast = zerodds_idl_lower::lower(&parsed.syntax(), "mutual.idl").ast;
+    ast.resolve_all_by_name().expect("resolve");
+    let a = ast
+        .find_by_scoped_name(&zerodds_ast_core::ScopedName::absolute(vec![
+            "m".to_string(),
+            "A".to_string(),
+        ]))
+        .ok()
+        .and_then(zerodds_ast::AnyId::as_type)
+        .expect("m::A");
+    let form = TypeObjectForm::default()
+        .with_component_hash_without_dheader(true)
+        .with_component_dependents_as_members(true);
+    let component = type_component_in(&ast, a, form)
+        .expect("the component builds")
+        .expect("A reaches itself");
+    let complete = type_identifier_in(&ast, a, Form::Complete, form).expect("complete");
+    let minimal = type_identifier_in(&ast, a, Form::Minimal, form).expect("minimal");
+    let (
+        TypeIdentifier::StronglyConnectedComponent(complete_scc),
+        TypeIdentifier::StronglyConnectedComponent(minimal_scc),
+    ) = (complete.clone(), minimal.clone())
+    else {
+        panic!("a recursive type is identified by its component: {complete:?} {minimal:?}");
+    };
+    assert_eq!((complete_scc.scc_index, complete_scc.scc_length), (1, 2));
+    assert_ne!(
+        Some(complete.clone()),
+        type_identifier(&ast, a, Form::Complete).ok(),
+        "the hash without the DHEADER is another identifier"
+    );
+
+    rt_a.register_type_component(&component).expect("component");
+    rt_b.register_type_component(&component).expect("component");
+    let _writer = rt_a
+        .register_user_writer(UserWriterConfig {
+            topic_name: TOPIC.into(),
+            type_name: "m::A".into(),
+            reliable: true,
+            type_identifier: complete.clone(),
+            ..UserWriterConfig::default()
+        })
+        .expect("writer");
+    let (reader, _rx) = rt_b
+        .register_user_reader(UserReaderConfig {
+            topic_name: TOPIC.into(),
+            type_name: "m::A".into(),
+            reliable: true,
+            type_identifier: complete.clone(),
+            ..UserReaderConfig::default()
+        })
+        .expect("reader");
+
+    let announced = || {
+        rt_b.sedp
+            .lock()
+            .unwrap()
+            .cache()
+            .publications_for(rt_a.guid_prefix)
+            .filter(|p| p.data.topic_name == TOPIC)
+            .filter_map(|p| p.data.type_information.clone())
+            .next()
+    };
+    assert!(
+        wait_until(TIMEOUT, || announced().is_some()),
+        "B received no PID_TYPE_INFORMATION for the recursive type"
+    );
+    let ti = TypeInformation::from_bytes_le(&announced().unwrap()).expect("spec-framed");
+    assert_eq!(ti.complete.typeid_with_size.type_id, complete);
+    assert_eq!(ti.minimal.typeid_with_size.type_id, minimal);
+    for (side, scc) in [(&ti.complete, complete_scc), (&ti.minimal, minimal_scc)] {
+        assert_eq!(side.dependent_typeid_count, 1, "{side:?}");
+        assert_eq!(
+            side.dependent_typeids[0].type_id,
+            TypeIdentifier::StronglyConnectedComponent(StronglyConnectedComponentId {
+                scc_index: 2,
+                ..scc
+            }),
+            "the other member by its own position"
+        );
+    }
+
+    assert!(
+        wait_until(TIMEOUT, || !rt_b
+            .user_reader_matched_writer_guids(reader)
+            .is_empty()),
+        "the reader did not match the writer of the recursive type"
+    );
+
+    // A third runtime without the type asks for the dependency as Cyclone
+    // announces it, by the member's own identifier.
+    let other = TypeIdentifier::StronglyConnectedComponent(StronglyConnectedComponentId {
+        scc_index: 2,
+        ..complete_scc
+    });
+    let (rt_c, rt_d) = two_runtimes_with(common::unique_domain(), RuntimeConfig::default());
+    rt_c.register_type_component(&component).expect("component");
+    assert!(holds(&rt_c, &complete_scc));
+    assert!(!holds(&rt_d, &complete_scc), "precondition");
+    rt_d.send_type_lookup_request(rt_c.guid_prefix, &[other])
+        .expect("request")
+        .expect("peer known");
+    assert!(
+        wait_until(TIMEOUT, || rt_d
+            .type_lookup_server
+            .lock()
+            .map(|s| s
+                .registry
+                .component_members(&complete_scc.hash)
+                .map_or(0, <[_]>::len))
+            .unwrap_or(0)
+            == 2),
+        "getTypes for a member identifier did not bring the whole component"
     );
 }

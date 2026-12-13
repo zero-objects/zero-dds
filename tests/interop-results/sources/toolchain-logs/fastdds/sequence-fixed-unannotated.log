@@ -1,2 +1,3 @@
 [1mgen.idl:3:8: [0m[1;31merror: [0m[1m'fixed' [0m. Fixed type is not supported
 [1mgen.idl:48:8: [0m[1;31merror: [0m[1m'fixed' [0m. Fixed type is not supported
+[1mgen.idl:401:8: [0m[1;31merror: [0m[1m'fixed' [0m. Fixed type is not supported

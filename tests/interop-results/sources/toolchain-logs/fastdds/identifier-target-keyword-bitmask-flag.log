@@ -1,1 +1,2 @@
 fastddsgen failed and named no case
+genCdrAux.hpp:394:23: error: 'Sample' in namespace 'zd_c37' does not name a type

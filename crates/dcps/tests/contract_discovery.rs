@@ -151,6 +151,7 @@ fn discovered(p: GuidPrefix, endpoints: u32, ip: [u8; 4]) -> DiscoveredParticipa
     DiscoveredParticipant {
         sender_prefix: p,
         sender_vendor: VendorId::ZERODDS,
+        vendor_flags: Default::default(),
         data: participant_data(p, endpoints, (100, 0), ip),
     }
 }
@@ -333,12 +334,14 @@ fn rtps_8_5_3_1_a_participant_expires_when_its_lease_runs_out() {
     let short = DiscoveredParticipant {
         sender_prefix: prefix(7),
         sender_vendor: VendorId::ZERODDS,
+        vendor_flags: Default::default(),
         data: participant_data(prefix(7), SEDP_SET, (10, 0), [10, 0, 0, 7]),
     };
     // §9.3.2: DURATION_INFINITE = {0x7fffffff, 0xffffffff}.
     let forever = DiscoveredParticipant {
         sender_prefix: prefix(8),
         sender_vendor: VendorId::ZERODDS,
+        vendor_flags: Default::default(),
         data: participant_data(
             prefix(8),
             SEDP_SET,

@@ -950,19 +950,10 @@ fn unalignable(rows: &[Row], profiles: &mut [Profile]) {
     }
 }
 
-/// Which reported issues a construct answers.
-///
-/// Two sources, both in the tree. A case built from a bug report names
-/// the report in its own README. Every case whose front end draws the
-/// diagnostic that case draws has the same cause, so a reporter who
-/// lands on any of them gets the same answer — which is the difference
-/// between a matrix and a reply.
-/// Whether the `#` at `at` is the one in `issue #6` or `issues #6`.
-///
-/// Only the word matters, not the case of it, and only one space is
-/// allowed between: `issue #6` and `Issue #6` are citations, `§7 #6` is
-/// not.
-fn preceded_by_the_word_issue(characters: &[char], at: usize) -> bool {
+/// The word right before the `#` at `at`, with one or more spaces
+/// between, or the empty string when something other than letters and
+/// spaces comes first (`§7 #6`) or nothing separates them (`a#6`).
+fn the_word_before(characters: &[char], at: usize) -> String {
     let mut run: Vec<char> = characters[..at]
         .iter()
         .rev()
@@ -972,50 +963,81 @@ fn preceded_by_the_word_issue(characters: &[char], at: usize) -> bool {
     run.reverse();
     let before: String = run.into_iter().collect();
     if !before.ends_with(' ') {
-        return false;
+        return String::new();
     }
-    let word = before
+    before
         .trim_end_matches(' ')
         .rsplit(' ')
         .next()
-        .unwrap_or("");
+        .unwrap_or("")
+        .to_string()
+}
+
+/// Whether the `#` at `at` is the one in `issue #6` or `issues #6`.
+///
+/// Only the word matters, not the case of it: `issue #6` and `Issue #6`
+/// are citations, `§7 #6` is not.
+fn preceded_by_the_word_issue(characters: &[char], at: usize) -> bool {
+    let word = the_word_before(characters, at);
     word.eq_ignore_ascii_case("issue") || word.eq_ignore_ascii_case("issues")
 }
 
+/// The issue numbers a case's README cites.
+///
+/// `projector #N` is not one: it names a fragment of this project's own
+/// record, which the internal pages under `docs/` moved to (bd2715503d1,
+/// projector arc 23). Counted as issues, five of them stood on the page
+/// as reports a reader could look up in the tracker (#10337, #10355,
+/// #10360, #10384, #10388; projector #12414).
+fn cited_issues(readme: &str) -> BTreeSet<u32> {
+    let mut numbers: BTreeSet<u32> = BTreeSet::new();
+    let characters: Vec<char> = readme.chars().collect();
+    for (at, character) in characters.iter().enumerate() {
+        if *character != '#' {
+            continue;
+        }
+        let digits: String = characters
+            .iter()
+            .skip(at + 1)
+            .take_while(|character| character.is_ascii_digit())
+            .collect();
+        // One digit is a heading level or a section number far more
+        // often than it is an issue; two or more is a citation. But
+        // the tracker's first two years are single digits — #6 is
+        // an IDL parser defect — and a rule that cannot cite them
+        // makes those reports unanswerable from this page whatever
+        // the corpus holds. A single digit counts when the word
+        // before it says what it is.
+        if digits.is_empty() {
+            continue;
+        }
+        if the_word_before(&characters, at).eq_ignore_ascii_case("projector") {
+            continue;
+        }
+        if digits.len() < 2 && !preceded_by_the_word_issue(&characters, at) {
+            continue;
+        }
+        if let Ok(number) = digits.parse::<u32>() {
+            numbers.insert(number);
+        }
+    }
+    numbers
+}
+
+/// Which reported issues a construct answers.
+///
+/// Two sources, both in the tree. A case built from a bug report names
+/// the report in its own README. Every case whose front end draws the
+/// diagnostic that case draws has the same cause, so a reporter who
+/// lands on any of them gets the same answer — which is the difference
+/// between a matrix and a reply.
 fn issues(cases: &[Case], documents: &Documents, ledger: &Ledger) -> BTreeMap<String, Vec<u32>> {
     let mut direct: BTreeMap<String, Vec<u32>> = BTreeMap::new();
     for case in cases {
         let Some(readme) = documents.readmes.get(&case.name) else {
             continue;
         };
-        let mut numbers: BTreeSet<u32> = BTreeSet::new();
-        let characters: Vec<char> = readme.chars().collect();
-        for (at, character) in characters.iter().enumerate() {
-            if *character != '#' {
-                continue;
-            }
-            let digits: String = characters
-                .iter()
-                .skip(at + 1)
-                .take_while(|character| character.is_ascii_digit())
-                .collect();
-            // One digit is a heading level or a section number far more
-            // often than it is an issue; two or more is a citation. But
-            // the tracker's first two years are single digits — #6 is
-            // an IDL parser defect — and a rule that cannot cite them
-            // makes those reports unanswerable from this page whatever
-            // the corpus holds. A single digit counts when the word
-            // before it says what it is.
-            if digits.is_empty() {
-                continue;
-            }
-            if digits.len() < 2 && !preceded_by_the_word_issue(&characters, at) {
-                continue;
-            }
-            if let Ok(number) = digits.parse::<u32>() {
-                numbers.insert(number);
-            }
-        }
+        let numbers = cited_issues(readme);
         if !numbers.is_empty() {
             direct.insert(case.name.clone(), numbers.into_iter().collect());
         }
@@ -2644,3 +2666,18 @@ fn inline(text: &str) -> String {
 
 const CSS: &str = include_str!("page.css");
 const SCRIPT: &str = include_str!("page.js");
+
+#[cfg(test)]
+mod tests {
+    use super::cited_issues;
+
+    #[test]
+    fn a_readme_cites_tracker_issues_and_not_projector_fragments() {
+        let readme = "Reported as #41, and as issue #6 before it; see projector #10384 \
+                      §2 and Projector  #10355. Heading #1, §7 #6.";
+        assert_eq!(
+            cited_issues(readme).into_iter().collect::<Vec<_>>(),
+            vec![6, 41]
+        );
+    }
+}

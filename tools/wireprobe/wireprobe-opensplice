@@ -43,6 +43,8 @@ DECODE_TEMPLATE="$TOOLS/opensplice-decode-template.cpp"
 LOWER="$TOOLS/opensplice-idl.py"
 # shellcheck source=probe-cache.sh
 . "$TOOLS/probe-cache.sh"
+# The installation goes into every cache key (probe-cache.sh, projector #12671).
+PROBE_TOOLCHAIN="$(probe_toolchain_id "$OSPL_HOME" "$OSPL_HOME/bin/idlpp" "$OSPL_HOME/lib/libddskernel.so")"
 # shellcheck source=bounded.sh
 . "$TOOLS/bounded.sh"
 # shellcheck source=diagnostics.sh

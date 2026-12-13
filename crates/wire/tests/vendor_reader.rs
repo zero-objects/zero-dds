@@ -91,6 +91,13 @@ struct Row {
 /// so a Cyclone row read under the default now reads under the wrong
 /// framing. Written out beside the other two rather than taken from a
 /// constant whose value is somebody else's decision.
+///
+/// `pad_after_value` is `false` since Cyclone DDS 11.1.0 was recorded
+/// ending a sample on a final `@optional` parameter's value
+/// (`annotation-must-understand-unannotated`, XCDR1, 30 octets;
+/// `PlCdr1HeaderPolicy::pads_after_value` carries the source). Between
+/// two parameters the next header aligns itself, so no row here reads
+/// differently.
 const CYCLONE: PlCdr1Framing = PlCdr1Framing {
     pid_flags: PidFlagPolicy::SentinelMustUnderstand,
     highest_short_id: 0x3f00,
@@ -98,7 +105,7 @@ const CYCLONE: PlCdr1Framing = PlCdr1Framing {
     pad_declared_optional_length: false,
     member_must_understand: true,
     require_extended: true,
-    pad_after_value: true,
+    pad_after_value: false,
 };
 
 fn framing(row: &Row) -> PlCdr1Framing {

@@ -312,7 +312,7 @@ fn issue_33_a_derived_type_exports_the_idl_it_stands_for() {
          module t { module tree { @mutable @autoid(HASH) struct Node { @key @id(7) unsigned long id; \
          @hashid(\"kids\") sequence<::t::tree::Node> children; ::t::Mode mode; \
          sequence<string, 4> names; short grid[2][3]; ::DDS::Duration_t when; \
-         @optional octet _in; }; }; };\n"
+         @optional uint8 _in; }; }; };\n"
     );
 }
 

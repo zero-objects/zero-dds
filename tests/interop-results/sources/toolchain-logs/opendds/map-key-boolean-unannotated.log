@@ -1,1 +1,2 @@
 wireprobe-fill: zd_c7::Sample.entries: a map, which no CORBA IDL front end on the test host parses
+genC.cpp:2874:18: error: redefinition of 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c48::Sample::_tao_map_CORBA_Boolean_CORBA_Long_&)'

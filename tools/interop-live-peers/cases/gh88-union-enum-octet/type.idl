@@ -1,0 +1,30 @@
+module interoperability {
+    module test {
+        @final
+        enum MyUnionDiscriminator {
+            @value(0)
+            MY_UNION_DISCRIMINATOR_A,
+            @value(1)
+            MY_UNION_DISCRIMINATOR_B,
+            @value(2)
+            MY_UNION_DISCRIMINATOR_C
+        };
+
+        @final
+        @nested
+        union MyUnion switch(::interoperability::test::MyUnionDiscriminator) {
+            case MY_UNION_DISCRIMINATOR_A:
+                octet a;
+            case MY_UNION_DISCRIMINATOR_B:
+                uint16 b;
+            case MY_UNION_DISCRIMINATOR_C:
+                uint32 c;
+        };
+
+        @final
+        @topic
+        struct MyStruct {
+            ::interoperability::test::MyUnion my_union;
+        };
+    };
+};

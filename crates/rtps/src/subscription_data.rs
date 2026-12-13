@@ -67,6 +67,12 @@ pub struct SubscriptionBuiltinTopicData {
     /// DestinationOrder-QoS (Spec §2.2.3.18, PID 0x0025) — requested kind.
     /// RxO-matched: `offered.kind >= requested.kind`.
     pub destination_order: zerodds_qos::DestinationOrderQosPolicy,
+    /// HISTORY (DDS 1.4 §2.2.3.18, `PID_HISTORY` 0x0040) of the reader. An
+    /// extension on this announcement as on the publication (see
+    /// [`crate::publication_data::PublicationBuiltinTopicData::history`]):
+    /// left out at KEEP_LAST 1, read as KEEP_LAST 1 when absent. Cyclone DDS
+    /// 11.1.0 fills an absent one from `ddsi_default_qos_reader`, KEEP_LAST 1.
+    pub history: zerodds_qos::HistoryQosPolicy,
     /// Presentation-QoS (Spec §2.2.3.6, PID 0x0021). See
     /// [`crate::publication_data::PublicationBuiltinTopicData::presentation`].
     pub presentation: crate::publication_data::PresentationQosPolicy,
@@ -283,6 +289,19 @@ impl SubscriptionBuiltinTopicData {
     /// # Errors
     /// `ValueOutOfRange` if a string is longer than u32::MAX.
     pub fn to_pl_cdr_le(&self) -> Result<Vec<u8>, WireError> {
+        self.to_pl_cdr_le_with(zerodds_types::qos::TypeConsistencyKindEncoding::Specification)
+    }
+
+    /// [`Self::to_pl_cdr_le`] with the `TypeConsistencyKind` of PID 0x0074
+    /// numbered as `kind_encoding` says
+    /// (`xtypes.type_consistency_kind_encoding`).
+    ///
+    /// # Errors
+    /// As [`Self::to_pl_cdr_le`].
+    pub fn to_pl_cdr_le_with(
+        &self,
+        kind_encoding: zerodds_types::qos::TypeConsistencyKindEncoding,
+    ) -> Result<Vec<u8>, WireError> {
         let mut params = ParameterList::new();
 
         params.push(Parameter::new(
@@ -361,6 +380,9 @@ impl SubscriptionBuiltinTopicData {
             pid::DESTINATION_ORDER,
             encode_u32_le(self.destination_order.kind as u32).to_vec(),
         ));
+
+        // HISTORY — left out at KEEP_LAST 1 (`publication_data::write_history`).
+        crate::publication_data::write_history(&mut params, self.history);
 
         // PRESENTATION — requested access_scope/coherent/ordered (spec
         // §2.2.3.6 / PID 0x0021). Symmetric to the writer-side encoding in
@@ -505,7 +527,7 @@ impl SubscriptionBuiltinTopicData {
         if self.type_consistency_announced {
             params.push(Parameter::new(
                 pid::TYPE_CONSISTENCY_ENFORCEMENT,
-                self.type_consistency.to_bytes(true),
+                self.type_consistency.to_bytes_in(true, kind_encoding),
             ));
         }
 
@@ -553,6 +575,23 @@ impl SubscriptionBuiltinTopicData {
     /// `UnsupportedEncapsulation` on an unknown encoding,
     /// `ValueOutOfRange` if mandatory PIDs are missing.
     pub fn from_pl_cdr_le(bytes: &[u8]) -> Result<Self, WireError> {
+        Self::from_pl_cdr_le_with(
+            bytes,
+            zerodds_types::qos::TypeConsistencyKindEncoding::Specification,
+        )
+    }
+
+    /// [`Self::from_pl_cdr_le`] for an announcement whose PID 0x0074
+    /// numbers `TypeConsistencyKind` as `kind_encoding` says: the encoding
+    /// of the announcing participant
+    /// (`crate::vendor_participant_flags::VendorParticipantFlags::type_consistency_kind_encoding`).
+    ///
+    /// # Errors
+    /// As [`Self::from_pl_cdr_le`].
+    pub fn from_pl_cdr_le_with(
+        bytes: &[u8],
+        kind_encoding: zerodds_types::qos::TypeConsistencyKindEncoding,
+    ) -> Result<Self, WireError> {
         if bytes.len() < 4 {
             return Err(WireError::UnexpectedEof {
                 needed: 4,
@@ -699,6 +738,8 @@ impl SubscriptionBuiltinTopicData {
             })
             .unwrap_or_default();
 
+        let history = crate::publication_data::read_history(&pl, little_endian)?;
+
         // PRESENTATION (PID 0x0021) — see `publication_data::decode_from`.
         let presentation = pl
             .find(pid::PRESENTATION)
@@ -735,9 +776,16 @@ impl SubscriptionBuiltinTopicData {
         let type_consistency_announced = type_consistency_param.is_some();
         let type_consistency = type_consistency_param
             .map(|p| {
-                zerodds_types::qos::TypeConsistencyEnforcement::from_bytes(&p.value, little_endian)
+                zerodds_types::qos::TypeConsistencyEnforcement::from_bytes_in(
+                    &p.value,
+                    little_endian,
+                    kind_encoding,
+                )
             })
-            // §7.6.3.4.1: no PID 0x0074 means DISALLOW_TYPE_COERCION.
+            // §7.6.3.4.1: no PID 0x0074 means DISALLOW_TYPE_COERCION. A
+            // vendor that reads the absence otherwise is answered where the
+            // reader is matched (`xtypes.type_consistency_absent`), from
+            // the vendor of its participant.
             .unwrap_or(zerodds_types::qos::TypeConsistencyEnforcement::not_announced());
 
         let type_information = pl.find(pid::TYPE_INFORMATION).map(|p| p.value.to_vec());
@@ -886,6 +934,7 @@ impl SubscriptionBuiltinTopicData {
             time_based_filter,
             latency_budget,
             destination_order,
+            history,
             presentation,
             partition,
             user_data,
@@ -950,6 +999,7 @@ mod tests {
             time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
             user_data: alloc::vec::Vec::new(),
@@ -983,7 +1033,11 @@ mod tests {
 
     /// §7.6.3.4.1: an announcement without PID 0x0074 is read as
     /// DISALLOW_TYPE_COERCION, with the options as though
-    /// prevent_type_widening were true and the others false.
+    /// prevent_type_widening were true and the others false. The decoder
+    /// reads it so for every vendor; the readings of OpenDDS and Cyclone
+    /// DDS, which take the absence as ALLOW_TYPE_COERCION, are applied
+    /// where the runtime matches the reader (`xtypes.type_consistency_absent`,
+    /// `type_consistency_announced` false).
     #[test]
     fn a_reader_announcing_no_type_consistency_is_read_as_disallow() {
         let mut s = SubscriptionBuiltinTopicData {
@@ -1004,6 +1058,7 @@ mod tests {
             time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
             user_data: alloc::vec::Vec::new(),
@@ -1139,6 +1194,7 @@ mod tests {
             time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
             user_data: alloc::vec::Vec::new(),
@@ -1262,6 +1318,7 @@ mod tests {
             time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
             user_data: alloc::vec::Vec::new(),
@@ -1431,6 +1488,7 @@ mod tests {
             time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
             user_data: alloc::vec::Vec::new(),
@@ -1457,6 +1515,48 @@ mod tests {
             type_consistency_announced: true,
             entity_name: None,
         }
+    }
+
+    /// GitHub #87, the reader half: a KEEP_ALL reader announces
+    /// `PID_HISTORY` with kind 1 and its depth, a reader at KEEP_LAST 1
+    /// none, and both read back as they were.
+    #[test]
+    fn issue87_reader_history_is_announced_when_it_is_not_keep_last_1() {
+        let history_of = |bytes: &[u8]| -> Option<alloc::vec::Vec<u8>> {
+            let pl = ParameterList::from_bytes(&bytes[4..], true).unwrap();
+            let values: alloc::vec::Vec<_> = pl
+                .parameters
+                .iter()
+                .filter(|p| p.id == pid::HISTORY)
+                .map(|p| p.value.to_vec())
+                .collect();
+            assert!(values.len() <= 1, "PID_HISTORY more than once");
+            values.into_iter().next()
+        };
+        let default = sample_sub();
+        let bytes = default.to_pl_cdr_le().unwrap();
+        assert_eq!(history_of(&bytes), None);
+        assert_eq!(
+            SubscriptionBuiltinTopicData::from_pl_cdr_le(&bytes)
+                .unwrap()
+                .history,
+            zerodds_qos::HistoryQosPolicy::default()
+        );
+
+        let mut keep_all = sample_sub();
+        keep_all.history = zerodds_qos::HistoryQosPolicy {
+            kind: zerodds_qos::HistoryKind::KeepAll,
+            depth: -1,
+        };
+        let bytes = keep_all.to_pl_cdr_le().unwrap();
+        assert_eq!(
+            history_of(&bytes),
+            Some(alloc::vec![0x01, 0, 0, 0, 0xff, 0xff, 0xff, 0xff])
+        );
+        assert_eq!(
+            SubscriptionBuiltinTopicData::from_pl_cdr_le(&bytes).unwrap(),
+            keep_all
+        );
     }
 
     #[test]
@@ -1609,5 +1709,113 @@ mod tests {
             at += 4 + len;
         }
         panic!("the announcement carries no PID_VENDORID");
+    }
+
+    /// The kind of PID 0x0074 of an encoded announcement, as its two octets.
+    fn kind_octets(bytes: &[u8]) -> [u8; 2] {
+        let pl = ParameterList::from_bytes(&bytes[4..], true).unwrap();
+        let value = pl
+            .find(pid::TYPE_CONSISTENCY_ENFORCEMENT)
+            .unwrap()
+            .value
+            .to_vec();
+        [value[0], value[1]]
+    }
+
+    /// OpenDDS before 3.35 numbers `DISALLOW_TYPE_COERCION` 1 and
+    /// `ALLOW_TYPE_COERCION` 2. Written with that numbering
+    /// (`xtypes.type_consistency_kind_encoding: opendds-legacy`) the kind is
+    /// one more than Annex D's; read with it — the numbering of an OpenDDS
+    /// participant without `PFLAGS_XTYPES_TYPE_CONSISTENCY_KIND` — 1 is
+    /// DISALLOW, where Annex D's numbering reads it as ALLOW.
+    #[test]
+    fn opendds_legacy_kind_numbering_is_written_and_read() {
+        use zerodds_types::qos::{
+            TypeConsistencyEnforcement, TypeConsistencyKind, TypeConsistencyKindEncoding,
+        };
+        let legacy = TypeConsistencyKindEncoding::OpenDdsLegacy;
+        let spec = TypeConsistencyKindEncoding::Specification;
+
+        let mut disallow = sample_sub();
+        disallow.type_consistency = TypeConsistencyEnforcement::not_announced();
+        let bytes = disallow.to_pl_cdr_le_with(legacy).unwrap();
+        assert_eq!(kind_octets(&bytes), [0x01, 0x00]);
+        let read = SubscriptionBuiltinTopicData::from_pl_cdr_le_with(&bytes, legacy).unwrap();
+        assert_eq!(read, disallow);
+        assert_eq!(
+            SubscriptionBuiltinTopicData::from_pl_cdr_le(&bytes)
+                .unwrap()
+                .type_consistency
+                .kind,
+            TypeConsistencyKind::AllowTypeCoercion,
+            "Annex D's numbering reads OpenDDS's DISALLOW as ALLOW"
+        );
+
+        let allow = sample_sub();
+        let bytes = allow.to_pl_cdr_le_with(legacy).unwrap();
+        assert_eq!(kind_octets(&bytes), [0x02, 0x00]);
+        for encoding in [legacy, spec] {
+            assert_eq!(
+                SubscriptionBuiltinTopicData::from_pl_cdr_le_with(&bytes, encoding)
+                    .unwrap()
+                    .type_consistency
+                    .kind,
+                TypeConsistencyKind::AllowTypeCoercion
+            );
+        }
+
+        // The default writes Annex D's numbering.
+        assert_eq!(kind_octets(&disallow.to_pl_cdr_le().unwrap()), [0x00, 0x00]);
+        assert_eq!(
+            disallow.to_pl_cdr_le_with(spec).unwrap(),
+            disallow.to_pl_cdr_le().unwrap()
+        );
+    }
+
+    /// DDS-XTypes 1.4 Beta 1 §7.6.3.4.1 appends five booleans to the
+    /// `@appendable` policy, so PID 0x0074 can be twelve octets long. The
+    /// announcement reads, with the members of XTypes 1.3 from the first
+    /// seven octets.
+    #[test]
+    fn xtypes_1_4_beta_1_a_twelve_octet_policy_parameter_is_read() {
+        let bytes = sample_sub().to_pl_cdr_le().unwrap();
+        let mut pl = ParameterList::from_bytes(&bytes[4..], true).unwrap();
+        let tce = pl
+            .parameters
+            .iter_mut()
+            .find(|p| p.id == pid::TYPE_CONSISTENCY_ENFORCEMENT)
+            .unwrap();
+        *tce = Parameter::new(
+            pid::TYPE_CONSISTENCY_ENFORCEMENT,
+            alloc::vec![
+                0x00, 0x00, 0x01, 0x00, 0x01, 0x01, 0x00, 0x01, 0x01, 0x01, 0x01, 0x01,
+            ],
+        );
+        let mut twelve = bytes[..4].to_vec();
+        twelve.extend_from_slice(&pl.to_bytes(true));
+        let reread = ParameterList::from_bytes(&twelve[4..], true).unwrap();
+        assert_eq!(
+            reread
+                .find(pid::TYPE_CONSISTENCY_ENFORCEMENT)
+                .unwrap()
+                .value
+                .len(),
+            12
+        );
+
+        let decoded = SubscriptionBuiltinTopicData::from_pl_cdr_le(&twelve).unwrap();
+        assert!(decoded.type_consistency_announced);
+        assert_eq!(
+            decoded.type_consistency,
+            zerodds_types::qos::TypeConsistencyEnforcement {
+                kind: zerodds_types::qos::TypeConsistencyKind::DisallowTypeCoercion,
+                ignore_sequence_bounds: true,
+                ignore_string_bounds: false,
+                ignore_member_names: true,
+                prevent_type_widening: true,
+                force_type_validation: false,
+            }
+        );
+        assert_eq!(decoded.topic_name, sample_sub().topic_name);
     }
 }

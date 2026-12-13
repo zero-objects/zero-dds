@@ -3,6 +3,7 @@
 # while it did take the case. tests/interop-results/WARNINGS.md says what
 # each of these means and which of them changes a verdict.
 # program	warning
-tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 14: error in lookup of symbol: mutable
-tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 16: error in lookup of symbol: optional
-tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 24: error in lookup of symbol: appendable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 64: error in lookup of symbol: mutable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 66: error in lookup of symbol: optional
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 80: error in lookup of symbol: mutable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 82: error in lookup of symbol: optional

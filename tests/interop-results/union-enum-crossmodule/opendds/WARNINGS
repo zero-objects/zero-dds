@@ -1,0 +1,11 @@
+# What opendds's front end said about union-enum-crossmodule. Not why a slot carries no
+# bytes — that is STATUS beside this file — but what the front end printed
+# while it did take the case. tests/interop-results/WARNINGS.md says what
+# each of these means and which of them changes a verdict.
+# program	warning
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: appendable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 329: error in lookup of symbol: appendable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 341: error in lookup of symbol: appendable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 353: error in lookup of symbol: appendable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 365: error in lookup of symbol: appendable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 377: error in lookup of symbol: appendable

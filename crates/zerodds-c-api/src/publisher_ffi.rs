@@ -619,6 +619,8 @@ fn writer_registration(
             latency_budget: qos.latency_budget,
             destination_order: qos.destination_order,
             lifespan: qos.lifespan.clone(),
+            // `PID_HISTORY` (GitHub #87), with the depth this writer keeps.
+            history: crate::announced_history(qos.history),
             liveliness: qos.liveliness.clone(),
             ownership: qos.ownership.kind,
             ownership_strength: qos.ownership_strength.value,

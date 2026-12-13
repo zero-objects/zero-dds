@@ -1,1 +1,2 @@
 Error - /opt/opendds/bin/tao_idl: gen.idl:2: Missing '{' or illegal syntax following struct identifier
+Error - /opt/opendds/bin/tao_idl: gen.idl:468: Missing '{' or illegal syntax following struct identifier

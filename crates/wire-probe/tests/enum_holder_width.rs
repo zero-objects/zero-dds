@@ -23,7 +23,8 @@
 //! read off the combinations that reproduce it:
 //!
 //! - every Cyclone row is reproduced, and **only** under
-//!   [`EnumHolderWidth::Declared`];
+//!   [`EnumHolderWidth::Declared`] (the two `enum-bitbound-8-value`
+//!   cases are refusals since Cyclone DDS 11.1.0, [`CYCLONE_REFUSES`]);
 //! - every Fast DDS row is reproduced, and **only** under
 //!   [`EnumHolderWidth::BitBoundDroppedByFrontEnd`].
 //!
@@ -119,6 +120,34 @@ fn repository_root() -> PathBuf {
 
 /// Every recorded `wrote` row of `vendor-corpus.tsv` for [`CASES`],
 /// keyed by (case, system, version, order).
+/// The cases whose Cyclone rows are refusals since Cyclone DDS 11.1.0.
+///
+/// `@value(200)` under `@bit_bound(8)` is outside the Int8 holder (XTypes
+/// 1.3 §7.4.1.1.3.1, Table 32: bound 1 to 8 is Int8), and `idlc` 11.1.0
+/// refuses the type: "Enumerator overflow for value 'BLUE' (200), allowed
+/// range is -128..127 (bit_bound 8)". 11.0.1 wrote it in one octet
+/// (`zerodds-idlc lint` warns about the same enumerator). The Cyclone side
+/// of [`the_two_widths_are_told_apart`] is the six other cases; the
+/// refusal is asserted, so the day Cyclone writes the case again this
+/// goes red.
+const CYCLONE_REFUSES: [&str; 2] = ["enum-bitbound-8-value", "enum-bitbound-8-value-unannotated"];
+
+/// The reason of a recorded refusal, or `None` when the row is not one.
+fn refusal(key: &(String, String, String, String)) -> Option<String> {
+    let path = repository_root().join("tests/interop-results/sources/vendor-corpus.tsv");
+    let text = std::fs::read_to_string(path).expect("tests/interop-results/sources");
+    text.lines().find_map(|line| {
+        let f: Vec<&str> = line.split('\t').collect();
+        (f.len() >= 6
+            && f[0] == key.0
+            && f[1] == key.1
+            && f[2] == key.2
+            && f[3] == key.3
+            && f[4] == "refused")
+            .then(|| f[5].to_string())
+    })
+}
+
 fn recorded() -> BTreeMap<(String, String, String, String), String> {
     let mut rows = BTreeMap::new();
     let path = repository_root().join("tests/interop-results/sources/vendor-corpus.tsv");
@@ -231,6 +260,7 @@ fn the_two_widths_are_told_apart() {
          pass by finding nothing"
     );
     let mut compared = 0usize;
+    let mut refused = 0usize;
     for case in MEMBER_CASES {
         for (system, expected) in [
             ("cyclone", EnumHolderWidth::Declared),
@@ -244,6 +274,22 @@ fn the_two_widths_are_told_apart() {
                         version.to_string(),
                         endian.to_string(),
                     );
+                    if system == "cyclone" && CYCLONE_REFUSES.contains(&case) {
+                        let reason = refusal(&key).unwrap_or_else(|| {
+                            panic!(
+                                "{case} {system} {version} {endian} is no refusal any more: \
+                                 Cyclone writes the enumerator outside its holder again, and \
+                                 the row belongs to the sweep"
+                            )
+                        });
+                        assert!(
+                            reason.contains("Enumerator overflow"),
+                            "{case} {system} {version} {endian} is refused for another reason: \
+                             {reason}"
+                        );
+                        refused += 1;
+                        continue;
+                    }
                     let Some(theirs) = rows.get(&key) else {
                         panic!("{case} {system} {version} {endian} is not in vendor-corpus.tsv");
                     };
@@ -269,11 +315,17 @@ fn the_two_widths_are_told_apart() {
             }
         }
     }
-    // Eight cases, two implementations, two versions, two orders. It
+    // Eight cases, two implementations, two versions, two orders, less
+    // the eight Cyclone rows of the two cases `idlc` 11.1.0 refuses. It
     // fails below that rather than reporting whatever it found.
     assert_eq!(
+        refused,
+        CYCLONE_REFUSES.len() * 2 * 2,
+        "{refused} Cyclone refusals"
+    );
+    assert_eq!(
         compared,
-        MEMBER_CASES.len() * 2 * 2 * 2,
+        MEMBER_CASES.len() * 2 * 2 * 2 - refused,
         "the sweep compared {compared} rows"
     );
 }

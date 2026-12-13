@@ -16,13 +16,16 @@
 //! at one, that every member of a component carries the same hash and a
 //! distinct index, and that the computation is deterministic.
 //!
-//! They do **not** establish that the hash matches another
-//! implementation's, and no test here can. Nothing in the interop matrix
-//! computes an SCC identifier: Fast DDS declares
-//! `build_strongly_connected_component_id` and `fastddsgen` never calls
-//! it. The placeholder §7.3.4.9.2 needs for a component-internal
-//! reference is an open OMG RTF question, so the hash is a decision this
-//! project made and labelled, not a measurement.
+//! They do not compare the hash with another implementation's;
+//! `crates/types/tests/type_object_bridge.rs` does, against Cyclone DDS
+//! 11.1.0's `idlc` over the seven recursive cases of the interop corpus.
+//! There the members, their order and numbering and every member's
+//! object are Cyclone's, and the hash is not: `idlc` takes it over the
+//! count and the objects without the `DHEADER` that rule (12) of
+//! §7.4.3.5.3 puts before a sequence of `TypeObject`, and this project
+//! writes it
+//! (`xtypes_7_3_4_9_2_the_component_hash_is_the_md5_of_the_xcdr2_sequence_of_its_objects`
+//! below).
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used, missing_docs)]
 
@@ -112,6 +115,33 @@ fn xtypes_7_2_2_4_a_mutually_recursive_pair_is_one_component_of_two() {
     // Sorted by fully qualified name: `m::A` before `m::B`.
     assert_eq!(a.scc_index, 1, "A sorts first");
     assert_eq!(b.scc_index, 2, "B sorts second");
+}
+
+/// A cycle through a union's branch — the corpus case
+/// `recursive-union-branch` — is a component of the union and the
+/// structure. The walk that finds components did not follow a union's
+/// branches, so `Node` reached itself through no type it knew of and its
+/// identifier was `FromAstError::Recursive`. `idlc` 11.1.0 numbers
+/// `m::Branch` 1 and `m::Node` 2 of 2.
+#[test]
+fn xtypes_7_3_4_9_2_a_cycle_through_a_union_branch_is_one_component() {
+    let ast = model(
+        "
+module m {
+  struct Node;
+  @appendable union Branch switch (long) {
+    case 0: long leaf;
+    default: sequence<Node> nodes;
+  };
+  @appendable struct Node { long value; Branch link; };
+};
+",
+    );
+    let branch = component(&ast, "m::Branch");
+    let node = component(&ast, "m::Node");
+    assert_eq!((branch.scc_index, branch.scc_length), (1, 2));
+    assert_eq!((node.scc_index, node.scc_length), (2, 2));
+    assert_eq!(branch.hash, node.hash, "one component, one hash");
 }
 
 /// A type that reaches no cycle keeps its ordinary hashed identifier.

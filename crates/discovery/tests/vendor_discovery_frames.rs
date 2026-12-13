@@ -277,11 +277,14 @@ fn expected_drops(vendor: &str) -> BTreeSet<u16> {
             // whose a vendor-specific parameter is (Table 9.6), so dropping
             // it would drop the attribution of 0x8002 with it.
             0x0015,
-            // PID_HISTORY / PID_RESOURCE_LIMITS (`ddsi__protocol.h:252`,
-            // `:253`). DDS 1.4 §2.2.3 makes neither a requested/offered
-            // policy — they bound a local cache and take no part in
-            // matching, so a peer that read them could not act on them.
-            0x0040, 0x0041,
+            // PID_RESOURCE_LIMITS (`ddsi__protocol.h:253`). DDS 1.4 §2.2.3
+            // makes it no requested/offered policy — it bounds a local
+            // cache and takes no part in matching. PID_HISTORY (`:252`),
+            // its neighbour, is read and written back since GitHub #87:
+            // Cyclone sends `01 00 00 00 01 00 00 00` (KEEP_ALL, depth 1)
+            // for the ddsperf data writer and reader, and Cyclone DDS
+            // Insight shows an endpoint's HISTORY from that parameter.
+            0x0041,
             // PID_ADLINK_PARTICIPANT_VERSION_INFO (`:344`) and
             // PID_ADLINK_ENTITY_FACTORY (`:350`) — another vendor's
             // extensions, in the vendor-specific range.
@@ -521,4 +524,81 @@ fn rtps_9_3_1_3_fastdds_announcements_read_and_write_back() {
 #[test]
 fn rtps_9_6_3_2_opendds_announcements_read_and_write_back() {
     report("opendds");
+}
+
+/// Every endpoint announcement of a vendor's capture, decoded: the
+/// publications and the subscriptions, in the order they were sent.
+fn endpoint_announcements(
+    vendor: &str,
+) -> (
+    Vec<PublicationBuiltinTopicData>,
+    Vec<SubscriptionBuiltinTopicData>,
+) {
+    let text = fs::read_to_string(fixture(vendor)).expect("the capture is there");
+    let mut publications = Vec::new();
+    let mut subscriptions = Vec::new();
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let parsed = decode_datagram(&hex_to_bytes(line)).expect("the datagram decodes");
+        for frame in parsed.submessages {
+            let ParsedSubmessage::Data(d) = frame.submessage else {
+                continue;
+            };
+            if !d.data_flag || d.serialized_payload.len() < ENCAPSULATION_HEADER_LEN {
+                continue;
+            }
+            match announcement_kind(d.writer_id) {
+                Some(Announcement::Publication) => publications.push(
+                    PublicationBuiltinTopicData::from_pl_cdr_le(&d.serialized_payload)
+                        .expect("the publication parses"),
+                ),
+                Some(Announcement::Subscription) => subscriptions.push(
+                    SubscriptionBuiltinTopicData::from_pl_cdr_le(&d.serialized_payload)
+                        .expect("the subscription parses"),
+                ),
+                _ => {}
+            }
+        }
+    }
+    (publications, subscriptions)
+}
+
+/// GitHub #87, the reading half: Cyclone DDS 11.0.1 states an endpoint's
+/// HISTORY in `PID_HISTORY` when it is not KEEP_LAST 1 — `ddsperf`'s data
+/// writer and its pong reader are KEEP_ALL, sent as `01 00 00 00 01 00 00
+/// 00` — and leaves the parameter out otherwise. The capture's KEEP_ALL
+/// endpoints read as KEEP_ALL with the depth Cyclone sent, the others as
+/// KEEP_LAST 1; `report("cyclone")` holds that the octets written back are
+/// Cyclone's.
+#[test]
+fn rtps_9_6_3_2_cyclone_history_is_read_from_its_endpoint_announcements() {
+    use zerodds_qos::{HistoryKind, HistoryQosPolicy};
+    let keep_all_1 = HistoryQosPolicy {
+        kind: HistoryKind::KeepAll,
+        depth: 1,
+    };
+    let (publications, subscriptions) = endpoint_announcements("cyclone");
+    let data_writers: Vec<_> = publications
+        .iter()
+        .filter(|p| p.topic_name == "DDSPerfRDataKS")
+        .collect();
+    assert!(!data_writers.is_empty(), "the capture has the data writer");
+    for p in &data_writers {
+        assert_eq!(p.history, keep_all_1, "{}", p.topic_name);
+    }
+    let pong_readers: Vec<_> = subscriptions
+        .iter()
+        .filter(|s| s.topic_name == "DDSPerfRPongKS")
+        .collect();
+    assert!(!pong_readers.is_empty(), "the capture has the pong reader");
+    for s in &pong_readers {
+        assert_eq!(s.history, keep_all_1, "{}", s.topic_name);
+    }
+    let stats = publications
+        .iter()
+        .find(|p| p.topic_name == "DDSPerfCPUStats")
+        .expect("the capture has the CPU stats writer");
+    assert_eq!(stats.history, HistoryQosPolicy::default());
 }

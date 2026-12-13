@@ -97,12 +97,25 @@
 # this file's merge already exists to prevent.
 set -uo pipefail
 
+# One locale for every tool this runs, whoever calls it. A refusal row
+# carries the compiler's own sentence, and g++ and gcc quote with ‘ ’
+# under a UTF-8 character set and with ' ' under C. Python sets
+# LC_CTYPE=C.UTF-8 for its children when it finds the C locale
+# (PEP 538), so the same sweep wrote ‘ ’ under verify_record.py and ' '
+# under record.sh: 64 cases of the record differed in their quotes alone,
+# and results-record could not pass against a record made by record.sh
+# (projector arc 30). Python does not coerce when LC_ALL is set.
+export LC_ALL=C
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 # shellcheck source=../interop-vendors.sh
 . "$ROOT/tools/interop-vendors.sh"
 
-TARGET="${WIREPROBE_TARGET:-$ROOT/target/debug}"
+# The debug build of this checkout, under CARGO_TARGET_DIR when that is
+# set (as tools/wireprobe/wireprobe-pairwise takes it); WIREPROBE_TARGET
+# names any other build directory, a release one included.
+TARGET="${WIREPROBE_TARGET:-${CARGO_TARGET_DIR:-$ROOT/target}/debug}"
 export WIREPROBE_FILL="${WIREPROBE_FILL:-$TARGET/wireprobe-fill}"
 export WIREPROBE_DUMP="${WIREPROBE_DUMP:-$TARGET/wireprobe-dump}"
 export WIREPROBE_CACHE="${WIREPROBE_CACHE:-${TMPDIR:-/tmp}/wireprobe-cache}"

@@ -33,6 +33,8 @@ TEMPLATE="$TOOLS/omniorb-template.cpp"
 DECODE_TEMPLATE="$TOOLS/omniorb-decode-template.cpp"
 # shellcheck source=probe-cache.sh
 . "$TOOLS/probe-cache.sh"
+# The installation goes into every cache key (probe-cache.sh, projector #12671).
+PROBE_TOOLCHAIN="$(probe_toolchain_id "$(command -v "$OMNIIDL" || printf '%s' "$OMNIIDL")")"
 # shellcheck source=bounded.sh
 . "$TOOLS/bounded.sh"
 # shellcheck source=diagnostics.sh

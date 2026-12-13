@@ -84,9 +84,10 @@ wireprobe-zerodds-python-gen — the Python the ZeroDDS Python probe runs
                             plain-cdr2 | delimited-cdr | pl-cdr2
     --endian le|be
     --emit <form>           payload | payload+encapsulation
-    --dialect <name>        specification (the default) | cyclone | rti |
-                            fastdds | opendds | ros-fastrtps |
-                            ros-cyclone | omniorb | tao | jacorb
+    --dialect <name>        specification (the default) | cyclone |
+                            cyclone-11.0 | rti | fastdds | opendds |
+                            ros-fastrtps | ros-cyclone | omniorb | tao |
+                            jacorb
     --length-codes <name>   compact | universal-nextint
     --collection-delimiters <name>
                             specification | enum-is-primitive | never
@@ -100,7 +101,8 @@ wireprobe-zerodds-python-gen — the Python the ZeroDDS Python probe runs
     --union-labels <name>   sign-extended | negative-unmatched-below-32
     --enumerator-value <name>
                             declared | ordinal
-    --union-framing <name>  specification | branches-from-zero
+    --union-framing <name>  specification | branches-from-zero |
+                            nextint-members
     --short-pid-range <name>
                             up-to-reserved | all-fourteen-bits
     --map-entries <name>    declaration | ascending-key

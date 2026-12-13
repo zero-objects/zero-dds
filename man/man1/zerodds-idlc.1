@@ -581,12 +581,35 @@ names under either scheme.
 only: reproduce one peer's answers to every wire axis at once, before
 any axis flag below overrides one of them. An unknown name lists the
 valid ones. One of
-.IR specification " (the default), " cyclone ", " rti ", " fastdds ", "
-.IR opendds ", " opensplice ", " ros\-fastrtps ", " ros\-cyclone ", "
+.IR specification " (the default), " cyclone ", " cyclone\-11.0 ", " rti ", "
+.IR fastdds ", " opendds ", " opensplice ", " ros\-fastrtps ", " ros\-cyclone ", "
 .IR omniorb ", " tao ", "
 or
 .IR jacorb .
 The preamble comment names the dialect and every axis flag given.
+The dialect also numbers the branches of a union without @id in the
+generated TypeObjects:
+.I cyclone\-11.0
+(Cyclone DDS 11.0.x) and
+.I ros\-cyclone
+from 0 for a @final or @appendable union,
+.I opendds
+(OpenDDS 3.34.0) from 0 for every union, the others, among them
+.I cyclone
+(Cyclone DDS 11.1.0), from 1.
+Under
+.I cyclone
+and
+.I cyclone\-11.0
+the generated TypeObjects are the ones Cyclone DDS's idlc writes: the
+MINIMAL objects keep IS_NESTED and IS_AUTOID_HASH, a @key member carries
+IS_MUST_UNDERSTAND only where it is @must_understand, hash_id holds the
+argument of @hashid as written and "" without one, and the hash of a
+strongly connected component is taken without the DHEADER of its
+TypeObjectSeq. The runtime of such a program sets
+.B wire.codec_dialect
+to the same dialect
+.RB ( zerodds.yaml (5)).
 See
 .IR docs/wire\-axis\-flags.md
 for what each dialect answers on each axis, and

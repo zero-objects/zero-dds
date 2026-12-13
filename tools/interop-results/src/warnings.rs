@@ -337,6 +337,32 @@ pub const COMPILER_CLASSIFICATION: &[Meaning] = &[
                line 494.",
         carried_into: "",
     },
+    Meaning {
+        needle: "-Wincompatible-pointer-types",
+        class: Class::Cascade,
+        note: "gcc on `fill.inc`, this harness's emitted C, in the Cyclone batch build that \
+               carries `empty-struct-in-sequence`: `assignment to 'struct zd_c48_m_E *' from \
+               incompatible pointer type 'int *'`, which gcc 14 reports as an error. The same \
+               build's first error is Cyclone's generated code naming a type it does not declare \
+               (`unknown type name 'zd_c46_m_S'`, the empty structure of `empty-struct`). \
+               **It changes no verdict**: the cell records Cyclone's refusal of \
+               `empty-struct-in-sequence` with that first error. Measured on the test host, gcc \
+               14.2.0, in the full record of 2026-12-06; why the fill's operand is `int *` was \
+               not traced further.",
+        carried_into: "",
+    },
+    Meaning {
+        needle: "-Wchanges-meaning",
+        class: Class::AboutTheGeneratedSource,
+        note: "g++ on `genPubSubTypes.hpp`, Fast-DDS-Gen 4.3.1's generated C++, for \
+               `identifier-target-keywords`: a typedef the generator declares as `type` changes \
+               the meaning of the case's own `type` in the same scope, which g++ 14 reports as \
+               an error. **It changes no verdict beyond the one recorded**: the same build \
+               fails on `invalid use of 'class …::Sample::m_lambda'` in `gen.hpp`, and the cell \
+               records Fast DDS's refusal of the case with that. Measured on the test host, \
+               g++ 14.2.0, in the full record of 2026-12-06.",
+        carried_into: "",
+    },
 ];
 
 /// Every warning text this corpus has produced, and what it means.
@@ -532,6 +558,27 @@ pub const CLASSIFICATION: &[Meaning] = &[
                errors and warnings above it and says nothing of its own. The cell records the \
                first `error[...]` of the same build. Seen on `recursive-optional` and \
                `recursive-mutual-optional`, where that error is E0072.",
+        carried_into: "",
+    },
+    Meaning {
+        needle: "declaration does not declare anything",
+        class: Class::AboutTheGeneratedSource,
+        note: "gcc on `gen.h`, Cyclone `idlc` 11.1.0's generated header, in a batch build. \
+               Filed under no case (`-`): the line names `gen.h` and no line of `gen.idl`, so \
+               the batch cannot say which case's declaration it is. A warning; the build went \
+               on. **It changes no verdict.** Measured on the test host, gcc 14.2.0, in the full \
+               record of 2026-12-06; the construct it belongs to was not traced.",
+        carried_into: "",
+    },
+    Meaning {
+        needle: "elaborated-type-specifier for a scoped enum must not use the",
+        class: Class::AboutTheGeneratedSource,
+        note: "g++ on `gen.hpp`, Fast-DDS-Gen 4.3.1's generated C++, in a batch build: an \
+               `enum class` named with `class` in an elaborated type specifier. Filed under no \
+               case (`-`): the line names `gen.hpp` and no line of `gen.idl`. A warning; the \
+               build went on. **It changes no verdict.** Measured on the test host, g++ \
+               14.2.0, in the full record of 2026-12-06; the construct it belongs to was not \
+               traced.",
         carried_into: "",
     },
     Meaning {

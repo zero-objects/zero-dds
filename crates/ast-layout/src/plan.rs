@@ -80,6 +80,33 @@ impl LengthCode {
     }
 }
 
+/// Which length convention a PL_CDR1 parameter header is closed with.
+///
+/// The plan half of `zerodds_wire::ParameterRole`, which this crate does
+/// not depend on and so cannot name. The header's bytes are the same in
+/// both roles; the role decides whether the declared length counts the
+/// padding after the value, and an implementation answers that per role
+/// (`PlCdr1HeaderPolicy::pads_declared_length` and
+/// `pads_declared_optional_length`). A writer passes the role to
+/// `write_pid`, a reader to `read_pid_as`, and both take it from here.
+///
+/// An [`MemberHeader::OptionalCdr1`] is always [`Self::Optional`] and
+/// carries no field for it. [`MemberHeader::PidCdr1`] carries one,
+/// because a `@mutable` union's members are closed either way: Cyclone
+/// DDS 11.1.0 closes them as it closes an `@optional` member's
+/// parameter, every other measured implementation as it closes a
+/// structure's member (`MutableUnionFraming::NextIntMembers`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+pub enum PidRole {
+    /// The convention of a member of a `@mutable` type. Rules (24) and
+    /// (25).
+    #[default]
+    Member,
+    /// The convention of an `@optional` member of a type that is not
+    /// `@mutable`. Rule (19).
+    Optional,
+}
+
 /// How a member is framed.
 ///
 /// Five shapes, one per rule. The two `Optional*` ones are what
@@ -120,6 +147,14 @@ pub enum MemberHeader {
         /// true". Bit 14 of the short header's id, `FLAG_2`
         /// (`0x40000000`) of the extended header's `eMemberHeader`.
         must_understand: bool,
+        /// Which length convention the parameter is closed with.
+        ///
+        /// [`PidRole::Member`] for every member of a `@mutable`
+        /// structure. A `@mutable` union's discriminator and branch take
+        /// what `MutableUnionFraming` gives them, which is
+        /// [`PidRole::Optional`] under Cyclone DDS 11.1.0's framing and
+        /// [`PidRole::Member`] under every other.
+        role: PidRole,
     },
     /// PL_CDR2 EMHEADER for an `MMEMBER`. XTypes 1.3 §7.4.2, rule (22).
     EmHeader {

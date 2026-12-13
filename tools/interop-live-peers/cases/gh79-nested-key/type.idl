@@ -1,0 +1,23 @@
+// The type of GitHub zero-objects/zero-dds#79 (Cyclone DDS Insight against
+// ZeroDDS): a `@topic @final` structure with a `@key string` and two members
+// whose types are `@final @nested`, as the reporter described them. Its
+// TypeObjects part Cyclone DDS's `idlc` from the specification's readings in
+// two places: the key member's IS_MUST_UNDERSTAND (both identifiers of
+// MyStruct) and IS_NESTED in the MINIMAL objects of AStruct and BStruct (the
+// MINIMAL identifier of MyStruct names theirs). The members of AStruct and
+// BStruct are chosen here; the report does not name them.
+@final @nested struct AStruct {
+    long count;
+    double ratio;
+};
+
+@final @nested struct BStruct {
+    string name;
+    boolean flag;
+};
+
+@topic @final struct MyStruct {
+    @key string id;
+    AStruct a;
+    BStruct b;
+};

@@ -28,6 +28,7 @@
 
 #include <fastcdr/Cdr.h>
 #include <fastcdr/CdrEncoding.hpp>
+#include <fastcdr/exceptions/BadParamException.h>
 
 #include "gen.hpp"
 #include "genCdrAux.hpp"
@@ -80,7 +81,29 @@ int main(int argc, char **argv) {
        vendor refusal — 28 such aborts in the 2026-09-21 nightly, all
        from the unguarded flag-probe serialise on this path. */
     try {
+        /* The fill is Table 9's default sample, and for one shape of
+           union Fast DDS cannot hold it: a union with no `default:`
+           branch whose labels do not take the discriminator's default
+           value selects no member there, so the fill is `_d(0)` and
+           nothing else, and the `_d` setter `fastddsgen` generates
+           throws BadParamException for any value whose case is not the
+           member already selected ("Discriminator doesn't correspond
+           with the selected union member"; 4.3.0 and 4.3.1 alike,
+           measured with Fast DDS 3.6.1 and 3.6.3). It threw before the
+           payload was read, and 25 union cases stood in the read record
+           as Fast DDS refusals that were this probe's (projector arc
+           31, #12917). A default-constructed union is Fast DDS's own
+           form of "no member selected" — `selected_member_` none and
+           `m__d` at a value no label takes — and it serialises, and the
+           flag does not depend on the values, so the flag probe takes a
+           fresh sample there. A type that also has an `@external`
+           member then meets the null `external` at the serialise below
+           and is refused, as every such case was before the fill. */
+        try {
 #include "fill.inc"
+        } catch (const eprosima::fastcdr::exception::BadParamException &) {
+            sample = @TYPE@();
+        }
         SerializedPayload_t probe(CAPACITY);
         if (!support.serialize(&sample, probe, representation) || probe.length < 4) {
             std::fprintf(stderr, "fast dds wrote no encapsulation header to read the flag from\n");

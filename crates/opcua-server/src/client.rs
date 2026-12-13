@@ -46,7 +46,7 @@ use zerodds_opcua_uacp::securechannel::node_ids;
 use alloc::boxed::Box;
 #[cfg(feature = "crypto")]
 use zerodds_opcua_uacp::crypto::{
-    AsymmetricContext, CryptoRngCore, RsaPrivateKey, RsaPublicKey, SecuredMode, SecurityPolicy,
+    AsymmetricContext, CryptoRng, RsaPrivateKey, RsaPublicKey, SecuredMode, SecurityPolicy,
     build_asymmetric_chunk, derive_keys, open_asymmetric_chunk,
 };
 #[cfg(feature = "crypto")]
@@ -70,8 +70,10 @@ pub struct ClientSecurity {
     pub server_certificate: Vec<u8>,
     /// The trusted server's RSA public key (verifies the server's OPN).
     pub server_public_key: RsaPublicKey,
-    /// A cryptographically secure RNG (OS RNG under `std`).
-    pub rng: Box<dyn CryptoRngCore + Send>,
+    /// A cryptographically secure RNG (under `std` the OS RNG, e.g.
+    /// `rand_core::UnwrapErr(getrandom::SysRng)`). It draws the OAEP seeds
+    /// and PSS salts and blinds every operation with the private key.
+    pub rng: Box<dyn CryptoRng + Send>,
 }
 
 /// An error from the client / a transport.
@@ -443,9 +445,8 @@ impl Client {
                 &self.server_nonce,
             );
             let policy = sec.policy;
-            let mut rng_ref: &mut dyn CryptoRngCore = sec.rng.as_mut();
             let signature = zerodds_opcua_uacp::crypto::sign_with_policy(
-                &mut rng_ref,
+                sec.rng.as_mut(),
                 policy,
                 &sec.private_key,
                 &data,
@@ -567,11 +568,10 @@ impl Client {
                 receiver_certificate: &sec.server_certificate,
                 receiver_public_key: &sec.server_public_key,
             };
-            let mut rng_ref: &mut dyn CryptoRngCore = sec.rng.as_mut();
             // Part 4 §5.6.2: a RENEW names the SecureChannel whose token it
             // replaces; only an ISSUE carries the null id.
             opn_bytes =
-                build_asymmetric_chunk(&mut rng_ref, &ctx, channel_id, seq, request_id, &body)
+                build_asymmetric_chunk(sec.rng.as_mut(), &ctx, channel_id, seq, request_id, &body)
                     .map_err(|_| ClientError::Protocol("secured OPN build failed"))?;
         }
 
@@ -580,9 +580,10 @@ impl Client {
         let (open_resp, resp_sequence) = {
             let sec = self
                 .security
-                .as_ref()
+                .as_mut()
                 .ok_or(ClientError::Protocol("no SecurityPolicy configured"))?;
             let opened = open_asymmetric_chunk(
+                sec.rng.as_mut(),
                 policy,
                 &sec.private_key,
                 &sec.server_public_key,
@@ -3385,7 +3386,7 @@ mod tests {
     #[test]
     fn e2e_secured_loopback_sign_and_encrypt() {
         use crate::server::ServerSecurity;
-        use rand::rngs::OsRng;
+        use rand::{rand_core::UnwrapErr, rngs::SysRng};
         use zerodds_opcua_uacp::crypto::{SecuredMode, SecurityPolicy};
 
         // RSA key pairs, public keys exchanged out of band (trust).
@@ -3406,7 +3407,7 @@ mod tests {
             certificate: server_cert.clone(),
             client_certificate: client_cert.clone(),
             client_public_key: client_pub,
-            rng: alloc::boxed::Box::new(OsRng),
+            rng: alloc::boxed::Box::new(UnwrapErr(SysRng)),
         });
 
         let mut client = Client::new();
@@ -3417,7 +3418,7 @@ mod tests {
             certificate: client_cert,
             server_certificate: server_cert,
             server_public_key: server_pub,
-            rng: alloc::boxed::Box::new(OsRng),
+            rng: alloc::boxed::Box::new(UnwrapErr(SysRng)),
         });
 
         let mut t = LoopbackTransport::new(&mut server);
@@ -3470,7 +3471,7 @@ mod tests {
     #[test]
     fn uacs_5_6_2_e2e_secured_loopback_sign_only_and_renew() {
         use crate::server::ServerSecurity;
-        use rand::rngs::OsRng;
+        use rand::{rand_core::UnwrapErr, rngs::SysRng};
         use zerodds_opcua_uacp::crypto::{SecuredMode, SecurityPolicy};
 
         // Part 6 §6.7.2.1 Figure 11: in `Sign` mode the chunk stays plaintext
@@ -3492,7 +3493,7 @@ mod tests {
             certificate: server_cert.clone(),
             client_certificate: client_cert.clone(),
             client_public_key: client_pub,
-            rng: alloc::boxed::Box::new(OsRng),
+            rng: alloc::boxed::Box::new(UnwrapErr(SysRng)),
         });
 
         let mut client = Client::new();
@@ -3503,7 +3504,7 @@ mod tests {
             certificate: client_cert,
             server_certificate: server_cert,
             server_public_key: server_pub,
-            rng: alloc::boxed::Box::new(OsRng),
+            rng: alloc::boxed::Box::new(UnwrapErr(SysRng)),
         });
 
         let mut t = LoopbackTransport::new(&mut server);

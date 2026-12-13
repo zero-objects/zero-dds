@@ -6,28 +6,40 @@
 //!
 //! # What is measured
 //!
-//! `tests/interop-results/sources/vendor-corpus.tsv`, the four
-//! `union-discriminator-{int8,short}` cases and their unannotated twins,
-//! four implementations, both encoding versions, both byte orders, plus
-//! `combined-everything` and its twin for the half with a `default:`.
+//! The four `union-discriminator-{int8,short}` cases and their
+//! unannotated twins, both encoding versions, both byte orders, plus
+//! `combined-everything` and its twin for the half with a `default:`,
+//! from two records:
+//!
+//! - `tests/interop-results/sources/vendor-corpus.tsv`: Cyclone DDS
+//!   11.1.0, RTI Connext, Fast DDS and OpenDDS;
+//! - `tests/fixtures/cyclone-11.0.1-union-labels.tsv`: the rows Cyclone
+//!   DDS 11.0.1 wrote, copied unchanged from `vendor-corpus.tsv` at
+//!   `a69f91a6979`, before `747342bb067` re-recorded the column with
+//!   11.1.0. Read here as the system `cyclone-11.0`.
 //!
 //! ```text
-//! union-discriminator-short  xcdr1 le  cyclone   c7cf0000 ffffffff
-//!                                      rti       c7cf0000 7929edff ffffffff
-//!                                      fastdds   c7cf0000 7929edff ffffffff
-//!                                      opendds   c7cf0000 7929edff ffffffff
+//! union-discriminator-short  xcdr1 le  cyclone-11.0  c7cf0000 ffffffff
+//!                                      cyclone       c7cf0000 7929edff ffffffff
+//!                                      rti           c7cf0000 7929edff ffffffff
+//!                                      fastdds       c7cf0000 7929edff ffffffff
+//!                                      opendds       c7cf0000 7929edff ffffffff
 //! ```
 //!
 //! Nothing of that is hard-coded here. Each recorded row is swept
 //! against `Dialect::ALL × UnionLabelMatch::ALL` and the coordinate is
 //! read off the combinations that reproduce it:
 //!
-//! - every Cyclone row is reproduced, and **only** under
-//!   [`UnionLabelMatch::NegativeLabelUnmatchedBelow32`];
-//! - every RTI, Fast DDS and OpenDDS row is reproduced, and **only**
-//!   under [`UnionLabelMatch::SignExtended`].
+//! - every Cyclone 11.0.1 row is reproduced, and **only** under
+//!   [`UnionLabelMatch::NegativeLabelUnmatchedBelow32`] — among them
+//!   under `Dialect::Cyclone11_0`'s own setting;
+//! - every Cyclone 11.1.0, RTI, Fast DDS and OpenDDS row is reproduced,
+//!   and **only** under [`UnionLabelMatch::SignExtended`] — Cyclone
+//!   11.1.0's among them under `Dialect::Cyclone`'s own setting.
 //!
 //! Both directions, so the axis is pinned rather than merely reachable.
+//! Cyclone DDS 11.1.0 matching the label is why the rule left
+//! `Dialect::Cyclone` for `Dialect::Cyclone11_0` (projector arc 30).
 //!
 //! # The two halves, and why they are one rule
 //!
@@ -45,8 +57,12 @@
 //!
 //! # Mutation-checked, at the crossing and at the coordinate
 //!
-//! Eight mutations were run against this file, each applied to a copy of
-//! the tree and reverted from that copy. What each one turns red is
+//! Measured before arc 30, when the Cyclone rows this file reads were
+//! Cyclone DDS 11.0.1's in `vendor-corpus.tsv` and `Dialect::Cyclone`
+//! carried the rule; **not run again** since those rows moved to the
+//! fixture and the rule to `Dialect::Cyclone11_0`. Eight mutations were
+//! run against this file, each applied to a copy of the tree and
+//! reverted from that copy. What each one turns red is
 //! recorded, including the one that only the source check catches — a
 //! mutation whose colour is not written down is a mutation somebody has
 //! to run again.
@@ -81,13 +97,13 @@
 //! A union branch with no fixed-width storage — a `string`, a
 //! `sequence`, a nested aggregate — has nothing a probe can overlay: the
 //! peer reads a *pointer* out of the union's storage. The corpus has
-//! two such unions, `union-member-sequence` and its twin, and it says
-//! what the peer does with them:
-//! `tests/interop-results/sources/vendor-corpus.tsv` records Cyclone on
-//! both, in both encoding versions and both byte orders, as
-//! `refused — the probe was killed: Segmentation fault`. Their `-1` is
-//! the union's only label, so under the rule every discriminator value
-//! falls into `default:` and there is no frame at all to reproduce.
+//! two such unions, `union-member-sequence` and its twin, and Cyclone
+//! DDS 11.0.1 was recorded on both, in both encoding versions and both
+//! byte orders, as `refused — the probe was killed: Segmentation fault`
+//! (the fixture above). Their `-1` is the union's only label, so under
+//! the rule every discriminator value falls into `default:` and there is
+//! no frame at all to reproduce. Cyclone DDS 11.1.0 writes both, and
+//! writes the clause's frame.
 //!
 //! So the crossing has a **storage half**: it answers false for a union
 //! any of whose branches is not a primitive of one, two, four or eight
@@ -156,12 +172,31 @@ fn repository_root() -> PathBuf {
         .join("..")
 }
 
-// Every recorded `wrote` row of `vendor-corpus.tsv` for the cases this
-// file measures, keyed by (case, system, version, order).
+// Cyclone DDS 11.0.1's rows of the unions this file measures, as
+// `vendor-corpus.tsv` held them up to `747342bb067`.
+const CYCLONE_11_0_FIXTURE: &str =
+    "crates/wire-probe/tests/fixtures/cyclone-11.0.1-union-labels.tsv";
+
+// The fixture's rows, under the system `cyclone-11.0`.
+fn cyclone_11_0_rows() -> String {
+    let text = std::fs::read_to_string(repository_root().join(CYCLONE_11_0_FIXTURE))
+        .expect("the Cyclone 11.0.1 fixture");
+    text.lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| line.replacen("\tcyclone\t", "\tcyclone-11.0\t", 1))
+        .collect::<Vec<String>>()
+        .join("\n")
+}
+
+// Every recorded `wrote` row of `vendor-corpus.tsv` and of the Cyclone
+// 11.0.1 fixture for the cases this file measures, keyed by (case,
+// system, version, order).
 fn recorded() -> BTreeMap<(String, String, String, String), String> {
     let mut rows = BTreeMap::new();
     let path = repository_root().join("tests/interop-results/sources/vendor-corpus.tsv");
-    let text = std::fs::read_to_string(path).expect("tests/interop-results/sources");
+    let mut text = std::fs::read_to_string(path).expect("tests/interop-results/sources");
+    text.push('\n');
+    text.push_str(&cyclone_11_0_rows());
     for line in text.lines() {
         let f: Vec<&str> = line.split('\t').collect();
         // case, system, version, endian, outcome, payload. A row that is
@@ -272,14 +307,16 @@ fn matching(case: &str, version: &str, endian: &str, theirs: &str) -> Vec<Combin
         .collect()
 }
 
-// The sixteen rows with no `default:`: the two rules are told apart by
-// the recorded octets, in both directions.
+// The rows with no `default:`: the two rules are told apart by the
+// recorded octets, in both directions.
 //
-// Cyclone drops the branch and the other three write it, so a row of
-// one is reproduced only under one value of the axis and a row of the
-// others only under the other. That is what makes this a measurement of
-// the axis rather than of the corpus: a build where the rule never
-// reaches the writer reproduces one side and nothing of the other.
+// Cyclone DDS 11.0.1 drops the branch and Cyclone DDS 11.1.0 and the
+// other three write it, so a row of the one is reproduced only under one
+// value of the axis and a row of the others only under the other. That
+// is what makes this a measurement of the axis rather than of the
+// corpus: a build where the rule never reaches the writer reproduces one
+// side and nothing of the other. Where the system has a dialect, the
+// dialect's own setting is among the combinations that reproduce it.
 #[test]
 fn the_branchless_half_is_told_apart() {
     let rows = recorded();
@@ -291,11 +328,20 @@ fn the_branchless_half_is_told_apart() {
     let mut cyclone = 0usize;
     let mut others = 0usize;
     for case in BRANCHLESS_CASES {
-        for (system, expected) in [
-            ("cyclone", UnionLabelMatch::NegativeLabelUnmatchedBelow32),
-            ("rti", UnionLabelMatch::SignExtended),
-            ("fastdds", UnionLabelMatch::SignExtended),
-            ("opendds", UnionLabelMatch::SignExtended),
+        for (system, expected, own) in [
+            (
+                "cyclone-11.0",
+                UnionLabelMatch::NegativeLabelUnmatchedBelow32,
+                Some(Dialect::Cyclone11_0),
+            ),
+            (
+                "cyclone",
+                UnionLabelMatch::SignExtended,
+                Some(Dialect::Cyclone),
+            ),
+            ("rti", UnionLabelMatch::SignExtended, None),
+            ("fastdds", UnionLabelMatch::SignExtended, None),
+            ("opendds", UnionLabelMatch::SignExtended, None),
         ] {
             for version in ["xcdr1", "xcdr2"] {
                 for endian in ["le", "be"] {
@@ -325,7 +371,15 @@ fn the_branchless_half_is_told_apart() {
                             rule.as_str()
                         );
                     }
-                    if system == "cyclone" {
+                    if let Some(dialect) = own {
+                        assert!(
+                            found.contains(&(dialect, dialect.union_label())),
+                            "{case} {system} {version} {endian}: `--dialect {}` does not \
+                             reproduce its own peer's row {theirs}",
+                            dialect.as_str()
+                        );
+                    }
+                    if system == "cyclone-11.0" {
                         cyclone += 1;
                     } else {
                         others += 1;
@@ -334,15 +388,17 @@ fn the_branchless_half_is_told_apart() {
             }
         }
     }
-    assert_eq!(cyclone, 16, "Cyclone rows compared: {cyclone}");
+    assert_eq!(cyclone, 16, "Cyclone 11.0.1 rows compared: {cyclone}");
     assert_eq!(
-        others, 48,
-        "RTI, Fast DDS and OpenDDS rows compared: {others}"
+        others, 64,
+        "Cyclone 11.1.0, RTI, Fast DDS and OpenDDS rows compared: {others}"
     );
 }
 
-// The eight rows with a `default:`: what Cyclone writes there is the
-// union's storage and **not** the selected member zero-padded.
+// The eight rows with a `default:`: what Cyclone DDS 11.0.1 writes
+// there is the union's storage and **not** the selected member
+// zero-padded. Cyclone DDS 11.1.0's eight rows of the same cases write
+// the selected member and are reproduced only under the clause.
 //
 // The two models differ in exactly one place — big endian — because a
 // little-endian stream cannot tell them apart. Cyclone's
@@ -355,39 +411,47 @@ fn the_branchless_half_is_told_apart() {
 fn the_storage_is_not_the_member_zero_padded() {
     let rows = recorded();
     let mut compared = 0usize;
-    for case in DEFAULTED_CASES {
-        for version in ["xcdr1", "xcdr2"] {
-            for endian in ["le", "be"] {
-                let key = (
-                    case.to_string(),
-                    String::from("cyclone"),
-                    version.to_string(),
-                    endian.to_string(),
-                );
-                let Some(theirs) = rows.get(&key) else {
-                    panic!("{case} cyclone {version} {endian} is not in vendor-corpus.tsv");
-                };
-                let found = matching(case, version, endian, theirs);
-                assert!(
-                    !found.is_empty(),
-                    "{case} cyclone {version} {endian}: none of the {} combinations reproduce \
-                     {theirs}",
-                    combinations().len()
-                );
-                for (dialect, rule) in &found {
-                    assert_eq!(
-                        *rule,
-                        UnionLabelMatch::NegativeLabelUnmatchedBelow32,
-                        "{case} cyclone {version} {endian}: reproduced under {}/{}",
-                        dialect.as_str(),
-                        rule.as_str()
+    for (system, expected) in [
+        (
+            "cyclone-11.0",
+            UnionLabelMatch::NegativeLabelUnmatchedBelow32,
+        ),
+        ("cyclone", UnionLabelMatch::SignExtended),
+    ] {
+        for case in DEFAULTED_CASES {
+            for version in ["xcdr1", "xcdr2"] {
+                for endian in ["le", "be"] {
+                    let key = (
+                        case.to_string(),
+                        system.to_string(),
+                        version.to_string(),
+                        endian.to_string(),
                     );
+                    let Some(theirs) = rows.get(&key) else {
+                        panic!("{case} {system} {version} {endian} is not recorded");
+                    };
+                    let found = matching(case, version, endian, theirs);
+                    assert!(
+                        !found.is_empty(),
+                        "{case} {system} {version} {endian}: none of the {} combinations \
+                         reproduce {theirs}",
+                        combinations().len()
+                    );
+                    for (dialect, rule) in &found {
+                        assert_eq!(
+                            *rule,
+                            expected,
+                            "{case} {system} {version} {endian}: reproduced under {}/{}",
+                            dialect.as_str(),
+                            rule.as_str()
+                        );
+                    }
+                    compared += 1;
                 }
-                compared += 1;
             }
         }
     }
-    assert_eq!(compared, 8, "rows with a `default:` compared: {compared}");
+    assert_eq!(compared, 16, "rows with a `default:` compared: {compared}");
 
     // The separation, stated as octets rather than as a sentence. The
     // union is `case -1: long whole; default: double fraction;` with
@@ -396,11 +460,13 @@ fn the_storage_is_not_the_member_zero_padded() {
     // `7fffffff00000000`.
     let key = (
         String::from("combined-everything-unannotated"),
-        String::from("cyclone"),
+        String::from("cyclone-11.0"),
         String::from("xcdr1"),
         String::from("be"),
     );
-    let theirs = rows.get(&key).expect("the big-endian row");
+    let theirs = rows
+        .get(&key)
+        .expect("the big-endian row of Cyclone 11.0.1");
     assert!(
         theirs.contains("000000007fffffff"),
         "the recorded row no longer carries the storage overlay: {theirs}"
@@ -415,16 +481,19 @@ fn the_storage_is_not_the_member_zero_padded() {
 // The reader takes the writer's setting and finds the form, rather than
 // matching a label the writer suppressed.
 //
-// Cyclone's own octets, through this project's decoder under the rule
-// its bytes were compared against. The union with no `default:` hands
-// back the discriminator alone; the one with a `default:` hands back
-// the **default** branch, which is the branch the octets carry.
+// Cyclone DDS 11.0.1's own octets, through this project's decoder in
+// `Dialect::Cyclone11_0`, whose setting is the rule its bytes were
+// compared against. The union with no `default:` hands back the
+// discriminator alone; the one with a `default:` hands back the
+// **default** branch, which is the branch the octets carry. Cyclone DDS
+// 11.1.0's octets of the same cases read back to the case's own sample
+// in `Dialect::Cyclone`.
 #[test]
 fn the_reader_takes_the_writers_setting() {
     let rows = recorded();
-    for (case, member) in [
-        ("union-discriminator-short", None),
-        ("combined-everything-unannotated", Some("fraction")),
+    for case in [
+        "union-discriminator-short",
+        "combined-everything-unannotated",
     ] {
         for endian in ["le", "be"] {
             let key = (
@@ -433,8 +502,7 @@ fn the_reader_takes_the_writers_setting() {
                 String::from("xcdr1"),
                 endian.to_string(),
             );
-            let theirs = rows.get(&key).expect("a recorded Cyclone row");
-            let bytes = unhex(theirs);
+            let theirs = rows.get(&key).expect("a recorded Cyclone 11.1.0 row");
             let files = case_files(case);
             let ast = model_from_idl_in_dialect(
                 &files.idl,
@@ -442,13 +510,52 @@ fn the_reader_takes_the_writers_setting() {
                 Dialect::Cyclone,
             )
             .expect("the case lowers");
-            let mut request = ProbeRequest::in_dialect(
+            let request = ProbeRequest::in_dialect(
                 &files.type_name,
                 Encoding::PlainCdr1,
                 endianness_of(endian),
                 Dialect::Cyclone,
             );
-            request.union_label = UnionLabelMatch::NegativeLabelUnmatchedBelow32;
+            let value = decode(&ast, &request, &unhex(theirs))
+                .unwrap_or_else(|error| panic!("{case} {endian}: {error}"));
+            assert_eq!(
+                value.get("picked"),
+                files.values.get("picked"),
+                "{case} {endian}: Cyclone 11.1.0's union does not read back to the sample"
+            );
+        }
+    }
+    for (case, member) in [
+        ("union-discriminator-short", None),
+        ("combined-everything-unannotated", Some("fraction")),
+    ] {
+        for endian in ["le", "be"] {
+            let key = (
+                case.to_string(),
+                String::from("cyclone-11.0"),
+                String::from("xcdr1"),
+                endian.to_string(),
+            );
+            let theirs = rows.get(&key).expect("a recorded Cyclone 11.0.1 row");
+            let bytes = unhex(theirs);
+            let files = case_files(case);
+            let ast = model_from_idl_in_dialect(
+                &files.idl,
+                &format!("{case}/type.idl"),
+                Dialect::Cyclone11_0,
+            )
+            .expect("the case lowers");
+            let request = ProbeRequest::in_dialect(
+                &files.type_name,
+                Encoding::PlainCdr1,
+                endianness_of(endian),
+                Dialect::Cyclone11_0,
+            );
+            assert_eq!(
+                request.union_label,
+                UnionLabelMatch::NegativeLabelUnmatchedBelow32,
+                "`--dialect cyclone-11.0` does not carry the rule its peer's octets need"
+            );
             let value = decode(&ast, &request, &bytes)
                 .unwrap_or_else(|error| panic!("{case} {endian}: {error}"));
             let picked = pick(&value, case);
@@ -529,9 +636,12 @@ fn the_pair_it_reaches_is_the_narrow_signed_one() {
     ];
     for (case, expected) in DISCRIMINATORS {
         let files = case_files(case);
-        let ast =
-            model_from_idl_in_dialect(&files.idl, &format!("{case}/type.idl"), Dialect::Cyclone)
-                .expect("the case lowers");
+        let ast = model_from_idl_in_dialect(
+            &files.idl,
+            &format!("{case}/type.idl"),
+            Dialect::Cyclone11_0,
+        )
+        .expect("the case lowers");
         let union_ = union_of(&ast, case);
         assert_eq!(
             union_negative_matches_nothing(
@@ -580,14 +690,14 @@ fn the_wider_and_the_unsigned_discriminators_are_untouched() {
                     case,
                     encoding,
                     endianness,
-                    (Dialect::Cyclone, UnionLabelMatch::SignExtended),
+                    (Dialect::Cyclone11_0, UnionLabelMatch::SignExtended),
                 );
                 let cyclone = written(
                     case,
                     encoding,
                     endianness,
                     (
-                        Dialect::Cyclone,
+                        Dialect::Cyclone11_0,
                         UnionLabelMatch::NegativeLabelUnmatchedBelow32,
                     ),
                 );
@@ -603,8 +713,8 @@ fn the_wider_and_the_unsigned_discriminators_are_untouched() {
     assert_eq!(compared, 20, "agreed rows compared: {compared}");
 }
 
-// `Dialect::Cyclone` answers `NegativeLabelUnmatchedBelow32` and every
-// other dialect answers the clause.
+// `Dialect::Cyclone11_0` answers `NegativeLabelUnmatchedBelow32` and
+// every other dialect answers the clause.
 //
 // It used to be all ten, on the reading that a default has to be the
 // form a conforming reader gets right — and the rule does drop the
@@ -617,8 +727,12 @@ fn the_wider_and_the_unsigned_discriminators_are_untouched() {
 // `Dialect::Specification` now and answers the clause, so a caller who
 // names no dialect gets the branch.
 //
+// Then Cyclone DDS 11.1.0 started writing the branch (recorded since
+// `747342bb067`), and the rule left `Dialect::Cyclone` for
+// `Dialect::Cyclone11_0`, the 11.0.x release whose octets it reproduces.
+//
 // Exact in both directions: a second dialect taking the rule fails
-// here, and Cyclone dropping it fails here.
+// here, and `cyclone-11.0` dropping it fails here.
 #[test]
 fn the_default_is_the_clause() {
     let taken: Vec<Dialect> = Dialect::ALL
@@ -627,8 +741,14 @@ fn the_default_is_the_clause() {
         .collect();
     assert_eq!(
         taken,
-        vec![Dialect::Cyclone],
-        "the suppressed narrow negative label is Cyclone's and nobody else's"
+        vec![Dialect::Cyclone11_0],
+        "the suppressed narrow negative label is Cyclone 11.0.x's and nobody else's; 11.1.0 \
+         writes the branch"
+    );
+    assert_eq!(
+        Dialect::Cyclone.union_label(),
+        UnionLabelMatch::SignExtended,
+        "`--dialect cyclone` is Cyclone DDS 11.1.0, which writes the branch"
     );
     assert_eq!(
         Dialect::Specification.union_label(),
@@ -660,16 +780,20 @@ fn the_extent_is_the_same_under_both_values() {
     let mut compared = 0usize;
     for case in BRANCHLESS_CASES.iter().chain(DEFAULTED_CASES.iter()) {
         let files = case_files(case);
-        let ast =
-            model_from_idl_in_dialect(&files.idl, &format!("{case}/type.idl"), Dialect::Cyclone)
-                .expect("the case lowers");
+        let ast = model_from_idl_in_dialect(
+            &files.idl,
+            &format!("{case}/type.idl"),
+            Dialect::Cyclone11_0,
+        )
+        .expect("the case lowers");
         for encoding in [Encoding::PlainCdr1, Encoding::PlainCdr2] {
             let base = LayoutKey::in_dialect(
-                Dialect::Cyclone,
+                Dialect::Cyclone11_0,
                 encoding,
                 Endianness::Little,
                 Purpose::Data,
-            );
+            )
+            .with_union_label(UnionLabelMatch::SignExtended);
             let cyclone = base.with_union_label(UnionLabelMatch::NegativeLabelUnmatchedBelow32);
             assert_eq!(
                 base.offset_key(),
@@ -708,12 +832,12 @@ fn the_extent_is_the_same_under_both_values() {
 // The two cases it finds are the reason the crossing has a storage
 // half. Their `-1` is the union's only label, so under the rule every
 // discriminator value falls into `default:` and the peer reads a
-// **pointer** out of the union's storage.
-// `tests/interop-results/sources/vendor-corpus.tsv` records what
-// happens: Cyclone, both encoding versions, both byte orders,
-// `refused — the probe was killed: Segmentation fault`. There are no
-// octets, so the setting does not reach the shape and this project
-// writes the clause's frame there.
+// **pointer** out of the union's storage. Cyclone DDS 11.0.1 was
+// recorded on it (the fixture): both encoding versions, both byte
+// orders, `refused — the probe was killed: Segmentation fault`. There
+// are no octets, so the setting does not reach the shape and this
+// project writes the clause's frame there. Cyclone DDS 11.1.0 writes the
+// case, and writes that frame (`vendor-corpus.tsv`).
 #[test]
 fn the_shape_with_no_storage_is_left_to_the_clause() {
     const NO_STORAGE: [&str; 2] = ["union-member-sequence", "union-member-sequence-unannotated"];
@@ -798,24 +922,22 @@ fn the_shape_with_no_storage_is_left_to_the_clause() {
     );
 
     // And the recorded evidence for the exclusion, read rather than
-    // quoted. The matrix's cyclone cells for those two cases are marked
-    // failed in all four option sets: `find_union_case` compares the
+    // quoted. The matrix's `cyclone` cells (11.0.1) for those two cases
+    // are marked failed in all four option sets: `find_union_case` compares the
     // zero-extended narrow discriminator against the sign-extended label,
     // so a negative label matches nothing and the union has no branch to
     // serialise. The matrix reaches this repository as
     // `tests/interop-corpus/expected-bytes.tsv` (projector #5601,
     // decision 3), which lists, per cell, the implementations that wrote
-    // octets: Cyclone is in none of the eight rows, while at least two
-    // other DDS implementations wrote each, so the cells were measured and
-    // Cyclone wrote nothing. `vendor-corpus.tsv` records the same eight
-    // runs as refusals.
+    // octets, that column under the dialect `cyclone-11.0`: it is in none
+    // of the eight rows, while at least two other DDS implementations
+    // wrote each, so the cells were measured and Cyclone 11.0.1 wrote
+    // nothing. The fixture records the same eight runs as refusals. The
+    // dialect `cyclone` reads the column `cyclone-11.1`, which writes them.
     let table =
         std::fs::read_to_string(repository_root().join("tests/interop-corpus/expected-bytes.tsv"))
             .expect("tests/interop-corpus/expected-bytes.tsv");
-    let corpus = std::fs::read_to_string(
-        repository_root().join("tests/interop-results/sources/vendor-corpus.tsv"),
-    )
-    .expect("tests/interop-results/sources/vendor-corpus.tsv");
+    let corpus = cyclone_11_0_rows();
     let mut failed_cells = 0usize;
     for case in NO_STORAGE {
         for (version, order) in [
@@ -838,8 +960,8 @@ fn the_shape_with_no_storage_is_left_to_the_clause() {
                 .flat_map(|f| f[4].split(',').collect::<Vec<&str>>())
                 .collect();
             assert!(
-                !writers.contains(&"cyclone"),
-                "{case} {version} {order}: Cyclone wrote octets in the matrix, so the \
+                !writers.contains(&"cyclone-11.0"),
+                "{case} {version} {order}: Cyclone 11.0.1 wrote octets in the matrix, so the \
                  exclusion needs re-measuring"
             );
             let others = writers
@@ -857,14 +979,14 @@ fn the_shape_with_no_storage_is_left_to_the_clause() {
                 let f: Vec<&str> = line.split('\t').collect();
                 f.len() >= 5
                     && f[0] == case
-                    && f[1] == "cyclone"
+                    && f[1] == "cyclone-11.0"
                     && f[2] == version
                     && f[3] == order
                     && f[4] == "refused"
             });
             assert!(
                 refused,
-                "{case} {version} {order}: vendor-corpus.tsv no longer records Cyclone's refusal"
+                "{case} {version} {order}: the fixture no longer records Cyclone 11.0.1's refusal"
             );
             failed_cells += 1;
         }
@@ -872,6 +994,45 @@ fn the_shape_with_no_storage_is_left_to_the_clause() {
     assert_eq!(
         failed_cells, 8,
         "the recorded failed cells behind the exclusion: {failed_cells}"
+    );
+
+    // Cyclone DDS 11.1.0 writes the case, and its octets are the frame
+    // `--dialect cyclone` writes.
+    let corpus = std::fs::read_to_string(
+        repository_root().join("tests/interop-results/sources/vendor-corpus.tsv"),
+    )
+    .expect("tests/interop-results/sources/vendor-corpus.tsv");
+    let mut written_by_11_1 = 0usize;
+    for case in NO_STORAGE {
+        for line in corpus.lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() < 6 || f[0] != case || f[1] != "cyclone" {
+                continue;
+            }
+            assert_eq!(
+                f[4], "wrote",
+                "{case} {} {}: Cyclone 11.1.0 refused",
+                f[2], f[3]
+            );
+            assert_eq!(
+                written(
+                    case,
+                    encoding_of(f[2]),
+                    endianness_of(f[3]),
+                    (Dialect::Cyclone, Dialect::Cyclone.union_label()),
+                )
+                .as_deref(),
+                Some(f[5]),
+                "{case} {} {}: `--dialect cyclone` does not write Cyclone 11.1.0's frame",
+                f[2],
+                f[3]
+            );
+            written_by_11_1 += 1;
+        }
+    }
+    assert_eq!(
+        written_by_11_1, 8,
+        "Cyclone 11.1.0 rows compared: {written_by_11_1}"
     );
 
     // The clause's frame is what the three columns write there, and it
@@ -990,21 +1151,28 @@ fn the_sites_go_through_the_crossing() {
 // `three_column_gate.rs::the_three_columns_cover_the_same_configurations`
 // compares the lists whole; this asserts the one thing that test cannot
 // — that the name means the same setting in all four places.
-// The setting is in `Dialect::Cyclone`, and all four lists drive that
-// dialect.
+// The setting is in `Dialect::Cyclone11_0` since Cyclone DDS 11.1.0
+// writes the branch, and the lists drive `Dialect::Cyclone` for 11.1.0
+// and `Dialect::Cyclone11_0` for 11.0.x.
 //
 // It used to be a configuration of its own — a dialect plus this
 // one override — and it is not one any more, because it describes
 // what a measured product puts on the wire and belongs in that
-// product's dialect. So the claim this test makes is two claims:
-// the dialect selects the setting, and every one of the four
-// column lists names the dialect.
+// product's dialect. From arc 30 to arc 31 the lists drove `cyclone`
+// alone, so no column configuration selected the rule (projector
+// #12890); `cyclone-11.0` is a configuration of all three since
+// #12916, and each list has to name both.
 #[test]
 fn the_configuration_is_named_the_same_everywhere() {
     assert_eq!(
-        zerodds_ast_layout::Dialect::Cyclone.union_label(),
+        zerodds_ast_layout::Dialect::Cyclone11_0.union_label(),
         UnionLabelMatch::NegativeLabelUnmatchedBelow32,
-        "`Dialect::Cyclone` no longer selects the setting this file measures"
+        "`Dialect::Cyclone11_0` no longer selects the setting this file measures"
+    );
+    assert_eq!(
+        zerodds_ast_layout::Dialect::Cyclone.union_label(),
+        UnionLabelMatch::SignExtended,
+        "`Dialect::Cyclone` is Cyclone DDS 11.1.0, which writes the branch"
     );
     const LISTS: [&str; 3] = [
         "tools/interop-results/src/rust_column.rs",
@@ -1014,9 +1182,32 @@ fn the_configuration_is_named_the_same_everywhere() {
     for path in LISTS {
         let text = std::fs::read_to_string(repository_root().join(path))
             .unwrap_or_else(|error| panic!("{path}: {error}"));
-        assert!(
-            text.contains("cyclone"),
-            "{path} does not drive `--dialect cyclone`"
-        );
+        // The first `Dialect::` after the configuration's name is the
+        // dialect it stands on, in all three spellings of an entry.
+        for (name, dialect) in [("cyclone", "Cyclone"), ("cyclone-11.0", "Cyclone11_0")] {
+            let entry = text
+                .find(&format!("\"{name}\""))
+                .unwrap_or_else(|| panic!("{path} does not drive `--dialect {name}`"));
+            let after = &text[entry..];
+            let at = after.find("Dialect::").expect("a dialect after the name") + "Dialect::".len();
+            let named: String = after[at..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            assert_eq!(
+                named, dialect,
+                "{path}: the configuration `{name}` does not stand on `Dialect::{dialect}`"
+            );
+        }
     }
+    let matrix: Vec<(&str, zerodds_ast_layout::Dialect)> =
+        zerodds_wire_probe::matrix::CONFIGURATIONS
+            .iter()
+            .map(|entry| (entry.name, entry.dialect))
+            .collect();
+    assert!(
+        matrix.contains(&("cyclone-11.0", zerodds_ast_layout::Dialect::Cyclone11_0)),
+        "the matrix has no configuration that selects `{}`",
+        UnionLabelMatch::NegativeLabelUnmatchedBelow32.as_str()
+    );
 }

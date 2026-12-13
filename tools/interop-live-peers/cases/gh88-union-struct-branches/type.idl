@@ -1,0 +1,41 @@
+module interoperability {
+    module test {
+        @final
+        enum BranchKind {
+            BRANCH_KIND_A,
+            BRANCH_KIND_B
+        };
+
+        @final @nested
+        struct BranchA {
+            int32 count;
+            double ratio;
+        };
+
+        @final @nested
+        struct BranchB {
+            string name;
+            boolean flag;
+        };
+
+        @final @nested
+        struct Header {
+            uint32 serial;
+            int64 stamp;
+        };
+
+        @final @nested
+        union TwoStructs switch(::interoperability::test::BranchKind) {
+            case BRANCH_KIND_A:
+                ::interoperability::test::BranchA a;
+            case BRANCH_KIND_B:
+                ::interoperability::test::BranchB b;
+        };
+
+        @final @topic
+        struct WithUnion {
+            ::interoperability::test::Header header;
+            ::interoperability::test::TwoStructs body;
+        };
+    };
+};

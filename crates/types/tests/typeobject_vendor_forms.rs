@@ -16,7 +16,8 @@
 use zerodds_ast::Ast;
 use zerodds_ast_core::Id;
 use zerodds_types::from_ast::{
-    Form, TypeObjectForm, complete_type_object_in, minimal_type_object_in, type_identifier_in,
+    Form, HashIdForm, TypeObjectForm, complete_type_object_in, minimal_type_object_in,
+    type_identifier_in,
 };
 use zerodds_types::hash::{compute_complete_hash, compute_minimal_hash_with};
 use zerodds_types::resolve::TypeRegistry;
@@ -80,15 +81,23 @@ fn complete_hash(ast: &Ast, name: &str, form: TypeObjectForm) -> String {
 const VENDORS: TypeObjectForm = TypeObjectForm {
     minimal_member_trailing_octet: false,
     minimal_type_flags_kept: true,
-    hash_id_omitted: true,
+    hash_id: HashIdForm::Omitted,
+    key_must_understand_declared: false,
     union_branches_from_zero: false,
+    mutable_union_branches_from_zero: false,
+    component_hash_without_dheader: false,
+    component_dependents_as_members: false,
 };
 
 const VENDORS_RTI_CAMP: TypeObjectForm = TypeObjectForm {
     minimal_member_trailing_octet: true,
     minimal_type_flags_kept: true,
-    hash_id_omitted: true,
+    hash_id: HashIdForm::Omitted,
+    key_must_understand_declared: false,
     union_branches_from_zero: false,
+    mutable_union_branches_from_zero: false,
+    component_hash_without_dheader: false,
+    component_dependents_as_members: false,
 };
 
 /// The minimal object of an `@autoid(HASH)` structure with the type flags
@@ -235,5 +244,132 @@ fn xtypes_7_6_3_3_4_a_gettypes_reply_writes_a_minimal_object_in_its_camp() {
     assert!(
         contains(&without, &cyclone),
         "the default camp's object is in the reply"
+    );
+}
+
+/// The model of `idl`, resolved.
+fn model_of(idl: &str, file: &str) -> Ast {
+    let parsed = zerodds_idl_parse::parse(idl);
+    assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics());
+    let lowered = zerodds_idl_lower::lower(&parsed.syntax(), file);
+    assert!(lowered.diagnostics.is_empty(), "{:?}", lowered.diagnostics);
+    let mut ast = lowered.ast;
+    let report = ast.resolve_all_by_name().expect("the resolve pass");
+    assert!(report.is_clean(), "{:?}", report.broken);
+    ast
+}
+
+/// `HashIdForm`: what the COMPLETE object writes in `hash_id` for a member
+/// with `@hashid`. `idlc` 11.0.1 and 11.1.0 write the argument as written
+/// and `""` without one (`annotation-hashid-named` in
+/// `tests/interop-corpus/cyclone*-type-objects.tsv`: `"alpha"` for
+/// `@hashid("alpha") long renamed`, `""` for `@hashid long beta`); the
+/// member id is the hash of the same name in every form.
+#[test]
+fn xtypes_annex_b_hash_id_is_the_name_the_argument_or_nothing() {
+    use zerodds_types::type_object::CompleteTypeObject;
+    let ast = model_of(
+        r#"
+        @mutable struct Sample {
+            @hashid("alpha") long renamed;
+            @hashid long beta;
+            @hashid("") long gamma;
+            long plain;
+        };
+    "#,
+        "hashid.idl",
+    );
+    let read = |form: TypeObjectForm| {
+        let CompleteTypeObject::Struct(object) =
+            complete_type_object_in(&ast, type_node(&ast, "Sample"), form).expect("complete")
+        else {
+            panic!("a structure");
+        };
+        object
+            .member_seq
+            .iter()
+            .map(|member| {
+                (
+                    member.common.member_id,
+                    member.detail.ann_builtin.hash_id.clone(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let name = read(TypeObjectForm::default());
+    let argument = read(TypeObjectForm::default().with_hash_id(HashIdForm::Argument));
+    let omitted = read(TypeObjectForm::default().with_hash_id(HashIdForm::Omitted));
+    let ids = |members: &[(u32, Option<String>)]| members.iter().map(|m| m.0).collect::<Vec<_>>();
+    assert_eq!(ids(&name), ids(&argument));
+    assert_eq!(ids(&name), ids(&omitted));
+    let texts =
+        |members: &[(u32, Option<String>)]| members.iter().map(|m| m.1.clone()).collect::<Vec<_>>();
+    let some = |text: &str| Some(String::from(text));
+    assert_eq!(
+        texts(&name),
+        vec![some("alpha"), some("beta"), some("gamma"), None]
+    );
+    assert_eq!(
+        texts(&argument),
+        vec![some("alpha"), some(""), some(""), None]
+    );
+    assert_eq!(texts(&omitted), vec![None, None, None, None]);
+    for form in [
+        HashIdForm::HashedName,
+        HashIdForm::Argument,
+        HashIdForm::Omitted,
+    ] {
+        assert_eq!(HashIdForm::parse(form.as_str()), Some(form));
+    }
+    assert_eq!(HashIdForm::default(), HashIdForm::HashedName);
+    assert_eq!(HashIdForm::parse("written"), None);
+}
+
+/// `TypeObjectForm::key_must_understand_declared`: a key member carries
+/// `IS_MUST_UNDERSTAND` (`0x10`) in both objects by default
+/// (§7.2.2.4.4.4.8) and only where it is `@must_understand` in Cyclone's
+/// form (`idlc` 11.x: `0x21` for `@key long`).
+#[test]
+fn xtypes_7_2_2_4_4_4_8_a_key_member_is_must_understand_unless_the_form_is_cyclones() {
+    use zerodds_types::type_object::{CompleteTypeObject, MinimalTypeObject};
+    let ast = model_of(
+        r#"
+        @final struct Keyed {
+            @key long region;
+            @key @must_understand long slot;
+            long payload;
+        };
+    "#,
+        "keyed.idl",
+    );
+    let flags = |form: TypeObjectForm| {
+        let id = type_node(&ast, "Keyed");
+        let CompleteTypeObject::Struct(complete) =
+            complete_type_object_in(&ast, id, form).expect("complete")
+        else {
+            panic!("a structure");
+        };
+        let MinimalTypeObject::Struct(minimal) =
+            minimal_type_object_in(&ast, id, form).expect("minimal")
+        else {
+            panic!("a structure");
+        };
+        let complete: Vec<u16> = complete
+            .member_seq
+            .iter()
+            .map(|m| m.common.member_flags.0)
+            .collect();
+        let minimal: Vec<u16> = minimal
+            .member_seq
+            .iter()
+            .map(|m| m.common.member_flags.0)
+            .collect();
+        assert_eq!(complete, minimal, "{form:?}");
+        complete
+    };
+    assert_eq!(flags(TypeObjectForm::default()), vec![0x31, 0x31, 0x01]);
+    assert_eq!(
+        flags(TypeObjectForm::default().with_key_must_understand_declared(true)),
+        vec![0x21, 0x31, 0x01]
     );
 }

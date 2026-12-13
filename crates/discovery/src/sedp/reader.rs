@@ -14,6 +14,7 @@
 //! same SEDP reader.
 
 extern crate alloc;
+use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::time::Duration;
@@ -31,6 +32,7 @@ use zerodds_rtps::subscription_data::SubscriptionBuiltinTopicData;
 use zerodds_rtps::topic_data::TopicBuiltinTopicData;
 use zerodds_rtps::wire_types::{EntityId, Guid, GuidPrefix, SequenceNumber, VendorId};
 use zerodds_rtps::writer_proxy::WriterProxy;
+use zerodds_types::qos::TypeConsistencyKindEncoding;
 
 /// Default capacity for the reader receive cache.
 pub const SEDP_READER_MAX_SAMPLES: usize = 256;
@@ -120,6 +122,10 @@ pub struct SedpPublicationsReader {
 #[derive(Debug)]
 pub struct SedpSubscriptionsReader {
     inner: ReliableReader,
+    /// The participants whose readers number `TypeConsistencyKind` in
+    /// PID 0x0074 otherwise than Annex D, by GUID prefix; every other
+    /// participant numbers it as Annex D does.
+    kind_encodings: BTreeMap<GuidPrefix, TypeConsistencyKindEncoding>,
 }
 
 impl SedpPublicationsReader {
@@ -347,6 +353,7 @@ impl SedpSubscriptionsReader {
                 remote_writer_guid,
                 remote_metatraffic_unicast,
             ),
+            kind_encodings: BTreeMap::new(),
         }
     }
 
@@ -366,6 +373,37 @@ impl SedpSubscriptionsReader {
         self.inner.remove_writer_proxy(guid)
     }
 
+    /// Sets how the readers of the participant `prefix` number
+    /// `TypeConsistencyKind` in PID 0x0074 (from its SPDP announcement,
+    /// `DiscoveredParticipant::type_consistency_kind_encoding`). The
+    /// announcements of its SEDP subscriptions writer are read with it
+    /// from then on; `Specification` is what a participant not set here
+    /// is read with.
+    pub fn set_type_consistency_kind_encoding(
+        &mut self,
+        prefix: GuidPrefix,
+        encoding: TypeConsistencyKindEncoding,
+    ) {
+        if encoding == TypeConsistencyKindEncoding::Specification {
+            self.kind_encodings.remove(&prefix);
+        } else {
+            self.kind_encodings.insert(prefix, encoding);
+        }
+    }
+
+    /// The numbering the announcements of participant `prefix` are read
+    /// with; see [`Self::set_type_consistency_kind_encoding`].
+    #[must_use]
+    pub fn type_consistency_kind_encoding(
+        &self,
+        prefix: GuidPrefix,
+    ) -> TypeConsistencyKindEncoding {
+        self.kind_encodings
+            .get(&prefix)
+            .copied()
+            .unwrap_or_default()
+    }
+
     /// Processes a DATA submessage.
     ///
     /// # Errors
@@ -376,7 +414,7 @@ impl SedpSubscriptionsReader {
         data: &DataSubmessage,
     ) -> Result<SedpDelta<SubscriptionBuiltinTopicData>, SedpReaderError> {
         let samples = self.inner.handle_data(source_prefix, data, None);
-        partition_subscription_samples(samples)
+        partition_subscription_samples(samples, self.type_consistency_kind_encoding(source_prefix))
     }
 
     /// DATA_FRAG.
@@ -390,7 +428,7 @@ impl SedpSubscriptionsReader {
         now: Duration,
     ) -> Result<SedpDelta<SubscriptionBuiltinTopicData>, SedpReaderError> {
         let samples = self.inner.handle_data_frag(source_prefix, df, now, None);
-        partition_subscription_samples(samples)
+        partition_subscription_samples(samples, self.type_consistency_kind_encoding(source_prefix))
     }
 
     /// GAP.
@@ -403,7 +441,7 @@ impl SedpSubscriptionsReader {
         gap: &GapSubmessage,
     ) -> Result<SedpDelta<SubscriptionBuiltinTopicData>, SedpReaderError> {
         let samples = self.inner.handle_gap(source_prefix, gap);
-        partition_subscription_samples(samples)
+        partition_subscription_samples(samples, self.type_consistency_kind_encoding(source_prefix))
     }
 
     /// HEARTBEAT; returns what it releases, as
@@ -418,7 +456,7 @@ impl SedpSubscriptionsReader {
         now: Duration,
     ) -> Result<SedpDelta<SubscriptionBuiltinTopicData>, SedpReaderError> {
         let samples = self.inner.handle_heartbeat(source_prefix, hb, now);
-        partition_subscription_samples(samples)
+        partition_subscription_samples(samples, self.type_consistency_kind_encoding(source_prefix))
     }
 
     /// Tick.
@@ -652,9 +690,11 @@ where
     Ok(delta)
 }
 
-/// Subscription counterpart of [`partition_publication_samples`].
+/// Subscription counterpart of [`partition_publication_samples`]. PID
+/// 0x0074 is read with the announcing participant's `kind_encoding`.
 fn partition_subscription_samples<I>(
     samples: I,
+    kind_encoding: TypeConsistencyKindEncoding,
 ) -> Result<SedpDelta<SubscriptionBuiltinTopicData>, SedpReaderError>
 where
     I: IntoIterator<Item = DeliveredSample>,
@@ -663,7 +703,10 @@ where
     for s in samples {
         if s.kind.is_alive_kind() {
             delta.added.push(Announced {
-                data: SubscriptionBuiltinTopicData::from_pl_cdr_le(s.payload.as_ref())?,
+                data: SubscriptionBuiltinTopicData::from_pl_cdr_le_with(
+                    s.payload.as_ref(),
+                    kind_encoding,
+                )?,
                 sequence: s.sequence_number,
             });
         } else if let Some(g) = disposed_endpoint(&s) {
@@ -753,6 +796,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),

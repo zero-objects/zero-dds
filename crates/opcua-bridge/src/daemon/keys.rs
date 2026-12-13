@@ -100,13 +100,15 @@ pub fn policy_of(policy: PubSubSecurityPolicy) -> SecurityPolicy {
 }
 
 /// A new key of `policy` for `token_id`, from the operating system's
-/// random source.
+/// random source (`rand::rngs::SysRng`; a failing OS RNG panics, as rand
+/// 0.8's `OsRng` did).
 #[must_use]
 pub fn generate_key(policy: SecurityPolicy, token_id: u32) -> SecurityKey {
-    use rand::RngCore;
-    let bytes = |len: usize| {
+    use rand::Rng;
+    let mut os = rand::rand_core::UnwrapErr(rand::rngs::SysRng);
+    let mut bytes = |len: usize| {
         let mut out = std::vec![0u8; len];
-        rand::rngs::OsRng.fill_bytes(&mut out);
+        os.fill_bytes(&mut out);
         out
     };
     SecurityKey {
@@ -1255,7 +1257,7 @@ fn pull_once(
         certificate,
         server_certificate,
         server_public_key,
-        rng: std::boxed::Box::new(rand::rngs::OsRng),
+        rng: std::boxed::Box::new(rand::rand_core::UnwrapErr(rand::rngs::SysRng)),
     });
     if let (Some(user), Some(password)) = (&config.username, &config.password) {
         client.set_identity(

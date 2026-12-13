@@ -2,56 +2,501 @@
 # not reproduce yet, each with its open item in projector (`#<n>`). Read by
 # tests/expected_bytes.rs: a cell listed here that passes fails the test.
 # dialect	case/sample	encoding	endian	projector	reason
-hdds	array-1d-bitset-unannotated/values	xcdr1	le	#5548	hddsgen 1.2.0 writes a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
-hdds	array-1d-bitset-unannotated/values	xcdr2	le	#5548	hddsgen 1.2.0 writes a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
-hdds	array-1d-bitset/values	xcdr1	le	#5548	hddsgen 1.2.0 writes a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
-hdds	array-1d-bitset/values	xcdr2	le	#5548	hddsgen 1.2.0 writes a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
-hdds	array-1d-union-unannotated/values	xcdr1	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	array-1d-union-unannotated/values	xcdr2	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	array-1d-union/values	xcdr1	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	array-1d-union/values	xcdr2	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	bitset-basic-unannotated/values	xcdr1	le	#5548	hddsgen 1.2.0 writes a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
-hdds	bitset-basic-unannotated/values	xcdr2	le	#5548	hddsgen 1.2.0 writes a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
-hdds	bitset-basic/values	xcdr1	le	#5548	hddsgen 1.2.0 writes a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
-hdds	bitset-basic/values	xcdr2	le	#5548	hddsgen 1.2.0 writes a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
-hdds	map-bounded/values	xcdr2	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-long-unannotated/values	xcdr1	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-long-unannotated/values	xcdr2	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-long/values	xcdr1	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-long/values	xcdr2	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-string-unannotated/values	xcdr1	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-string-unannotated/values	xcdr2	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-string/values	xcdr1	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-string/values	xcdr2	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-ulonglong-unannotated/values	xcdr1	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-ulonglong-unannotated/values	xcdr2	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-ulonglong/values	xcdr1	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-ulonglong/values	xcdr2	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-wstring/values	xcdr1	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-key-wstring/values	xcdr2	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-value-string-unannotated/values	xcdr1	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-value-string-unannotated/values	xcdr2	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-value-string/values	xcdr1	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-value-string/values	xcdr2	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-value-struct-unannotated/values	xcdr1	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-value-struct-unannotated/values	xcdr2	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-value-struct/values	xcdr1	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	map-value-struct/values	xcdr2	le	#5548	hddsgen 1.2.0 writes map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
-hdds	recursive-union-branch/values	xcdr1	le	#5548	hddsgen 1.2.0 writes no DHEADER before the sequence in a recursive union branch under XCDR2; the hdds dialect does
-hdds	recursive-union-branch/values	xcdr2	le	#5548	hddsgen 1.2.0 writes no DHEADER before the sequence in a recursive union branch under XCDR2; the hdds dialect does
-hdds	sequence-bitset-unannotated/values	xcdr1	le	#5548	hddsgen 1.2.0 writes a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
-hdds	sequence-bitset-unannotated/values	xcdr2	le	#5548	hddsgen 1.2.0 writes a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
-hdds	sequence-bitset/values	xcdr1	le	#5548	hddsgen 1.2.0 writes a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
-hdds	sequence-bitset/values	xcdr2	le	#5548	hddsgen 1.2.0 writes a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
-hdds	sequence-union-unannotated/values	xcdr1	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	sequence-union-unannotated/values	xcdr2	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	sequence-union/values	xcdr1	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	sequence-union/values	xcdr2	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	union-multiple-labels-unannotated/values	xcdr1	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	union-multiple-labels-unannotated/values	xcdr2	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	union-multiple-labels/values	xcdr1	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	union-multiple-labels/values	xcdr2	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	union-with-default-unannotated/values	xcdr1	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	union-with-default-unannotated/values	xcdr2	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	union-with-default/values	xcdr1	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
-hdds	union-with-default/values	xcdr2	le	#5548	hddsgen 1.2.0 writes the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
+hdds	annotation-autoid-hash/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 56 octets, the hdds dialect (measured against hddsgen 1.2.0) 18; not investigated per cell
+hdds	annotation-autoid-hash/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 30 octets, the hdds dialect (measured against hddsgen 1.2.0) 14; not investigated per cell
+hdds	annotation-autoid-sequential/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 56 octets, the hdds dialect (measured against hddsgen 1.2.0) 18; not investigated per cell
+hdds	annotation-autoid-sequential/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 30 octets, the hdds dialect (measured against hddsgen 1.2.0) 14; not investigated per cell
+hdds	annotation-default-value-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	annotation-external-optional-absent/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	annotation-external-union-branch-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	annotation-external-union-branch/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	annotation-hashid-implicit-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	annotation-hashid-implicit/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	annotation-hashid-implicit/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	annotation-hashid-named-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	annotation-hashid-named/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	annotation-hashid-named/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	annotation-id-explicit-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	annotation-id-explicit/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) 10; not investigated per cell
+hdds	annotation-id-explicit/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 26 octets, the hdds dialect (measured against hddsgen 1.2.0) 10; not investigated per cell
+hdds	annotation-id-sparse-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	annotation-id-sparse/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 68 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	annotation-id-sparse/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	annotation-key-multiple-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	annotation-key-nested-struct-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	annotation-key-single-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	annotation-key-whole-struct-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	annotation-must-understand-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 30 octets, the hdds dialect (measured against hddsgen 1.2.0) 22; not investigated per cell
+hdds	annotation-must-understand-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	annotation-must-understand/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 60 octets, the hdds dialect (measured against hddsgen 1.2.0) 22; not investigated per cell
+hdds	annotation-must-understand/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 34 octets, the hdds dialect (measured against hddsgen 1.2.0) 22; not investigated per cell
+hdds	annotation-optional-absent-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	annotation-optional-absent-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	annotation-optional-absent/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	annotation-optional-mixed-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) 23; not investigated per cell
+hdds	annotation-optional-mixed-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	annotation-optional-mixed/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 44 octets, the hdds dialect (measured against hddsgen 1.2.0) 23; not investigated per cell
+hdds	annotation-optional-mixed/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 26 octets, the hdds dialect (measured against hddsgen 1.2.0) 23; not investigated per cell
+hdds	annotation-optional-present-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	annotation-optional-present-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	annotation-optional-present/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	annotation-try-construct/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 96 octets, the hdds dialect (measured against hddsgen 1.2.0) 32; not investigated per cell
+hdds	annotation-try-construct/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 56 octets, the hdds dialect (measured against hddsgen 1.2.0) 32; not investigated per cell
+hdds	array-1d-bitmask-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	array-1d-bitmask/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 12 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	array-1d-bitset-unannotated/values	xcdr1	le	#5548	hddsgen 2.0.0 writes, as 1.2.0 did, a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
+hdds	array-1d-bitset-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 25 octets, the hdds dialect (measured against hddsgen 1.2.0) 3; not investigated per cell
+hdds	array-1d-bitset/values	xcdr1	le	#5548	hddsgen 2.0.0 writes, as 1.2.0 did, a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
+hdds	array-1d-bitset/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 21 octets, the hdds dialect (measured against hddsgen 1.2.0) 3; not investigated per cell
+hdds	array-1d-enum-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	array-1d-enum/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	array-1d-map-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	array-1d-map/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	array-1d-primitives-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 152 octets, the hdds dialect (measured against hddsgen 1.2.0) 147; not investigated per cell
+hdds	array-1d-primitives-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 148 octets, the hdds dialect (measured against hddsgen 1.2.0) 147; not investigated per cell
+hdds	array-1d-primitives/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 152 octets, the hdds dialect (measured against hddsgen 1.2.0) 147; not investigated per cell
+hdds	array-1d-primitives/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 144 octets, the hdds dialect (measured against hddsgen 1.2.0) 147; not investigated per cell
+hdds	array-1d-sequence-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	array-1d-sequence/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	array-1d-string-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	array-1d-string-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	array-1d-string/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	array-1d-string/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	array-1d-struct-appendable/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 15 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-1d-struct-appendable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 27 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-1d-struct-final-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 15 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-1d-struct-final-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 31 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-1d-struct-final/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 15 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-1d-struct-final/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 19 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-1d-struct-mutable/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 73 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-1d-struct-mutable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 43 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-1d-struct-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 15 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-1d-struct-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 27 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-1d-union-unannotated/values	xcdr1	le	#5548	hddsgen 2.0.0 writes, as 1.2.0 did, the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
+hdds	array-1d-union-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 24; not investigated per cell
+hdds	array-1d-union/values	xcdr1	le	#5548	hddsgen 2.0.0 writes, as 1.2.0 did, the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
+hdds	array-1d-union/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 24; not investigated per cell
+hdds	array-1d-wstring-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	array-1d-wstring-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	array-1d-wstring/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	array-1d-wstring/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	array-2d-primitives-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 288 octets, the hdds dialect (measured against hddsgen 1.2.0) 294; not investigated per cell
+hdds	array-2d-primitives-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 288 octets, the hdds dialect (measured against hddsgen 1.2.0) 294; not investigated per cell
+hdds	array-2d-primitives/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 288 octets, the hdds dialect (measured against hddsgen 1.2.0) 294; not investigated per cell
+hdds	array-2d-primitives/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 284 octets, the hdds dialect (measured against hddsgen 1.2.0) 294; not investigated per cell
+hdds	array-2d-string-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 44 octets, the hdds dialect (measured against hddsgen 1.2.0) 36; not investigated per cell
+hdds	array-2d-string-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) 36; not investigated per cell
+hdds	array-2d-string/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 44 octets, the hdds dialect (measured against hddsgen 1.2.0) 36; not investigated per cell
+hdds	array-2d-string/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 48 octets, the hdds dialect (measured against hddsgen 1.2.0) 36; not investigated per cell
+hdds	array-2d-struct-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	array-2d-struct-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 60 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	array-2d-struct/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	array-2d-struct/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 56 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	array-3d-enum-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 17 octets, the hdds dialect (measured against hddsgen 1.2.0) 33; not investigated per cell
+hdds	array-3d-enum-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 25 octets, the hdds dialect (measured against hddsgen 1.2.0) 33; not investigated per cell
+hdds	array-3d-enum/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 17 octets, the hdds dialect (measured against hddsgen 1.2.0) 33; not investigated per cell
+hdds	array-3d-enum/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 21 octets, the hdds dialect (measured against hddsgen 1.2.0) 33; not investigated per cell
+hdds	array-3d-primitives-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 376 octets, the hdds dialect (measured against hddsgen 1.2.0) 392; not investigated per cell
+hdds	array-3d-primitives-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 380 octets, the hdds dialect (measured against hddsgen 1.2.0) 392; not investigated per cell
+hdds	array-3d-primitives/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 376 octets, the hdds dialect (measured against hddsgen 1.2.0) 392; not investigated per cell
+hdds	array-3d-primitives/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 376 octets, the hdds dialect (measured against hddsgen 1.2.0) 392; not investigated per cell
+hdds	array-3d-struct-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 25; not investigated per cell
+hdds	array-3d-struct-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 72 octets, the hdds dialect (measured against hddsgen 1.2.0) 25; not investigated per cell
+hdds	array-3d-struct/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 25; not investigated per cell
+hdds	array-3d-struct/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 25; not investigated per cell
+hdds	array-dimension-one/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 21 octets, the hdds dialect (measured against hddsgen 1.2.0) 19; not investigated per cell
+hdds	array-dimension-one/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 25 octets, the hdds dialect (measured against hddsgen 1.2.0) 19; not investigated per cell
+hdds	array-in-union-branch/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	array-odd-element-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 15 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-odd-element-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 31 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-odd-element/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 15 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-odd-element/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 19 octets, the hdds dialect (measured against hddsgen 1.2.0) 13; not investigated per cell
+hdds	array-of-union/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	bitmask-bitbound-16-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	bitmask-bitbound-32-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	bitmask-bitbound-64-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	bitmask-bitbound-8-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	bitmask-default-bitbound-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	bitmask-position-gaps/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	bitmask-sparse-positions-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 5 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	bitmask-sparse-positions-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 9 octets, the hdds dialect (measured against hddsgen 1.2.0) 5; not investigated per cell
+hdds	bitmask-sparse-positions/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 5 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	bitmask-sparse-positions/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 5 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	bitset-basic-unannotated/values	xcdr1	le	#5548	hddsgen 2.0.0 writes, as 1.2.0 did, a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
+hdds	bitset-basic-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 13 octets, the hdds dialect (measured against hddsgen 1.2.0) 2; not investigated per cell
+hdds	bitset-basic/values	xcdr1	le	#5548	hddsgen 2.0.0 writes, as 1.2.0 did, a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
+hdds	bitset-basic/values	xcdr2	le	#5548	hddsgen 2.0.0 writes, as 1.2.0 did, a bitset as eight octets (bitset-basic: 8 bits); the hdds dialect writes one
+hdds	bitset-multiword-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	char-and-wchar/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 4 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	char-and-wchar/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 8 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	combined-keyed-topic-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 76 octets, the hdds dialect (measured against hddsgen 1.2.0) 65; not investigated per cell
+hdds	combined-keyed-topic-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 73 octets, the hdds dialect (measured against hddsgen 1.2.0) 65; not investigated per cell
+hdds	combined-keyed-topic/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 76 octets, the hdds dialect (measured against hddsgen 1.2.0) 65; not investigated per cell
+hdds	combined-keyed-topic/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	const-expression-operators/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	deep-nesting-eight/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	empty-struct-as-base/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	empty-struct-in-sequence/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 8 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	empty-struct-in-sequence/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	empty-struct/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	enum-bitbound-16-plain-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 5 octets, the hdds dialect (measured against hddsgen 1.2.0) 9; not investigated per cell
+hdds	enum-bitbound-16-plain-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 9 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	enum-bitbound-16-plain/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 5 octets, the hdds dialect (measured against hddsgen 1.2.0) 9; not investigated per cell
+hdds	enum-bitbound-16-plain/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 5 octets, the hdds dialect (measured against hddsgen 1.2.0) 9; not investigated per cell
+hdds	enum-bitbound-32-plain-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	enum-bitbound-8-plain-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 3 octets, the hdds dialect (measured against hddsgen 1.2.0) 9; not investigated per cell
+hdds	enum-bitbound-8-plain-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 7 octets, the hdds dialect (measured against hddsgen 1.2.0) 9; not investigated per cell
+hdds	enum-bitbound-8-plain/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 3 octets, the hdds dialect (measured against hddsgen 1.2.0) 9; not investigated per cell
+hdds	enum-bitbound-8-plain/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 3 octets, the hdds dialect (measured against hddsgen 1.2.0) 9; not investigated per cell
+hdds	enum-bitbound-twelve/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 5 octets, the hdds dialect (measured against hddsgen 1.2.0) 9; not investigated per cell
+hdds	enum-bitbound-twelve/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 5 octets, the hdds dialect (measured against hddsgen 1.2.0) 9; not investigated per cell
+hdds	enum-default-bitbound-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	evolution-appendable-nested/old	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	evolution-appendable-nested/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	evolution-appendable-tail/old	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	evolution-appendable-tail/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	evolution-final-to-appendable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	evolution-mutable-default-annotation/old	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	evolution-mutable-default-annotation/old	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	evolution-mutable-default-annotation/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 72 octets, the hdds dialect (measured against hddsgen 1.2.0) 18; not investigated per cell
+hdds	evolution-mutable-default-annotation/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 38 octets, the hdds dialect (measured against hddsgen 1.2.0) 18; not investigated per cell
+hdds	evolution-mutable-defaults/old	xcdr1	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 4; not investigated per cell
+hdds	evolution-mutable-defaults/old	xcdr2	le	#14528	hddsgen 2.0.0 writes 12 octets, the hdds dialect (measured against hddsgen 1.2.0) 4; not investigated per cell
+hdds	evolution-mutable-defaults/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 248 octets, the hdds dialect (measured against hddsgen 1.2.0) 83; not investigated per cell
+hdds	evolution-mutable-defaults/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 155 octets, the hdds dialect (measured against hddsgen 1.2.0) 79; not investigated per cell
+hdds	evolution-mutable-key/old	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	evolution-mutable-key/old	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	evolution-mutable-key/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	evolution-mutable-key/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	evolution-mutable-map/old	xcdr1	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 4; not investigated per cell
+hdds	evolution-mutable-map/old	xcdr2	le	#14528	hddsgen 2.0.0 writes 12 octets, the hdds dialect (measured against hddsgen 1.2.0) 4; not investigated per cell
+hdds	evolution-mutable-map/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 44 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	evolution-mutable-map/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	evolution-mutable-middle/old	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	evolution-mutable-middle/old	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	evolution-mutable-middle/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 56 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	evolution-mutable-middle/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	evolution-mutable-mustunderstand/old	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	evolution-mutable-mustunderstand/old	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	evolution-mutable-mustunderstand/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	evolution-mutable-mustunderstand/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	evolution-mutable-optional/old	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	evolution-mutable-optional/old	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	evolution-mutable-optional/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	evolution-mutable-optional/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	evolution-mutable-reordered/old	xcdr1	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) 10; not investigated per cell
+hdds	evolution-mutable-reordered/old	xcdr2	le	#14528	hddsgen 2.0.0 writes 26 octets, the hdds dialect (measured against hddsgen 1.2.0) 10; not investigated per cell
+hdds	evolution-mutable-reordered/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	evolution-mutable-reordered/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	evolution-mutable-tail/old	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	evolution-mutable-tail/old	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	evolution-mutable-tail/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	evolution-mutable-tail/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	evolution-mutable-union/old	xcdr1	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 4; not investigated per cell
+hdds	evolution-mutable-union/old	xcdr2	le	#14528	hddsgen 2.0.0 writes 12 octets, the hdds dialect (measured against hddsgen 1.2.0) 4; not investigated per cell
+hdds	evolution-mutable-union/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	evolution-mutable-union/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	evolution-union-unselected/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	evolution-union-unselected/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	identifier-escaped-keyword/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 72 octets, the hdds dialect (measured against hddsgen 1.2.0) 24; not investigated per cell
+hdds	identifier-escaped-keyword/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	identifier-keyword-member-ids-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	identifier-keyword-member-ids/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 72 octets, the hdds dialect (measured against hddsgen 1.2.0) 24; not investigated per cell
+hdds	identifier-keyword-member-ids/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	identifier-target-keyword-bitmask-flag-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	identifier-target-keyword-enumerator-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	inherit-two-levels/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	key-on-nested-struct/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	map-bounded-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	map-bounded-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	map-bounded/values	xcdr2	le	#5548	hddsgen 2.0.0 writes, as 1.2.0 did, map entries in the sample's order and the pair members unaligned; the hdds dialect writes them ascending by key and aligned
+hdds	map-empty-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	map-empty/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 12 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	map-key-boolean-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	map-key-boolean/values	xcdr1	le	#14528	hddsgen 2.0.0 wrote the map's entries out of key order in this cell (true before false), in key order in the other cells of the case that pass; the hdds dialect writes them in key order. Inferred from the recorded octets of matrix a9495da0849 (pipeline 10261, job 242822), not measured against hdds
+hdds	map-key-char-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	map-key-char-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	map-key-char/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	map-key-char/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	map-key-long-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 32; not investigated per cell
+hdds	map-key-long/values	xcdr1	le	#14528	hddsgen 2.0.0 wrote the map's entries out of key order in this cell (2147483647 before 1), in key order in the other cells of the case that pass; the hdds dialect writes them in key order. Inferred from the recorded octets of matrix a9495da0849 (pipeline 10261, job 242822), not measured against hdds
+hdds	map-key-long/values	xcdr2	le	#14528	hddsgen 2.0.0 wrote the map's entries out of key order in this cell (2147483647 before 1), in key order in the other cells of the case that pass; the hdds dialect writes them in key order. Inferred from the recorded octets of matrix a9495da0849 (pipeline 10261, job 242822), not measured against hdds
+hdds	map-key-string-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	map-key-string-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 60 octets, the hdds dialect (measured against hddsgen 1.2.0) 52; not investigated per cell
+hdds	map-key-string/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	map-key-string/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 56 octets, the hdds dialect (measured against hddsgen 1.2.0) 52; not investigated per cell
+hdds	map-key-ulonglong-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	map-key-ulonglong-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 32; not investigated per cell
+hdds	map-key-wstring/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 44 octets, the hdds dialect (measured against hddsgen 1.2.0) 40; not investigated per cell
+hdds	map-key-wstring/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 48 octets, the hdds dialect (measured against hddsgen 1.2.0) 40; not investigated per cell
+hdds	map-nested-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 32; not investigated per cell
+hdds	map-nested/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 32; not investigated per cell
+hdds	map-struct-value/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	map-value-sequence-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 32; not investigated per cell
+hdds	map-value-sequence/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 32; not investigated per cell
+hdds	map-value-string-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	map-value-string-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 48 octets, the hdds dialect (measured against hddsgen 1.2.0) 40; not investigated per cell
+hdds	map-value-string/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 44 octets, the hdds dialect (measured against hddsgen 1.2.0) 40; not investigated per cell
+hdds	map-value-struct-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 48 octets, the hdds dialect (measured against hddsgen 1.2.0) 32; not investigated per cell
+hdds	map-value-struct/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 44 octets, the hdds dialect (measured against hddsgen 1.2.0) 32; not investigated per cell
+hdds	member-id-private-parameter/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	member-id-private-parameter/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	member-id-reserved-range/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	member-id-reserved-range/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	module-issue41-shape/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 60 octets, the hdds dialect (measured against hddsgen 1.2.0) 48; not investigated per cell
+hdds	module-nesting-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	module-reopened-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	module-reopened-unqualified-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	optional-nested-struct/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	optional-nested-struct/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 12 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	primitive-boolean-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	primitive-char-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	primitive-double-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	primitive-float-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	primitive-int8-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	primitive-long-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	primitive-longlong-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	primitive-mixed-descending-alignment-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 51 octets, the hdds dialect (measured against hddsgen 1.2.0) 53; not investigated per cell
+hdds	primitive-mixed-descending-alignment-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 51 octets, the hdds dialect (measured against hddsgen 1.2.0) 49; not investigated per cell
+hdds	primitive-mixed-descending-alignment/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 51 octets, the hdds dialect (measured against hddsgen 1.2.0) 53; not investigated per cell
+hdds	primitive-mixed-descending-alignment/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 47 octets, the hdds dialect (measured against hddsgen 1.2.0) 49; not investigated per cell
+hdds	primitive-mixed-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 56 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	primitive-mixed-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	primitive-mixed/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 56 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	primitive-mixed/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 48 octets, the hdds dialect (measured against hddsgen 1.2.0) 52; not investigated per cell
+hdds	primitive-octet-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	primitive-short-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	primitive-uint8-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	primitive-ulong-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	primitive-ulonglong-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	primitive-ushort-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	primitive-wchar-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 4 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	primitive-wchar-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 8 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	primitive-wchar/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 4 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	primitive-wchar/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 4 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	recursive-mutual/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	recursive-mutual/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	recursive-self-sequence/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	recursive-self-sequence/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	recursive-through-map/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	recursive-typedef-sequence/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	recursive-union-branch/values	xcdr1	le	#5548	hddsgen 2.0.0 writes, as 1.2.0 did, no DHEADER before the sequence in a recursive union branch under XCDR2; the hdds dialect does
+hdds	recursive-union-branch/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 44 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	resolve-anonymous-nested-sequence/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	resolve-array-of-typedef-array/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	resolve-const-from-const/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	resolve-forward-declared/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 8 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	resolve-forward-declared/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	resolve-shadowed-name/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	resolve-typedef-chain-three/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	sequence-bitmask-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	sequence-bitmask/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	sequence-bitset-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	sequence-bitset-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	sequence-bitset/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	sequence-bitset/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	sequence-bounded-full-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	sequence-enum-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 68 octets, the hdds dialect (measured against hddsgen 1.2.0) 48; not investigated per cell
+hdds	sequence-enum/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 64 octets, the hdds dialect (measured against hddsgen 1.2.0) 48; not investigated per cell
+hdds	sequence-map-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 44 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	sequence-map-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) 44; not investigated per cell
+hdds	sequence-map/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 48 octets, the hdds dialect (measured against hddsgen 1.2.0) 44; not investigated per cell
+hdds	sequence-nested-struct-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 44 octets, the hdds dialect (measured against hddsgen 1.2.0) 40; not investigated per cell
+hdds	sequence-nested-struct-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 76 octets, the hdds dialect (measured against hddsgen 1.2.0) 40; not investigated per cell
+hdds	sequence-nested-struct/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 44 octets, the hdds dialect (measured against hddsgen 1.2.0) 52; not investigated per cell
+hdds	sequence-nested-struct/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 72 octets, the hdds dialect (measured against hddsgen 1.2.0) 52; not investigated per cell
+hdds	sequence-nested-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 48 octets, the hdds dialect (measured against hddsgen 1.2.0) 40; not investigated per cell
+hdds	sequence-nested/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 44 octets, the hdds dialect (measured against hddsgen 1.2.0) 40; not investigated per cell
+hdds	sequence-of-array-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 32; not investigated per cell
+hdds	sequence-of-array/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 32; not investigated per cell
+hdds	sequence-of-typedef-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	sequence-of-union/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 12 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	sequence-of-union/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	sequence-primitives-bounded-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 168 octets, the hdds dialect (measured against hddsgen 1.2.0) 164; not investigated per cell
+hdds	sequence-primitives-bounded-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 164 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	sequence-primitives-bounded/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 168 octets, the hdds dialect (measured against hddsgen 1.2.0) 164; not investigated per cell
+hdds	sequence-primitives-bounded/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 160 octets, the hdds dialect (measured against hddsgen 1.2.0) 164; not investigated per cell
+hdds	sequence-primitives-empty-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	sequence-primitives-nonempty-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 216 octets, the hdds dialect (measured against hddsgen 1.2.0) 212; not investigated per cell
+hdds	sequence-primitives-nonempty-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 212 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	sequence-primitives-nonempty/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 216 octets, the hdds dialect (measured against hddsgen 1.2.0) 212; not investigated per cell
+hdds	sequence-primitives-nonempty/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 208 octets, the hdds dialect (measured against hddsgen 1.2.0) 212; not investigated per cell
+hdds	sequence-string-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 80 octets, the hdds dialect (measured against hddsgen 1.2.0) 76; not investigated per cell
+hdds	sequence-string-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 100 octets, the hdds dialect (measured against hddsgen 1.2.0) 76; not investigated per cell
+hdds	sequence-string/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 80 octets, the hdds dialect (measured against hddsgen 1.2.0) 76; not investigated per cell
+hdds	sequence-string/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 96 octets, the hdds dialect (measured against hddsgen 1.2.0) 76; not investigated per cell
+hdds	sequence-struct-appendable/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 48 octets, the hdds dialect (measured against hddsgen 1.2.0) 60; not investigated per cell
+hdds	sequence-struct-appendable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 76 octets, the hdds dialect (measured against hddsgen 1.2.0) 60; not investigated per cell
+hdds	sequence-struct-final-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 48 octets, the hdds dialect (measured against hddsgen 1.2.0) 44; not investigated per cell
+hdds	sequence-struct-final-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 80 octets, the hdds dialect (measured against hddsgen 1.2.0) 44; not investigated per cell
+hdds	sequence-struct-final/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 48 octets, the hdds dialect (measured against hddsgen 1.2.0) 44; not investigated per cell
+hdds	sequence-struct-final/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 60 octets, the hdds dialect (measured against hddsgen 1.2.0) 44; not investigated per cell
+hdds	sequence-struct-mutable/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 160 octets, the hdds dialect (measured against hddsgen 1.2.0) 60; not investigated per cell
+hdds	sequence-struct-mutable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 108 octets, the hdds dialect (measured against hddsgen 1.2.0) 60; not investigated per cell
+hdds	sequence-struct-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 48 octets, the hdds dialect (measured against hddsgen 1.2.0) 44; not investigated per cell
+hdds	sequence-struct-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 76 octets, the hdds dialect (measured against hddsgen 1.2.0) 44; not investigated per cell
+hdds	sequence-union-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 40; not investigated per cell
+hdds	sequence-union-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 56 octets, the hdds dialect (measured against hddsgen 1.2.0) 36; not investigated per cell
+hdds	sequence-union/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 40; not investigated per cell
+hdds	sequence-union/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 52 octets, the hdds dialect (measured against hddsgen 1.2.0) 36; not investigated per cell
+hdds	sequence-wstring-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 60 octets, the hdds dialect (measured against hddsgen 1.2.0) 68; not investigated per cell
+hdds	sequence-wstring-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 80 octets, the hdds dialect (measured against hddsgen 1.2.0) 68; not investigated per cell
+hdds	sequence-wstring/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 60 octets, the hdds dialect (measured against hddsgen 1.2.0) 68; not investigated per cell
+hdds	sequence-wstring/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 76 octets, the hdds dialect (measured against hddsgen 1.2.0) 68; not investigated per cell
+hdds	string-adjacent-widths-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	string-adjacent-widths-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 36; not investigated per cell
+hdds	string-adjacent-widths/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	string-adjacent-widths/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	string-bound-from-const/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	string-bound-one/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	string-bound-one/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	string-bounded-empty-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	string-bounded-utf8-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	string-unbounded-ascii-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	string-unbounded-empty-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	string-unbounded-utf8-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	struct-appendable-in-final/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	struct-appendable-in-mutable/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	struct-appendable-in-mutable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 32 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	struct-appendable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	struct-final-in-mutable/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	struct-final-in-mutable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	struct-inheritance-appendable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	struct-inheritance-final-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	struct-inheritance-mutable/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 72 octets, the hdds dialect (measured against hddsgen 1.2.0) 17; not investigated per cell
+hdds	struct-inheritance-mutable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 37 octets, the hdds dialect (measured against hddsgen 1.2.0) 17; not investigated per cell
+hdds	struct-many-members-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	struct-mutable-in-appendable-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	struct-mutable-in-appendable/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	struct-mutable-in-appendable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	struct-mutable-in-final/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	struct-mutable-in-final/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	struct-mutable-length-codes/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 224 octets, the hdds dialect (measured against hddsgen 1.2.0) 96; not investigated per cell
+hdds	struct-mutable-length-codes/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 160 octets, the hdds dialect (measured against hddsgen 1.2.0) 96; not investigated per cell
+hdds	struct-mutable/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 56 octets, the hdds dialect (measured against hddsgen 1.2.0) 18; not investigated per cell
+hdds	struct-mutable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 30 octets, the hdds dialect (measured against hddsgen 1.2.0) 14; not investigated per cell
+hdds	struct-nested-two-deep-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 29 octets, the hdds dialect (measured against hddsgen 1.2.0) 17; not investigated per cell
+hdds	struct-no-trailing-padding-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	struct-single-member-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	struct-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	typedef-anonymous-collection-member-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 60 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	typedef-anonymous-collection-member-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 68 octets, the hdds dialect (measured against hddsgen 1.2.0) 60; not investigated per cell
+hdds	typedef-anonymous-collection-member/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 60 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	typedef-anonymous-collection-member/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 64 octets, the hdds dialect (measured against hddsgen 1.2.0) 60; not investigated per cell
+hdds	typedef-chain-primitive-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	typedef-of-array-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	typedef-of-map-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	typedef-of-map-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 44 octets, the hdds dialect (measured against hddsgen 1.2.0) 36; not investigated per cell
+hdds	typedef-of-map/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	typedef-of-map/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 40 octets, the hdds dialect (measured against hddsgen 1.2.0) 36; not investigated per cell
+hdds	typedef-of-sequence-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	typedef-of-string-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	typedef-of-struct-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 14 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	typedef-of-struct-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 26 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	typedef-of-struct/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 14 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	typedef-of-struct/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 22 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	typedef-of-union-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	typedef-of-union/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-appendable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	union-discriminator-boolean-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-boolean/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-char-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-char/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-enum-bitbound/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 28; not investigated per cell
+hdds	union-discriminator-enum-bitbound/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	union-discriminator-enum-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	union-discriminator-enum/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	union-discriminator-int8-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-int8/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-long-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-long/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-longlong-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	union-discriminator-longlong/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	union-discriminator-octet-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-octet/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-short-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-short/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-typedef-enum/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	union-discriminator-uint8-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-uint8/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-ulong-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-ulong/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-ushort-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-discriminator-ushort/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	union-enum-crossmodule/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	union-final-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	union-member-sequence-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	union-member-sequence/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 20; not investigated per cell
+hdds	union-member-struct-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	union-member-struct/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	union-multiple-labels-unannotated/values	xcdr1	le	#5548	hddsgen 2.0.0 writes, as 1.2.0 did, the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
+hdds	union-multiple-labels-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	union-multiple-labels/values	xcdr1	le	#5548	hddsgen 2.0.0 writes, as 1.2.0 did, the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
+hdds	union-multiple-labels/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	union-mutable/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 36 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	union-mutable/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	union-no-default/values	xcdr2	le	#14528	hddsgen 2.0.0 writes a DHEADER before the sample under XCDR2; the hdds dialect, measured against hddsgen 1.2.0, writes none
+hdds	union-with-default-unannotated/values	xcdr1	le	#5548	hddsgen 2.0.0 writes, as 1.2.0 did, the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
+hdds	union-with-default-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	union-with-default/values	xcdr1	le	#5548	hddsgen 2.0.0 writes, as 1.2.0 did, the first label of the selected case (0 for default) as the discriminator, not the sample's value; the hdds dialect writes the sample's
+hdds	union-with-default/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	union-without-default-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	union-without-default/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	wstring-bounded-utf8-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	wstring-bounded-utf8-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 20 octets, the hdds dialect (measured against hddsgen 1.2.0) 16; not investigated per cell
+hdds	wstring-bounded-utf8/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	wstring-bounded-utf8/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 16 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	wstring-member/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 10 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	wstring-member/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 14 octets, the hdds dialect (measured against hddsgen 1.2.0) 8; not investigated per cell
+hdds	wstring-unbounded-empty-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 8 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	wstring-unbounded-empty-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 12 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	wstring-unbounded-empty/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 8 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	wstring-unbounded-empty/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 8 octets, the hdds dialect (measured against hddsgen 1.2.0) 12; not investigated per cell
+hdds	wstring-unbounded-utf8-unannotated/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	wstring-unbounded-utf8-unannotated/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 28 octets, the hdds dialect (measured against hddsgen 1.2.0) 24; not investigated per cell
+hdds	wstring-unbounded-utf8/values	xcdr1	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+hdds	wstring-unbounded-utf8/values	xcdr2	le	#14528	hddsgen 2.0.0 writes 24 octets, the hdds dialect (measured against hddsgen 1.2.0) as many with other values; not investigated per cell
+ros-cyclone	array-1d-struct-appendable/values	xcdr1	le	#14529	the ROS 2 Lyrical recording (rmw_cyclonedds) has 16 octets after the sample's, other ones in every case; not investigated
+ros-cyclone	array-1d-struct-final-unannotated/values	xcdr1	le	#14529	the ROS 2 Lyrical recording (rmw_cyclonedds) has 16 octets after the sample's, other ones in every case; not investigated
+ros-cyclone	array-1d-struct-final/values	xcdr1	le	#14529	the ROS 2 Lyrical recording (rmw_cyclonedds) has 16 octets after the sample's, other ones in every case; not investigated
+ros-cyclone	array-1d-struct-unannotated/values	xcdr1	le	#14529	the ROS 2 Lyrical recording (rmw_cyclonedds) has 16 octets after the sample's, other ones in every case; not investigated
+ros-cyclone	array-1d-wstring-unannotated/values	xcdr1	le	#14529	ROS 2 Lyrical (rmw_cyclonedds) writes a wstring as two-octet units after an octet count (wstring-member: 06000000 610062006300); the ros-cyclone dialect, measured against the earlier ROS 2 recording, writes four octets per character after a character count
+ros-cyclone	array-1d-wstring/values	xcdr1	le	#14529	ROS 2 Lyrical (rmw_cyclonedds) writes a wstring as two-octet units after an octet count (wstring-member: 06000000 610062006300); the ros-cyclone dialect, measured against the earlier ROS 2 recording, writes four octets per character after a character count
+ros-cyclone	array-odd-element-unannotated/values	xcdr1	le	#14529	the ROS 2 Lyrical recording (rmw_cyclonedds) has 16 octets after the sample's, other ones in every case; not investigated
+ros-cyclone	array-odd-element/values	xcdr1	le	#14529	the ROS 2 Lyrical recording (rmw_cyclonedds) has 16 octets after the sample's, other ones in every case; not investigated
+ros-cyclone	sequence-wstring-unannotated/values	xcdr1	le	#14529	ROS 2 Lyrical (rmw_cyclonedds) writes a wstring as two-octet units after an octet count (wstring-member: 06000000 610062006300); the ros-cyclone dialect, measured against the earlier ROS 2 recording, writes four octets per character after a character count
+ros-cyclone	sequence-wstring/values	xcdr1	le	#14529	ROS 2 Lyrical (rmw_cyclonedds) writes a wstring as two-octet units after an octet count (wstring-member: 06000000 610062006300); the ros-cyclone dialect, measured against the earlier ROS 2 recording, writes four octets per character after a character count
+ros-cyclone	string-adjacent-widths-unannotated/values	xcdr1	le	#14529	ROS 2 Lyrical (rmw_cyclonedds) writes a wstring as two-octet units after an octet count (wstring-member: 06000000 610062006300); the ros-cyclone dialect, measured against the earlier ROS 2 recording, writes four octets per character after a character count
+ros-cyclone	string-adjacent-widths/values	xcdr1	le	#14529	ROS 2 Lyrical (rmw_cyclonedds) writes a wstring as two-octet units after an octet count (wstring-member: 06000000 610062006300); the ros-cyclone dialect, measured against the earlier ROS 2 recording, writes four octets per character after a character count
+ros-cyclone	string-bound-one/values	xcdr1	le	#14529	ROS 2 Lyrical (rmw_cyclonedds) writes a wstring as two-octet units after an octet count (wstring-member: 06000000 610062006300); the ros-cyclone dialect, measured against the earlier ROS 2 recording, writes four octets per character after a character count
+ros-cyclone	wstring-bounded-utf8-unannotated/values	xcdr1	le	#14529	ROS 2 Lyrical (rmw_cyclonedds) writes a wstring as two-octet units after an octet count (wstring-member: 06000000 610062006300); the ros-cyclone dialect, measured against the earlier ROS 2 recording, writes four octets per character after a character count
+ros-cyclone	wstring-bounded-utf8/values	xcdr1	le	#14529	ROS 2 Lyrical (rmw_cyclonedds) writes a wstring as two-octet units after an octet count (wstring-member: 06000000 610062006300); the ros-cyclone dialect, measured against the earlier ROS 2 recording, writes four octets per character after a character count
+ros-cyclone	wstring-member/values	xcdr1	le	#14529	ROS 2 Lyrical (rmw_cyclonedds) writes a wstring as two-octet units after an octet count (wstring-member: 06000000 610062006300); the ros-cyclone dialect, measured against the earlier ROS 2 recording, writes four octets per character after a character count
+ros-cyclone	wstring-unbounded-utf8-unannotated/values	xcdr1	le	#14529	ROS 2 Lyrical (rmw_cyclonedds) writes a wstring as two-octet units after an octet count (wstring-member: 06000000 610062006300); the ros-cyclone dialect, measured against the earlier ROS 2 recording, writes four octets per character after a character count
+ros-cyclone	wstring-unbounded-utf8/values	xcdr1	le	#14529	ROS 2 Lyrical (rmw_cyclonedds) writes a wstring as two-octet units after an octet count (wstring-member: 06000000 610062006300); the ros-cyclone dialect, measured against the earlier ROS 2 recording, writes four octets per character after a character count
+ros-fastrtps	array-1d-wstring-unannotated/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes the four-octet characters of a wstring big endian under XCDR1 big endian; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes them little endian
+ros-fastrtps	array-1d-wstring/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes the four-octet characters of a wstring big endian under XCDR1 big endian; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes them little endian
+ros-fastrtps	char-and-wchar/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	char-and-wchar/values	xcdr1	le	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	primitive-mixed-descending-alignment-unannotated/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	primitive-mixed-descending-alignment-unannotated/values	xcdr1	le	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	primitive-mixed-descending-alignment/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	primitive-mixed-descending-alignment/values	xcdr1	le	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	primitive-mixed-unannotated/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	primitive-mixed-unannotated/values	xcdr1	le	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	primitive-mixed/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	primitive-mixed/values	xcdr1	le	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	primitive-wchar-unannotated/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	primitive-wchar-unannotated/values	xcdr1	le	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	primitive-wchar/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	primitive-wchar/values	xcdr1	le	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes a wchar as two octets; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes four
+ros-fastrtps	sequence-wstring-unannotated/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes the four-octet characters of a wstring big endian under XCDR1 big endian; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes them little endian
+ros-fastrtps	sequence-wstring/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes the four-octet characters of a wstring big endian under XCDR1 big endian; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes them little endian
+ros-fastrtps	string-adjacent-widths-unannotated/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes the four-octet characters of a wstring big endian under XCDR1 big endian; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes them little endian
+ros-fastrtps	string-adjacent-widths/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes the four-octet characters of a wstring big endian under XCDR1 big endian; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes them little endian
+ros-fastrtps	string-bound-one/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes the four-octet characters of a wstring big endian under XCDR1 big endian; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes them little endian
+ros-fastrtps	wstring-bounded-utf8-unannotated/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes the four-octet characters of a wstring big endian under XCDR1 big endian; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes them little endian
+ros-fastrtps	wstring-bounded-utf8/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes the four-octet characters of a wstring big endian under XCDR1 big endian; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes them little endian
+ros-fastrtps	wstring-member/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes the four-octet characters of a wstring big endian under XCDR1 big endian; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes them little endian
+ros-fastrtps	wstring-unbounded-utf8-unannotated/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes the four-octet characters of a wstring big endian under XCDR1 big endian; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes them little endian
+ros-fastrtps	wstring-unbounded-utf8/values	xcdr1	be	#14529	rosidl_typesupport_fastrtps of ROS 2 Lyrical writes the four-octet characters of a wstring big endian under XCDR1 big endian; the ros-fastrtps dialect, measured against the earlier ROS 2 recording, writes them little endian

@@ -230,6 +230,15 @@ impl DdsType for Sample {
         }
     }
 
+    fn type_component() -> Option<zerodds_types::resolve::TypeComponent> {
+        let cx = context();
+        if cx.disable_type_info {
+            None
+        } else {
+            cx.model.component.clone()
+        }
+    }
+
     fn encode(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
         out.extend_from_slice(&self.bytes);
         Ok(())

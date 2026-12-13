@@ -765,7 +765,8 @@ pub fn usage<C: Column>() -> String {
          \x20   --union-labels <name>   sign-extended | negative-unmatched-below-32\n\
          \x20   --enumerator-value <name>\n\
          \x20                           declared | ordinal\n\
-         \x20   --union-framing <name>  specification | branches-from-zero\n\
+         \x20   --union-framing <name>  specification | branches-from-zero |\n\
+         \x20                           nextint-members\n\
          \x20   --short-pid-range <name>\n\
          \x20                           up-to-reserved | all-fourteen-bits\n\
          \x20   --map-entries <name>    declaration | ascending-key\n\

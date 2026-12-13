@@ -97,22 +97,31 @@ fn decode_members<T: Members>(
 }
 
 /// The identifier and objects of a built-in type, from the Annex E
-/// declaration in [`BuiltinTypeSet`].
-fn identity(name: &str) -> Option<(TypeIdentifier, TypeObject, Vec<TypeObject>)> {
+/// declaration in [`BuiltinTypeSet`], formed in `form`: the participant's
+/// (`DdsType::type_identifier_in`), so that `DDS::KeyedString` announces
+/// its key member as the participant's `xtypes.key_must_understand_written`
+/// and `wire.codec_dialect` say.
+fn identity(
+    name: &str,
+    form: zerodds_types::from_ast::TypeObjectForm,
+) -> Option<(TypeIdentifier, TypeObject, Vec<TypeObject>)> {
     let set = BuiltinTypeSet::build().ok()?;
     let built = set.get(name)?;
-    let complete = zerodds_types::from_ast::complete_type_object(built.ast(), built.id()).ok()?;
-    let identifier = zerodds_types::from_ast::type_identifier(
+    let complete =
+        zerodds_types::from_ast::complete_type_object_in(built.ast(), built.id(), form).ok()?;
+    let identifier = zerodds_types::from_ast::type_identifier_in(
         built.ast(),
         built.id(),
         zerodds_types::from_ast::Form::Complete,
+        form,
     )
     .ok()?;
-    let dependencies = zerodds_types::from_ast::dependency_type_objects(built.ast(), built.id())
-        .ok()?
-        .into_iter()
-        .map(TypeObject::Complete)
-        .collect();
+    let dependencies =
+        zerodds_types::from_ast::dependency_type_objects_in(built.ast(), built.id(), form)
+            .ok()?
+            .into_iter()
+            .map(TypeObject::Complete)
+            .collect();
     Some((identifier, TypeObject::Complete(complete), dependencies))
 }
 
@@ -122,15 +131,29 @@ macro_rules! built_in_codec {
         const XCDR1_MATCHES_XCDR2: bool = true;
 
         fn type_identifier() -> TypeIdentifier {
-            identity($name).map_or(TypeIdentifier::None, |(identifier, _, _)| identifier)
+            Self::type_identifier_in(zerodds_types::from_ast::TypeObjectForm::default())
         }
 
         fn type_object() -> Option<TypeObject> {
-            identity($name).map(|(_, object, _)| object)
+            Self::type_object_in(zerodds_types::from_ast::TypeObjectForm::default())
         }
 
         fn type_object_dependencies() -> Vec<TypeObject> {
-            identity($name).map_or_else(Vec::new, |(_, _, dependencies)| dependencies)
+            Self::type_object_dependencies_in(zerodds_types::from_ast::TypeObjectForm::default())
+        }
+
+        fn type_identifier_in(form: zerodds_types::from_ast::TypeObjectForm) -> TypeIdentifier {
+            identity($name, form).map_or(TypeIdentifier::None, |(identifier, _, _)| identifier)
+        }
+
+        fn type_object_in(form: zerodds_types::from_ast::TypeObjectForm) -> Option<TypeObject> {
+            identity($name, form).map(|(_, object, _)| object)
+        }
+
+        fn type_object_dependencies_in(
+            form: zerodds_types::from_ast::TypeObjectForm,
+        ) -> Vec<TypeObject> {
+            identity($name, form).map_or_else(Vec::new, |(_, _, dependencies)| dependencies)
         }
 
         fn encode(&self, out: &mut Vec<u8>) -> core::result::Result<(), EncodeError> {

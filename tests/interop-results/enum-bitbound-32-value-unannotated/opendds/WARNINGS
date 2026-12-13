@@ -6,3 +6,6 @@
 opendds_idl	Warning - opendds_idl: "gen.idl", line L: error in lookup of symbol: bit_bound
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: bit_bound
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: value
+opendds_idl	Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 2: error in lookup of symbol: bit_bound
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: bit_bound
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 4: error in lookup of symbol: value

@@ -628,10 +628,15 @@ impl Walk<'_> {
                 });
                 Ok(Framing::Em(lc))
             }
+            // The role is not an op: the walk plans under
+            // `LayoutKey::data`, the clause, where a structure's member
+            // and an `@optional` member declare the same exact length,
+            // and an endpoint binding's header takes no role.
             MemberHeader::PidCdr1 {
                 pid,
                 extended,
                 must_understand,
+                ..
             }
             | MemberHeader::OptionalCdr1 {
                 pid,

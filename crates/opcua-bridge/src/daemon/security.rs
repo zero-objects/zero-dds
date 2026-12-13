@@ -7,7 +7,8 @@
 //! `rustls::ServerConfig` (the shape every other bridge's TCP/WebSocket
 //! transport needs); this daemon's SecureChannel crypto
 //! (`zerodds_opcua_uacp::crypto`) needs a bare RSA keypair
-//! (`rsa::RsaPrivateKey`/`RsaPublicKey`), a different shape entirely. Its
+//! (`rsa::PrivateKey`/`PublicKey`, re-exported there as
+//! `RsaPrivateKey`/`RsaPublicKey`), a different shape entirely. Its
 //! [`crate::daemon::config::ServerConfig`] therefore asks for the peer's
 //! certificate (DER, sent on the wire as-is, opaque to this daemon) and its
 //! RSA public key (PEM, `SubjectPublicKeyInfo`) as two separate files

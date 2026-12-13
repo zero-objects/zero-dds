@@ -3,4 +3,4 @@
 # while it did take the case. tests/interop-results/WARNINGS.md says what
 # each of these means and which of them changes a verdict.
 # program	warning
-tao_idl	Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 20: @optional annotation isn't fully supported
+tao_idl	Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 41: @optional annotation isn't fully supported

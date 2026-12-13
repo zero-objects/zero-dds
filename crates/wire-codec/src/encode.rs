@@ -20,7 +20,7 @@ use zerodds_ast::{Ast, Bound, CharWidth, PrimitiveKind, TypeKind, TypeNode};
 use zerodds_ast_core::{Id, Ref, ScopedName};
 use zerodds_ast_layout::{
     DepCollector, ElementPadding, Endianness, EnumeratorValue, Extent, FixedDigitCount,
-    KeyHashForm, LayoutKey, LengthCode, MapKeyOrdering, MemberHeader, Purpose, TypeLayout,
+    KeyHashForm, LayoutKey, LengthCode, MapKeyOrdering, MemberHeader, PidRole, Purpose, TypeLayout,
     WirePosition, WstringCodeUnits, WstringLengthCounts, WstringLengthPolicy, WstringTerminator,
     WstringUnitOrder, WstringUnitWidth, array_is_delimited, collection_is_delimited,
     enumeration_bit_bound, enumerator_wire_value, key_members_with, map_key_ordering, member_key,
@@ -1082,17 +1082,14 @@ fn write_aggregate<V: Source>(
                     pid,
                     extended,
                     must_understand,
+                    role,
                 },
                 Some(value),
             ) => {
                 let header = if extended {
-                    s.w.write_pid_extended(
-                        planned.member_id,
-                        ParameterRole::Member,
-                        must_understand,
-                    )
+                    s.w.write_pid_extended(planned.member_id, wire_role(role), must_understand)
                 } else {
-                    s.w.write_pid(pid, ParameterRole::Member, must_understand)
+                    s.w.write_pid(pid, wire_role(role), must_understand)
                 }
                 .map_err(|error| refused(&member_path, error))?;
                 write_type(s, ast, member.type_, value, frame, &member_path)?;
@@ -1129,6 +1126,18 @@ fn write_aggregate<V: Source>(
     Ok(())
 }
 
+/// The writer's role for the role a plan gave a PL_CDR1 parameter.
+///
+/// `pub(crate)` because the decoder reads in the same role: the role
+/// decides the length the writer declares and the length the reader
+/// checks, and one mapping is what keeps the two agreeing.
+pub(crate) const fn wire_role(role: PidRole) -> ParameterRole {
+    match role {
+        PidRole::Member => ParameterRole::Member,
+        PidRole::Optional => ParameterRole::Optional,
+    }
+}
+
 /// One `MMEMBER` of a `@mutable` type, framed as its plan says.
 ///
 /// Shared by the aggregate walk and the union walk: rules (21) to (25)
@@ -1151,11 +1160,12 @@ fn write_mmember<V: Source>(
             pid,
             extended,
             must_understand,
+            role,
         } => {
             let header = if extended {
-                s.w.write_pid_extended(member_id, ParameterRole::Member, must_understand)
+                s.w.write_pid_extended(member_id, wire_role(role), must_understand)
             } else {
-                s.w.write_pid(pid, ParameterRole::Member, must_understand)
+                s.w.write_pid(pid, wire_role(role), must_understand)
             }
             .map_err(|error| refused(path, error))?;
             write_type(s, ast, type_, value, frame, path)?;
@@ -1348,7 +1358,8 @@ fn write_union<V: Source>(
 /// crossing at the call site decides both, so nothing here re-reads the
 /// policy.
 ///
-/// Three outcomes, all three measured on Cyclone DDS 11.0.1:
+/// Three outcomes, all three measured on Cyclone DDS 11.0.1 (the dialect
+/// `cyclone-11.0`; 11.1.0 writes the branch the label selects):
 ///
 /// - the labels select the member the sample named — write it, which is
 ///   what the walk above does anyway;
@@ -1536,11 +1547,12 @@ fn write_selected_branch<V: Source>(
                 pid,
                 extended,
                 must_understand,
+                role,
             } => {
                 let header = if extended {
-                    s.w.write_pid_extended(plan.member_id, ParameterRole::Member, must_understand)
+                    s.w.write_pid_extended(plan.member_id, wire_role(role), must_understand)
                 } else {
-                    s.w.write_pid(pid, ParameterRole::Member, must_understand)
+                    s.w.write_pid(pid, wire_role(role), must_understand)
                 }
                 .map_err(|error| refused(&member_path, error))?;
                 write_pattern(s, width, pattern);

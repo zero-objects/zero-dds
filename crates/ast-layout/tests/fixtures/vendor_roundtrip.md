@@ -38,20 +38,29 @@ the index of every harness that produced a figure in this project.
 [`vendor_roundtrip.rows.tsv`](vendor_roundtrip.rows.tsv) beside this
 file — the verdict count per (encoding, byte order, writer, reader,
 verdict). `tools/pairwise-run/verify.sh` regenerates it and fails on a
-count that moved, and the scheduled `interop-vendor-roundtrip` job runs
-that against ZeroDDS, Cyclone and Fast DDS in the pinned `ci-interop`
-image.
+count that moved; `tools/interop-gate --tests vendor-roundtrip` runs
+that against ZeroDDS, Cyclone and Fast DDS (the scheduled
+`interop-vendor-roundtrip` job that ran it in the `ci-interop` image last
+ran on 2026-11-01 and is not in the weekly runs since 2026-11-08).
 
 **That file and the tables below are two different measurements, and
 the tables are not sums over it.** The tables are the sixteen-pair host
 run described above: 314 cases, RTI included, and — as the paragraph
 under the matrix says — one dialect for the whole run, Cyclone's. The
 `.tsv` is the nine pairs a pipeline can reach, over the corpus as it
-stands today (420 cases), with **no dialect named at all**. Re-recorded
-2026-09-09 in the `ci-interop` image; the run before it dated from
-2026-08-10.
+stands today (421 cases), with **no dialect named at all**. Re-recorded
+2026-12-06 on the Linux test host against Cyclone DDS 11.1.0 and Fast DDS
+3.6.3 (`verify.sh --update`, a probe cache of their own); before that
+from pipeline 6888 (2026-10-05), and 2026-09-09 and 2026-08-10 in the
+`ci-interop` image. The same tree against Cyclone 11.0.1 and Fast DDS
+3.6.1 moved 46 counts from the 2026-10-05 record, all of them changes of
+this tree: the case `key-on-union-discriminator`, the exact PL_CDR1
+parameter length of `6f44032c342` (the default reader refuses Cyclone's
+length rounded up to four, Fast DDS reads ours) and `f66ae999ede`
+(either setting of the must-understand bit on PID_EXTENDED and
+PID_LIST_END).
 
-Between those two dates the default dialect changed. `b1560e5ec68` moved
+Between 2026-08-10 and 2026-09-09 the default dialect changed. `b1560e5ec68` moved
 `Dialect::default` from `Cyclone` to `Specification`, and with it
 `default_extensibility` from `Final` to `Appendable` (XTypes 1.3
 §7.3.1.2.1.8): a caller who names nothing now gets what the

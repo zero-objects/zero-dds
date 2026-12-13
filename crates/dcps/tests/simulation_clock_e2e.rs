@@ -54,6 +54,7 @@ fn writer_cfg(topic: &str) -> UserWriterConfig {
         latency_budget: Default::default(),
         destination_order: Default::default(),
         lifespan: LifespanQosPolicy::default(),
+        history: zerodds_qos::HistoryQosPolicy::default(),
         liveliness: LivelinessQosPolicy::default(),
         ownership: OwnershipKind::Shared,
         ownership_strength: 0,

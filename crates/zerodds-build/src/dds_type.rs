@@ -286,8 +286,10 @@ fn key_items(
 /// publish an id it also fails to resolve.
 ///
 /// All of them formed as `object_form` says: the dialect's reading
-/// (`Dialect::union_branches_from_zero`), so that a module generated for a
-/// Cyclone DDS peer announces the objects that peer forms itself.
+/// (`Dialect::union_branches_from_zero`,
+/// `Dialect::mutable_union_branches_from_zero`), so that a module generated
+/// for a Cyclone DDS or OpenDDS peer announces the objects that peer forms
+/// itself.
 fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> String {
     let mut out = String::new();
 

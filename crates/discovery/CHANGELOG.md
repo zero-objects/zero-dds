@@ -7,6 +7,11 @@ SemVer per [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `vendor_discovery_frames.rs` no longer lists Cyclone's `PID_HISTORY` as a
+  parameter that is not written back (GitHub #87): `ddsperf`'s KEEP_ALL
+  writer and reader announce `01 00 00 00 01 00 00 00` and the publication
+  and subscription data read and write it with those octets. Test
+  `rtps_9_6_3_2_cyclone_history_is_read_from_its_endpoint_announcements`.
 - `request_types_payload` and `request_dependencies_payload` write XCDR
   version 2 (DHEADER, EMHEADER), as `TypeLookupStack::make_get_types_request`
   does and DDS-XTypes 1.4 beta 1 §7.6.3.3.3 has it; they wrote a PL_CDR1
@@ -18,6 +23,16 @@ SemVer per [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html).
   operations of Figure 23 on both Authentication plugins, in order.
 
 ### Changed
+
+- The SEDP subscriptions reader reads the PID 0x0074 of a participant in the
+  numbering its SPDP announcement names (DDS-XTypes 1.3 §7.6.3.4.3): an
+  OpenDDS participant without bit 0x10 in `PID_OPENDDS_PARTICIPANT_FLAGS`
+  (0xB005) with DISALLOW_TYPE_COERCION 1 and ALLOW_TYPE_COERCION 2, as
+  OpenDDS before 3.35 numbers them; every other as Annex D does. Set when the
+  participant is discovered, dropped when it is lost. Tests: `sedp::stack`,
+  `xtypes_7_6_3_4_3_the_kind_of_an_opendds_participant_without_bit_0x10_is_read_as_before_3_35`,
+  `a_lost_participant_takes_its_kind_numbering_with_it`;
+  `tests/type_consistency_vendor_flags.rs`.
 
 - `StatelessMessageWriter::write` sends a message with a
   `destination_participant_key` to the reader proxy of that participant only;
@@ -52,6 +67,24 @@ SemVer per [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html).
   §10.3.2.3) and the handles for the AccessControl plugin.
 
 ### Added
+
+- `DiscoveredParticipant::vendor_flags`
+  (`zerodds_rtps::vendor_participant_flags::VendorParticipantFlags`, read
+  off the SPDP announcement under the sender's vendor id),
+  `DiscoveredParticipant::type_consistency_kind_encoding` and
+  `absent_type_consistency_kind`. BREAKING: a struct literal of
+  `DiscoveredParticipant` needs `vendor_flags`.
+- `SedpStack::set_type_consistency_kind_encoding`,
+  `SedpSubscriptionsWriter::set_type_consistency_kind_encoding` (the
+  numbering of the PID 0x0074 the local subscriptions announce,
+  `xtypes.type_consistency_kind_encoding`) and
+  `SedpSubscriptionsReader::set_type_consistency_kind_encoding` /
+  `type_consistency_kind_encoding` (per participant prefix).
+- `TypeLookupServer::knows_any`: whether the registry holds the TypeObject
+  of at least one of the identifiers, by the rule `handle_get_types` answers
+  by. The runtime answers a TypeLookup request naming the null GUID only
+  where it holds (DDS-XTypes 1.3 §7.6.3.3.4). Test
+  `knows_any_holds_for_a_hash_the_registry_holds_in_the_kind_asked`.
 
 - `SpdpReader::samples_in`, `sample_datagram_in` and `SedpStack::handle_datagram_in`
   take the `ReceiveContext` of the datagram.

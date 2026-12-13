@@ -5,7 +5,7 @@
 //!
 //! ## Why this is in the library
 //!
-//! The twelve configurations used to be written out once per column
+//! The configurations used to be written out once per column
 //! driver, because each column was driven by its own program in its own
 //! language. The Python column's driver, `wireprobe-python-matrix`, and
 //! the expected-bytes checks of the C and Python columns
@@ -14,7 +14,7 @@
 //! Two other copies stay, and stay checked:
 //! `tools/wireprobe/wireprobe-zerodds-c-gen/tests/configurations.rs`
 //! reads `wireprobe-c-matrix.rs`'s out of its source text and fails if it
-//! stops naming the same twelve in the same order;
+//! stops naming the same thirteen in the same order;
 //! `tools/interop-results/src/rust_column.rs` holds its own to this one
 //! (`the_configurations_are_the_matrix_s`). A driver written for a new
 //! column belongs in one of those checks the day it exists — a list
@@ -22,7 +22,7 @@
 //!
 //! ## What one row holds
 //!
-//! [`row`] answers 420 slots for one case: twelve configurations, five
+//! [`row`] answers 455 slots for one case: thirteen configurations, five
 //! encodings, two byte orders, and four emit forms.
 //!
 //! | slot | what it holds |
@@ -70,7 +70,7 @@ pub const ORDERS: [(&str, Endianness); 2] = [("le", Endianness::Little), ("be", 
 /// One column of the matrix: a dialect, and the policy overrides on top
 /// of it.
 ///
-/// Ten of the twelve carry **no** override, because a dialect is the
+/// Eleven of the thirteen carry **no** override, because a dialect is the
 /// whole of what a measured peer writes. The two that do are the two
 /// settings no measured peer writes: an EMHEADER that always carries an
 /// explicit length, and a delimited `map` with no entry count. A setting
@@ -215,9 +215,21 @@ impl Configuration {
     }
 }
 
-/// The twelve: the ten dialects, then the two settings no dialect
+/// The thirteen: the eleven dialects, then the two settings no dialect
 /// selects.
-pub const CONFIGURATIONS: [Configuration; 12] = [
+///
+/// `cyclone` is Cyclone DDS 11.1.0 and `cyclone-11.0` Cyclone DDS 11.0.x
+/// (the negative case label of a narrow signed discriminator that selects
+/// no branch, a union's branch ids from 0). The second is here so that a
+/// column measures the 11.0 rule too: with `cyclone` alone no column
+/// chose it (projector #12890, arc 31 #12916). It is the last of the
+/// dialects and not beside `cyclone`: the result tables name the first
+/// configuration that reproduces a row, and right after `cyclone` it came
+/// before `rti` and was named for twelve rows of `write.md`
+/// (`evolution-union-unselected` and `union-mutable` under encoding
+/// version 2) that RTI, Fast DDS or three of this project's columns
+/// wrote (measured on the Linux test host, arc 31).
+pub const CONFIGURATIONS: [Configuration; 13] = [
     configuration("specification", Dialect::Specification),
     configuration("cyclone", Dialect::Cyclone),
     configuration("rti", Dialect::Rti),
@@ -228,6 +240,7 @@ pub const CONFIGURATIONS: [Configuration; 12] = [
     configuration("opendds", Dialect::OpenDds),
     configuration("ros-fastrtps", Dialect::RosFastRtps),
     configuration("ros-cyclone", Dialect::RosCyclone),
+    configuration("cyclone-11.0", Dialect::Cyclone11_0),
     Configuration {
         length_codes: Some(LengthCodePolicy::UniversalNextInt),
         ..configuration("universal-nextint", Dialect::Specification)
@@ -276,7 +289,7 @@ pub struct Case {
 /// launches would measure the loader. It is the same library the binary
 /// is a shell around.
 ///
-/// One model **per configuration** and not one for all twelve, because
+/// One model **per configuration** and not one for all thirteen, because
 /// one wire answer belongs to the front end rather than to the plan:
 /// whether a `@hashid` member advances the sequential counter the next
 /// member is numbered from. `Dialect::hashed_id_advances_the_counter`
@@ -442,7 +455,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_twelve_are_named_once_each_and_in_the_gate_s_order() {
+    fn the_thirteen_are_named_once_each_and_in_the_gate_s_order() {
         let names: Vec<&str> = CONFIGURATIONS.iter().map(|entry| entry.name).collect();
         assert_eq!(
             names,
@@ -457,6 +470,7 @@ mod tests {
                 "opendds",
                 "ros-fastrtps",
                 "ros-cyclone",
+                "cyclone-11.0",
                 "universal-nextint",
                 "rule-15-omits",
             ],
@@ -466,8 +480,8 @@ mod tests {
     }
 
     #[test]
-    fn a_row_holds_four_hundred_and_twenty_slots() {
-        assert_eq!(SLOTS_PER_CASE, 420);
+    fn a_row_holds_four_hundred_and_fifty_five_slots() {
+        assert_eq!(SLOTS_PER_CASE, 455);
     }
 
     /// Every axis value the layout key admits reaches the flag list.

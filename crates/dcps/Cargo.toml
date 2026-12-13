@@ -27,6 +27,13 @@ feature-runs = ["security", "same-host-shm", "flatdata-integration"]
 # runner (job 227931) and passed the limit under load (jobs 228203, 228232):
 # two jobs, each half of them (nextest `--partition count:k/2`).
 feature-run-partitions = { security = 2 }
+# After a change below this crate, the build of its 180 test targets ran
+# past a job's budget, before a single test (pipelines 10241, 10244; projector
+# arc 32, #14272). Its crate-tier jobs run one after another in a target
+# directory of their own, after three jobs that build the four feature sets
+# into it, each within its 5 minutes (ci/merge_lane.py, package chains;
+# ci/run_merge_prebuild.py).
+prebuild-jobs = 3
 
 [lib]
 path = "src/lib.rs"

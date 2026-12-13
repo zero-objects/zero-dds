@@ -1,9 +1,13 @@
 # The (encoding, byte order) slots of resolve-module-named-as-type that fastdds produced no
-# bytes for, and why. The rest are the .bin files beside this one.
+# bytes for, and why. There are no bytes from this system for this case at all.
 # encoding	endian	status	detail
-pl-cdr1	le	version-alias	plain-cdr1
-pl-cdr1	be	version-alias	plain-cdr1
-delimited-cdr	le	version-alias	plain-cdr2
-delimited-cdr	be	version-alias	plain-cdr2
-pl-cdr2	le	version-alias	plain-cdr2
-pl-cdr2	be	version-alias	plain-cdr2
+plain-cdr1	le	refused	the layout could not be planned: error [IDL0008] at 40..66: `common` is the name of the scope it is declared in, and OMG IDL 4.2 §7.5.2 does not admit redefining that name within its own immediate sc
+plain-cdr1	be	refused	the layout could not be planned: error [IDL0008] at 40..66: `common` is the name of the scope it is declared in, and OMG IDL 4.2 §7.5.2 does not admit redefining that name within its own immediate sc
+pl-cdr1	le	refused	the layout could not be planned: error [IDL0008] at 40..66: `common` is the name of the scope it is declared in, and OMG IDL 4.2 §7.5.2 does not admit redefining that name within its own immediate sc
+pl-cdr1	be	refused	the layout could not be planned: error [IDL0008] at 40..66: `common` is the name of the scope it is declared in, and OMG IDL 4.2 §7.5.2 does not admit redefining that name within its own immediate sc
+plain-cdr2	le	refused	the layout could not be planned: error [IDL0008] at 40..66: `common` is the name of the scope it is declared in, and OMG IDL 4.2 §7.5.2 does not admit redefining that name within its own immediate sc
+plain-cdr2	be	refused	the layout could not be planned: error [IDL0008] at 40..66: `common` is the name of the scope it is declared in, and OMG IDL 4.2 §7.5.2 does not admit redefining that name within its own immediate sc
+delimited-cdr	le	refused	the layout could not be planned: error [IDL0008] at 40..66: `common` is the name of the scope it is declared in, and OMG IDL 4.2 §7.5.2 does not admit redefining that name within its own immediate sc
+delimited-cdr	be	refused	the layout could not be planned: error [IDL0008] at 40..66: `common` is the name of the scope it is declared in, and OMG IDL 4.2 §7.5.2 does not admit redefining that name within its own immediate sc
+pl-cdr2	le	refused	the layout could not be planned: error [IDL0008] at 40..66: `common` is the name of the scope it is declared in, and OMG IDL 4.2 §7.5.2 does not admit redefining that name within its own immediate sc
+pl-cdr2	be	refused	the layout could not be planned: error [IDL0008] at 40..66: `common` is the name of the scope it is declared in, and OMG IDL 4.2 §7.5.2 does not admit redefining that name within its own immediate sc

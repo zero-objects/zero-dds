@@ -91,7 +91,7 @@ fn args_for(
     let settings = zerodds_wire_probe::matrix::CONFIGURATIONS
         .iter()
         .find(|entry| entry.name == configuration)
-        .unwrap_or_else(|| panic!("`{configuration}` is not one of the twelve"));
+        .unwrap_or_else(|| panic!("`{configuration}` is not a configuration of the matrix"));
     Args {
         idl: case.directory.join("type.idl"),
         type_name: case.type_name.clone(),

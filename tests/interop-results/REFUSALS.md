@@ -3,26 +3,15 @@
 
 One row per (case, direction, verdict, reason) with the number of slots it covers; the reason is the tool's own line. Where the sweep archived the tool's complete output — stdout and stderr — the last column names the file that holds it. Structural verdicts close each section: their reason belongs to the product or the machine, not to a case.
 
-## `cyclone` — 160 case(s) answered without bytes
+## `cyclone` — 109 case(s) answered without bytes
 
 | case | direction | verdict | slots | the tool's own words | full output |
 |---|---|---|---:|---|---|
-| `annotation-external-primitive` | write | refused | 10 | the fill: error: assignment to 'int32_t *' {aka 'int *'} from 'int' makes pointer from integer without a cast [-Wint-conversion] | `sources/toolchain-logs/cyclone/annotation-external-primitive.log` |
-| `annotation-external-primitive-unannotated` | write | refused | 10 | the fill: error: assignment to 'int32_t *' {aka 'int *'} from 'int' makes pointer from integer without a cast [-Wint-conversion] | `sources/toolchain-logs/cyclone/annotation-external-primitive-unannotated.log` |
-| `annotation-external-sequence` | write | refused | 10 | the fill: error: 'sample.ids' is a pointer; did you mean to use '->'? | `sources/toolchain-logs/cyclone/annotation-external-sequence.log` |
-| `annotation-external-struct` | write | refused | 10 | the fill: error: 'sample.nested' is a pointer; did you mean to use '->'? | `sources/toolchain-logs/cyclone/annotation-external-struct.log` |
-| `annotation-external-struct-unannotated` | write | refused | 10 | the fill: error: 'sample.nested' is a pointer; did you mean to use '->'? | `sources/toolchain-logs/cyclone/annotation-external-struct-unannotated.log` |
+| `annotation-external-struct` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | `sources/toolchain-logs/cyclone/annotation-external-struct.log` |
 | `annotation-external-typedef` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
 | `annotation-external-union-branch` | write | refused | 10 | the fill: error: 'sample.choice._u.nested' is a pointer; did you mean to use '->'? | `sources/toolchain-logs/cyclone/annotation-external-union-branch.log` |
 | `annotation-external-union-branch-unannotated` | write | refused | 10 | the fill: error: 'sample.choice._u.nested' is a pointer; did you mean to use '->'? | `sources/toolchain-logs/cyclone/annotation-external-union-branch-unannotated.log` |
-| `annotation-must-understand` | read | refused | 4 | wireprobe-cyclone: the decode probe did not compile — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
-| `annotation-must-understand-unannotated` | write | refused | 10 | @must_understand can only be set to true on members of a mutable type | `sources/toolchain-logs/cyclone/annotation-must-understand-unannotated.log` |
-| `annotation-optional-mixed` | read | refused | 4 | wireprobe-cyclone: the decode probe did not compile — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
-| `annotation-optional-mixed-unannotated` | read | refused | 4 | wireprobe-cyclone: the decode probe did not compile — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
-| `annotation-optional-present` | write | refused | 10 | the fill: error: assignment to 'int32_t *' {aka 'int *'} from 'int' makes pointer from integer without a cast [-Wint-conversion] | `sources/toolchain-logs/cyclone/annotation-optional-present.log` |
-| `annotation-optional-present-unannotated` | write | refused | 10 | the fill: error: assignment to 'int32_t *' {aka 'int *'} from 'int' makes pointer from integer without a cast [-Wint-conversion] | `sources/toolchain-logs/cyclone/annotation-optional-present-unannotated.log` |
 | `annotation-scoped-name` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/annotation-scoped-name.log` |
-| `annotation-try-construct` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/annotation-try-construct.log` |
 | `array-1d-bitset` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/array-1d-bitset.log` |
 | `array-1d-bitset-unannotated` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/array-1d-bitset-unannotated.log` |
 | `array-1d-fixed` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/array-1d-fixed.log` |
@@ -40,37 +29,28 @@ One row per (case, direction, verdict, reason) with the number of slots it cover
 | `bitset-multiword-unannotated` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/bitset-multiword-unannotated.log` |
 | `bitset-typed-fields` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/bitset-typed-fields.log` |
 | `bitset-typed-fields-unannotated` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/bitset-typed-fields-unannotated.log` |
-| `combined-everything` | read | mapping-divergence | 4 | the dialect suppresses a negative narrow case label, so the frame carries no branch for the member the sample names — this project's own writer and reader do not return it either | — |
-| `combined-everything-unannotated` | read | mapping-divergence | 4 | the dialect suppresses a negative narrow case label, so the frame carries no branch for the member the sample names — this project's own writer and reader do not return it either | — |
-| `combined-keyed-topic` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/combined-keyed-topic.log` |
-| `combined-keyed-topic-unannotated` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/combined-keyed-topic-unannotated.log` |
-| `empty-struct` | write | refused | 10 | error: unknown type name 'zd_c41_m_S'; did you mean 'zd_c43_m_S'? | `sources/toolchain-logs/cyclone/empty-struct.log` |
-| `empty-struct-as-base` | write | refused | 10 | 1261 \| struct zd_c42_m_Base parent; | `sources/toolchain-logs/cyclone/empty-struct-as-base.log` |
-| `empty-struct-in-sequence` | write | refused | 10 | error: unknown type name 'zd_c41_m_S'; did you mean 'zd_c43_m_S'? | `sources/toolchain-logs/cyclone/empty-struct-in-sequence.log` |
-| `enum-negative-value` | write | refused | 10 | @value(-1) cannot be applied to 'enumerator' element | `sources/toolchain-logs/cyclone/enum-negative-value.log` |
-| `enum-negative-value-unannotated` | write | refused | 10 | @value(-1) cannot be applied to 'enumerator' element | `sources/toolchain-logs/cyclone/enum-negative-value-unannotated.log` |
-| `enum-value-gaps` | write | refused | 10 | @value(-5) cannot be applied to 'enumerator' element | `sources/toolchain-logs/cyclone/enum-value-gaps.log` |
+| `empty-struct` | write | refused | 10 | error: unknown type name 'zd_c46_m_S'; did you mean 'zd_c48_m_S'? | `sources/toolchain-logs/cyclone/empty-struct.log` |
+| `empty-struct-as-base` | write | refused | 10 | 1395 \| struct zd_c47_m_Base parent; | `sources/toolchain-logs/cyclone/empty-struct-as-base.log` |
+| `empty-struct-in-sequence` | write | refused | 10 | error: unknown type name 'zd_c46_m_S'; did you mean 'zd_c48_m_S'? | `sources/toolchain-logs/cyclone/empty-struct-in-sequence.log` |
+| `enum-bitbound-8-value` | write | refused | 10 | Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8) | `sources/toolchain-logs/cyclone/enum-bitbound-8-value.log` |
+| `enum-bitbound-8-value-unannotated` | write | refused | 10 | Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8) | `sources/toolchain-logs/cyclone/enum-bitbound-8-value-unannotated.log` |
 | `evolution-appendable-nested` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
 | `evolution-mutable-map` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/evolution-mutable-map.log` |
-| `evolution-mutable-optional` | write | refused | 10 | the fill: error: assignment to 'int32_t *' {aka 'int *'} from 'int' makes pointer from integer without a cast [-Wint-conversion] | `sources/toolchain-logs/cyclone/evolution-mutable-optional.log` |
-| `evolution-union-unselected` | write | refused | 10 | Mutable unions are not supported yet | `sources/toolchain-logs/cyclone/evolution-union-unselected.log` |
 | `fixed-basic` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/fixed-basic.log` |
 | `fixed-basic-unannotated` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/fixed-basic-unannotated.log` |
 | `fixed-scale-equals-digits` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/fixed-scale-equals-digits.log` |
 | `fixed-scale-equals-digits-unannotated` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/fixed-scale-equals-digits-unannotated.log` |
 | `fixed-scales` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/fixed-scales.log` |
 | `fixed-scales-unannotated` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/fixed-scales-unannotated.log` |
-| `identifier-escaped-keyword` | write | refused | 10 | the fill: error: 'zd_c23_Sample' has no member named '_long' | `sources/toolchain-logs/cyclone/identifier-escaped-keyword.log` |
+| `identifier-escaped-keyword` | write | refused | 10 | 2941 \| DDS_OP_ADR \| DDS_OP_TYPE_4BY \| DDS_OP_FLAG_SGN, offsetof (zd_c31_Sample, long), | `sources/toolchain-logs/cyclone/identifier-escaped-keyword.log` |
 | `identifier-target-keyword-bitmask-flag` | read | refused | 4 | wireprobe-cyclone: the decode probe did not compile — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
 | `identifier-target-keyword-bitmask-flag-unannotated` | read | refused | 4 | wireprobe-cyclone: the decode probe did not compile — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
 | `identifier-target-keyword-enumerator` | read | refused | 4 | wireprobe-cyclone: the decode probe did not compile — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
 | `identifier-target-keyword-enumerator-unannotated` | read | refused | 4 | wireprobe-cyclone: the decode probe did not compile — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
 | `identifier-target-keyword-typename` | read | refused | 4 | wireprobe-cyclone: the decode probe did not compile — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
 | `identifier-target-keyword-typename-unannotated` | read | refused | 4 | wireprobe-cyclone: the decode probe did not compile — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
-| `identifier-target-keywords` | write | refused | 10 | 2886 \| DDS_OP_ADR \| DDS_OP_TYPE_4BY \| DDS_OP_FLAG_SGN, offsetof (zd_c32_package_Sample, static), | `sources/toolchain-logs/cyclone/identifier-target-keywords.log` |
-| `identifier-target-keywords-unannotated` | write | refused | 10 | 3082 \| DDS_OP_ADR \| DDS_OP_TYPE_4BY \| DDS_OP_FLAG_SGN, offsetof (zd_c33_package_Sample, static), | `sources/toolchain-logs/cyclone/identifier-target-keywords-unannotated.log` |
-| `inherit-two-levels` | write | refused | 10 | Inheriting from appendable structs is unsafe | `sources/toolchain-logs/cyclone/inherit-two-levels.log` |
-| `key-on-union-discriminator` | write | refused | 10 | Using union type as part of the key is currently unsupported | `sources/toolchain-logs/cyclone/key-on-union-discriminator.log` |
+| `identifier-target-keywords` | write | refused | 10 | 3724 \| DDS_OP_ADR \| DDS_OP_TYPE_4BY \| DDS_OP_FLAG_SGN, offsetof (zd_c40_package_Sample, static), | `sources/toolchain-logs/cyclone/identifier-target-keywords.log` |
+| `identifier-target-keywords-unannotated` | write | refused | 10 | 3920 \| DDS_OP_ADR \| DDS_OP_TYPE_4BY \| DDS_OP_FLAG_SGN, offsetof (zd_c41_package_Sample, static), | `sources/toolchain-logs/cyclone/identifier-target-keywords-unannotated.log` |
 | `longdouble-framed` | write | refused | 10 | Long doubles are currently unsupported | `sources/toolchain-logs/cyclone/longdouble-framed.log` |
 | `map-bounded` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/map-bounded.log` |
 | `map-bounded-unannotated` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/map-bounded-unannotated.log` |
@@ -98,20 +78,17 @@ One row per (case, direction, verdict, reason) with the number of slots it cover
 | `map-value-string-unannotated` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/map-value-string-unannotated.log` |
 | `map-value-struct` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/map-value-struct.log` |
 | `map-value-struct-unannotated` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/map-value-struct-unannotated.log` |
-| `primitive-char-above-latin1` | write | refused | 10 | zd_c13::Sample.too_wide: expected a character below U+0100, found U+0161 | `sources/toolchain-logs/cyclone/primitive-char-above-latin1.log` |
+| `primitive-char-above-latin1` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.too_wide: expected a character below U+0100, found U+0161 | `sources/toolchain-logs/cyclone/primitive-char-above-latin1.log` |
 | `primitive-longdouble` | write | refused | 10 | Long doubles are currently unsupported | `sources/toolchain-logs/cyclone/primitive-longdouble.log` |
 | `primitive-longdouble-unannotated` | write | refused | 10 | Long doubles are currently unsupported | `sources/toolchain-logs/cyclone/primitive-longdouble-unannotated.log` |
-| `primitive-wchar-above-bmp` | write | refused | 10 | zd_c7::Sample.too_wide: expected a character in the Basic Multilingual Plane, found U+1F600 | `sources/toolchain-logs/cyclone/primitive-wchar-above-bmp.log` |
-| `recursive-array` | write | refused | 10 | idlc failed and named no case | `sources/toolchain-logs/cyclone/recursive-array.log` |
-| `recursive-mutual` | write | refused | 10 | idlc failed and named no case | — |
+| `primitive-wchar-above-bmp` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.too_wide: expected a character in the Basic Multilingual Plane, found U+1F600 | `sources/toolchain-logs/cyclone/primitive-wchar-above-bmp.log` |
+| `recursive-array` | write | refused | 10 | the layout could not be planned: error [IDL0014] at 473..525: `::zd_c1::m::Node` closes a type cycle with nothing on it that terminates a value — no collection, @optional member or productive @exter | `sources/toolchain-logs/cyclone/recursive-array.log` |
+| `recursive-mutual` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
 | `recursive-mutual-optional` | write | refused | 10 | Member 'tail' has incomplete type 'B' | `sources/toolchain-logs/cyclone/recursive-mutual-optional.log` |
-| `recursive-optional` | write | refused | 10 | idlc failed and named no case | `sources/toolchain-logs/cyclone/recursive-optional.log` |
-| `recursive-optional-external` | write | refused | 10 | idlc failed and named no case | — |
-| `recursive-self-sequence` | write | refused | 10 | idlc failed and named no case | — |
-| `recursive-through-map` | write | refused | 10 | syntax error | — |
-| `recursive-typedef-sequence` | write | refused | 10 | idlc failed and named no case | `sources/toolchain-logs/cyclone/recursive-typedef-sequence.log` |
-| `recursive-union-branch` | write | refused | 10 | idlc failed and named no case | — |
-| `resolve-anonymous-nested-sequence` | write | refused | 10 | the fill: error: type defaults to 'int' in declaration of 'zd_seq_1' [-Wimplicit-int] | `sources/toolchain-logs/cyclone/resolve-anonymous-nested-sequence.log` |
+| `recursive-self-sequence` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
+| `recursive-through-map` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/recursive-through-map.log` |
+| `recursive-typedef-sequence` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | `sources/toolchain-logs/cyclone/recursive-typedef-sequence.log` |
+| `recursive-union-branch` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
 | `resolve-forward-declared` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
 | `resolve-module-named-as-type` | write | refused | 10 | Declaration 'common' collides with an earlier declaration of 'common' | `sources/toolchain-logs/cyclone/resolve-module-named-as-type.log` |
 | `sequence-bitset` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/sequence-bitset.log` |
@@ -122,58 +99,30 @@ One row per (case, direction, verdict, reason) with the number of slots it cover
 | `sequence-fixed-unannotated` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/sequence-fixed-unannotated.log` |
 | `sequence-map` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/sequence-map.log` |
 | `sequence-map-unannotated` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/sequence-map-unannotated.log` |
-| `sequence-nested` | write | refused | 10 | the fill: error: type defaults to 'int' in declaration of 'zd_seq_1' [-Wimplicit-int] | `sources/toolchain-logs/cyclone/sequence-nested.log` |
-| `sequence-nested-struct` | write | refused | 10 | the fill: error: assignment to 'dds_sequence_zd_c5_Cell *' from incompatible pointer type 'int *' [-Wincompatible-pointer-types] | `sources/toolchain-logs/cyclone/sequence-nested-struct.log` |
-| `sequence-nested-struct-unannotated` | write | refused | 10 | the fill: error: assignment to 'dds_sequence_zd_c6_Cell *' from incompatible pointer type 'int *' [-Wincompatible-pointer-types] | `sources/toolchain-logs/cyclone/sequence-nested-struct-unannotated.log` |
-| `sequence-nested-unannotated` | write | refused | 10 | the fill: error: type defaults to 'int' in declaration of 'zd_seq_1' [-Wimplicit-int] | `sources/toolchain-logs/cyclone/sequence-nested-unannotated.log` |
-| `sequence-of-array` | write | refused | 10 | the fill: error: type defaults to 'int' in declaration of 'zd_seq_1' [-Wimplicit-int] | `sources/toolchain-logs/cyclone/sequence-of-array.log` |
-| `sequence-of-array-unannotated` | write | refused | 10 | the fill: error: type defaults to 'int' in declaration of 'zd_seq_1' [-Wimplicit-int] | `sources/toolchain-logs/cyclone/sequence-of-array-unannotated.log` |
+| `sequence-nested-struct` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | `sources/toolchain-logs/cyclone/sequence-nested-struct.log` |
 | `sequence-of-union` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
 | `sequence-struct-appendable` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
-| `string-adjacent-widths` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/string-adjacent-widths.log` |
-| `string-adjacent-widths-unannotated` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/string-adjacent-widths-unannotated.log` |
-| `string-bound-from-const` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/string-bound-from-const.log` |
-| `string-bound-one` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/string-bound-one.log` |
-| `string-bounded-empty` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/string-bounded-empty.log` |
-| `string-bounded-empty-unannotated` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/string-bounded-empty-unannotated.log` |
-| `string-bounded-overrun` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/string-bounded-overrun.log` |
-| `string-bounded-utf8` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/string-bounded-utf8.log` |
-| `string-bounded-utf8-unannotated` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/string-bounded-utf8-unannotated.log` |
+| `string-bound-one` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | `sources/toolchain-logs/cyclone/string-bound-one.log` |
 | `struct-appendable-in-final` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
-| `struct-inheritance-appendable` | write | refused | 10 | Inheriting from appendable structs is unsafe | `sources/toolchain-logs/cyclone/struct-inheritance-appendable.log` |
-| `struct-inheritance-final` | write | refused | 10 | the fill: error: 'zd_c25_Sample' has no member named 'base_a' | `sources/toolchain-logs/cyclone/struct-inheritance-final.log` |
-| `struct-inheritance-final-unannotated` | write | refused | 10 | the fill: error: 'zd_c26_Sample' has no member named 'base_a' | `sources/toolchain-logs/cyclone/struct-inheritance-final-unannotated.log` |
-| `struct-inheritance-mutable` | write | refused | 10 | the fill: error: 'zd_c27_Sample' has no member named 'base_a' | `sources/toolchain-logs/cyclone/struct-inheritance-mutable.log` |
 | `typedef-of-map` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/typedef-of-map.log` |
 | `typedef-of-map-unannotated` | write | refused | 10 | syntax error | `sources/toolchain-logs/cyclone/typedef-of-map-unannotated.log` |
-| `typedef-of-string` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/typedef-of-string.log` |
-| `typedef-of-string-unannotated` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/typedef-of-string-unannotated.log` |
 | `typedef-of-struct` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
-| `union-discriminator-int8` | read | mapping-divergence | 4 | the dialect suppresses a negative narrow case label, so the frame carries no branch for the member the sample names — this project's own writer and reader do not return it either | — |
-| `union-discriminator-int8-unannotated` | read | mapping-divergence | 4 | the dialect suppresses a negative narrow case label, so the frame carries no branch for the member the sample names — this project's own writer and reader do not return it either | — |
-| `union-discriminator-longlong` | write | refused | 10 | Case label value must be in range INT32_MIN..INT32_MAX (inclusive) when generating type meta-data | `sources/toolchain-logs/cyclone/union-discriminator-longlong.log` |
-| `union-discriminator-longlong-unannotated` | write | refused | 10 | Case label value must be in range INT32_MIN..INT32_MAX (inclusive) when generating type meta-data | `sources/toolchain-logs/cyclone/union-discriminator-longlong-unannotated.log` |
-| `union-discriminator-short` | read | mapping-divergence | 4 | the dialect suppresses a negative narrow case label, so the frame carries no branch for the member the sample names — this project's own writer and reader do not return it either | — |
-| `union-discriminator-short-unannotated` | read | mapping-divergence | 4 | the dialect suppresses a negative narrow case label, so the frame carries no branch for the member the sample names — this project's own writer and reader do not return it either | — |
+| `union-discriminator-longlong` | write | refused | 10 | 64-bit union case labels are not yet supported in this backend | `sources/toolchain-logs/cyclone/union-discriminator-longlong.log` |
+| `union-discriminator-longlong-unannotated` | write | refused | 10 | 64-bit union case labels are not yet supported in this backend | `sources/toolchain-logs/cyclone/union-discriminator-longlong-unannotated.log` |
 | `union-discriminator-ulong` | write | refused | 10 | Case label value must be in range INT32_MIN..INT32_MAX (inclusive) when generating type meta-data | `sources/toolchain-logs/cyclone/union-discriminator-ulong.log` |
 | `union-discriminator-ulong-unannotated` | write | refused | 10 | Case label value must be in range INT32_MIN..INT32_MAX (inclusive) when generating type meta-data | `sources/toolchain-logs/cyclone/union-discriminator-ulong-unannotated.log` |
-| `union-discriminator-ulonglong` | write | refused | 10 | Case label value must be in range INT32_MIN..INT32_MAX (inclusive) when generating type meta-data | `sources/toolchain-logs/cyclone/union-discriminator-ulonglong.log` |
-| `union-discriminator-ulonglong-unannotated` | write | refused | 10 | Case label value must be in range INT32_MIN..INT32_MAX (inclusive) when generating type meta-data | `sources/toolchain-logs/cyclone/union-discriminator-ulonglong-unannotated.log` |
+| `union-discriminator-ulonglong` | write | refused | 10 | 64-bit union case labels are not yet supported in this backend | `sources/toolchain-logs/cyclone/union-discriminator-ulonglong.log` |
+| `union-discriminator-ulonglong-unannotated` | write | refused | 10 | 64-bit union case labels are not yet supported in this backend | `sources/toolchain-logs/cyclone/union-discriminator-ulonglong-unannotated.log` |
 | `union-discriminator-wchar` | write | refused | 10 | unknown escape sequence '\u' | `sources/toolchain-logs/cyclone/union-discriminator-wchar.log` |
 | `union-discriminator-wchar-unannotated` | write | refused | 10 | unknown escape sequence '\u' | `sources/toolchain-logs/cyclone/union-discriminator-wchar-unannotated.log` |
-| `union-member-sequence` | write | refused | 10 | the batch was killed while serialising this case: | `sources/toolchain-logs/cyclone/union-member-sequence.log` |
-| `union-member-sequence-unannotated` | write | refused | 10 | the batch was killed while serialising this case: | `sources/toolchain-logs/cyclone/union-member-sequence-unannotated.log` |
 | `union-member-struct` | read | refused | 2 | cyclone refused the payload: it is not a valid sample of this type — the octets carry the sample: they read back as it under `--dialect cyclone`, so this peer's writer and its own reader disagree | — |
-| `union-mutable` | write | refused | 10 | Mutable unions are not supported yet | `sources/toolchain-logs/cyclone/union-mutable.log` |
-| `wstring-bounded-utf8` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/wstring-bounded-utf8.log` |
-| `wstring-bounded-utf8-unannotated` | write | refused | 10 | the fill: error: assignment to expression with array type | `sources/toolchain-logs/cyclone/wstring-bounded-utf8-unannotated.log` |
 
 | direction | verdict | slots | why, for every one of them |
 |---|---|---:|---|
-| read | version-alias | 574 | plain-cdr1 |
-| read | version-alias | 1148 | plain-cdr2 |
-| write | version-alias | 574 | plain-cdr1 |
-| write | version-alias | 1148 | plain-cdr2 |
+| read | version-alias | 672 | plain-cdr1 |
+| read | version-alias | 1344 | plain-cdr2 |
+| write | version-alias | 672 | plain-cdr1 |
+| write | version-alias | 1344 | plain-cdr2 |
 
 ## `rti` — 153 case(s) answered without bytes
 
@@ -341,47 +290,36 @@ One row per (case, direction, verdict, reason) with the number of slots it cover
 | write | version-alias | 544 | plain-cdr1 |
 | write | version-alias | 1092 | plain-cdr2 |
 
-## `fastdds` — 70 case(s) answered without bytes
+## `fastdds` — 57 case(s) answered without bytes
 
 | case | direction | verdict | slots | the tool's own words | full output |
 |---|---|---|---:|---|---|
-| `annotation-external-primitive` | write | refused | 10 | gen.hpp:963:34: note: candidate: 'void zd_c5::Sample::a(const eprosima::fastcdr::external<int>&)' (near match) | `sources/toolchain-logs/fastdds/annotation-external-primitive.log` |
-| `annotation-external-primitive-unannotated` | write | refused | 10 | gen.hpp:1137:34: note: candidate: 'void zd_c6::Sample::a(const eprosima::fastcdr::external<int>&)' (near match) | `sources/toolchain-logs/fastdds/annotation-external-primitive-unannotated.log` |
-| `annotation-external-sequence` | write | refused | 10 | the fill: error: no matching function for call to 'zd_c7::Sample::text(const char [6])' | `sources/toolchain-logs/fastdds/annotation-external-sequence.log` |
-| `annotation-external-struct` | write | refused | 10 | the fill: error: 'class eprosima::fastcdr::external<zd_c8::Inner>' has no member named 'a' | `sources/toolchain-logs/fastdds/annotation-external-struct.log` |
-| `annotation-external-struct-unannotated` | write | refused | 10 | the fill: error: 'class eprosima::fastcdr::external<zd_c9::Inner>' has no member named 'a' | `sources/toolchain-logs/fastdds/annotation-external-struct-unannotated.log` |
-| `annotation-must-understand` | write | refused | 10 | the fill: error: no matching function for call to 'zd_c26::Sample::note(const char [6])' | `sources/toolchain-logs/fastdds/annotation-must-understand.log` |
-| `annotation-must-understand-unannotated` | write | refused | 10 | the fill: error: no matching function for call to 'zd_c27::Sample::note(const char [6])' | `sources/toolchain-logs/fastdds/annotation-must-understand-unannotated.log` |
-| `annotation-optional-mixed` | write | refused | 10 | the fill: error: no matching function for call to 'zd_c1::Sample::text(const char [6])' | `sources/toolchain-logs/fastdds/annotation-optional-mixed.log` |
-| `annotation-optional-mixed-unannotated` | write | refused | 10 | the fill: error: no matching function for call to 'zd_c2::Sample::text(const char [6])' | `sources/toolchain-logs/fastdds/annotation-optional-mixed-unannotated.log` |
 | `annotation-scoped-name` | write | refused | 10 | fastddsgen failed: ERROR: Cannot generate the files | `sources/toolchain-logs/fastdds/annotation-scoped-name.log` |
-| `annotation-try-construct` | write | refused | 10 | fastddsgen failed: ERROR: context [/struct_type /content_for_struct_type /_sub25 /struct_member /try_construct] 3:9 no such property or can't access: com.eprosima.idl.parser.typecode.Member.annotation | `sources/toolchain-logs/fastdds/annotation-try-construct.log` |
 | `array-1d-fixed` | write | refused | 10 | error: 'fixed' . Fixed type is not supported | `sources/toolchain-logs/fastdds/array-1d-fixed.log` |
 | `array-1d-fixed-unannotated` | write | refused | 10 | error: 'fixed' . Fixed type is not supported | `sources/toolchain-logs/fastdds/array-1d-fixed-unannotated.log` |
 | `array-of-union` | write | refused | 10 | error: boolean switch is malformed. | `sources/toolchain-logs/fastdds/array-of-union.log` |
-| `const-expression-operators` | write | refused | 10 | error: mismatched input '010' expecting {'TRUE', 'FALSE', INTEGER_LITERAL, HEX_LITERAL, FLOATING_PT_LITERAL, FIXED_PT_LITERAL, WIDE_CHARACTER_LITERAL, CHARACTER_LITER | `sources/toolchain-logs/fastdds/const-expression-operators.log` |
 | `fixed-basic` | write | refused | 10 | error: 'fixed' . Fixed type is not supported | `sources/toolchain-logs/fastdds/fixed-basic.log` |
 | `fixed-basic-unannotated` | write | refused | 10 | error: 'fixed' . Fixed type is not supported | `sources/toolchain-logs/fastdds/fixed-basic-unannotated.log` |
 | `fixed-scale-equals-digits` | write | refused | 10 | error: 'fixed' . Fixed type is not supported | `sources/toolchain-logs/fastdds/fixed-scale-equals-digits.log` |
 | `fixed-scale-equals-digits-unannotated` | write | refused | 10 | error: 'fixed' . Fixed type is not supported | `sources/toolchain-logs/fastdds/fixed-scale-equals-digits-unannotated.log` |
 | `fixed-scales` | write | refused | 10 | error: 'fixed' . Fixed type is not supported | `sources/toolchain-logs/fastdds/fixed-scales.log` |
 | `fixed-scales-unannotated` | write | refused | 10 | error: 'fixed' . Fixed type is not supported | `sources/toolchain-logs/fastdds/fixed-scales-unannotated.log` |
-| `identifier-escaped-keyword` | write | refused | 10 | the fill: error: 'class zd_c2::Sample' has no member named '_long'; did you mean 'int32_t zd_c2::Sample::m_long'? (not accessible from this context) | `sources/toolchain-logs/fastdds/identifier-escaped-keyword.log` |
-| `identifier-keyword-member-ids` | write | refused | 10 | genCdrAux.ipp:301:31: error: 'const class zd_c3::Sample' has no member named 'operator()'; did you mean 'operator!='? | `sources/toolchain-logs/fastdds/identifier-keyword-member-ids.log` |
-| `identifier-keyword-member-ids-unannotated` | write | refused | 10 | genCdrAux.ipp:59:31: error: 'const class zd_c1::Sample' has no member named 'operator()'; did you mean 'operator!='? | `sources/toolchain-logs/fastdds/identifier-keyword-member-ids-unannotated.log` |
-| `identifier-target-keyword-bitmask-flag` | write | refused | 10 | genCdrAux.hpp:51:22: error: 'Sample' in namespace 'zd_c2' does not name a type | `sources/toolchain-logs/fastdds/identifier-target-keyword-bitmask-flag.log` |
-| `identifier-target-keyword-bitmask-flag-unannotated` | write | refused | 10 | genCdrAux.hpp:55:22: error: 'Sample' in namespace 'zd_c3' does not name a type | `sources/toolchain-logs/fastdds/identifier-target-keyword-bitmask-flag-unannotated.log` |
-| `identifier-target-keyword-enumerator` | write | refused | 10 | genCdrAux.hpp:44:22: error: 'Sample' in namespace 'zd_c1' does not name a type | `sources/toolchain-logs/fastdds/identifier-target-keyword-enumerator.log` |
-| `identifier-target-keyword-enumerator-unannotated` | write | refused | 10 | genCdrAux.hpp:48:22: error: 'Sample' in namespace 'zd_c2' does not name a type | `sources/toolchain-logs/fastdds/identifier-target-keyword-enumerator-unannotated.log` |
-| `identifier-target-keyword-typename` | write | refused | 10 | 42 \| const zd_c1::static& data); | `sources/toolchain-logs/fastdds/identifier-target-keyword-typename.log` |
-| `identifier-target-keyword-typename-unannotated` | write | refused | 10 | 46 \| const zd_c2::static& data); | `sources/toolchain-logs/fastdds/identifier-target-keyword-typename-unannotated.log` |
-| `identifier-target-keywords` | write | refused | 10 | gen.hpp:365:26: error: invalid use of 'class zd_c1::package::Sample::m_lambda' | `sources/toolchain-logs/fastdds/identifier-target-keywords.log` |
-| `identifier-target-keywords-unannotated` | write | refused | 10 | gen.hpp:365:26: error: invalid use of 'class zd_c1::package::Sample::m_lambda' | `sources/toolchain-logs/fastdds/identifier-target-keywords-unannotated.log` |
-| `key-on-union-discriminator` | write | refused | 10 | error: 'UPubSubType' is not a member of 'zd_c1::m' | `sources/toolchain-logs/fastdds/key-on-union-discriminator.log` |
+| `identifier-escaped-keyword` | write | refused | 10 | gen.hpp:8179:7: note: 'zd_c34::Sample' | `sources/toolchain-logs/fastdds/identifier-escaped-keyword.log` |
+| `identifier-keyword-member-ids` | write | refused | 10 | genCdrAux.ipp:4436:31: error: 'const class zd_c35::Sample' has no member named 'operator()'; did you mean 'operator!='? | `sources/toolchain-logs/fastdds/identifier-keyword-member-ids.log` |
+| `identifier-keyword-member-ids-unannotated` | write | refused | 10 | genCdrAux.ipp:4555:31: error: 'const class zd_c36::Sample' has no member named 'operator()'; did you mean 'operator!='? | `sources/toolchain-logs/fastdds/identifier-keyword-member-ids-unannotated.log` |
+| `identifier-target-keyword-bitmask-flag` | write | refused | 10 | genCdrAux.hpp:394:23: error: 'Sample' in namespace 'zd_c37' does not name a type | `sources/toolchain-logs/fastdds/identifier-target-keyword-bitmask-flag.log` |
+| `identifier-target-keyword-bitmask-flag-unannotated` | write | refused | 10 | genCdrAux.hpp:398:23: error: 'Sample' in namespace 'zd_c38' does not name a type | `sources/toolchain-logs/fastdds/identifier-target-keyword-bitmask-flag-unannotated.log` |
+| `identifier-target-keyword-enumerator` | write | refused | 10 | genCdrAux.hpp:402:23: error: 'Sample' in namespace 'zd_c39' does not name a type | `sources/toolchain-logs/fastdds/identifier-target-keyword-enumerator.log` |
+| `identifier-target-keyword-enumerator-unannotated` | write | refused | 10 | genCdrAux.hpp:406:23: error: 'Sample' in namespace 'zd_c40' does not name a type | `sources/toolchain-logs/fastdds/identifier-target-keyword-enumerator-unannotated.log` |
+| `identifier-target-keyword-typename` | write | refused | 10 | 410 \| const zd_c41::static& data); | `sources/toolchain-logs/fastdds/identifier-target-keyword-typename.log` |
+| `identifier-target-keyword-typename-unannotated` | write | refused | 10 | 414 \| const zd_c42::static& data); | `sources/toolchain-logs/fastdds/identifier-target-keyword-typename-unannotated.log` |
+| `identifier-target-keywords` | write | refused | 10 | gen.hpp:10264:26: error: invalid use of 'class zd_c43::package::Sample::m_lambda' | `sources/toolchain-logs/fastdds/identifier-target-keywords.log` |
+| `identifier-target-keywords-unannotated` | write | refused | 10 | gen.hpp:10770:26: error: invalid use of 'class zd_c44::package::Sample::m_lambda' | `sources/toolchain-logs/fastdds/identifier-target-keywords-unannotated.log` |
+| `key-on-union-discriminator` | write | refused | 10 | error: 'UPubSubType' is not a member of 'zd_c49::m' | `sources/toolchain-logs/fastdds/key-on-union-discriminator.log` |
 | `longdouble-framed` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.d: a long double, whose Fast DDS bytes differ between x86-64 and aarch64 | `sources/toolchain-logs/fastdds/longdouble-framed.log` |
-| `map-key-enum` | write | refused | 10 | fastddsgen failed: ERROR: context [/struct_type /content_for_struct_type /_sub25 /struct_member /get_type_identifier /get_type_identifier_registry /map_name] 44:45 no such property or can't access: co | `sources/toolchain-logs/fastdds/map-key-enum.log` |
-| `map-key-enum-unannotated` | write | refused | 10 | fastddsgen failed: ERROR: context [/struct_type /content_for_struct_type /_sub25 /struct_member /get_type_identifier /get_type_identifier_registry /map_name] 44:45 no such property or can't access: co | `sources/toolchain-logs/fastdds/map-key-enum-unannotated.log` |
-| `map-key-wstring` | write | refused | 10 | wireprobe-fill: zd_c3::Sample.entries[0].key: a string, which this probe does not carry yet | `sources/toolchain-logs/fastdds/map-key-wstring.log` |
+| `map-key-enum` | write | refused | 10 | fastddsgen failed: ERROR: context [/struct_type /content_for_struct_type /_sub26 /struct_member /get_type_identifier /get_type_identifier_registry /map_name] 44:45 no such property or can't access: co | `sources/toolchain-logs/fastdds/map-key-enum.log` |
+| `map-key-enum-unannotated` | write | refused | 10 | fastddsgen failed: ERROR: context [/struct_type /content_for_struct_type /_sub26 /struct_member /get_type_identifier /get_type_identifier_registry /map_name] 44:45 no such property or can't access: co | `sources/toolchain-logs/fastdds/map-key-enum-unannotated.log` |
+| `map-key-wstring` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.entries[0].key: a string, which this probe does not carry yet | `sources/toolchain-logs/fastdds/map-key-wstring.log` |
 | `module-issue41-shape` | write | refused | 10 | error: '::' was not defined previously | `sources/toolchain-logs/fastdds/module-issue41-shape.log` |
 | `module-reopened` | write | refused | 10 | error: '::' was not defined previously | `sources/toolchain-logs/fastdds/module-reopened.log` |
 | `module-reopened-unannotated` | write | refused | 10 | error: '::' was not defined previously | `sources/toolchain-logs/fastdds/module-reopened-unannotated.log` |
@@ -389,65 +327,60 @@ One row per (case, direction, verdict, reason) with the number of slots it cover
 | `name-absolute` | write | refused | 10 | error: '::' was not defined previously | `sources/toolchain-logs/fastdds/name-absolute.log` |
 | `name-from-sibling` | write | refused | 10 | error: '::' was not defined previously | `sources/toolchain-logs/fastdds/name-from-sibling.log` |
 | `name-through-typedef` | write | refused | 10 | error: '::' was not defined previously | `sources/toolchain-logs/fastdds/name-through-typedef.log` |
-| `primitive-char-above-latin1` | write | refused | 10 | zd_c5::Sample.too_wide: expected a character below U+0100, found U+0161 | `sources/toolchain-logs/fastdds/primitive-char-above-latin1.log` |
+| `primitive-char-above-latin1` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.too_wide: expected a character below U+0100, found U+0161 | `sources/toolchain-logs/fastdds/primitive-char-above-latin1.log` |
 | `primitive-longdouble` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.fits_a_double: a long double, whose Fast DDS bytes differ between x86-64 and aarch64 | `sources/toolchain-logs/fastdds/primitive-longdouble.log` |
-| `primitive-longdouble-unannotated` | write | refused | 10 | wireprobe-fill: zd_c2::Sample.fits_a_double: a long double, whose Fast DDS bytes differ between x86-64 and aarch64 | `sources/toolchain-logs/fastdds/primitive-longdouble-unannotated.log` |
-| `primitive-wchar-above-bmp` | write | refused | 10 | zd_c7::Sample.too_wide: expected a character in the Basic Multilingual Plane, found U+1F600 | `sources/toolchain-logs/fastdds/primitive-wchar-above-bmp.log` |
-| `recursive-array` | write | refused | 10 | chunk.000.d/b/b/b/build/gen.idl: the layout could not be planned: error [IDL0014] at 473..525: `::zd_c1::m::Node` closes a type cycle with nothing on it that terminates a value — | `sources/toolchain-logs/fastdds/recursive-array.log` |
-| `recursive-mutual` | read | refused | 4 | — the octets carry the sample: they read back as it under `--dialect fastdds`, so this peer's writer and its own reader disagree | — |
-| `recursive-mutual-optional` | write | refused | 10 | /usr/include/c++/14/type_traits:1407:37: error: invalid use of incomplete type 'class zd_c1::m::B' | `sources/toolchain-logs/fastdds/recursive-mutual-optional.log` |
-| `recursive-optional` | write | refused | 10 | /usr/include/c++/14/type_traits:1407:37: error: invalid use of incomplete type 'class zd_c2::m::Node' | `sources/toolchain-logs/fastdds/recursive-optional.log` |
-| `recursive-optional-external` | write | refused | 10 | the fill: error: no matching function for call to 'eprosima::fastcdr::optional<eprosima::fastcdr::external<zd_c2::m::Node> >::value(int)' | — |
-| `recursive-self-sequence` | write | refused | 10 | error: 'Node' was not defined previously | — |
-| `recursive-through-map` | write | refused | 10 | error: 'Node' was not defined previously | — |
-| `recursive-union-branch` | read | refused | 4 | — the octets carry the sample: they read back as it under `--dialect fastdds`, so this peer's writer and its own reader disagree | — |
+| `primitive-longdouble-unannotated` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.fits_a_double: a long double, whose Fast DDS bytes differ between x86-64 and aarch64 | `sources/toolchain-logs/fastdds/primitive-longdouble-unannotated.log` |
+| `primitive-wchar-above-bmp` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.too_wide: expected a character in the Basic Multilingual Plane, found U+1F600 | `sources/toolchain-logs/fastdds/primitive-wchar-above-bmp.log` |
+| `recursive-array` | write | refused | 10 | the layout could not be planned: error [IDL0014] at 473..525: `::zd_c1::m::Node` closes a type cycle with nothing on it that terminates a value — no collection, @optional member or productive @exter | `sources/toolchain-logs/fastdds/recursive-array.log` |
+| `recursive-mutual-optional` | write | refused | 10 | /usr/include/c++/14/type_traits:1407:37: error: invalid use of incomplete type 'class zd_c15::m::B' | `sources/toolchain-logs/fastdds/recursive-mutual-optional.log` |
+| `recursive-optional` | write | refused | 10 | /usr/include/c++/14/type_traits:1407:37: error: invalid use of incomplete type 'class zd_c16::m::Node' | `sources/toolchain-logs/fastdds/recursive-optional.log` |
+| `recursive-self-sequence` | write | refused | 10 | error: 'Node' was not defined previously | `sources/toolchain-logs/fastdds/recursive-self-sequence.log` |
+| `recursive-through-map` | write | refused | 10 | error: 'Node' was not defined previously | `sources/toolchain-logs/fastdds/recursive-through-map.log` |
+| `resolve-module-named-as-type` | write | refused | 10 | the layout could not be planned: error [IDL0008] at 40..66: `common` is the name of the scope it is declared in, and OMG IDL 4.2 §7.5.2 does not admit redefining that name within its own immediate sc | `sources/toolchain-logs/fastdds/resolve-module-named-as-type.log` |
 | `sequence-double-and-longdouble` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.wide[0]: a long double, whose Fast DDS bytes differ between x86-64 and aarch64 | `sources/toolchain-logs/fastdds/sequence-double-and-longdouble.log` |
-| `sequence-double-and-longdouble-unannotated` | write | refused | 10 | wireprobe-fill: zd_c2::Sample.wide[0]: a long double, whose Fast DDS bytes differ between x86-64 and aarch64 | `sources/toolchain-logs/fastdds/sequence-double-and-longdouble-unannotated.log` |
+| `sequence-double-and-longdouble-unannotated` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.wide[0]: a long double, whose Fast DDS bytes differ between x86-64 and aarch64 | `sources/toolchain-logs/fastdds/sequence-double-and-longdouble-unannotated.log` |
 | `sequence-fixed` | write | refused | 10 | error: 'fixed' . Fixed type is not supported | `sources/toolchain-logs/fastdds/sequence-fixed.log` |
 | `sequence-fixed-unannotated` | write | refused | 10 | error: 'fixed' . Fixed type is not supported | `sources/toolchain-logs/fastdds/sequence-fixed-unannotated.log` |
 | `sequence-of-union` | write | refused | 10 | error: boolean switch is malformed. | `sources/toolchain-logs/fastdds/sequence-of-union.log` |
-| `union-appendable` | write | refused | 10 | error: 'ChoicePubSubType' is not a member of 'zd_c2' | `sources/toolchain-logs/fastdds/union-appendable.log` |
-| `union-default-unselected` | write | refused | 10 | the batch was killed while serialising this case: terminate called after throwing an instance of 'eprosima::fastcdr::exception::BadParamException' | `sources/toolchain-logs/fastdds/union-default-unselected.log` |
-| `union-default-unselected-unannotated` | write | refused | 10 | the batch was killed while serialising this case: terminate called after throwing an instance of 'eprosima::fastcdr::exception::BadParamException' | `sources/toolchain-logs/fastdds/union-default-unselected-unannotated.log` |
-| `union-discriminator-typedef-enum` | write | refused | 10 | gen.hpp: In member function 'void zd_c6::Choice::_d(zd_c6::Shade)': | `sources/toolchain-logs/fastdds/union-discriminator-typedef-enum.log` |
+| `union-appendable` | write | refused | 10 | error: 'ChoicePubSubType' is not a member of 'zd_c9' | `sources/toolchain-logs/fastdds/union-appendable.log` |
+| `union-default-unselected` | write | refused | 10 | fast cdr: Discriminator doesn't correspond with the selected union member | `sources/toolchain-logs/fastdds/union-default-unselected.log` |
+| `union-default-unselected-unannotated` | write | refused | 10 | fast cdr: Discriminator doesn't correspond with the selected union member | `sources/toolchain-logs/fastdds/union-default-unselected-unannotated.log` |
+| `union-discriminator-typedef-enum` | write | refused | 10 | gen.hpp: In member function 'void zd_c29::Choice::_d(zd_c29::Shade)': | `sources/toolchain-logs/fastdds/union-discriminator-typedef-enum.log` |
 | `union-enum-crossmodule` | write | refused | 10 | error: '::' was not defined previously | `sources/toolchain-logs/fastdds/union-enum-crossmodule.log` |
-| `union-final` | write | refused | 10 | error: 'ChoicePubSubType' is not a member of 'zd_c1' | `sources/toolchain-logs/fastdds/union-final.log` |
-| `union-final-unannotated` | write | refused | 10 | error: 'ChoicePubSubType' is not a member of 'zd_c2' | `sources/toolchain-logs/fastdds/union-final-unannotated.log` |
-| `union-mutable` | write | refused | 10 | error: 'ChoicePubSubType' is not a member of 'zd_c3' | `sources/toolchain-logs/fastdds/union-mutable.log` |
-| `union-no-default` | write | refused | 10 | error: 'UPubSubType' is not a member of 'zd_c1::m' | `sources/toolchain-logs/fastdds/union-no-default.log` |
+| `union-final` | write | refused | 10 | error: 'ChoicePubSubType' is not a member of 'zd_c40' | `sources/toolchain-logs/fastdds/union-final.log` |
+| `union-final-unannotated` | write | refused | 10 | error: 'ChoicePubSubType' is not a member of 'zd_c41' | `sources/toolchain-logs/fastdds/union-final-unannotated.log` |
+| `union-mutable` | write | refused | 10 | error: 'ChoicePubSubType' is not a member of 'zd_c48' | `sources/toolchain-logs/fastdds/union-mutable.log` |
+| `union-no-default` | write | refused | 10 | error: 'UPubSubType' is not a member of 'zd_c49::m' | `sources/toolchain-logs/fastdds/union-no-default.log` |
 
 | direction | verdict | slots | why, for every one of them |
 |---|---|---:|---|
-| read | version-alias | 706 | plain-cdr1 |
-| read | version-alias | 1412 | plain-cdr2 |
-| write | version-alias | 706 | plain-cdr1 |
-| write | version-alias | 1412 | plain-cdr2 |
+| read | version-alias | 728 | plain-cdr1 |
+| read | version-alias | 1456 | plain-cdr2 |
+| write | version-alias | 728 | plain-cdr1 |
+| write | version-alias | 1456 | plain-cdr2 |
 
-## `opendds` — 132 case(s) answered without bytes
+## `opendds` — 112 case(s) answered without bytes
 
 | case | direction | verdict | slots | the tool's own words | full output |
 |---|---|---|---:|---|---|
 | `annotation-default-value` | write | refused | 10 | Error - tao_idl: Illegal syntax following struct '{' opener | `sources/toolchain-logs/opendds/annotation-default-value.log` |
 | `annotation-default-value-unannotated` | write | refused | 10 | Error - tao_idl: Illegal syntax following struct '{' opener | `sources/toolchain-logs/opendds/annotation-default-value-unannotated.log` |
-| `annotation-external-optional-absent` | write | refused | 10 | genTypeSupportImpl.cpp:156:45: error: request for member 'value' in 'value.zd_c1::Sample::b', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-external-optional-absent.log` |
-| `annotation-external-optional-present` | write | refused | 10 | genTypeSupportImpl.cpp:817:45: error: request for member 'value' in 'value.zd_c2::Sample::b', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-external-optional-present.log` |
-| `annotation-must-understand` | write | refused | 10 | genC.cpp: In function 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c24::Sample&)': | `sources/toolchain-logs/opendds/annotation-must-understand.log` |
-| `annotation-must-understand-unannotated` | write | refused | 10 | genC.cpp: In function 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c25::Sample&)': | `sources/toolchain-logs/opendds/annotation-must-understand-unannotated.log` |
-| `annotation-optional-absent` | write | refused | 10 | genTypeSupportImpl.cpp:23594:45: error: request for member 'value' in 'value.zd_c27::Sample::b', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-optional-absent.log` |
-| `annotation-optional-absent-unannotated` | write | refused | 10 | genTypeSupportImpl.cpp:24255:45: error: request for member 'value' in 'value.zd_c28::Sample::b', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-optional-absent-unannotated.log` |
-| `annotation-optional-mixed` | write | refused | 10 | genTypeSupportImpl.cpp:25026:49: error: request for member 'value' in 'value.zd_c29::Sample::first', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-optional-mixed.log` |
-| `annotation-optional-mixed-unannotated` | write | refused | 10 | genTypeSupportImpl.cpp:26233:49: error: request for member 'value' in 'value.zd_c30::Sample::first', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-optional-mixed-unannotated.log` |
-| `annotation-optional-present` | write | refused | 10 | genTypeSupportImpl.cpp:27146:45: error: request for member 'value' in 'value.zd_c31::Sample::b', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-optional-present.log` |
-| `annotation-optional-present-unannotated` | write | refused | 10 | genTypeSupportImpl.cpp:27807:45: error: request for member 'value' in 'value.zd_c32::Sample::b', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-optional-present-unannotated.log` |
+| `annotation-external-optional-absent` | write | refused | 10 | genTypeSupportImpl.cpp:2088:45: error: request for member 'value' in 'value.zd_c3::Sample::b', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-external-optional-absent.log` |
+| `annotation-external-optional-present` | write | refused | 10 | genC.cpp:3969:18: error: redefinition of 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c43::Table&)' | `sources/toolchain-logs/opendds/annotation-external-optional-present.log` |
+| `annotation-must-understand` | write | refused | 10 | genTypeSupportImpl.cpp: In function 'bool OpenDDS::DCPS::vwrite(ValueWriter&, const zd_c29::Sample&)': | `sources/toolchain-logs/opendds/annotation-must-understand.log` |
+| `annotation-must-understand-unannotated` | write | refused | 10 | genTypeSupportImpl.cpp: In function 'bool OpenDDS::DCPS::vwrite(ValueWriter&, const zd_c30::Sample&)': | `sources/toolchain-logs/opendds/annotation-must-understand-unannotated.log` |
+| `annotation-optional-absent` | write | refused | 10 | genTypeSupportImpl.cpp:29730:45: error: request for member 'value' in 'value.zd_c32::Sample::b', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-optional-absent.log` |
+| `annotation-optional-absent-unannotated` | write | refused | 10 | genTypeSupportImpl.cpp:30391:45: error: request for member 'value' in 'value.zd_c33::Sample::b', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-optional-absent-unannotated.log` |
+| `annotation-optional-mixed` | write | refused | 10 | genTypeSupportImpl.cpp:31162:49: error: request for member 'value' in 'value.zd_c34::Sample::first', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-optional-mixed.log` |
+| `annotation-optional-mixed-unannotated` | write | refused | 10 | genTypeSupportImpl.cpp:32369:49: error: request for member 'value' in 'value.zd_c35::Sample::first', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-optional-mixed-unannotated.log` |
+| `annotation-optional-present` | write | refused | 10 | genTypeSupportImpl.cpp:33282:45: error: request for member 'value' in 'value.zd_c36::Sample::b', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-optional-present.log` |
+| `annotation-optional-present-unannotated` | write | refused | 10 | genTypeSupportImpl.cpp:33943:45: error: request for member 'value' in 'value.zd_c37::Sample::b', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/annotation-optional-present-unannotated.log` |
 | `array-1d-bitmask` | write | refused | 10 | Error - tao_idl: Illegal component in scoped name | `sources/toolchain-logs/opendds/array-1d-bitmask.log` |
 | `array-1d-bitmask-unannotated` | write | refused | 10 | Error - tao_idl: Illegal component in scoped name | `sources/toolchain-logs/opendds/array-1d-bitmask-unannotated.log` |
 | `array-1d-bitset` | write | refused | 10 | Error - tao_idl: Illegal syntax following module '{' opener | `sources/toolchain-logs/opendds/array-1d-bitset.log` |
 | `array-1d-bitset-unannotated` | write | refused | 10 | Error - tao_idl: Illegal syntax following module '{' opener | `sources/toolchain-logs/opendds/array-1d-bitset-unannotated.log` |
 | `array-1d-fixed` | write | refused | 10 | genC.h:55:21: error: invalid use of incomplete type 'struct zd_c1::Sample' | `sources/toolchain-logs/opendds/array-1d-fixed.log` |
 | `array-1d-fixed-unannotated` | write | refused | 10 | genC.h:102:21: error: invalid use of incomplete type 'struct zd_c2::Sample' | `sources/toolchain-logs/opendds/array-1d-fixed-unannotated.log` |
-| `array-1d-map` | write | refused | 10 | wireprobe-fill: zd_c39::Sample.rows[0]: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/array-1d-map.log` |
-| `array-1d-map-unannotated` | write | refused | 10 | wireprobe-fill: zd_c40::Sample.rows[0]: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/array-1d-map-unannotated.log` |
-| `array-in-union-branch` | write | refused | 10 | wireprobe-fill: zd_c15::Sample.picked.block: an array as a union case member, whose §1.2.9 accessor is a slice pointer with no modifier a temporary fits | `sources/toolchain-logs/opendds/array-in-union-branch.log` |
 | `bitmask-bitbound-16` | write | refused | 10 | Error - tao_idl: Illegal component in scoped name | `sources/toolchain-logs/opendds/bitmask-bitbound-16.log` |
 | `bitmask-bitbound-16-unannotated` | write | refused | 10 | Error - tao_idl: Illegal component in scoped name | `sources/toolchain-logs/opendds/bitmask-bitbound-16-unannotated.log` |
 | `bitmask-bitbound-32` | write | refused | 10 | Error - tao_idl: Illegal component in scoped name | `sources/toolchain-logs/opendds/bitmask-bitbound-32.log` |
@@ -473,84 +406,67 @@ One row per (case, direction, verdict, reason) with the number of slots it cover
 | `bitset-typed-fields-unannotated` | write | refused | 10 | Error - tao_idl: Illegal syntax following module '{' opener | `sources/toolchain-logs/opendds/bitset-typed-fields-unannotated.log` |
 | `combined-everything` | write | refused | 10 | Error - tao_idl: Illegal component in scoped name | `sources/toolchain-logs/opendds/combined-everything.log` |
 | `combined-everything-unannotated` | write | refused | 10 | Error - tao_idl: Illegal component in scoped name | `sources/toolchain-logs/opendds/combined-everything-unannotated.log` |
-| `combined-keyed-topic` | write | refused | 10 | genTypeSupportImpl.cpp: In function 'bool OpenDDS::DCPS::vwrite(ValueWriter&, const zd_c19::robotics::Telemetry&)': | `sources/toolchain-logs/opendds/combined-keyed-topic.log` |
-| `combined-keyed-topic-unannotated` | write | refused | 10 | genTypeSupportImpl.cpp: In function 'bool OpenDDS::DCPS::vwrite(ValueWriter&, const zd_c20::robotics::Telemetry&)': | `sources/toolchain-logs/opendds/combined-keyed-topic-unannotated.log` |
+| `combined-keyed-topic` | write | refused | 10 | genTypeSupportImpl.cpp: In function 'bool OpenDDS::DCPS::vwrite(ValueWriter&, const zd_c23::robotics::Telemetry&)': | `sources/toolchain-logs/opendds/combined-keyed-topic.log` |
+| `combined-keyed-topic-unannotated` | write | refused | 10 | genTypeSupportImpl.cpp: In function 'bool OpenDDS::DCPS::vwrite(ValueWriter&, const zd_c24::robotics::Telemetry&)': | `sources/toolchain-logs/opendds/combined-keyed-topic-unannotated.log` |
 | `empty-struct` | write | refused | 10 | Error - tao_idl: Illegal syntax following struct '{' opener | `sources/toolchain-logs/opendds/empty-struct.log` |
 | `empty-struct-as-base` | write | refused | 10 | Error - tao_idl: Illegal syntax following struct '{' opener | `sources/toolchain-logs/opendds/empty-struct-as-base.log` |
 | `empty-struct-in-sequence` | write | refused | 10 | Error - tao_idl: Illegal syntax following struct '{' opener | `sources/toolchain-logs/opendds/empty-struct-in-sequence.log` |
 | `evolution-mutable-default-annotation` | write | refused | 10 | Error - tao_idl: Illegal component in scoped name | `sources/toolchain-logs/opendds/evolution-mutable-default-annotation.log` |
-| `evolution-mutable-map` | write | refused | 10 | wireprobe-fill: zd_c19::Evo.m: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/evolution-mutable-map.log` |
-| `evolution-mutable-optional` | write | refused | 10 | genTypeSupportImpl.cpp:18637:45: error: request for member 'value' in 'value.zd_c21::Evo::c', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/evolution-mutable-optional.log` |
+| `evolution-mutable-optional` | write | refused | 10 | genTypeSupportImpl.cpp:21984:45: error: request for member 'value' in 'value.zd_c25::Evo::c', which is of non-class type 'const CORBA::Long' {aka 'const int'} | `sources/toolchain-logs/opendds/evolution-mutable-optional.log` |
 | `fixed-scale-equals-digits` | write | refused | 10 | the batch was killed while serialising this case: terminate called after throwing an instance of 'CORBA::DATA_CONVERSION' | `sources/toolchain-logs/opendds/fixed-scale-equals-digits.log` |
 | `fixed-scale-equals-digits-unannotated` | write | refused | 10 | the batch was killed while serialising this case: terminate called after throwing an instance of 'CORBA::DATA_CONVERSION' | `sources/toolchain-logs/opendds/fixed-scale-equals-digits-unannotated.log` |
-| `identifier-escaped-keyword` | write | refused | 10 | the fill: error: 'struct zd_c33::Sample' has no member named '_long' | `sources/toolchain-logs/opendds/identifier-escaped-keyword.log` |
 | `identifier-target-keyword-bitmask-flag` | write | refused | 10 | Error - tao_idl: Illegal component in scoped name | `sources/toolchain-logs/opendds/identifier-target-keyword-bitmask-flag.log` |
 | `identifier-target-keyword-bitmask-flag-unannotated` | write | refused | 10 | Error - tao_idl: Illegal component in scoped name | `sources/toolchain-logs/opendds/identifier-target-keyword-bitmask-flag-unannotated.log` |
 | `inherit-two-levels` | write | refused | 10 | Error - tao_idl: Missing '{' or illegal syntax following struct identifier | `sources/toolchain-logs/opendds/inherit-two-levels.log` |
 | `key-in-base-struct` | write | refused | 10 | Error - tao_idl: Missing '{' or illegal syntax following struct identifier | `sources/toolchain-logs/opendds/key-in-base-struct.log` |
-| `longdouble-framed` | write | refused | 10 | wireprobe-fill: zd_c45::Sample.d: a long double, whose C++ mapping is x87 extended and not §9.3.1.3's binary128 | `sources/toolchain-logs/opendds/longdouble-framed.log` |
-| `map-bounded` | write | refused | 10 | wireprobe-fill: zd_c46::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-bounded.log` |
-| `map-bounded-unannotated` | write | refused | 10 | wireprobe-fill: zd_c47::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-bounded-unannotated.log` |
-| `map-empty` | write | refused | 10 | wireprobe-fill: zd_c48::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-empty.log` |
-| `map-empty-unannotated` | write | refused | 10 | wireprobe-fill: zd_c49::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-empty-unannotated.log` |
-| `map-key-boolean` | write | refused | 10 | wireprobe-fill: zd_c50::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-key-boolean.log` |
-| `map-key-boolean-unannotated` | write | refused | 10 | wireprobe-fill: zd_c51::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-key-boolean-unannotated.log` |
-| `map-key-char` | write | refused | 10 | wireprobe-fill: zd_c52::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-key-char.log` |
-| `map-key-char-unannotated` | write | refused | 10 | wireprobe-fill: zd_c53::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-key-char-unannotated.log` |
-| `map-key-enum` | write | refused | 10 | wireprobe-fill: zd_c54::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-key-enum.log` |
-| `map-key-enum-unannotated` | write | refused | 10 | wireprobe-fill: zd_c55::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-key-enum-unannotated.log` |
-| `map-key-long` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-key-long.log` |
-| `map-key-long-unannotated` | write | refused | 10 | wireprobe-fill: zd_c2::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-key-long-unannotated.log` |
-| `map-key-string` | write | refused | 10 | wireprobe-fill: zd_c3::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-key-string.log` |
-| `map-key-string-unannotated` | write | refused | 10 | wireprobe-fill: zd_c4::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-key-string-unannotated.log` |
-| `map-key-ulonglong` | write | refused | 10 | wireprobe-fill: zd_c5::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-key-ulonglong.log` |
-| `map-key-ulonglong-unannotated` | write | refused | 10 | wireprobe-fill: zd_c6::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-key-ulonglong-unannotated.log` |
-| `map-key-wstring` | write | refused | 10 | wireprobe-fill: zd_c7::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-key-wstring.log` |
-| `map-nested` | write | refused | 10 | wireprobe-fill: zd_c8::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-nested.log` |
-| `map-nested-unannotated` | write | refused | 10 | wireprobe-fill: zd_c9::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-nested-unannotated.log` |
-| `map-struct-value` | write | refused | 10 | wireprobe-fill: zd_c10::m::S.by_id: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-struct-value.log` |
-| `map-value-sequence` | write | refused | 10 | wireprobe-fill: zd_c11::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-value-sequence.log` |
-| `map-value-sequence-unannotated` | write | refused | 10 | wireprobe-fill: zd_c12::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-value-sequence-unannotated.log` |
-| `map-value-string` | write | refused | 10 | wireprobe-fill: zd_c13::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-value-string.log` |
-| `map-value-string-unannotated` | write | refused | 10 | wireprobe-fill: zd_c14::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-value-string-unannotated.log` |
-| `map-value-struct` | write | refused | 10 | wireprobe-fill: zd_c15::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-value-struct.log` |
-| `map-value-struct-unannotated` | write | refused | 10 | wireprobe-fill: zd_c16::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/map-value-struct-unannotated.log` |
-| `optional-nested-struct` | write | refused | 10 | genTypeSupportImpl.cpp:7867:51: error: no match for call to '(const zd_c9::m::Inner) ()' | `sources/toolchain-logs/opendds/optional-nested-struct.log` |
-| `primitive-char-above-latin1` | write | refused | 10 | zd_c29::Sample.too_wide: expected a character below U+0100, found U+0161 | `sources/toolchain-logs/opendds/primitive-char-above-latin1.log` |
-| `primitive-longdouble` | write | refused | 10 | wireprobe-fill: zd_c39::Sample.fits_a_double: a long double, whose C++ mapping is x87 extended and not §9.3.1.3's binary128 | `sources/toolchain-logs/opendds/primitive-longdouble.log` |
-| `primitive-longdouble-unannotated` | write | refused | 10 | wireprobe-fill: zd_c40::Sample.fits_a_double: a long double, whose C++ mapping is x87 extended and not §9.3.1.3's binary128 | `sources/toolchain-logs/opendds/primitive-longdouble-unannotated.log` |
-| `primitive-wchar-above-bmp` | write | refused | 10 | zd_c7::Sample.too_wide: expected a character in the Basic Multilingual Plane, found U+1F600 | `sources/toolchain-logs/opendds/primitive-wchar-above-bmp.log` |
-| `recursive-array` | write | refused | 10 | Error - tao_idl: illegal recursive use of type: - ::zd_c6::m::Node | `sources/toolchain-logs/opendds/recursive-array.log` |
-| `recursive-mutual` | read | refused | 4 | — the octets carry the sample: they read back as it under `--dialect opendds`, so this peer's writer and its own reader disagree | — |
-| `recursive-mutual-optional` | write | refused | 10 | Error - tao_idl: illegal use of incomplete type, - ::zd_c1::m::B | `sources/toolchain-logs/opendds/recursive-mutual-optional.log` |
-| `recursive-optional` | write | refused | 10 | Error - tao_idl: illegal recursive use of type: - ::zd_c1::m::Node | `sources/toolchain-logs/opendds/recursive-optional.log` |
-| `recursive-optional-external` | write | refused | 10 | Error - tao_idl: illegal recursive use of type: - ::zd_c10::m::Node | — |
-| `recursive-self-sequence` | read | refused | 4 | — the octets carry the sample: they read back as it under `--dialect opendds`, so this peer's writer and its own reader disagree | — |
-| `recursive-through-map` | write | refused | 10 | wireprobe-fill: zd_c11::m::Node.children: a map, which no CORBA IDL front end on the test host parses | — |
-| `recursive-typedef-sequence` | write | refused | 10 | Error - tao_idl: illegal use of incomplete type, - ::zd_c6::m::Node | `sources/toolchain-logs/opendds/recursive-typedef-sequence.log` |
-| `recursive-union-branch` | read | refused | 4 | — the octets carry the sample: they read back as it under `--dialect opendds`, so this peer's writer and its own reader disagree | — |
-| `resolve-anonymous-nested-sequence` | write | refused | 10 | genTypeSupportImpl.cpp:9119:20: error: no matching function for call to 'serialized_size(const OpenDDS::DCPS::Encoding&, size_t&, const TAO::unbounded_value_sequence<zd_c11::m::S::_tao_seq_CORBA_Long_ | `sources/toolchain-logs/opendds/resolve-anonymous-nested-sequence.log` |
+| `longdouble-framed` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.d: a long double, whose C++ mapping is x87 extended and not §9.3.1.3's binary128 | `sources/toolchain-logs/opendds/longdouble-framed.log` |
+| `map-empty` | write | refused | 10 | genTypeSupportImpl.cpp:41313:51: error: no match for 'operator[]' (operand types are 'zd_c45::Sample::_tao_map_CORBA_STRING_CORBA_Long_' {aka 'std::map<TAO::String_Manager_T<char>, int>'} and 'OpenDDS | `sources/toolchain-logs/opendds/map-empty.log` |
+| `map-empty-unannotated` | write | refused | 10 | genC.cpp:2766:18: error: redefinition of 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c46::Sample::_tao_map_CORBA_STRING_CORBA_Long_&)' | `sources/toolchain-logs/opendds/map-empty-unannotated.log` |
+| `map-key-boolean` | write | refused | 10 | genC.cpp:2820:18: note: 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c47::Sample::_tao_map_CORBA_Boolean_CORBA_Long_&)' previously defined here | `sources/toolchain-logs/opendds/map-key-boolean.log` |
+| `map-key-boolean-unannotated` | write | refused | 10 | genC.cpp:2874:18: error: redefinition of 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c48::Sample::_tao_map_CORBA_Boolean_CORBA_Long_&)' | `sources/toolchain-logs/opendds/map-key-boolean-unannotated.log` |
+| `map-key-char` | write | refused | 10 | genC.cpp:2928:18: note: 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c49::Sample::_tao_map_CORBA_Char_CORBA_Octet_&)' previously defined here | `sources/toolchain-logs/opendds/map-key-char.log` |
+| `map-key-char-unannotated` | write | refused | 10 | genC.cpp:2982:18: error: redefinition of 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c50::Sample::_tao_map_CORBA_Char_CORBA_Octet_&)' | `sources/toolchain-logs/opendds/map-key-char-unannotated.log` |
+| `map-key-string` | write | refused | 10 | the fill: error: invalid types 'zd_c10::Sample::_tao_map_CORBA_Long_sequence_ {aka int}[int]' for array subscript | `sources/toolchain-logs/opendds/map-key-string.log` |
+| `map-key-string-unannotated` | write | refused | 10 | genC.cpp:97:18: error: redefinition of 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c2::Sample::_tao_map_CORBA_STRING_CORBA_Long_&)' | `sources/toolchain-logs/opendds/map-key-string-unannotated.log` |
+| `map-key-wstring` | write | refused | 10 | genTypeSupportImpl.cpp:3396:51: error: no match for 'operator[]' (operand types are 'zd_c5::Sample::_tao_map_CORBA_WSTRING_CORBA_Long_' {aka 'std::map<TAO::String_Manager_T<wchar_t>, int>'} and 'OpenD | `sources/toolchain-logs/opendds/map-key-wstring.log` |
+| `map-nested` | write | refused | 10 | the fill: error: invalid types 'zd_c6::Sample::_tao_map_CORBA_Long_map_ {aka int}[int]' for array subscript | `sources/toolchain-logs/opendds/map-nested.log` |
+| `map-nested-unannotated` | write | refused | 10 | the fill: error: invalid types 'zd_c7::Sample::_tao_map_CORBA_Long_map_ {aka int}[int]' for array subscript | `sources/toolchain-logs/opendds/map-nested-unannotated.log` |
+| `map-value-sequence` | write | refused | 10 | the fill: error: invalid types 'zd_c9::Sample::_tao_map_CORBA_Long_sequence_ {aka int}[int]' for array subscript | `sources/toolchain-logs/opendds/map-value-sequence.log` |
+| `map-value-sequence-unannotated` | write | refused | 10 | the fill: error: invalid types 'zd_c10::Sample::_tao_map_CORBA_Long_sequence_ {aka int}[int]' for array subscript | `sources/toolchain-logs/opendds/map-value-sequence-unannotated.log` |
+| `map-value-string` | write | refused | 10 | genC.cpp: In function 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c11::Sample&)': | `sources/toolchain-logs/opendds/map-value-string.log` |
+| `map-value-string-unannotated` | write | refused | 10 | genC.cpp:660:18: error: redefinition of 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c12::Sample::_tao_map_CORBA_Long_CORBA_STRING_&)' | `sources/toolchain-logs/opendds/map-value-string-unannotated.log` |
+| `optional-nested-struct` | write | refused | 10 | genTypeSupportImpl.cpp:21342:51: error: no match for call to '(const zd_c23::m::Inner) ()' | `sources/toolchain-logs/opendds/optional-nested-struct.log` |
+| `primitive-char-above-latin1` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.too_wide: expected a character below U+0100, found U+0161 | `sources/toolchain-logs/opendds/primitive-char-above-latin1.log` |
+| `primitive-longdouble` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.fits_a_double: a long double, whose C++ mapping is x87 extended and not §9.3.1.3's binary128 | `sources/toolchain-logs/opendds/primitive-longdouble.log` |
+| `primitive-longdouble-unannotated` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.fits_a_double: a long double, whose C++ mapping is x87 extended and not §9.3.1.3's binary128 | `sources/toolchain-logs/opendds/primitive-longdouble-unannotated.log` |
+| `primitive-wchar-above-bmp` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.too_wide: expected a character in the Basic Multilingual Plane, found U+1F600 | `sources/toolchain-logs/opendds/primitive-wchar-above-bmp.log` |
+| `recursive-array` | write | refused | 10 | Error - tao_idl: illegal recursive use of type: - ::zd_c7::m::Node | `sources/toolchain-logs/opendds/recursive-array.log` |
+| `recursive-mutual-optional` | write | refused | 10 | Error - tao_idl: illegal use of incomplete type, - ::zd_c8::m::B | `sources/toolchain-logs/opendds/recursive-mutual-optional.log` |
+| `recursive-optional` | write | refused | 10 | Error - tao_idl: illegal recursive use of type: - ::zd_c8::m::Node | `sources/toolchain-logs/opendds/recursive-optional.log` |
+| `recursive-optional-external` | write | refused | 10 | Error - tao_idl: illegal recursive use of type: - ::zd_c8::m::Node | `sources/toolchain-logs/opendds/recursive-optional-external.log` |
+| `recursive-typedef-sequence` | write | refused | 10 | Error - tao_idl: illegal use of incomplete type, - ::zd_c10::m::Node | `sources/toolchain-logs/opendds/recursive-typedef-sequence.log` |
+| `resolve-anonymous-nested-sequence` | write | refused | 10 | genTypeSupportImpl.cpp:8894:20: error: no matching function for call to 'serialized_size(const OpenDDS::DCPS::Encoding&, size_t&, const TAO::unbounded_value_sequence<zd_c10::m::S::_tao_seq_CORBA_Long_ | `sources/toolchain-logs/opendds/resolve-anonymous-nested-sequence.log` |
 | `resolve-module-named-as-type` | write | refused | 10 | Error - tao_idl: illegal redefinition "common" and "common" | `sources/toolchain-logs/opendds/resolve-module-named-as-type.log` |
 | `sequence-bitmask` | write | refused | 10 | Error - tao_idl: Illegal component in scoped name | `sources/toolchain-logs/opendds/sequence-bitmask.log` |
 | `sequence-bitmask-unannotated` | write | refused | 10 | Error - tao_idl: Illegal component in scoped name | `sources/toolchain-logs/opendds/sequence-bitmask-unannotated.log` |
 | `sequence-bitset` | write | refused | 10 | Error - tao_idl: Illegal syntax following module '{' opener | `sources/toolchain-logs/opendds/sequence-bitset.log` |
 | `sequence-bitset-unannotated` | write | refused | 10 | Error - tao_idl: Illegal syntax following module '{' opener | `sources/toolchain-logs/opendds/sequence-bitset-unannotated.log` |
-| `sequence-double-and-longdouble` | write | refused | 10 | wireprobe-fill: zd_c23::Sample.wide[0]: a long double, whose C++ mapping is x87 extended and not §9.3.1.3's binary128 | `sources/toolchain-logs/opendds/sequence-double-and-longdouble.log` |
-| `sequence-double-and-longdouble-unannotated` | write | refused | 10 | wireprobe-fill: zd_c24::Sample.wide[0]: a long double, whose C++ mapping is x87 extended and not §9.3.1.3's binary128 | `sources/toolchain-logs/opendds/sequence-double-and-longdouble-unannotated.log` |
+| `sequence-double-and-longdouble` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.wide[0]: a long double, whose C++ mapping is x87 extended and not §9.3.1.3's binary128 | `sources/toolchain-logs/opendds/sequence-double-and-longdouble.log` |
+| `sequence-double-and-longdouble-unannotated` | write | refused | 10 | wireprobe-fill: zd_c1::Sample.wide[0]: a long double, whose C++ mapping is x87 extended and not §9.3.1.3's binary128 | `sources/toolchain-logs/opendds/sequence-double-and-longdouble-unannotated.log` |
 | `sequence-fixed` | write | refused | 10 | genC.h:481:21: error: invalid use of incomplete type 'struct zd_c9::Sample' | `sources/toolchain-logs/opendds/sequence-fixed.log` |
 | `sequence-fixed-unannotated` | write | refused | 10 | genC.h:530:22: error: invalid use of incomplete type 'struct zd_c10::Sample' | `sources/toolchain-logs/opendds/sequence-fixed-unannotated.log` |
-| `sequence-map` | write | refused | 10 | wireprobe-fill: zd_c30::Sample.entries[0]: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/sequence-map.log` |
-| `sequence-map-unannotated` | write | refused | 10 | wireprobe-fill: zd_c31::Sample.entries[0]: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/sequence-map-unannotated.log` |
-| `sequence-nested` | write | refused | 10 | genTypeSupportImpl.cpp:24296:20: error: no matching function for call to 'serialized_size(const OpenDDS::DCPS::Encoding&, size_t&, const TAO::unbounded_value_sequence<zd_c26::Sample::_tao_seq_CORBA_Lo | `sources/toolchain-logs/opendds/sequence-nested.log` |
-| `sequence-nested-struct` | write | refused | 10 | genTypeSupportImpl.cpp:25791:20: error: no matching function for call to 'serialized_size(const OpenDDS::DCPS::Encoding&, size_t&, const TAO::unbounded_value_sequence<zd_c27::Sample::_tao_seq_zd_c27_C | `sources/toolchain-logs/opendds/sequence-nested-struct.log` |
-| `sequence-nested-struct-unannotated` | write | refused | 10 | genTypeSupportImpl.cpp:27286:20: error: no matching function for call to 'serialized_size(const OpenDDS::DCPS::Encoding&, size_t&, const TAO::unbounded_value_sequence<zd_c28::Sample::_tao_seq_zd_c28_C | `sources/toolchain-logs/opendds/sequence-nested-struct-unannotated.log` |
-| `sequence-nested-unannotated` | write | refused | 10 | genTypeSupportImpl.cpp:28218:20: error: no matching function for call to 'serialized_size(const OpenDDS::DCPS::Encoding&, size_t&, const TAO::unbounded_value_sequence<zd_c29::Sample::_tao_seq_CORBA_Lo | `sources/toolchain-logs/opendds/sequence-nested-unannotated.log` |
+| `sequence-map` | write | refused | 10 | the fill: error: 'class zd_c23::Sample::_tao_seq_map_' has no member named 'length' | `sources/toolchain-logs/opendds/sequence-map.log` |
+| `sequence-map-unannotated` | write | refused | 10 | the fill: error: 'class zd_c24::Sample::_tao_seq_map_' has no member named 'length' | `sources/toolchain-logs/opendds/sequence-map-unannotated.log` |
+| `sequence-nested` | write | refused | 10 | genTypeSupportImpl.cpp:24101:20: error: no matching function for call to 'serialized_size(const OpenDDS::DCPS::Encoding&, size_t&, const TAO::unbounded_value_sequence<zd_c25::Sample::_tao_seq_CORBA_Lo | `sources/toolchain-logs/opendds/sequence-nested.log` |
+| `sequence-nested-struct` | write | refused | 10 | genTypeSupportImpl.cpp:25596:20: error: no matching function for call to 'serialized_size(const OpenDDS::DCPS::Encoding&, size_t&, const TAO::unbounded_value_sequence<zd_c26::Sample::_tao_seq_zd_c26_C | `sources/toolchain-logs/opendds/sequence-nested-struct.log` |
+| `sequence-nested-struct-unannotated` | write | refused | 10 | genTypeSupportImpl.cpp:27091:20: error: no matching function for call to 'serialized_size(const OpenDDS::DCPS::Encoding&, size_t&, const TAO::unbounded_value_sequence<zd_c27::Sample::_tao_seq_zd_c27_C | `sources/toolchain-logs/opendds/sequence-nested-struct-unannotated.log` |
+| `sequence-nested-unannotated` | write | refused | 10 | genTypeSupportImpl.cpp:28023:20: error: no matching function for call to 'serialized_size(const OpenDDS::DCPS::Encoding&, size_t&, const TAO::unbounded_value_sequence<zd_c28::Sample::_tao_seq_CORBA_Lo | `sources/toolchain-logs/opendds/sequence-nested-unannotated.log` |
 | `struct-inheritance-appendable` | write | refused | 10 | Error - tao_idl: Missing '{' or illegal syntax following struct identifier | `sources/toolchain-logs/opendds/struct-inheritance-appendable.log` |
 | `struct-inheritance-final` | write | refused | 10 | Error - tao_idl: Missing '{' or illegal syntax following struct identifier | `sources/toolchain-logs/opendds/struct-inheritance-final.log` |
 | `struct-inheritance-final-unannotated` | write | refused | 10 | Error - tao_idl: Missing '{' or illegal syntax following struct identifier | `sources/toolchain-logs/opendds/struct-inheritance-final-unannotated.log` |
 | `struct-inheritance-mutable` | write | refused | 10 | Error - tao_idl: Missing '{' or illegal syntax following struct identifier | `sources/toolchain-logs/opendds/struct-inheritance-mutable.log` |
-| `typedef-of-map` | write | refused | 10 | wireprobe-fill: zd_c45::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/typedef-of-map.log` |
-| `typedef-of-map-unannotated` | write | refused | 10 | wireprobe-fill: zd_c46::Sample.entries: a map, which no CORBA IDL front end on the test host parses | `sources/toolchain-logs/opendds/typedef-of-map-unannotated.log` |
+| `typedef-of-map` | write | refused | 10 | genTypeSupportImpl.cpp:45746:51: error: no match for 'operator[]' (operand types are 'zd_c45::Lookup' {aka 'std::map<TAO::String_Manager_T<char>, int>'} and 'OpenDDS::DCPS::String' {aka 'std::__cxx11: | `sources/toolchain-logs/opendds/typedef-of-map.log` |
+| `typedef-of-map-unannotated` | write | refused | 10 | genC.cpp:3803:18: error: redefinition of 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c46::Table&)' | `sources/toolchain-logs/opendds/typedef-of-map-unannotated.log` |
 | `union-discriminator-longlong` | write | refused | 10 | Error - opendds_idl: Illegal conversion to long | `sources/toolchain-logs/opendds/union-discriminator-longlong.log` |
 | `union-discriminator-longlong-unannotated` | write | refused | 10 | Error - opendds_idl: Illegal conversion to long | `sources/toolchain-logs/opendds/union-discriminator-longlong-unannotated.log` |
 | `union-discriminator-octet` | write | refused | 10 | Error - tao_idl: union with illegal discriminator type, | `sources/toolchain-logs/opendds/union-discriminator-octet.log` |
@@ -562,10 +478,10 @@ One row per (case, direction, verdict, reason) with the number of slots it cover
 
 | direction | verdict | slots | why, for every one of them |
 |---|---|---:|---|
-| read | version-alias | 584 | plain-cdr1 |
-| read | version-alias | 1168 | plain-cdr2 |
-| write | version-alias | 584 | plain-cdr1 |
-| write | version-alias | 1168 | plain-cdr2 |
+| read | version-alias | 618 | plain-cdr1 |
+| read | version-alias | 1236 | plain-cdr2 |
+| write | version-alias | 618 | plain-cdr1 |
+| write | version-alias | 1236 | plain-cdr2 |
 
 ## `hdds` — 421 case(s) answered without bytes
 

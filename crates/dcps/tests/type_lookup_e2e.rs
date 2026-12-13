@@ -163,13 +163,7 @@ fn get_types_reply(
     config: RuntimeConfig,
     request_encoding: zerodds_types::type_lookup::TypeLookupEncoding,
 ) -> (Vec<u8>, zerodds_types::EquivalenceHash) {
-    use zerodds_rtps::datagram::encode_data_datagram;
-    use zerodds_rtps::header::RtpsHeader;
-    use zerodds_rtps::submessages::DataSubmessage;
-    use zerodds_rtps::wire_types::{EntityId, ProtocolVersion, SequenceNumber, VendorId};
-    use zerodds_types::type_lookup::{
-        GetTypesRequest, RequestHeader, TypeLookupCall, TypeLookupRequest, service_instance_name,
-    };
+    use zerodds_types::type_lookup::service_instance_name;
 
     let config = RuntimeConfig {
         spdp_period: Duration::from_secs(60),
@@ -185,9 +179,45 @@ fn get_types_reply(
     let hash = server_rt
         .register_type_object(obj)
         .expect("server registers type");
+    let payload = ask_for_types(
+        &server_rt,
+        request_encoding,
+        service_instance_name(&server_rt.guid_prefix.0),
+        vec![TypeIdentifier::EquivalenceHashMinimal(hash)],
+        1,
+        Duration::from_secs(3),
+    );
+    server_rt.shutdown();
+    let mut payload = payload.expect("actual TypeLookup reply");
+    // XTypes 1.3 §7.6.3.1.2: the options count the padding to four.
+    assert_eq!(payload.len() % 4, 0, "the sample ends four-aligned");
+    let padding = usize::from(payload[3] & 0x03);
+    payload.truncate(payload.len() - padding);
+    (payload, hash)
+}
+
+/// Sends `server_rt` a `getTypes` request for `type_ids` whose RequestHeader
+/// carries `instance_name`, written in `request_encoding`, from a plain UDP
+/// socket under the GUID prefix `[42; 12]` as the DATA of sequence number
+/// `sn`; the serialized payload of the TypeLookup reply, or `None` if no
+/// reply came within `wait`.
+fn ask_for_types(
+    server_rt: &DcpsRuntime,
+    request_encoding: zerodds_types::type_lookup::TypeLookupEncoding,
+    instance_name: String,
+    type_ids: Vec<TypeIdentifier>,
+    sn: u32,
+    wait: Duration,
+) -> Option<Vec<u8>> {
+    use zerodds_rtps::datagram::encode_data_datagram;
+    use zerodds_rtps::header::RtpsHeader;
+    use zerodds_rtps::submessages::DataSubmessage;
+    use zerodds_rtps::wire_types::{EntityId, ProtocolVersion, SequenceNumber, VendorId};
+    use zerodds_types::type_lookup::{
+        GetTypesRequest, RequestHeader, TypeLookupCall, TypeLookupRequest,
+    };
 
     // Construct a valid GetTypesRequest payload directly.
-    let type_ids = vec![TypeIdentifier::EquivalenceHashMinimal(hash)];
     let request_guid = zerodds_rtps::wire_types::Guid::new(
         zerodds_rtps::wire_types::GuidPrefix::from_bytes([42; 12]),
         EntityId::TL_SVC_REQ_WRITER,
@@ -197,7 +227,7 @@ fn get_types_reply(
         header: RequestHeader {
             writer_guid: request_guid,
             sequence_number: 42,
-            instance_name: service_instance_name(&server_rt.guid_prefix.0),
+            instance_name,
         },
         data: TypeLookupCall::GetTypes(GetTypesRequest { type_ids }),
     };
@@ -214,7 +244,7 @@ fn get_types_reply(
         extra_flags: 0,
         reader_id: EntityId::TL_SVC_REQ_READER,
         writer_id: EntityId::TL_SVC_REQ_WRITER,
-        writer_sn: SequenceNumber::from_high_low(0, 1),
+        writer_sn: SequenceNumber::from_high_low(0, sn),
         inline_qos: None,
         // A whole sample: §8.3.7.2.5 Tab. 8.43 `D=1, K=0`.
         data_flag: true,
@@ -229,32 +259,86 @@ fn get_types_reply(
     let local = server_rt.user_locator();
     let port = local.port;
     let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("peer socket");
-    socket
-        .set_read_timeout(Some(Duration::from_secs(3)))
-        .expect("timeout");
+    socket.set_read_timeout(Some(wait)).expect("timeout");
     socket
         .send_to(&datagram, (std::net::Ipv4Addr::LOCALHOST, port as u16))
         .expect("send");
+    let deadline = std::time::Instant::now() + wait;
     let mut buffer = [0u8; 65536];
-    let (len, _) = socket
-        .recv_from(&mut buffer)
-        .expect("actual TypeLookup reply");
-    let parsed = zerodds_rtps::datagram::decode_datagram(&buffer[..len]).expect("reply datagram");
-    let data = parsed
-        .submessages
-        .iter()
-        .find_map(|frame| match &frame.submessage {
-            zerodds_rtps::datagram::ParsedSubmessage::Data(data) => Some(data),
-            _ => None,
-        })
-        .expect("reply DATA");
-    let mut payload = data.serialized_payload.to_vec();
+    // Only a DATA of the TypeLookup reply writer is the reply; anything
+    // else the runtime sends this socket is skipped until `wait` is over.
+    while std::time::Instant::now() < deadline {
+        let Ok((len, _)) = socket.recv_from(&mut buffer) else {
+            return None;
+        };
+        let Ok(parsed) = zerodds_rtps::datagram::decode_datagram(&buffer[..len]) else {
+            continue;
+        };
+        let reply = parsed
+            .submessages
+            .iter()
+            .find_map(|frame| match &frame.submessage {
+                zerodds_rtps::datagram::ParsedSubmessage::Data(data)
+                    if data.writer_id == EntityId::TL_SVC_REPLY_WRITER =>
+                {
+                    Some(data.serialized_payload.to_vec())
+                }
+                _ => None,
+            });
+        if reply.is_some() {
+            return reply;
+        }
+    }
+    None
+}
+
+/// XTypes 1.3 §7.6.3.3.4 (OMG issue DDSXTY14-53): a request whose
+/// `instanceName` names the null GUID names no participant. A service that
+/// knows a type it asks for answers it; one that knows none of them stays
+/// silent, so that every participant a request reaches does not answer it
+/// with an empty reply.
+#[test]
+fn xtypes_7_6_3_3_4_a_request_naming_the_null_guid_is_answered_only_for_a_known_type() {
+    use zerodds_types::type_lookup::TypeLookupEncoding;
+    let null = String::from("dds.builtin.TOS.00000000000000000000000000000000");
+    let server_rt = DcpsRuntime::start(
+        common::unique_domain(),
+        zerodds_rtps::wire_types::GuidPrefix::from_bytes([5; 12]),
+        RuntimeConfig {
+            spdp_period: Duration::from_secs(60),
+            ..RuntimeConfig::default()
+        },
+    )
+    .expect("runtime start");
+    let hash = server_rt
+        .register_type_object(TypeObject::Minimal(sample_type()))
+        .expect("server registers type");
+    let unknown =
+        TypeIdentifier::EquivalenceHashMinimal(zerodds_types::EquivalenceHash([0xAA; 14]));
+
+    let silent = ask_for_types(
+        &server_rt,
+        TypeLookupEncoding::Xcdr2,
+        null.clone(),
+        vec![unknown.clone()],
+        1,
+        Duration::from_millis(1500),
+    );
+    let answered = ask_for_types(
+        &server_rt,
+        TypeLookupEncoding::Xcdr2,
+        null,
+        vec![unknown, TypeIdentifier::EquivalenceHashMinimal(hash)],
+        2,
+        Duration::from_secs(3),
+    );
     server_rt.shutdown();
-    // XTypes 1.3 §7.6.3.1.2: the options count the padding to four.
-    assert_eq!(payload.len() % 4, 0, "the sample ends four-aligned");
+    assert!(silent.is_none(), "no type it asks for is known: no reply");
+    let mut payload = answered.expect("a type it asks for is known: a reply");
     let padding = usize::from(payload[3] & 0x03);
     payload.truncate(payload.len() - padding);
-    (payload, hash)
+    let mut reader = zerodds_types::framing::xcdr2_reader(&payload[4..]);
+    check_get_types_reply(&mut reader, hash);
 }
 
 /// The reply [`get_types_reply`] gets: the request's RPC identity, and the

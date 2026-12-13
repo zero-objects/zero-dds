@@ -28,7 +28,7 @@
 //!   suite exists to find. Anything left over is an error.
 
 use crate::canonical;
-use crate::encode::{ProbeError, sequence_element_carries_length};
+use crate::encode::{ProbeError, sequence_element_carries_length, wire_role};
 use crate::sink::{Aggregate, Sink};
 use crate::source::Source;
 use crate::value::{Emit, MapLengthPolicy, ProbeRequest};
@@ -279,28 +279,30 @@ where
 ///
 /// The low two bits of the options are the count of padding octets the
 /// writer appended (XTypes 1.3 §7.6.3.1.2), and it appends them to bring
-/// the payload to a multiple of four; a payload whose length is not one
-/// has none, whatever the options say. OpenDDS 3.34 writes a count of two
-/// on a 70-octet payload that ends right after its last data octet: cutting
-/// two octets off it cut two octets of the sample, and every such sample
-/// failed to decode. Cyclone DDS, Fast DDS and RTI Connext pad what they
-/// count, and there the count is honoured.
+/// the payload to a multiple of four. The count is honoured only where the
+/// octets behind the four-octet header are a multiple of four; a payload of
+/// any other length carries no padding, whatever the options say, and the
+/// answer is 0: the writer announced padding it did not write. OpenDDS up
+/// to 3.34 sets the count in `set_encapsulation_options` without appending
+/// the octets: a 70-octet payload with a count of two ends right after its
+/// last data octet, and a `@final struct { octet x; }` arrives as
+/// `00 07 00 03 AB`. Cutting the count off cut octets of the sample, and
+/// the five-octet form was refused outright. OpenDDS master (#5306) and
+/// Fast CDR take the padding off only where the length behind the header
+/// is a multiple of four. Cyclone DDS, Fast DDS and RTI Connext pad what
+/// they count, and there the count is honoured.
 ///
-/// A count larger than the body after the header is no padding a writer
-/// can have added: it is answered as is, and every caller checks that the
-/// body holds it and refuses the stream when it does not (XTypes 1.3
-/// §7.6.3.1.2: the count "shall be interpreted by the receiver to
-/// determine where the serialized data exactly ended"). Reading such a
-/// stream as if the count were 0 accepted a malformed payload in silence.
+/// On a payload that is a multiple of four, a count larger than the body
+/// after the header (only possible with no body at all) is no padding a
+/// writer can have added: it is answered as is, and every caller checks
+/// that the body holds it and refuses the stream when it does not
+/// (XTypes 1.3 §7.6.3.1.2: the count "shall be interpreted by the receiver
+/// to determine where the serialized data exactly ended").
 #[must_use]
 pub fn padding_present(payload_len: usize, options_low: u8) -> usize {
     let declared = usize::from(options_low & 0x3);
-    let body = payload_len.saturating_sub(4);
-    if declared == 0 {
-        0
-    } else if declared > body {
-        declared
-    } else if !payload_len.is_multiple_of(4) {
+    // `payload_len - 4` is a multiple of four exactly when `payload_len` is.
+    if declared == 0 || !payload_len.is_multiple_of(4) {
         0
     } else {
         declared
@@ -2268,8 +2270,12 @@ fn read_mmember<V: Source + Sink>(
     path: &str,
 ) -> Result<V, ProbeError> {
     match header {
-        MemberHeader::PidCdr1 { .. } => {
-            let parameter = wire(r.read_pid(), path)?;
+        // In the plan's role: a union member Cyclone DDS 11.1.0 closed
+        // as an `@optional` member's declares its value's own length,
+        // and the reader checks the length against the role
+        // (`MutableUnionFraming::member_role`).
+        MemberHeader::PidCdr1 { role, .. } => {
+            let parameter = wire(r.read_pid_as(wire_role(role)), path)?;
             if parameter.end || (id_check.is_exact() && parameter.pid != member_id) {
                 return Err(ProbeError::Mismatch {
                     path: path.to_string(),
@@ -2719,8 +2725,8 @@ fn union_member_frame(
         // none. The header is consumed either way, because a reader that
         // could put one back would need a mark this crate does not
         // have — and the two outcomes each use what was read.
-        MemberHeader::PidCdr1 { .. } => {
-            let parameter = wire(r.read_pid(), path)?;
+        MemberHeader::PidCdr1 { role, .. } => {
+            let parameter = wire(r.read_pid_as(wire_role(role)), path)?;
             if parameter.end {
                 return Ok(UnionMember::AbsentAtSentinel);
             }
@@ -3696,8 +3702,11 @@ mod padding_tests {
 
     /// XTypes 1.3 §7.6.3.1.2: the count is honoured where the octets make
     /// the payload a multiple of four, and ignored where they cannot be
-    /// there — OpenDDS 3.34's 70-octet payload counting two. A count the
-    /// body cannot hold comes back whole, for the caller to refuse.
+    /// there — OpenDDS 3.34's 70-octet payload counting two, and the
+    /// five-octet `00 07 00 03 AB` of OpenDDS up to 3.34, whose count
+    /// exceeds the one-octet body. On a payload that is a multiple of four,
+    /// a count the body cannot hold comes back whole, for the caller to
+    /// refuse.
     #[test]
     fn padding_is_counted_only_where_it_can_be_present() {
         assert_eq!(padding_present(8, 0x02), 2);
@@ -3706,6 +3715,10 @@ mod padding_tests {
         assert_eq!(padding_present(9, 0x03), 0);
         assert_eq!(padding_present(8, 0x00), 0);
         assert_eq!(padding_present(4, 0x01), 1);
-        assert_eq!(padding_present(5, 0x03), 3);
+        assert_eq!(padding_present(4, 0x03), 3);
+        assert_eq!(padding_present(5, 0x03), 0);
+        assert_eq!(padding_present(5, 0x01), 0);
+        assert_eq!(padding_present(6, 0x03), 0);
+        assert_eq!(padding_present(7, 0x03), 0);
     }
 }

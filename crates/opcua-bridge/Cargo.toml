@@ -120,11 +120,13 @@ signal-hook = { workspace = true, optional = true }
 # server/peer RSA keys the config points at. `zerodds-opcua-uacp/crypto`
 # already carries `rsa`; named again here because this crate parses the
 # PEM files itself (see `security.rs`), not just passes bytes through.
-rsa = { version = "0.9", default-features = false, features = ["std", "pem"], optional = true }
+# rsa 0.10: PEM and PKCS #8 decoding are behind `encoding` (0.9's `pem`).
+rsa = { version = "0.10", default-features = false, features = ["std", "encoding"], optional = true }
 pem = { version = "3", optional = true }
-# A real OS CSPRNG for the secured-handshake path — the same crate/version
+# A real OS CSPRNG for the secured-handshake path (`rand::rngs::SysRng`, the
+# rand_core 0.10 RNG that rsa 0.10 takes) — the same crate/version
 # `crates/opcua-server`'s own crypto e2e test uses for the same reason.
-rand = { version = "0.8", default-features = false, features = ["std", "std_rng", "getrandom"], optional = true }
+rand = { version = "0.10", default-features = false, features = ["std", "sys_rng"], optional = true }
 # The public key of a push target's certificate (Part 14 §8.6, the SKS's
 # SecureChannel to the target).
 x509-cert = { version = "0.2", default-features = false, features = ["std"], optional = true }

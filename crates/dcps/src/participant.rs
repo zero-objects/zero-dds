@@ -1125,6 +1125,25 @@ impl DomainParticipant {
         self.inner.runtime.as_ref()
     }
 
+    /// The form the `TypeObject`s of a topic type take on this participant
+    /// when the type forms them as the program runs (`derive(DdsType)`,
+    /// the built-in types; `DdsType::type_identifier_in`): its runtime's
+    /// `RuntimeConfig::type_object_form`, which `wire.codec_dialect` and
+    /// the `xtypes.*` form settings decide, under `cyclone` the form of
+    /// Cyclone DDS's `idlc`. The specification's form for a participant
+    /// without a runtime.
+    ///
+    /// A topic takes its type's identity in this form when it is created;
+    /// generated code keeps the form of its generation.
+    #[must_use]
+    pub fn type_object_form(&self) -> zerodds_types::from_ast::TypeObjectForm {
+        #[cfg(feature = "std")]
+        if let Some(rt) = self.inner.runtime.as_ref() {
+            return rt.config.type_object_form();
+        }
+        zerodds_types::from_ast::TypeObjectForm::default()
+    }
+
     /// Domain id.
     #[must_use]
     pub fn domain_id(&self) -> DomainId {
@@ -1251,8 +1270,13 @@ impl DomainParticipant {
     /// Whether the minimal `TypeObject`s this participant announces and
     /// serves keep every type flag of a structure or union (`IS_NESTED`,
     /// `IS_AUTOID_HASH`), as RTI Connext 7.7.0, CoreDX 6.15.3, Cyclone DDS
-    /// 11.0.1 and HDDS 1.4.8 write them. `false` (default) applies Annex
-    /// B's `TypeFlagMinimalMask`. Call before registering the topic's
+    /// 11.0.1 and HDDS 1.4.8 write them. `false` applies Annex B's
+    /// `TypeFlagMinimalMask`. The participant starts with the setting
+    /// `xtypes.minimal_type_flags` (environment `ZERODDS_MINIMAL_TYPE_FLAGS`,
+    /// `masked` or `kept`), which `wire.codec_dialect: cyclone` and
+    /// `cyclone-11.0` set to `kept` when it is not given
+    /// (`RuntimeConfig::minimal_type_flags_kept`); this call changes it for
+    /// this participant afterwards. Call before registering the topic's
     /// `TypeObject`.
     ///
     /// # Errors
@@ -1452,11 +1476,15 @@ impl DomainParticipant {
         name: &str,
         qos: impl Into<QosArg<TopicQos>>,
     ) -> Result<Topic<T>> {
+        // The type's identity in this participant's form: a type that forms
+        // its TypeObjects as the program runs (derive(DdsType)) announces
+        // them as `wire.codec_dialect` and the `xtypes.*` settings say.
+        let form = self.type_object_form();
         self.create_topic_with_support(
             name,
             qos.into().resolve(|| self.get_default_topic_qos()),
-            crate::topic::TopicTypeMetadata::of::<T>(),
-            Arc::new(crate::topic::StaticTopicCodec::of::<T>()),
+            crate::topic::TopicTypeMetadata::of_in::<T>(form),
+            Arc::new(crate::topic::StaticTopicCodec::of_in::<T>(form)),
         )
     }
 
@@ -1576,13 +1604,14 @@ impl DomainParticipant {
         if type_name.is_empty() {
             return Err(DdsError::BadParameter { what: "type name" });
         }
-        let mut metadata = crate::topic::TopicTypeMetadata::of::<T>();
+        let form = self.type_object_form();
+        let mut metadata = crate::topic::TopicTypeMetadata::of_in::<T>(form);
         metadata.type_name = alloc::borrow::Cow::Owned(type_name.into());
         self.create_topic_with_support(
             name,
             qos.into().resolve(|| self.get_default_topic_qos()),
             metadata,
-            Arc::new(crate::topic::StaticTopicCodec::named_of::<T>()),
+            Arc::new(crate::topic::StaticTopicCodec::named_of_in::<T>(form)),
         )
     }
 
@@ -2608,14 +2637,15 @@ impl DomainParticipant {
         expression_parameters: alloc::vec::Vec<String>,
     ) -> Result<crate::topic::MultiTopic<T>> {
         let support = self.multitopic_result_support::<T>(type_name)?;
+        let form = self.type_object_form();
         self.build_multitopic::<T>(
             name,
             type_name,
             subscription_expression,
             expression_parameters,
             support,
-            crate::topic::TopicTypeMetadata::of::<T>(),
-            Arc::new(crate::topic::StaticTopicCodec::of::<T>()),
+            crate::topic::TopicTypeMetadata::of_in::<T>(form),
+            Arc::new(crate::topic::StaticTopicCodec::of_in::<T>(form)),
         )
     }
 
@@ -4777,6 +4807,7 @@ mod tests {
                 time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
                 latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
                 destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+                history: zerodds_qos::HistoryQosPolicy::default(),
                 presentation: zerodds_qos::PresentationQosPolicy::default(),
                 partition: alloc::vec::Vec::new(),
                 user_data: alloc::vec::Vec::new(),
@@ -4870,6 +4901,7 @@ mod tests {
                     deadline: zerodds_qos::DeadlineQosPolicy::default(),
                     latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
                     destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+                    history: zerodds_qos::HistoryQosPolicy::default(),
                     lifespan: zerodds_qos::LifespanQosPolicy::default(),
                     presentation: zerodds_qos::PresentationQosPolicy::default(),
                     partition: alloc::vec::Vec::new(),
@@ -5177,6 +5209,7 @@ mod tests {
                 deadline: zerodds_qos::DeadlineQosPolicy::default(),
                 latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
                 destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+                history: zerodds_qos::HistoryQosPolicy::default(),
                 lifespan: zerodds_qos::LifespanQosPolicy::default(),
                 presentation: zerodds_qos::PresentationQosPolicy::default(),
                 partition: alloc::vec::Vec::new(),
@@ -5219,6 +5252,7 @@ mod tests {
                 time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
                 latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
                 destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+                history: zerodds_qos::HistoryQosPolicy::default(),
                 presentation: zerodds_qos::PresentationQosPolicy::default(),
                 partition: alloc::vec::Vec::new(),
                 user_data: alloc::vec::Vec::new(),
@@ -5295,6 +5329,7 @@ mod tests {
                 deadline: zerodds_qos::DeadlineQosPolicy::default(),
                 latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
                 destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+                history: zerodds_qos::HistoryQosPolicy::default(),
                 lifespan: zerodds_qos::LifespanQosPolicy::default(),
                 presentation: zerodds_qos::PresentationQosPolicy::default(),
                 partition: alloc::vec::Vec::new(),

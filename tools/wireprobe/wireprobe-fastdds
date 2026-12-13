@@ -34,6 +34,8 @@ TEMPLATE="$TOOLS/fastdds-template.cpp"
 DECODE_TEMPLATE="$TOOLS/fastdds-decode-template.cpp"
 # shellcheck source=probe-cache.sh
 . "$TOOLS/probe-cache.sh"
+# The installation goes into every cache key (probe-cache.sh, projector #12671).
+PROBE_TOOLCHAIN="$(probe_toolchain_id "$FASTDDS" "$FASTDDSGEN" "$FASTDDS/lib/libfastdds.so" "$FASTDDS/lib/libfastcdr.so")"
 # shellcheck source=bounded.sh
 . "$TOOLS/bounded.sh"
 # shellcheck source=diagnostics.sh

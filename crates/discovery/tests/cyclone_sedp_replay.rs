@@ -78,6 +78,7 @@ fn cyclone_participant() -> DiscoveredParticipant {
     DiscoveredParticipant {
         sender_prefix: GuidPrefix::from_bytes(CYCLONE_PREFIX),
         sender_vendor: VendorId([0x01, 0x10]),
+        vendor_flags: Default::default(),
         data: ParticipantBuiltinTopicData {
             guid: Guid::new(
                 GuidPrefix::from_bytes(CYCLONE_PREFIX),

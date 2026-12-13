@@ -6,6 +6,7 @@
 //! expected and where. A reader that returned a zero for a truncated
 //! stream would hand the caller a value that was never sent.
 
+use crate::long_double::LongDoubleFormat;
 use crate::writer::{
     BYTE_ORDER_MARK, E_FLAG_MUST_UNDERSTAND, E_MEMBER_ID_MASK, FixedDigits, ParameterRole,
     PlCdr1Framing, PlCdr1Reading, SWAPPED_BYTE_ORDER_MARK, WcharFraming, WcharPosition, WcharWidth,
@@ -85,6 +86,13 @@ pub struct Reader<'a> {
     /// Whether a PL_CDR1 stream in another framing than `pl_cdr1` is
     /// read or reported. See [`PlCdr1Reading`].
     pl_cdr1_reading: PlCdr1Reading,
+    /// The form a FLOAT128 is read in; `None` takes the process's
+    /// ([`crate::long_double::long_double_format`]) at each read. The
+    /// writer's counterpart.
+    long_double: Option<LongDoubleFormat>,
+    /// Whether a FLOAT128 this reader read as binary128 looked like x87
+    /// extended. See [`Reader::long_double_x87_suspected`].
+    long_double_x87_suspected: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -102,6 +110,8 @@ impl<'a> Reader<'a> {
             wchar_framing: WcharFraming::Fixed,
             wstring_unit_order: WstringUnitOrder::Stream,
             pl_cdr1_reading: PlCdr1Reading::Strict,
+            long_double: None,
+            long_double_x87_suspected: false,
         }
     }
 
@@ -120,6 +130,8 @@ impl<'a> Reader<'a> {
             wchar_framing: WcharFraming::Fixed,
             wstring_unit_order: WstringUnitOrder::Stream,
             pl_cdr1_reading: PlCdr1Reading::Strict,
+            long_double: None,
+            long_double_x87_suspected: false,
         }
     }
 
@@ -203,6 +215,37 @@ impl<'a> Reader<'a> {
     #[must_use]
     pub const fn pl_cdr1_reading(&self) -> PlCdr1Reading {
         self.pl_cdr1_reading
+    }
+
+    /// The same reader taking every FLOAT128 in `format`, whatever the
+    /// process's setting ([`crate::long_double::set_long_double_format`])
+    /// is. The counterpart of
+    /// [`Writer::with_long_double_format`](crate::Writer::with_long_double_format).
+    #[must_use]
+    pub const fn with_long_double_format(mut self, format: LongDoubleFormat) -> Self {
+        self.long_double = Some(format);
+        self
+    }
+
+    /// The form [`Reader::read_f128`] reads in now: the reader's own, or
+    /// the process's.
+    #[must_use]
+    pub fn long_double_format(&self) -> LongDoubleFormat {
+        self.long_double
+            .unwrap_or_else(crate::long_double::long_double_format)
+    }
+
+    /// Whether a FLOAT128 this reader read as [`LongDoubleFormat::Binary128`]
+    /// had octets that look like x87 extended
+    /// ([`crate::long_double::binary128_looks_like_x87`]).
+    ///
+    /// A suggestion that the peer writes [`LongDoubleFormat::X87`], not a
+    /// proof: the octets are a binary128 value as well, a tiny subnormal.
+    /// [`crate::long_double::long_double_x87_suspected`] is the same answer
+    /// for every reader of the process.
+    #[must_use]
+    pub const fn long_double_x87_suspected(&self) -> bool {
+        self.long_double_x87_suspected
     }
 
     /// The alignment cap in force.
@@ -814,18 +857,35 @@ impl<'a> Reader<'a> {
     /// eight, capped to four under XCDR2 by
     /// [`Reader::align_to`]'s `MAXALIGN`.
     ///
+    /// The form is [`Reader::long_double_format`]. Read as binary128,
+    /// octets that look like x87 extended set
+    /// [`Reader::long_double_x87_suspected`] and the process's
+    /// [`crate::long_double::long_double_x87_suspected`]; the value is the
+    /// binary128 one all the same.
+    ///
     /// # Errors
     /// [`WireError::Truncated`].
     pub fn read_f128(&mut self) -> Result<Float128, WireError> {
+        let format = self.long_double_format();
+        self.read_f128_as(format)
+    }
+
+    /// `long double` in `format`, whatever the reader's form is.
+    ///
+    /// # Errors
+    /// [`WireError::Truncated`].
+    pub fn read_f128_as(&mut self, format: LongDoubleFormat) -> Result<Float128, WireError> {
         self.align_to(8)?;
         let bytes = self.take(16)?;
         let mut sixteen = [0u8; 16];
         sixteen.copy_from_slice(bytes);
-        Ok(if self.endianness.is_little() {
-            Float128::from_le_bytes(sixteen)
-        } else {
-            Float128::from_be_bytes(sixteen)
-        })
+        if format == LongDoubleFormat::Binary128
+            && crate::long_double::binary128_looks_like_x87(sixteen, self.endianness)
+        {
+            self.long_double_x87_suspected = true;
+            crate::long_double::note_x87_suspected();
+        }
+        Ok(format.decode(sixteen, self.endianness))
     }
 
     // -- strings ---------------------------------------------------------
@@ -2130,8 +2190,11 @@ impl<'a> Reader<'a> {
             wchar_framing: self.wchar_framing,
             wstring_unit_order: self.wstring_unit_order,
             pl_cdr1_reading: self.pl_cdr1_reading,
+            long_double: self.long_double,
+            long_double_x87_suspected: self.long_double_x87_suspected,
         };
         let value = read(&mut inner)?;
+        self.long_double_x87_suspected = inner.long_double_x87_suspected;
         if inner.at != end {
             return Err(WireError::OutOfRange {
                 at: inner.at,

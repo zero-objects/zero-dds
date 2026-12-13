@@ -1,0 +1,1 @@
+genTypeSupportImpl.h:4361:6: note: candidate: 'void OpenDDS::DCPS::serialized_size(const Encoding&, size_t&, const zd_c29::Triple_forany&)'

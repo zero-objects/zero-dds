@@ -5,6 +5,15 @@ SemVer.
 
 ## [Unreleased]
 
+### Fixed (GitHub #87)
+
+- The DataWriters and DataReaders of `zerodds_pub_create_datawriter*`,
+  `zerodds_sub_create_datareader*`, `zerodds_writer_create_qos*` and
+  `zerodds_reader_create_qos*` announce their HISTORY as `PID_HISTORY` in
+  SEDP when it is not KEEP_LAST 1. The DCPS entry points announce a KEEP_LAST
+  depth below 1 as 1, the depth they keep; Cyclone DDS refuses an
+  announcement whose KEEP_LAST depth is below 1.
+
 ### Added (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5; GitHub #75)
 
 - `DATAWRITER_QOS_DEFAULT`, `DATAWRITER_QOS_USE_TOPIC_QOS`,

@@ -1,0 +1,6 @@
+# What fastdds's front end said about identifier-target-keywords. Not why a slot carries no
+# bytes — that is STATUS beside this file — but what the front end printed
+# while it did take the case. tests/interop-results/WARNINGS.md says what
+# each of these means and which of them changes a verdict.
+# program	warning
+cc	genPubSubTypes.hpp: error: declaration of 'typedef int16_t class zd_c43::package::type::* zd_c43::package::detail::type_f::type' changes meaning of 'type' [-Wchanges-meaning]

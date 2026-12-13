@@ -78,6 +78,12 @@ pub struct Model {
     /// a peer can resolve the members this one names by identifier
     /// (XTypes 1.3 §7.3.4.6).
     pub dependencies: Vec<TypeObject>,
+    /// The strongly connected component the type is in, both forms, when
+    /// it is recursive (XTypes 1.3 §7.3.4.9.2): its identifier is then the
+    /// component's hash and its position, and the runtime registers and
+    /// serves the component whole (`DdsType::type_component`). `None` for
+    /// a type outside every component.
+    pub component: Option<zerodds_types::resolve::TypeComponent>,
     /// The file the type came from, for the run's own log line.
     pub source_path: PathBuf,
 }
@@ -301,6 +307,16 @@ pub fn load(
         }
     }
 
+    // The component, formed as the identifier above was: the hash it is
+    // named by is the component's (`--component-hash`).
+    let component =
+        zerodds_types::from_ast::type_component_in(&ast, type_, object_form).map_err(|e| {
+            ModelError::NoTypeObject {
+                name: type_name.to_owned(),
+                detail: format!("{e:?}"),
+            }
+        })?;
+
     let extensibility = ast.effective_extensibility(type_);
     // Both positions Table 21 gives `@key`: a `@key` member, and a union
     // discriminator. A union keyed by its discriminator owns no keyed
@@ -323,6 +339,7 @@ pub fn load(
         type_object,
         type_identifier,
         dependencies,
+        component,
         source_path: path,
     })
 }

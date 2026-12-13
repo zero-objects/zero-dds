@@ -612,12 +612,35 @@ Nur
 die Antworten eines Gegenübers auf jede Wire-Achse auf einmal nachbilden,
 bevor eine der Achsen-Optionen unten eine davon überschreibt. Ein unbekannter
 Name listet die gültigen. Einer von
-.IR specification " (der Standard), " cyclone ", " rti ", " fastdds ", "
-.IR opendds ", " opensplice ", " ros\-fastrtps ", " ros\-cyclone ", "
+.IR specification " (der Standard), " cyclone ", " cyclone\-11.0 ", " rti ", "
+.IR fastdds ", " opendds ", " opensplice ", " ros\-fastrtps ", " ros\-cyclone ", "
 .IR omniorb ", " tao ", "
 oder
 .IR jacorb .
 Der Präambel-Kommentar nennt den Dialekt und jede angegebene Achsen-Option.
+Der Dialekt nummeriert auch die Zweige einer Union ohne @id in den erzeugten
+TypeObjects:
+.I cyclone\-11.0
+(Cyclone DDS 11.0.x) und
+.I ros\-cyclone
+ab 0 für eine @final- oder @appendable-Union,
+.I opendds
+(OpenDDS 3.34.0) ab 0 für jede Union, die übrigen, darunter
+.I cyclone
+(Cyclone DDS 11.1.0), ab 1.
+Unter
+.I cyclone
+und
+.I cyclone\-11.0
+sind die erzeugten TypeObjects die, die der idlc von Cyclone DDS schreibt:
+die MINIMAL-Objekte behalten IS_NESTED und IS_AUTOID_HASH, ein @key-Member
+trägt IS_MUST_UNDERSTAND nur, wo er @must_understand ist, hash_id hält das
+Argument von @hashid wie geschrieben und "" ohne Argument, und der Hash einer
+stark zusammenhängenden Komponente wird ohne den DHEADER ihrer
+TypeObjectSeq gebildet. Die Laufzeit eines solchen Programms setzt
+.B wire.codec_dialect
+auf denselben Dialekt
+.RB ( zerodds.yaml (5)).
 Siehe
 .IR docs/wire\-axis\-flags.md
 für das, was jeder Dialekt auf jeder Achse antwortet, und

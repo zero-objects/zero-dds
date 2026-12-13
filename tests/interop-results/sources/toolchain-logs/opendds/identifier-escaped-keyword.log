@@ -1,1 +1,2 @@
 fill_20.inc:1:8: error: 'struct zd_c20::Sample' has no member named '_long'
+genTypeSupportImpl.cpp:28495:6: note: candidate: 'bool OpenDDS::DCPS::operator>>(Serializer&, zd_c31::Sample&)'

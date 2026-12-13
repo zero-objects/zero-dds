@@ -4,7 +4,80 @@ The format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), ver
 
 ## [Unreleased]
 
+### Fixed
+
+- A DataWriter and a DataReader announce their HISTORY in SEDP as
+  `PID_HISTORY` when it is not KEEP_LAST 1 (GitHub #87): a writer at
+  KEEP_ALL, also one created with `DATAWRITER_QOS_USE_TOPIC_QOS` from a
+  KEEP_ALL Topic, appeared in Cyclone DDS Insight as KEEP_LAST 1.
+  `UserWriterConfig::history` and `UserReaderConfig::history` (default
+  KEEP_LAST 1) hold what the runtime announces; `create_datawriter` and
+  `create_datareader` fill them from the endpoint's QoS. A struct literal of
+  either type that lists every field names `history`. Test:
+  `tests/sedp_history_announcement.rs`.
+
 ### Added
+
+- `DdsType::type_identifier_in`, `type_object_in`,
+  `type_object_dependencies_in`, `type_component_in` (provided; the defaults
+  forward to the methods without a form) and
+  `DomainParticipant::type_object_form`: `create_topic`,
+  `create_topic_with_type_name`, `create_multitopic` and the topic handles
+  take the type's identity in the participant's form
+  (`RuntimeConfig::type_object_form`), and the built-in types `DDS::String`,
+  `DDS::KeyedString`, `DDS::Bytes`, `DDS::KeyedBytes` form theirs in it
+  (GitHub #88; projector arc 32, #14182).
+- The settings of the TypeObject forms, each with an environment variable and
+  unset following `wire.codec_dialect` (`cyclone` and `cyclone-11.0`: Cyclone
+  DDS's `idlc`): `xtypes.minimal_type_flags` (`masked` | `kept`,
+  `ZERODDS_MINIMAL_TYPE_FLAGS`; `RuntimeConfig::minimal_type_flags_kept`, the
+  projection of the TypeLookup registry from the start of the runtime),
+  `xtypes.hash_id` (`name` | `argument` | `omitted`, `ZERODDS_HASH_ID`;
+  `RuntimeConfig::hash_id`), `xtypes.key_must_understand_written` (`always` |
+  `declared`, `ZERODDS_KEY_MUST_UNDERSTAND_WRITTEN`;
+  `RuntimeConfig::key_must_understand_declared`), `xtypes.component_hash`
+  (`dheader` | `no-dheader`, `ZERODDS_COMPONENT_HASH`;
+  `RuntimeConfig::component_hash_without_dheader`) and
+  `xtypes.component_dependents` (`component` | `members`,
+  `ZERODDS_COMPONENT_DEPENDENTS`; `RuntimeConfig::component_dependents_as_members`,
+  which had no key). `RuntimeConfig::type_object_form` composes them.
+  `DomainParticipant::set_minimal_type_flags_kept` stays. Tests:
+  `xtypes_annex_b_the_type_object_forms_follow_the_codec_dialect_and_each_setting_wins`,
+  `xtypes_annex_b_the_started_runtime_projects_in_the_configured_minimal_form`,
+  `tests/runtime_config_layering.rs` (projector arc 32, #13858; GitHub #79).
+
+- `RuntimeConfig::component_dependents_as_members`: the
+  `PID_TYPE_INFORMATION` of an endpoint whose type is in a strongly connected
+  component names the other members of the component by their own
+  `scc_index`, as Cyclone DDS 11.1.0 does, instead of the `SCCIdentifier`
+  (DDS-XTypes 1.3 §7.6.3.2.1). Set by `wire.codec_dialect` `cyclone` and
+  `cyclone-11.0`; no key of its own. Tests:
+  `xtypes_7_6_3_2_1_the_cyclone_codec_dialects_name_a_components_other_members`,
+  `tests/recursive_topic_type_wire.rs` (projector arc 32, #13722).
+
+- `wire.long_double_format` (environment `ZERODDS_LONG_DOUBLE_FORMAT`,
+  `binary128` | `x87`, default `binary128`; `RuntimeConfig::long_double_format`):
+  the form of a FLOAT128 (`long double`) in a user sample, DDS-XTypes 1.3
+  §7.4.1.1.1 Table 31. `x87` is the x87 80-bit extended value in octets 0 to 9
+  and six zero octets, as OpenDDS up to 3.34 and Fast CDR on x86-64 write it.
+  Process-wide: the first runtime started with `x87` sets it
+  (`zerodds_wire::set_long_double_format`); not taken from
+  `wire.codec_dialect`. Under `binary128` a decoded user sample whose FLOAT128
+  looks like x87 raises the event `sample.long_double.x87_suspected` (Warn)
+  once per process. Tests: `tests/long_double_format.rs`; `runtime.rs`,
+  `x87_octets_under_binary128_warn_once`, `under_x87_nothing_is_suspected`.
+- `xtypes.type_consistency_kind_encoding` (environment
+  `ZERODDS_TYPE_CONSISTENCY_KIND_ENCODING`, `specification` | `opendds-legacy`,
+  default `specification`; `RuntimeConfig::type_consistency_kind_encoding`):
+  how `TypeConsistencyKind` is numbered in the PID 0x0074 the local readers
+  announce (DDS-XTypes 1.3 §7.6.3.4.3); `opendds-legacy` writes the kind plus
+  one, as OpenDDS before 3.35 reads it. A peer's PID 0x0074 is read in the
+  numbering its SPDP announcement names. Test:
+  `runtime_config_layering.rs::xtypes_7_6_3_4_3_the_type_consistency_kind_encoding_is_a_setting`.
+- The value `cyclone-11.0` of `wire.codec_dialect`
+  (`zerodds_ast_layout::Dialect::Cyclone11_0`, Cyclone DDS 11.0.x); like
+  `cyclone` it brings `xtypes.key_must_understand: implied` and the XCDR2
+  offer of writers of non-final types where the settings leave them unset.
 
 - `EndpointQosArg::<DataWriterQos>::resolve` and
   `EndpointQosArg::<DataReaderQos>::resolve`: the QoS `create_datawriter` /
@@ -108,6 +181,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), ver
 
 ### Fixed
 
+- A user sample whose encapsulation counts padding it does not carry is read
+  (DDS-XTypes 1.3 §7.6.3.1.2): `user_encap_body` takes the count off only
+  where the payload is a multiple of four octets
+  (`zerodds_wire_codec::decode::padding_present`). OpenDDS up to 3.34's
+  `@final struct { octet x; }`, `00 07 00 03 AB`, was refused. Tests:
+  `runtime.rs`, `xtypes_7_6_3_1_2_strip_user_encap_reads_an_unaligned_body_whose_count_exceeds_it`
+  and `rtps_10_2_strip_user_encap_trims_aligned_padding_and_refuses_a_count_the_body_cannot_hold`
+  (was `rtps_10_2_strip_user_encap_refuses_padding_the_body_cannot_hold`);
+  `tests/contract_wire_codec.rs`.
+- TypeLookup: a request is for this service when the first 24 hexadecimal
+  digits behind `dds.builtin.TOS.` in its `instanceName` are the GUID prefix
+  of this participant or of the requester, in either case and whatever
+  follows them (DDS-XTypes 1.3 §7.6.3.3.4, OMG issue DDSXTY14-53; OpenDDS
+  master #5319). The name had to be `<prefix>000001c1` in lower case; Fast
+  DDS names the entity id of a SEDP writer (`000003c2`, `000004c2`). A
+  request naming the null GUID is answered only where the server knows one of
+  the types asked for (`zerodds_discovery::type_lookup::TypeLookupServer::knows_any`)
+  and passed over otherwise, with the event `typelookup.request.ignored`; it
+  was answered always. Tests: `runtime.rs`,
+  `xtypes_7_6_3_3_4_a_request_naming_this_prefix_or_its_sender_is_for_this_service`
+  (was `a_type_lookup_request_naming_this_service_no_service_or_its_sender_is_answered`),
+  `xtypes_7_6_3_3_4_a_request_naming_the_null_guid_is_answered_only_for_a_known_type`,
+  `xtypes_7_6_3_3_4_a_type_lookup_request_naming_a_foreign_prefix_is_refused`;
+  `tests/type_lookup_e2e.rs::xtypes_7_6_3_3_4_a_request_naming_the_null_guid_is_answered_only_for_a_known_type`.
+
 - Under `rtps_protection_kind` the HEARTBEAT of the secure SPDP writer
   (`0xff0101c2`) and the ACKNACK, DATA and HEARTBEAT replies of the secure
   SPDP endpoints went out without the RTPS message protection. They are
@@ -191,6 +289,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), ver
   crate item that does not exist there.
 
 ### Changed
+
+- BREAKING (default): `xtypes.type_consistency_absent` has the value
+  `vendor`, and it is the default (`AbsentTypeConsistency::Vendor`, a third
+  variant; `AbsentTypeConsistency::policy_for`). A remote reader without PID
+  0x0074 is held to ALLOW_TYPE_COERCION when its participant is OpenDDS
+  (0x0103) or Eclipse Cyclone DDS (0x0110) without bit 0x40
+  (`DDSI_CYCLONE_FL_DISCOVERY_TCE_DISALLOW`) in the flags of its PID 0x8007,
+  and to DISALLOW_TYPE_COERCION, DDS-XTypes 1.3 §7.6.3.4.1, for every other
+  participant and one not known; `disallow` and `allow` decide for every peer
+  as before. Against OpenDDS and Cyclone DDS 11.x such a reader is matched by
+  assignability where it was held to equivalence. Tests:
+  `tests/type_consistency_absent_per_vendor.rs`;
+  `runtime_config_layering.rs::xtypes_7_6_3_4_1_the_xtypes_defaults_and_each_has_a_named_way_back`
+  (was `xtypes_7_6_3_4_1_the_xtypes_defaults_are_the_clauses_and_each_has_a_named_way_back`).
+- `wire.codec_dialect: cyclone` is Cyclone DDS 11.1.0
+  (`zerodds_ast_layout::Dialect::Cyclone`): the reflective codecs set the
+  must-understand flag on the discriminator of a `@mutable` union
+  (DDS-XTypes 1.3 §7.2.2.4.4.4.6). The former reading is `cyclone-11.0`.
 
 - `transport.tcp_locator_kinds` is the runtime's: each runtime announces its TCP locators with the kinds of its own setting (`RuntimeConfig::tcp_kind_set`), and two runtimes of one process can differ. It set a process-wide switch of `zerodds-rtps`. A TCP locator read with kind 4 or 8 keeps that kind and is sent to over the TCP transport (`zerodds-tcp-transport-1.0` §1.1).
 - `UserReaderConfig::default()` has `reliable: false`, the BEST_EFFORT that

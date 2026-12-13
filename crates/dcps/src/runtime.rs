@@ -789,6 +789,112 @@ fn encap_in_table(ids: zerodds_wire_codec::value::EncapsulationIds, encap: [u8; 
     [high, low, encap[2], encap[3]]
 }
 
+/// The sink the warning of [`report_long_double_suspicion`] goes to: the
+/// first runtime's, as for [`install_rejection_events`]. The decoders that
+/// read a FLOAT128 belong to the process and have no participant.
+static LONG_DOUBLE_EVENTS: std::sync::OnceLock<zerodds_foundation::observability::SharedSink> =
+    std::sync::OnceLock::new();
+
+/// Whether the warning of [`report_long_double_suspicion`] went out.
+static LONG_DOUBLE_WARNED: AtomicBool = AtomicBool::new(false);
+
+/// Keeps `sink` for [`report_long_double_suspicion`]; the first runtime
+/// started keeps its sink.
+fn install_long_double_events(sink: &zerodds_foundation::observability::SharedSink) {
+    let _ = LONG_DOUBLE_EVENTS.set(sink.clone());
+}
+
+/// Records once per process that a FLOAT128 read as binary128 looked like
+/// x87 extended (`zerodds_wire::long_double_x87_suspected`). Called after a
+/// user sample is decoded; one atomic load while there is nothing to
+/// report. Without a started runtime there is no sink, and nothing is
+/// recorded until one is there.
+pub(crate) fn report_long_double_suspicion() {
+    if LONG_DOUBLE_WARNED.load(Ordering::Relaxed) {
+        return;
+    }
+    let Some(sink) = LONG_DOUBLE_EVENTS.get() else {
+        return;
+    };
+    if let Some(event) = long_double_suspicion_event(
+        zerodds_wire::long_double_x87_suspected(),
+        zerodds_wire::long_double_format(),
+        &LONG_DOUBLE_WARNED,
+    ) {
+        sink.record(&event);
+    }
+}
+
+/// The warning `sample.long_double.x87_suspected`, the first time
+/// `suspected` is true under `format` binary128; `None` before that and
+/// every time after. `warned` is the latch.
+///
+/// DDS-XTypes 1.3 §7.4.1.1.1 Table 31 makes FLOAT128 binary128. OpenDDS up
+/// to 3.34 and Fast CDR on x86-64 write x87 extended in the same sixteen
+/// octets, which a binary128 reader takes for a different value without an
+/// error. The octets do not prove the form (`zerodds_float128::x87::looks_like_x87`
+/// is a heuristic), so the runtime keeps reading binary128 and says what
+/// it saw.
+fn long_double_suspicion_event(
+    suspected: bool,
+    format: zerodds_wire::LongDoubleFormat,
+    warned: &AtomicBool,
+) -> Option<zerodds_foundation::observability::Event> {
+    use zerodds_foundation::observability::{Component, Event, Level};
+    if !suspected || !format.is_default() || warned.swap(true, Ordering::Relaxed) {
+        return None;
+    }
+    Some(
+        Event::new(
+            Level::Warn,
+            Component::Dcps,
+            "sample.long_double.x87_suspected",
+        )
+        .with_attr("setting", "wire.long_double_format")
+        .with_attr("applied", format.as_str())
+        .with_attr(
+            "reason",
+            "a received long double has the octets of x87 extended (OpenDDS <= 3.34, Fast CDR \
+             on x86-64); if the peer writes that form, set wire.long_double_format to x87",
+        ),
+    )
+}
+
+#[cfg(test)]
+mod long_double_event_tests {
+    #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+    use super::*;
+    use zerodds_wire::LongDoubleFormat;
+
+    #[test]
+    fn x87_octets_under_binary128_warn_once() {
+        let warned = AtomicBool::new(false);
+        assert!(
+            long_double_suspicion_event(false, LongDoubleFormat::Binary128, &warned).is_none(),
+            "nothing seen, nothing said"
+        );
+        assert!(
+            !warned.load(Ordering::Relaxed),
+            "the latch waits for a suspicion"
+        );
+        let event = long_double_suspicion_event(true, LongDoubleFormat::Binary128, &warned)
+            .expect("the first suspicion is reported");
+        assert_eq!(event.name, "sample.long_double.x87_suspected");
+        assert_eq!(event.level, zerodds_foundation::observability::Level::Warn);
+        assert!(
+            long_double_suspicion_event(true, LongDoubleFormat::Binary128, &warned).is_none(),
+            "once per process"
+        );
+    }
+
+    #[test]
+    fn under_x87_nothing_is_suspected() {
+        let warned = AtomicBool::new(false);
+        assert!(long_double_suspicion_event(true, LongDoubleFormat::X87, &warned).is_none());
+        assert!(!warned.load(Ordering::Relaxed));
+    }
+}
+
 /// Tells the observability sink of every message or submessage the RTPS
 /// decoders refuse, cut short or skip (event `rtps.decode.rejected`, with the
 /// kind, the submessage, its offset, the sender's VendorId and the reason),
@@ -1463,17 +1569,27 @@ fn resolve_thread_sched(
 /// TypeConsistencyEnforcementQosPolicy value is provided (as would be the
 /// case when communicating with a Service implementation not in
 /// conformance with this specification), it shall assume a kind of
-/// DISALLOW_TYPE_COERCION" — `Disallow`, the default. `Allow` reads the
-/// absent policy as the policy's own default, ALLOW_TYPE_COERCION, for a
-/// peer that does not announce the PID and is to be matched by
-/// assignability all the same.
+/// DISALLOW_TYPE_COERCION"; its footnote 8 asks that both sides reach the
+/// same conclusion. OpenDDS and Cyclone DDS before pull request #2517 write
+/// no PID 0x0074 for a reader at the default policy and read its absence as
+/// ALLOW_TYPE_COERCION, so the clause and the peer disagree about such a
+/// reader.
+///
+/// `Vendor`, the default, follows the vendor of the reader's participant
+/// ([`zerodds_rtps::vendor_participant_flags::VendorParticipantFlags::absent_type_consistency_kind`]):
+/// ALLOW for OpenDDS and for Cyclone DDS without the flag
+/// `DDSI_CYCLONE_FL_DISCOVERY_TCE_DISALLOW`, the clause for every other.
+/// `Disallow` is the clause for every peer, `Allow` the policy's own
+/// default, ALLOW_TYPE_COERCION, for every peer; either, when set, wins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AbsentTypeConsistency {
-    /// DISALLOW_TYPE_COERCION: the clause.
-    #[default]
+    /// DISALLOW_TYPE_COERCION: the clause, for every peer.
     Disallow,
-    /// ALLOW_TYPE_COERCION with the policy's defaults.
+    /// ALLOW_TYPE_COERCION with the policy's defaults, for every peer.
     Allow,
+    /// What the vendor of the reader's participant reads the absence as.
+    #[default]
+    Vendor,
 }
 
 impl AbsentTypeConsistency {
@@ -1483,6 +1599,7 @@ impl AbsentTypeConsistency {
         match self {
             Self::Disallow => "disallow",
             Self::Allow => "allow",
+            Self::Vendor => "vendor",
         }
     }
 
@@ -1492,7 +1609,31 @@ impl AbsentTypeConsistency {
         match value.trim() {
             "disallow" => Some(Self::Disallow),
             "allow" => Some(Self::Allow),
+            "vendor" => Some(Self::Vendor),
             _ => None,
+        }
+    }
+
+    /// The policy a remote reader that announced no PID 0x0074 is held to,
+    /// for a reader of `participant` (`None`: its participant is not
+    /// known, which `Vendor` reads as the clause).
+    #[must_use]
+    pub fn policy_for(
+        self,
+        participant: Option<&zerodds_discovery::spdp::DiscoveredParticipant>,
+    ) -> zerodds_types::qos::TypeConsistencyEnforcement {
+        use zerodds_types::qos::{TypeConsistencyEnforcement, TypeConsistencyKind};
+        let allow = match self {
+            Self::Disallow => false,
+            Self::Allow => true,
+            Self::Vendor => participant.is_some_and(|p| {
+                p.absent_type_consistency_kind() == TypeConsistencyKind::AllowTypeCoercion
+            }),
+        };
+        if allow {
+            TypeConsistencyEnforcement::default()
+        } else {
+            TypeConsistencyEnforcement::not_announced()
         }
     }
 }
@@ -2636,8 +2777,8 @@ pub struct RuntimeConfig {
     /// No configuration key of its own. Read from the settings it follows a
     /// vendor dialect, as [`Self::key_must_understand`] does: `true` when
     /// `wire.data_representation_offer` is not set and `wire.rtps_dialect`
-    /// is `cyclone` or `wire.codec_dialect` is `cyclone` or `ros-cyclone`
-    /// (`dialect_non_final_writers_offer_xcdr2`); a set
+    /// is `cyclone` or `wire.codec_dialect` is `cyclone`, `cyclone-11.0` or
+    /// `ros-cyclone` (`dialect_non_final_writers_offer_xcdr2`); a set
     /// `wire.data_representation_offer` wins and is the offer of every
     /// writer that sets none. Default `false`; a `RuntimeConfig` built in
     /// code has it only where the code sets it.
@@ -2753,10 +2894,21 @@ pub struct RuntimeConfig {
     /// set, wins.
     pub key_must_understand: zerodds_types::assignability::KeyMustUnderstand,
     /// What a remote reader that announces no `TypeConsistencyEnforcement`
-    /// is taken to request: `disallow` (the clause, §7.6.3.4.1; default) or
-    /// `allow` for a peer that does not write PID `0x0074` and is to be
-    /// matched by assignability. File: `xtypes.type_consistency_absent`.
+    /// is taken to request: `vendor` (default; what the vendor of its
+    /// participant reads the absence as: ALLOW for OpenDDS and for Cyclone
+    /// DDS without `DDSI_CYCLONE_FL_DISCOVERY_TCE_DISALLOW`, the clause of
+    /// §7.6.3.4.1 for every other), `disallow` (the clause for every peer)
+    /// or `allow` (for every peer). File: `xtypes.type_consistency_absent`;
+    /// see [`AbsentTypeConsistency`].
     pub absent_type_consistency: AbsentTypeConsistency,
+    /// How `TypeConsistencyKind` is numbered in the PID 0x0074 of the local
+    /// readers' SEDP announcements: `specification` (Annex D, default) or
+    /// `opendds-legacy` (kind + 1, as OpenDDS before 3.35 reads it; Cyclone
+    /// DDS refuses a kind above 1). File:
+    /// `xtypes.type_consistency_kind_encoding`; env
+    /// `ZERODDS_TYPE_CONSISTENCY_KIND_ENCODING`. What a peer announces is
+    /// read in the numbering its SPDP announcement names, whatever this says.
+    pub type_consistency_kind_encoding: zerodds_types::qos::TypeConsistencyKindEncoding,
     /// The order of the parameters of a `CompleteAnnotationType`:
     /// `member-index` (DDS-XTypes 1.3 §7.3.4.5, the declaration order; the
     /// default) or `name` (the comment in Annex B). Process-wide; see
@@ -2768,6 +2920,25 @@ pub struct RuntimeConfig {
     /// little-endian. A measurement and interop switch; default `false`.
     /// File: `wire.big_endian`; env `ZERODDS_WIRE_BIG_ENDIAN`.
     pub wire_big_endian: bool,
+
+    /// The form of a FLOAT128 (`long double`) in a user sample:
+    /// [`LongDoubleFormat::Binary128`](zerodds_wire::LongDoubleFormat)
+    /// (DDS-XTypes 1.3 §7.4.1.1.1 Table 31; the default) or `X87`, the x87
+    /// 80-bit extended value in octets 0 to 9 and six filler octets, which
+    /// OpenDDS up to 3.34 and Fast CDR write on x86-64. Same size and
+    /// alignment; values are rounded where x87 cannot hold them and counted
+    /// (`zerodds_wire::long_double_inexact_writes`).
+    ///
+    /// Not part of [`Self::codec_dialect`]: the peer's CPU architecture
+    /// decides the form, and the stream does not show it. One setting for
+    /// the process, as [`Self::pl_cdr1_headers`]: the typed encoders build
+    /// their writers where no runtime is at hand
+    /// (`zerodds_wire::set_long_double_format`); the first runtime that sets
+    /// `x87` sets it for all. A `TypeObject` stays binary128. Under
+    /// `binary128` a received FLOAT128 that looks like x87 is reported once
+    /// per process (event `sample.long_double.x87_suspected`).
+    /// File: `wire.long_double_format`; env `ZERODDS_LONG_DOUBLE_FORMAT`.
+    pub long_double_format: zerodds_wire::LongDoubleFormat,
 
     /// Endpoints announce their type also as the `TypeObjectV1` of
     /// DDS-XTypes 1.1 Annex B (`type`, `PID` 0x0072) and its `TypeIdV1`
@@ -2911,6 +3082,72 @@ pub struct RuntimeConfig {
     /// [`DcpsRuntime::start`] records `config.codec_dialect.unknown`, as for
     /// [`Self::rtps_dialect_unknown`].
     pub codec_dialect_unknown: Option<String>,
+
+    /// Whether the `PID_TYPE_INFORMATION` of an endpoint whose type is in a
+    /// strongly connected component names the other members of the
+    /// component as its dependencies, each by its own `scc_index`, instead
+    /// of the component's `SCCIdentifier` (`scc_index` 0, XTypes 1.3
+    /// §7.6.3.2.1)
+    /// (`zerodds_types::from_ast::TypeObjectForm::component_dependents_as_members`).
+    ///
+    /// Cyclone DDS 11.1.0 writes them so and marks a type invalid whose
+    /// TypeInformation names a component with `scc_index` 0
+    /// (`zerodds_ast_layout::Dialect::component_dependents_as_members`).
+    /// It belongs with the component hash of the objects the application's
+    /// types were generated with, so it follows [`Self::codec_dialect`]
+    /// unless set: `true` under `cyclone` and `cyclone-11.0`. File:
+    /// `xtypes.component_dependents` (`component` or `members`).
+    pub component_dependents_as_members: bool,
+
+    /// Whether the MINIMAL `TypeObject`s this participant announces and
+    /// serves keep every type flag of a structure or union (`IS_NESTED`,
+    /// `IS_AUTOID_HASH`), as Cyclone DDS's `idlc` writes them, rather than
+    /// Annex B's `TypeFlagMinimalMask` (the default)
+    /// (`zerodds_types::from_ast::TypeObjectForm::minimal_type_flags_kept`).
+    ///
+    /// The runtime projects the MINIMAL objects from the COMPLETE ones its
+    /// types register, so this decides the MINIMAL identifier of every
+    /// type that is `@nested` or `@autoid(HASH)` or refers to one. Unset,
+    /// it follows [`Self::codec_dialect`]
+    /// (`zerodds_ast_layout::Dialect::minimal_type_flags_kept`: `true`
+    /// under `cyclone` and `cyclone-11.0`). File:
+    /// `xtypes.minimal_type_flags` (`masked` or `kept`).
+    /// `DomainParticipant::set_minimal_type_flags_kept` changes it for one
+    /// participant afterwards.
+    pub minimal_type_flags_kept: bool,
+
+    /// What a COMPLETE `TypeObject` the runtime's form shapes writes in
+    /// `hash_id` for a member with `@hashid`
+    /// (`zerodds_types::from_ast::HashIdForm`). File: `xtypes.hash_id`
+    /// (`name`, `argument` or `omitted`); unset, `argument` under
+    /// `cyclone` and `cyclone-11.0` (`Dialect::hash_id_as_written`) and
+    /// `name` otherwise.
+    ///
+    /// The COMPLETE objects of generated code are formed when the code is
+    /// generated, in the dialect of `zerodds-idlc generate --dialect` or
+    /// `zerodds_build::Config::dialect`; this is the form of the objects
+    /// formed from a model at run time ([`Self::type_object_form`]).
+    pub hash_id: zerodds_types::from_ast::HashIdForm,
+
+    /// Whether a key member carries `IS_MUST_UNDERSTAND` in a `TypeObject`
+    /// the runtime's form shapes only where it is `@must_understand`
+    /// itself, as Cyclone DDS's `idlc` writes it, rather than always
+    /// (§7.2.2.4.4.4.8, the default)
+    /// (`zerodds_types::from_ast::TypeObjectForm::key_must_understand_declared`).
+    /// File: `xtypes.key_must_understand_written` (`always` or
+    /// `declared`); unset, `declared` under `cyclone` and `cyclone-11.0`.
+    /// Generated code carries the form of its generation, as for
+    /// [`Self::hash_id`]. Not [`Self::key_must_understand`], which is how
+    /// the bit is read when two types are compared.
+    pub key_must_understand_declared: bool,
+
+    /// Whether the hash of a strongly connected component is taken without
+    /// the `DHEADER` of the `TypeObjectSeq`, as Cyclone DDS 11.1.0 takes it
+    /// (`zerodds_types::from_ast::TypeObjectForm::component_hash_without_dheader`).
+    /// File: `xtypes.component_hash` (`dheader` or `no-dheader`); unset,
+    /// `no-dheader` under `cyclone` and `cyclone-11.0`. Generated code
+    /// carries the form of its generation, as for [`Self::hash_id`].
+    pub component_hash_without_dheader: bool,
 
     /// Which table the identifiers of the encapsulation header of a user
     /// sample are taken from.
@@ -3369,10 +3606,15 @@ impl core::fmt::Debug for RuntimeConfig {
         dbg.field("key_must_understand", &self.key_must_understand);
         dbg.field("absent_type_consistency", &self.absent_type_consistency);
         dbg.field(
+            "type_consistency_kind_encoding",
+            &self.type_consistency_kind_encoding,
+        );
+        dbg.field(
             "annotation_parameter_order",
             &self.annotation_parameter_order,
         );
         dbg.field("wire_big_endian", &self.wire_big_endian);
+        dbg.field("long_double_format", &self.long_double_format);
         dbg.field("type_object_v1", &self.type_object_v1);
         dbg.field("durability_dir", &self.durability_dir);
         dbg.field("security_enclave_dir", &self.security_enclave_dir);
@@ -3395,6 +3637,20 @@ impl core::fmt::Debug for RuntimeConfig {
         dbg.field("rtps_dialect_unknown", &self.rtps_dialect_unknown);
         dbg.field("codec_dialect", &self.codec_dialect);
         dbg.field("codec_dialect_unknown", &self.codec_dialect_unknown);
+        dbg.field(
+            "component_dependents_as_members",
+            &self.component_dependents_as_members,
+        );
+        dbg.field("minimal_type_flags_kept", &self.minimal_type_flags_kept);
+        dbg.field("hash_id", &self.hash_id);
+        dbg.field(
+            "key_must_understand_declared",
+            &self.key_must_understand_declared,
+        );
+        dbg.field(
+            "component_hash_without_dheader",
+            &self.component_hash_without_dheader,
+        );
         dbg.field("encapsulation_ids", &self.encapsulation_ids);
         dbg.field("pl_cdr1_headers", &self.pl_cdr1_headers);
         dbg.field("pl_cdr1_reading", &self.pl_cdr1_reading);
@@ -3601,9 +3857,24 @@ pub const SETTINGS: &[(&str, &str)] = &[
         "xtypes.strong_assignability",
     ),
     ("ZERODDS_KEY_MUST_UNDERSTAND", "xtypes.key_must_understand"),
+    ("ZERODDS_MINIMAL_TYPE_FLAGS", "xtypes.minimal_type_flags"),
+    ("ZERODDS_HASH_ID", "xtypes.hash_id"),
+    (
+        "ZERODDS_KEY_MUST_UNDERSTAND_WRITTEN",
+        "xtypes.key_must_understand_written",
+    ),
+    ("ZERODDS_COMPONENT_HASH", "xtypes.component_hash"),
+    (
+        "ZERODDS_COMPONENT_DEPENDENTS",
+        "xtypes.component_dependents",
+    ),
     (
         "ZERODDS_TYPE_CONSISTENCY_ABSENT",
         "xtypes.type_consistency_absent",
+    ),
+    (
+        "ZERODDS_TYPE_CONSISTENCY_KIND_ENCODING",
+        "xtypes.type_consistency_kind_encoding",
     ),
     (
         "ZERODDS_ANNOTATION_PARAMETER_ORDER",
@@ -3614,6 +3885,7 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("ZERODDS_OBSERVABILITY", "diagnostics.observability"),
     ("ZERODDS_USER_TRANSPORT", "transport.user_transport"),
     ("ZERODDS_WIRE_BIG_ENDIAN", "wire.big_endian"),
+    ("ZERODDS_LONG_DOUBLE_FORMAT", "wire.long_double_format"),
     ("ZERODDS_TYPE_OBJECT_V1", "discovery.type_object_v1"),
     (
         "ZERODDS_WIRE_ACCEPT_EMPTY_ACKNACK_BASE_ZERO",
@@ -4287,7 +4559,23 @@ fn runtime_default_text(path: &str) -> String {
         "xtypes.key_member_bounds" => String::from(d.key_member_bounds.as_str()),
         "xtypes.strong_assignability" => String::from(d.strong_assignability.as_str()),
         "xtypes.key_must_understand" => String::from(d.key_must_understand.as_str()),
+        "xtypes.minimal_type_flags" => {
+            String::from(minimal_type_flags_text(d.minimal_type_flags_kept))
+        }
+        "xtypes.hash_id" => String::from(d.hash_id.as_str()),
+        "xtypes.key_must_understand_written" => String::from(key_must_understand_written_text(
+            d.key_must_understand_declared,
+        )),
+        "xtypes.component_hash" => {
+            String::from(component_hash_text(d.component_hash_without_dheader))
+        }
+        "xtypes.component_dependents" => {
+            String::from(component_dependents_text(d.component_dependents_as_members))
+        }
         "xtypes.type_consistency_absent" => String::from(d.absent_type_consistency.as_str()),
+        "xtypes.type_consistency_kind_encoding" => {
+            String::from(d.type_consistency_kind_encoding.as_str())
+        }
         "xtypes.annotation_parameter_order" => String::from(d.annotation_parameter_order.as_str()),
         "xtypes.beta" => flag(false),
         "wire.data_representation_offer" => {
@@ -4305,6 +4593,7 @@ fn runtime_default_text(path: &str) -> String {
         "diagnostics.observability" => String::from("off"),
         "transport.user_transport" => String::from("UDPv4"),
         "wire.big_endian" => flag(d.wire_big_endian),
+        "wire.long_double_format" => String::from(d.long_double_format.as_str()),
         "discovery.type_object_v1" => flag(d.type_object_v1),
         "wire.accept_empty_acknack_base_zero" => flag(d.accept_empty_acknack_base_zero),
         "wire.clock_skew_threshold_s" => String::from("0 (off)"),
@@ -4405,7 +4694,7 @@ fn runtime_expectation(path: &str) -> &'static str {
         "wire.data_representation_offer" => "XCDR1 and/or XCDR2",
         "wire.rtps_dialect" => "cyclone, fastdds, opendds or maximally-interoperable",
         "wire.codec_dialect" => {
-            "specification, cyclone, rti, fastdds, opendds, omniorb, tao, jacorb, \
+            "specification, cyclone, cyclone-11.0, rti, fastdds, opendds, omniorb, tao, jacorb, \
              ros-fastrtps, ros-cyclone or opensplice"
         }
         "wire.encapsulation_ids" => "table-60 or table-39",
@@ -4415,6 +4704,7 @@ fn runtime_expectation(path: &str) -> &'static str {
         }
         "wire.pl_cdr1_reading" => "strict or tolerant",
         "wire.type_lookup_encoding" => "xcdr1 or xcdr2",
+        "wire.long_double_format" => "binary128 or x87",
         "security.kx_key_fallback" => "spec or accept",
         "security.compatibility_check" => "spec or ignore",
         "security.algo_name_nul" => "spec, omit, mirror or by_vendor",
@@ -4424,7 +4714,13 @@ fn runtime_expectation(path: &str) -> &'static str {
         "xtypes.key_member_bounds" => "enforced or ignored",
         "xtypes.strong_assignability" => "equivalence or names_ignored",
         "xtypes.key_must_understand" => "flagged or implied",
-        "xtypes.type_consistency_absent" => "disallow or allow",
+        "xtypes.minimal_type_flags" => "masked or kept",
+        "xtypes.hash_id" => "name, argument or omitted",
+        "xtypes.key_must_understand_written" => "always or declared",
+        "xtypes.component_hash" => "dheader or no-dheader",
+        "xtypes.component_dependents" => "component or members",
+        "xtypes.type_consistency_absent" => "vendor, disallow or allow",
+        "xtypes.type_consistency_kind_encoding" => "specification or opendds-legacy",
         "xtypes.annotation_parameter_order" => "member-index or name",
         "transport.user_transport" => "UDPv4, UDPv6, TCPv4, TCPv6 (SHM, UDS, TSN where built in)",
         "diagnostics.observability" => "off/none or stderr/json",
@@ -4552,6 +4848,7 @@ fn valid_runtime_value(path: &str, value: &str) -> bool {
         "wire.type_lookup_encoding" => {
             zerodds_types::type_lookup::TypeLookupEncoding::parse(value).is_some()
         }
+        "wire.long_double_format" => zerodds_wire::LongDoubleFormat::parse(value).is_some(),
         "security.kx_key_fallback" => matches!(value, "spec" | "accept"),
         "security.compatibility_check" => matches!(value, "spec" | "ignore"),
         "security.algo_name_nul" => matches!(value, "spec" | "omit" | "mirror" | "by_vendor"),
@@ -4569,7 +4866,15 @@ fn valid_runtime_value(path: &str, value: &str) -> bool {
         "xtypes.key_must_understand" => {
             zerodds_types::assignability::KeyMustUnderstand::parse(value).is_some()
         }
+        "xtypes.minimal_type_flags" => parse_minimal_type_flags(value).is_some(),
+        "xtypes.hash_id" => zerodds_types::from_ast::HashIdForm::parse(value).is_some(),
+        "xtypes.key_must_understand_written" => parse_key_must_understand_written(value).is_some(),
+        "xtypes.component_hash" => parse_component_hash(value).is_some(),
+        "xtypes.component_dependents" => parse_component_dependents(value).is_some(),
         "xtypes.type_consistency_absent" => AbsentTypeConsistency::parse(value).is_some(),
+        "xtypes.type_consistency_kind_encoding" => {
+            zerodds_types::qos::TypeConsistencyKindEncoding::parse(value).is_some()
+        }
         "xtypes.annotation_parameter_order" => {
             zerodds_types::type_object::complete::AnnotationParameterOrder::parse(value).is_some()
         }
@@ -4983,6 +5288,10 @@ impl RuntimeConfig {
             wire_big_endian: source
                 .var("ZERODDS_WIRE_BIG_ENDIAN")
                 .is_some_and(|v| v == "1"),
+            long_double_format: source
+                .var("ZERODDS_LONG_DOUBLE_FORMAT")
+                .and_then(|v| zerodds_wire::LongDoubleFormat::parse(v.trim()))
+                .unwrap_or_default(),
             type_object_v1: source
                 .var("ZERODDS_TYPE_OBJECT_V1")
                 .is_some_and(|v| v == "1"),
@@ -5316,6 +5625,11 @@ impl RuntimeConfig {
                 .as_deref()
                 .and_then(AbsentTypeConsistency::parse)
                 .unwrap_or_default(),
+            type_consistency_kind_encoding: source
+                .var("ZERODDS_TYPE_CONSISTENCY_KIND_ENCODING")
+                .as_deref()
+                .and_then(zerodds_types::qos::TypeConsistencyKindEncoding::parse)
+                .unwrap_or_default(),
             annotation_parameter_order: source
                 .var("ZERODDS_ANNOTATION_PARAMETER_ORDER")
                 .as_deref()
@@ -5357,6 +5671,39 @@ impl RuntimeConfig {
             rtps_dialect_unknown,
             codec_dialect,
             codec_dialect_unknown,
+            // The forms of the `TypeObject`s (Cyclone DDS's `idlc` under
+            // `cyclone` and `cyclone-11.0`): each follows the codec dialect
+            // unless its own setting names one, as `xtypes.key_must_understand`
+            // follows it.
+            component_dependents_as_members: source
+                .var("ZERODDS_COMPONENT_DEPENDENTS")
+                .as_deref()
+                .and_then(parse_component_dependents)
+                .unwrap_or_else(|| codec_dialect.component_dependents_as_members()),
+            minimal_type_flags_kept: source
+                .var("ZERODDS_MINIMAL_TYPE_FLAGS")
+                .as_deref()
+                .and_then(parse_minimal_type_flags)
+                .unwrap_or_else(|| codec_dialect.minimal_type_flags_kept()),
+            hash_id: source
+                .var("ZERODDS_HASH_ID")
+                .as_deref()
+                .and_then(zerodds_types::from_ast::HashIdForm::parse)
+                .unwrap_or(if codec_dialect.hash_id_as_written() {
+                    zerodds_types::from_ast::HashIdForm::Argument
+                } else {
+                    zerodds_types::from_ast::HashIdForm::HashedName
+                }),
+            key_must_understand_declared: source
+                .var("ZERODDS_KEY_MUST_UNDERSTAND_WRITTEN")
+                .as_deref()
+                .and_then(parse_key_must_understand_written)
+                .unwrap_or_else(|| codec_dialect.key_must_understand_declared()),
+            component_hash_without_dheader: source
+                .var("ZERODDS_COMPONENT_HASH")
+                .as_deref()
+                .and_then(parse_component_hash)
+                .unwrap_or_else(|| codec_dialect.component_hash_without_dheader()),
             encapsulation_ids: source
                 .var("ZERODDS_WIRE_ENCAPSULATION_IDS")
                 .and_then(|v| zerodds_wire_codec::value::EncapsulationIds::parse(v.trim()))
@@ -5624,6 +5971,36 @@ impl RuntimeConfig {
         Ok(self)
     }
 
+    /// The form of the `TypeObject`s this configuration names
+    /// (`zerodds_types::from_ast::TypeObjectForm`): the MINIMAL type flags
+    /// ([`Self::minimal_type_flags_kept`]), `hash_id` ([`Self::hash_id`]),
+    /// the key members' must-understand flag
+    /// ([`Self::key_must_understand_declared`]), the component forms
+    /// ([`Self::component_hash_without_dheader`],
+    /// [`Self::component_dependents_as_members`]) and the numbering of
+    /// union branches of [`Self::codec_dialect`], which has no setting of
+    /// its own. Under `wire.codec_dialect: cyclone` with none of the
+    /// `xtypes.*` form settings it is the form of Cyclone DDS 11.1.0's
+    /// `idlc`, the form `zerodds-idlc generate --dialect cyclone` generates.
+    ///
+    /// For code that forms `TypeObject`s from a model at run time, such as
+    /// `zerodds_test_main --type-object-form configured`. The runtime itself
+    /// applies two of the fields: the MINIMAL objects it projects and the
+    /// TypeInformation it announces.
+    #[must_use]
+    pub fn type_object_form(&self) -> zerodds_types::from_ast::TypeObjectForm {
+        zerodds_types::from_ast::TypeObjectForm::default()
+            .with_union_branches_from_zero(self.codec_dialect.union_branches_from_zero())
+            .with_mutable_union_branches_from_zero(
+                self.codec_dialect.mutable_union_branches_from_zero(),
+            )
+            .with_minimal_type_flags_kept(self.minimal_type_flags_kept)
+            .with_hash_id(self.hash_id)
+            .with_key_must_understand_declared(self.key_must_understand_declared)
+            .with_component_hash_without_dheader(self.component_hash_without_dheader)
+            .with_component_dependents_as_members(self.component_dependents_as_members)
+    }
+
     /// C4: robotics-capable defaults for **out-of-the-box ROS-2 interop**.
     /// Saves the manual env tuning otherwise needed for real ROS-2 nodes.
     /// Specifically, compared to [`RuntimeConfig::default`]:
@@ -5839,16 +6216,83 @@ fn dialect_key_must_understand(
         Some(RtpsDialect::Cyclone | RtpsDialect::FastDds | RtpsDialect::OpenDds)
     ) || matches!(
         codec,
-        Dialect::Cyclone | Dialect::FastDds | Dialect::OpenDds
+        Dialect::Cyclone | Dialect::Cyclone11_0 | Dialect::FastDds | Dialect::OpenDds
     );
     implied.then_some(zerodds_types::assignability::KeyMustUnderstand::ImpliedByKey)
+}
+
+/// `xtypes.minimal_type_flags`: `masked` (Annex B's `TypeFlagMinimalMask`)
+/// is `false`, `kept` is `true` ([`RuntimeConfig::minimal_type_flags_kept`]).
+fn parse_minimal_type_flags(value: &str) -> Option<bool> {
+    match value.trim() {
+        "masked" => Some(false),
+        "kept" => Some(true),
+        _ => None,
+    }
+}
+
+/// The spelling [`parse_minimal_type_flags`] reads back.
+const fn minimal_type_flags_text(kept: bool) -> &'static str {
+    if kept { "kept" } else { "masked" }
+}
+
+/// `xtypes.key_must_understand_written`: `always` (§7.2.2.4.4.4.8) is
+/// `false`, `declared` is `true`
+/// ([`RuntimeConfig::key_must_understand_declared`]).
+fn parse_key_must_understand_written(value: &str) -> Option<bool> {
+    match value.trim() {
+        "always" => Some(false),
+        "declared" => Some(true),
+        _ => None,
+    }
+}
+
+/// The spelling [`parse_key_must_understand_written`] reads back.
+const fn key_must_understand_written_text(declared: bool) -> &'static str {
+    if declared { "declared" } else { "always" }
+}
+
+/// `xtypes.component_hash`: `dheader` (rule (12) of XTypes 1.3 §7.4.3.5.3)
+/// is `false`, `no-dheader` is `true`
+/// ([`RuntimeConfig::component_hash_without_dheader`]).
+fn parse_component_hash(value: &str) -> Option<bool> {
+    match value.trim() {
+        "dheader" => Some(false),
+        "no-dheader" => Some(true),
+        _ => None,
+    }
+}
+
+/// The spelling [`parse_component_hash`] reads back.
+const fn component_hash_text(without_dheader: bool) -> &'static str {
+    if without_dheader {
+        "no-dheader"
+    } else {
+        "dheader"
+    }
+}
+
+/// `xtypes.component_dependents`: `component` (the `SCCIdentifier`,
+/// §7.6.3.2.1) is `false`, `members` is `true`
+/// ([`RuntimeConfig::component_dependents_as_members`]).
+fn parse_component_dependents(value: &str) -> Option<bool> {
+    match value.trim() {
+        "component" => Some(false),
+        "members" => Some(true),
+        _ => None,
+    }
+}
+
+/// The spelling [`parse_component_dependents`] reads back.
+const fn component_dependents_text(as_members: bool) -> &'static str {
+    if as_members { "members" } else { "component" }
 }
 
 /// Whether a vendor dialect named by `wire.rtps_dialect` or
 /// `wire.codec_dialect` has a writer of an `@appendable` or `@mutable` type
 /// that leaves its DataRepresentation unset offer XCDR2
 /// ([`RuntimeConfig::non_final_writers_offer_xcdr2`]): `cyclone` under
-/// either setting, `ros-cyclone` under `wire.codec_dialect`
+/// either setting, `cyclone-11.0` and `ros-cyclone` under `wire.codec_dialect`
 /// (`zerodds_ast_layout::Dialect::non_final_writers_offer_xcdr2`). Either
 /// setting names the vendor, as for [`dialect_key_must_understand`]; the
 /// caller applies it only where `wire.data_representation_offer` is not set.
@@ -8926,6 +9370,11 @@ pub struct UserWriterConfig {
     pub destination_order: zerodds_qos::DestinationOrderQosPolicy,
     /// Lifespan duration (writer-only).
     pub lifespan: zerodds_qos::LifespanQosPolicy,
+    /// HISTORY (DDS 1.4 §2.2.3.18) as the writer announces it: `PID_HISTORY`
+    /// in its SEDP publication when it is not KEEP_LAST 1. The announcement
+    /// alone; the writer slot's retention is set with
+    /// [`DcpsRuntime::set_user_writer_history_depth`].
+    pub history: zerodds_qos::HistoryQosPolicy,
     /// Liveliness (offered).
     pub liveliness: zerodds_qos::LivelinessQosPolicy,
     /// Ownership mode (Shared / Exclusive).
@@ -8994,6 +9443,7 @@ impl Default for UserWriterConfig {
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             liveliness: zerodds_qos::LivelinessQosPolicy::default(),
             ownership: zerodds_qos::OwnershipKind::Shared,
             ownership_strength: 0,
@@ -9038,6 +9488,7 @@ impl Default for UserReaderConfig {
             time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             liveliness: zerodds_qos::LivelinessQosPolicy::default(),
             ownership: zerodds_qos::OwnershipKind::Shared,
             presentation: zerodds_qos::PresentationQosPolicy::default(),
@@ -9086,6 +9537,10 @@ pub struct UserReaderConfig {
     pub latency_budget: zerodds_qos::LatencyBudgetQosPolicy,
     /// DestinationOrder (requested) — RxO-matched (§2.2.3.18).
     pub destination_order: zerodds_qos::DestinationOrderQosPolicy,
+    /// HISTORY (DDS 1.4 §2.2.3.18) as the reader announces it: `PID_HISTORY`
+    /// in its SEDP subscription when it is not KEEP_LAST 1. The announcement
+    /// alone; the DataReader keeps its history by its own QoS.
+    pub history: zerodds_qos::HistoryQosPolicy,
     /// Liveliness (requested).
     pub liveliness: zerodds_qos::LivelinessQosPolicy,
     /// Ownership.
@@ -9358,6 +9813,10 @@ fn build_publication_data(
         deadline: cfg.deadline,
         latency_budget: cfg.latency_budget,
         destination_order: cfg.destination_order,
+        // HISTORY is not part of DDS 1.4 §2.2.5's PublicationBuiltinTopicData;
+        // it goes out as `PID_HISTORY` when it is not KEEP_LAST 1, which is
+        // where Cyclone DDS reads it from (GitHub #87).
+        history: cfg.history,
         lifespan: cfg.lifespan,
         presentation: cfg.presentation,
         partition: cfg.partition.clone(),
@@ -9454,6 +9913,8 @@ fn build_subscription_data(
         time_based_filter: cfg.time_based_filter,
         latency_budget: cfg.latency_budget,
         destination_order: cfg.destination_order,
+        // `PID_HISTORY`, as for the publication (GitHub #87).
+        history: cfg.history,
         presentation: cfg.presentation,
         partition: cfg.partition.clone(),
         user_data: cfg.user_data.clone(),
@@ -10275,6 +10736,13 @@ impl DcpsRuntime {
         if config.accept_empty_acknack_base_zero {
             zerodds_rtps::submessages::set_accept_empty_acknack_base_zero(true);
         }
+        // `wire.long_double_format`: the typed encoders build their writers
+        // and readers in generated code, which reads the form from the
+        // process. Only the non-default is set here.
+        if !config.long_double_format.is_default() {
+            zerodds_wire::set_long_double_format(config.long_double_format);
+        }
+        install_long_double_events(&config.observability);
         install_rejection_events(&config.observability);
         // `transport.same_host_shm` asks for the shared-memory channel, and a
         // build without the `same-host-shm` feature has none. Started anyway,
@@ -10890,6 +11358,7 @@ impl DcpsRuntime {
         // on nothing a participant owns, so an integrator had to reach past
         // the runtime to use them.
         sedp.set_behaviour(config.rtps_behaviour.default_behaviour());
+        sedp.set_type_consistency_kind_encoding(config.type_consistency_kind_encoding);
         // In-process discovery fastpath: remember the multicast group before
         // `config` is moved into the struct literal.
         let inproc_group = config.spdp_multicast_group;
@@ -10961,7 +11430,17 @@ impl DcpsRuntime {
             spdp_relay_cache: Mutex::new(alloc::collections::BTreeMap::new()),
             sedp: Arc::new(Mutex::new(sedp)),
             type_lookup_endpoints: TypeLookupEndpoints::new(guid_prefix),
-            type_lookup_server: Arc::new(Mutex::new(TypeLookupServer::new())),
+            // The MINIMAL objects this participant announces and serves are
+            // projected from the COMPLETE ones in the form the configuration
+            // names (`xtypes.minimal_type_flags`, else `wire.codec_dialect`),
+            // set before any type is registered.
+            type_lookup_server: Arc::new(Mutex::new({
+                let mut server = TypeLookupServer::new();
+                server
+                    .registry
+                    .set_minimal_type_flags_kept(config.minimal_type_flags_kept);
+                server
+            })),
             type_lookup_client: Arc::new(Mutex::new(TypeLookupClient::new())),
             type_lookup_transport: Mutex::new(
                 crate::type_lookup_transport::TypeLookupTransport::new(
@@ -11580,8 +12059,9 @@ impl DcpsRuntime {
     /// serves keep every type flag of a structure or union (`IS_NESTED`,
     /// `IS_AUTOID_HASH`), as RTI Connext, CoreDX, Cyclone DDS and HDDS
     /// write them, rather than Annex B's `TypeFlagMinimalMask` (the
-    /// default). Set it before [`Self::register_type_object`], as the
-    /// camp.
+    /// default). The runtime starts with
+    /// [`RuntimeConfig::minimal_type_flags_kept`]; this changes it. Set it
+    /// before [`Self::register_type_object`], as the camp.
     ///
     /// # Errors
     /// `PreconditionNotMet` if the type-lookup server mutex is poisoned.
@@ -11637,13 +12117,17 @@ impl DcpsRuntime {
         // whole component as its first dependency (§7.6.3.2.1). Only the
         // COMPLETE identifier is announced as the type's own: the MINIMAL
         // one is the same position of the minimal component, which the
-        // registry filed beside it.
+        // registry filed beside it. Under `component_dependents_as_members`
+        // the dependencies are the other members by their own position,
+        // as Cyclone DDS 11.1.0 names them, and not the component.
         if let zerodds_types::TypeIdentifier::StronglyConnectedComponent(scc) = type_identifier {
             if scc.equivalence_kind != zerodds_types::type_identifier::kinds::EK_COMPLETE {
                 return None;
             }
+            let form = zerodds_types::from_ast::TypeObjectForm::default()
+                .with_component_dependents_as_members(self.config.component_dependents_as_members);
             let server = self.type_lookup_server.lock().ok()?;
-            return zerodds_types::TypeInformation::from_component(scc, &server.registry)
+            return zerodds_types::TypeInformation::from_component_in(scc, &server.registry, form)
                 .ok()?
                 .to_bytes_le()
                 .ok();
@@ -13180,6 +13664,7 @@ impl DcpsRuntime {
         zerodds_discovery::spdp::DiscoveredParticipant {
             sender_prefix: self.guid_prefix,
             sender_vendor: VendorId::ZERODDS,
+            vendor_flags: Default::default(),
             data,
         }
     }
@@ -16521,18 +17006,26 @@ impl DcpsRuntime {
     /// (`type_consistency_announced` false; the decoder reads that as
     /// [`zerodds_types::qos::TypeConsistencyEnforcement::not_announced`],
     /// DISALLOW_TYPE_COERCION, XTypes 1.3 §7.6.3.4.1), what
-    /// `xtypes.type_consistency_absent` says: `allow` takes the policy's
-    /// default for it. A reader that announced DISALLOW itself keeps it.
+    /// `xtypes.type_consistency_absent` says for a reader of its
+    /// participant ([`AbsentTypeConsistency::policy_for`]): by default what
+    /// the participant's vendor reads the absence as. A reader that
+    /// announced DISALLOW itself keeps it.
     fn remote_reader_consistency(
         &self,
         sub: &zerodds_rtps::subscription_data::SubscriptionBuiltinTopicData,
     ) -> zerodds_types::qos::TypeConsistencyEnforcement {
-        if self.config.absent_type_consistency == AbsentTypeConsistency::Allow
-            && !sub.type_consistency_announced
-        {
-            return zerodds_types::qos::TypeConsistencyEnforcement::default();
+        if sub.type_consistency_announced {
+            return sub.type_consistency;
         }
-        sub.type_consistency
+        // `discovered` is taken and released here, with nothing else
+        // locked under it.
+        match self.discovered.lock() {
+            Ok(cache) => self
+                .config
+                .absent_type_consistency
+                .policy_for(cache.get(&sub.key.prefix)),
+            Err(_) => self.config.absent_type_consistency.policy_for(None),
+        }
     }
 
     /// Rebuilds the same-runtime writer→reader routing table.
@@ -27972,32 +28465,92 @@ fn reader_key_hash_context(
     (keyed, support)
 }
 
-/// Whether a TypeLookup request is for this participant's service, by the
-/// `instanceName` of its RequestHeader.
+/// Which TypeLookup service a request is for, by the `instanceName` of its
+/// RequestHeader: [`type_lookup_request_addressee`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TypeLookupAddressee {
+    /// This participant's service, or the requester's own name: answered.
+    ThisService,
+    /// The null GUID, which names no participant: answered only where this
+    /// service knows at least one of the types asked for, ignored otherwise.
+    NoParticipant,
+    /// Another participant's service, or a name that holds no GUID prefix:
+    /// refused.
+    Other,
+}
+
+/// Which service a TypeLookup request is for, by the `instanceName` of its
+/// RequestHeader.
 ///
 /// XTypes 1.3 §7.6.3.3.4 sets it to "dds.builtin.TOS." and "the
-/// DomainParticipant GUID" without saying which participant's. Read as the
-/// service's (DDS-RPC names the instance a request is for), that is this
-/// participant. Dust DDS 0.16.0 names the requesting participant, its own
-/// (measured: OMG dds-xtypes, Dust publisher, the request
+/// DomainParticipant GUID" without saying which participant's, nor which
+/// entity id (OMG issue DDSXTY14-53). Read as the service's (DDS-RPC names
+/// the instance a request is for), that is this participant. Only the
+/// GUID prefix, the first 24 hexadecimal digits behind "dds.builtin.TOS.",
+/// is compared, in either case; the entity id behind it, or none, is not
+/// read. ZeroDDS names the participant GUID, `<prefix>000001c1`
+/// (ENTITYID_PARTICIPANT); Fast DDS names the entity id of the SEDP writer
+/// that announced the endpoint, `<prefix>000003c2` or `<prefix>000004c2`;
+/// OpenDDS master (#5319) compares the first 24 digits, case-insensitive.
+///
+/// Dust DDS 0.16.0 names the requesting participant, its own (measured:
+/// OMG dds-xtypes, Dust publisher, the request
 /// `dds.builtin.TOS.ac1100013869130000000000000001c1` from `ac1100013869…`;
 /// refused, Dust matched no ZeroDDS reader of a type it had to look up:
 /// Dust -> ZeroDDS 258 cases red in the fork run of 2026-11-07, 30 of 335 with
-/// this reading on the Linux test host), and a request with all zeros names
-/// none. A request that names its
-/// own sender is for no other service, so it is answered like the other
-/// two: what the check keeps out is a request for another participant's
-/// service, and §7.6.3.3.4 asks for an answer to every TypeIdentifier
-/// announced.
-fn request_names_this_service(
+/// this reading on the Linux test host). A request that names its own
+/// sender is for no other service, so it is answered like one naming this
+/// participant: what the check keeps out is a request for another
+/// participant's service, and §7.6.3.3.4 asks for an answer to every
+/// TypeIdentifier announced.
+///
+/// A prefix of all zeros (the null GUID) names no participant. Such a
+/// request reaches every service; it is answered by the services that know
+/// a type it asks for, as OpenDDS master does, and the others stay silent.
+fn type_lookup_request_addressee(
     instance_name: &str,
     this: &GuidPrefix,
     requester: &GuidPrefix,
+) -> TypeLookupAddressee {
+    use zerodds_types::type_lookup::SERVICE_INSTANCE_NAME_PREFIX;
+    let Some(named) = instance_name
+        .strip_prefix(SERVICE_INSTANCE_NAME_PREFIX)
+        .and_then(|guid| guid.as_bytes().get(..24))
+        .and_then(|digits| {
+            let mut prefix = [0u8; 12];
+            for (octet, pair) in prefix.iter_mut().zip(digits.chunks_exact(2)) {
+                let high = char::from(pair[0]).to_digit(16)?;
+                let low = char::from(pair[1]).to_digit(16)?;
+                *octet = u8::try_from((high << 4) | low).ok()?;
+            }
+            Some(prefix)
+        })
+    else {
+        return TypeLookupAddressee::Other;
+    };
+    if named == this.0 || named == requester.0 {
+        TypeLookupAddressee::ThisService
+    } else if named == [0u8; 12] {
+        TypeLookupAddressee::NoParticipant
+    } else {
+        TypeLookupAddressee::Other
+    }
+}
+
+/// Whether `server` answers a request for `type_ids` whose `instanceName`
+/// [`type_lookup_request_addressee`] placed at `addressee`: one for this
+/// service always, one naming the null GUID where `server` knows at least
+/// one of `type_ids`, one for another service never.
+fn type_lookup_request_is_answered(
+    addressee: TypeLookupAddressee,
+    server: &TypeLookupServer,
+    type_ids: &[zerodds_types::TypeIdentifier],
 ) -> bool {
-    use zerodds_types::type_lookup::service_instance_name;
-    instance_name == service_instance_name(&this.0)
-        || instance_name == service_instance_name(&requester.0)
-        || instance_name == "dds.builtin.TOS.00000000000000000000000000000000"
+    match addressee {
+        TypeLookupAddressee::ThisService => true,
+        TypeLookupAddressee::NoParticipant => server.knows_any(type_ids),
+        TypeLookupAddressee::Other => false,
+    }
 }
 
 /// Whether what a TypeLookup envelope leaves after its decoder is the
@@ -28703,8 +29256,9 @@ fn encap_identifier(payload: &[u8]) -> [u8; 2] {
 
 /// The serialized body of `payload`: behind a known 4-byte encapsulation
 /// header and before the padding the options word names. `None` if the
-/// header is no known scheme, or if the padding it counts does not fit
-/// behind it. Separated in use from [`strip_user_encap`]:
+/// header is no known scheme, or if the payload is a multiple of four
+/// octets and the padding it counts does not fit behind the header.
+/// Separated in use from [`strip_user_encap`]:
 /// here only validation without allocation, for the listener zero-copy
 /// path (lever E / Sprint D.5d).
 ///
@@ -28712,8 +29266,9 @@ fn encap_identifier(payload: &[u8]) -> [u8; 2] {
 /// the writer appended (XTypes 1.3 §7.6.3.1.2). Cyclone, Fast DDS and RTI
 /// set them, and so does ZeroDDS for a payload it encrypts; before, those
 /// octets reached the application as data. Whether the octets are there is
-/// `zerodds_wire_codec::decode::padding_present`'s answer: OpenDDS 3.34
-/// counts padding it does not append.
+/// `zerodds_wire_codec::decode::padding_present`'s answer: OpenDDS up to
+/// 3.34 counts padding it does not append, and a payload whose length
+/// behind the header is no multiple of four has none.
 fn user_encap_body(payload: &[u8]) -> Option<core::ops::Range<usize>> {
     if payload.len() < 4 {
         return None;
@@ -28742,8 +29297,10 @@ fn user_encap_body(payload: &[u8]) -> Option<core::ops::Range<usize>> {
     }
     match payload[1] {
         0x00..=0x03 | 0x06..=0x0b | 0x10..=0x15 => {
-            // A count the body cannot hold is a malformed payload, refused
-            // like an unknown scheme (see `padding_present`).
+            // On a payload that is a multiple of four, a count the body
+            // cannot hold is a malformed payload, refused like an unknown
+            // scheme; on any other length the count is read as 0 (see
+            // `padding_present`).
             let pad = zerodds_wire_codec::decode::padding_present(payload.len(), payload[3]);
             let end = payload.len().checked_sub(pad).filter(|end| *end >= 4)?;
             Some(4..end)
@@ -32883,11 +33440,12 @@ fn dispatch_type_lookup_datagram(rt: &Arc<DcpsRuntime>, bytes: &[u8], source: &L
                 ));
                 continue;
             }
-            if !request_names_this_service(
+            let addressee = type_lookup_request_addressee(
                 &request.header.instance_name,
                 &rt.guid_prefix,
                 &src_prefix,
-            ) {
+            );
+            if addressee == TypeLookupAddressee::Other {
                 reject_request(alloc::format!(
                     "instanceName {:?} names another service",
                     request.header.instance_name
@@ -32917,17 +33475,46 @@ fn dispatch_type_lookup_datagram(rt: &Arc<DcpsRuntime>, bytes: &[u8], source: &L
                 }
             }
             let reply = match rt.type_lookup_server.lock() {
-                Ok(server) => match call {
-                    TypeLookupCall::GetTypes(query) => {
-                        TypeLookupReplyPayload::Types(server.handle_get_types(&query))
+                Ok(server) => {
+                    // A request naming the null GUID is answered only where
+                    // this service knows a type it asks for, after the types
+                    // this endpoint does not hand out are taken off
+                    // (`type_lookup_request_is_answered`).
+                    let type_ids = match &call {
+                        TypeLookupCall::GetTypes(query) => &query.type_ids,
+                        TypeLookupCall::GetTypeDependencies(query) => &query.type_ids,
+                    };
+                    if type_lookup_request_is_answered(addressee, &server, type_ids) {
+                        Some(match call {
+                            TypeLookupCall::GetTypes(query) => {
+                                TypeLookupReplyPayload::Types(server.handle_get_types(&query))
+                            }
+                            TypeLookupCall::GetTypeDependencies(query) => {
+                                TypeLookupReplyPayload::Dependencies(
+                                    server.handle_get_type_dependencies(&query),
+                                )
+                            }
+                        })
+                    } else {
+                        None
                     }
-                    TypeLookupCall::GetTypeDependencies(query) => {
-                        TypeLookupReplyPayload::Dependencies(
-                            server.handle_get_type_dependencies(&query),
-                        )
-                    }
-                },
+                }
                 Err(_) => continue,
+            };
+            let Some(reply) = reply else {
+                rt.config.observability.record(
+                    &zerodds_foundation::observability::Event::new(
+                        zerodds_foundation::observability::Level::Info,
+                        zerodds_foundation::observability::Component::Dcps,
+                        "typelookup.request.ignored",
+                    )
+                    .with_attr("peer", alloc::format!("{src_prefix:?}"))
+                    .with_attr(
+                        "reason",
+                        "instanceName names the null GUID and no type it asks for is known",
+                    ),
+                );
+                continue;
             };
             let transport_identity = SampleIdentityBytes::new(
                 sample.writer_guid.to_bytes(),
@@ -33418,12 +34005,117 @@ mod tests {
         );
     }
 
-    /// XTypes 1.3 §7.6.3.3.4: a TypeLookup request naming this participant's
-    /// service, no service (all zeros) or its own sender is answered; one
-    /// naming a third participant's service is not. The sender's form is the
-    /// instanceName of Dust DDS 0.16.0 as captured on the Linux test host.
+    /// XTypes 1.3 §7.6.3.3.4 (OMG issue DDSXTY14-53): a TypeLookup request
+    /// is for this service when the first 24 hexadecimal digits of its
+    /// `instanceName` are this participant's GUID prefix, in either case and
+    /// with any entity id or none behind them: the participant GUID
+    /// (ZeroDDS, `000001c1`), the SEDP writers' entity ids Fast DDS names
+    /// (`000003c2`, `000004c2`), upper-case hexadecimal, the bare prefix. The
+    /// requester's own prefix is the instanceName of Dust DDS 0.16.0 as
+    /// captured on the Linux test host, and is answered too.
     #[test]
-    fn a_type_lookup_request_naming_this_service_no_service_or_its_sender_is_answered() {
+    fn xtypes_7_6_3_3_4_a_request_naming_this_prefix_or_its_sender_is_for_this_service() {
+        let this = GuidPrefix::from_bytes([
+            0x01, 0xf0, 0x91, 0x83, 0x92, 0x48, 0x91, 0xc3, 0x32, 0x00, 0x5f, 0xb4,
+        ]);
+        let dust = GuidPrefix::from_bytes([
+            0xac, 0x11, 0x00, 0x01, 0x38, 0x69, 0x13, 0x00, 0x00, 0x00, 0x00, 0x00,
+        ]);
+        for named in [
+            "dds.builtin.TOS.01f09183924891c332005fb4000001c1",
+            "dds.builtin.TOS.01f09183924891c332005fb4000003c2",
+            "dds.builtin.TOS.01f09183924891c332005fb4000004c2",
+            "dds.builtin.TOS.01F09183924891C332005FB4000001C1",
+            "dds.builtin.TOS.01F09183924891C332005FB4000004C2",
+            "dds.builtin.TOS.01f09183924891C332005fB4000003c2",
+            "dds.builtin.TOS.01f09183924891c332005fb4",
+            "dds.builtin.TOS.01F09183924891C332005FB4",
+            "dds.builtin.TOS.ac1100013869130000000000000001c1",
+            "dds.builtin.TOS.AC1100013869130000000000000001C1",
+            "dds.builtin.TOS.ac1100013869130000000000",
+        ] {
+            assert_eq!(
+                type_lookup_request_addressee(named, &this, &dust),
+                TypeLookupAddressee::ThisService,
+                "{named}"
+            );
+        }
+    }
+
+    /// The null GUID names no participant: 32 zeros, or the 24 zeros of
+    /// the prefix alone. Such a request is answered only by a service that
+    /// knows at least one of the types it asks for; a service that knows
+    /// none of them ignores it. A request for this service is answered
+    /// whether the type is known or not, and one for another never.
+    #[test]
+    fn xtypes_7_6_3_3_4_a_request_naming_the_null_guid_is_answered_only_for_a_known_type() {
+        use zerodds_types::{EquivalenceHash, TypeIdentifier};
+        let this = GuidPrefix::from_bytes([0x01; 12]);
+        let requester = GuidPrefix::from_bytes([0x02; 12]);
+        for named in [
+            "dds.builtin.TOS.00000000000000000000000000000000",
+            "dds.builtin.TOS.000000000000000000000000",
+        ] {
+            assert_eq!(
+                type_lookup_request_addressee(named, &this, &requester),
+                TypeLookupAddressee::NoParticipant,
+                "{named}"
+            );
+        }
+        let known = EquivalenceHash([0x11; 14]);
+        let mut server = TypeLookupServer::new();
+        server.registry.insert_minimal(
+            known,
+            zerodds_types::MinimalTypeObject::Struct(
+                zerodds_types::builder::TypeObjectBuilder::struct_type("::tl::Known")
+                    .member(
+                        "a",
+                        TypeIdentifier::Primitive(zerodds_types::PrimitiveKind::Int32),
+                        |m| m,
+                    )
+                    .build_minimal(),
+            ),
+        );
+        let asked_known = [
+            TypeIdentifier::EquivalenceHashMinimal(EquivalenceHash([0xAA; 14])),
+            TypeIdentifier::EquivalenceHashMinimal(known),
+        ];
+        let asked_unknown = [TypeIdentifier::EquivalenceHashMinimal(EquivalenceHash(
+            [0xAA; 14],
+        ))];
+        assert!(type_lookup_request_is_answered(
+            TypeLookupAddressee::NoParticipant,
+            &server,
+            &asked_known
+        ));
+        assert!(!type_lookup_request_is_answered(
+            TypeLookupAddressee::NoParticipant,
+            &server,
+            &asked_unknown
+        ));
+        assert!(!type_lookup_request_is_answered(
+            TypeLookupAddressee::NoParticipant,
+            &TypeLookupServer::new(),
+            &asked_known
+        ));
+        assert!(type_lookup_request_is_answered(
+            TypeLookupAddressee::ThisService,
+            &server,
+            &asked_unknown
+        ));
+        assert!(!type_lookup_request_is_answered(
+            TypeLookupAddressee::Other,
+            &server,
+            &asked_known
+        ));
+    }
+
+    /// A request whose prefix is a third participant's is for that
+    /// participant's service and refused, as is a name that holds no GUID
+    /// prefix: fewer than 24 hexadecimal digits, a character that is no
+    /// hexadecimal digit, another service name.
+    #[test]
+    fn xtypes_7_6_3_3_4_a_type_lookup_request_naming_a_foreign_prefix_is_refused() {
         let this = GuidPrefix::from_bytes([
             0x01, 0xf0, 0x91, 0x83, 0x92, 0x48, 0x91, 0xc3, 0x32, 0x00, 0x5f, 0xb4,
         ]);
@@ -33431,23 +34123,24 @@ mod tests {
             0xac, 0x11, 0x00, 0x01, 0x38, 0x69, 0x13, 0x00, 0x00, 0x00, 0x00, 0x00,
         ]);
         let third = GuidPrefix::from_bytes([0x44; 12]);
-        for named in [
-            "dds.builtin.TOS.01f09183924891c332005fb4000001c1",
-            "dds.builtin.TOS.00000000000000000000000000000000",
-            "dds.builtin.TOS.ac1100013869130000000000000001c1",
+        for (named, requester) in [
+            ("dds.builtin.TOS.444444444444444444444444000001c1", &dust),
+            ("dds.builtin.TOS.444444444444444444444444000003c2", &dust),
+            ("dds.builtin.TOS.444444444444444444444444", &dust),
+            ("dds.builtin.TOS.ac1100013869130000000000000001c1", &third),
+            ("dds.builtin.TOS.01f09183924891c332005fb", &dust),
+            ("dds.builtin.TOS.01f09183924891c332005fbg000001c1", &dust),
+            ("dds.builtin.TOS.", &dust),
+            ("dds.builtin.XYZ.01f09183924891c332005fb4000001c1", &dust),
+            ("01f09183924891c332005fb4000001c1", &dust),
+            ("", &dust),
         ] {
-            assert!(request_names_this_service(named, &this, &dust), "{named}");
+            assert_eq!(
+                type_lookup_request_addressee(named, &this, requester),
+                TypeLookupAddressee::Other,
+                "{named}"
+            );
         }
-        assert!(!request_names_this_service(
-            "dds.builtin.TOS.444444444444444444444444000001c1",
-            &this,
-            &dust
-        ));
-        assert!(!request_names_this_service(
-            "dds.builtin.TOS.ac1100013869130000000000000001c1",
-            &this,
-            &third
-        ));
     }
 
     /// Up to three zero octets that end the payload on a four-octet offset
@@ -38294,8 +38987,10 @@ mod tests {
         // body to a multiple of four.
         let payload = [0x00, 0x01, 0x00, 0x02, 0xAA, 0xBB, 0x00, 0x00];
         assert_eq!(strip_user_encap(&payload), Some(alloc::vec![0xAA, 0xBB]));
-        // A count larger than the body is refused:
-        // `rtps_10_2_strip_user_encap_refuses_padding_the_body_cannot_hold`.
+        // A count larger than the body is refused on a payload that is a
+        // multiple of four and read as 0 on any other:
+        // `rtps_10_2_strip_user_encap_trims_aligned_padding_and_refuses_a_count_the_body_cannot_hold`,
+        // `xtypes_7_6_3_1_2_strip_user_encap_reads_an_unaligned_body_whose_count_exceeds_it`.
     }
 
     /// OpenDDS 3.34 counts padding it does not append: the `RichF` sample of
@@ -38317,17 +39012,45 @@ mod tests {
         assert_eq!(body[body.len() - 2..], [0x30, 0x31]);
     }
 
-    /// A header counting three padding octets behind a one-octet body
-    /// counts octets the payload does not have: refused, like an unknown
-    /// scheme, and not read as a body of one.
+    /// OpenDDS up to 3.34 sets the padding count in `set_encapsulation_options`
+    /// without writing the octets: a `@final struct { octet x; }` arrives as
+    /// `00 07 00 03 AB`, a count of three behind a one-octet body. The octets
+    /// behind the header are no multiple of four, so the count names padding
+    /// that is not there and the body is the one octet (XTypes 1.3
+    /// §7.6.3.1.2; OpenDDS master #5306 and Fast CDR read it the same way).
+    /// The sample was refused before.
     #[test]
-    fn rtps_10_2_strip_user_encap_refuses_padding_the_body_cannot_hold() {
-        assert_eq!(strip_user_encap(&[0x00, 0x07, 0x00, 0x03, 0xAB]), None);
-        assert_eq!(strip_user_encap(&[0x00, 0x07, 0x00, 0x01]), None);
+    fn xtypes_7_6_3_1_2_strip_user_encap_reads_an_unaligned_body_whose_count_exceeds_it() {
+        assert_eq!(
+            strip_user_encap(&[0x00, 0x07, 0x00, 0x03, 0xAB]),
+            Some(alloc::vec![0xAB])
+        );
+        assert_eq!(
+            strip_user_encap(&[0x00, 0x01, 0x00, 0x03, 0xAB]),
+            Some(alloc::vec![0xAB])
+        );
+        assert_eq!(
+            strip_user_encap(&[0x00, 0x07, 0x00, 0x02, 0xAB, 0xCD, 0xEF]),
+            Some(alloc::vec![0xAB, 0xCD, 0xEF])
+        );
+    }
+
+    /// On a payload that is a multiple of four octets the count is honoured:
+    /// three zero octets behind a one-octet body are padding. A count there
+    /// that the body cannot hold (a header and nothing behind it) counts
+    /// octets the payload does not have: refused, like an unknown scheme.
+    #[test]
+    fn rtps_10_2_strip_user_encap_trims_aligned_padding_and_refuses_a_count_the_body_cannot_hold() {
         assert_eq!(
             strip_user_encap(&[0x00, 0x07, 0x00, 0x03, 0xAB, 0x00, 0x00, 0x00]),
             Some(alloc::vec![0xAB])
         );
+        assert_eq!(
+            strip_user_encap(&[0x00, 0x01, 0x00, 0x03, 0xAB, 0x00, 0x00, 0x00]),
+            Some(alloc::vec![0xAB])
+        );
+        assert_eq!(strip_user_encap(&[0x00, 0x07, 0x00, 0x01]), None);
+        assert_eq!(strip_user_encap(&[0x00, 0x07, 0x00, 0x03]), None);
     }
 
     /// DDS-XTypes 1.3 Table 39 (§7.4.3.4) names PLAIN_CDR2, PL_CDR2 and
@@ -39220,6 +39943,10 @@ mod tests {
             read(&[("ZERODDS_CODEC_DIALECT", "cyclone")]),
             KeyMustUnderstand::ImpliedByKey
         );
+        assert_eq!(
+            read(&[("ZERODDS_CODEC_DIALECT", "cyclone-11.0")]),
+            KeyMustUnderstand::ImpliedByKey
+        );
         for dialect in ["fastdds", "opendds"] {
             assert_eq!(
                 read(&[("ZERODDS_RTPS_DIALECT", dialect)]),
@@ -39285,6 +40012,7 @@ mod tests {
         for (variable, dialect) in [
             ("ZERODDS_RTPS_DIALECT", "cyclone"),
             ("ZERODDS_CODEC_DIALECT", "cyclone"),
+            ("ZERODDS_CODEC_DIALECT", "cyclone-11.0"),
             ("ZERODDS_CODEC_DIALECT", "ros-cyclone"),
         ] {
             assert_eq!(
@@ -39329,6 +40057,195 @@ mod tests {
             read(&[("ZERODDS_DATA_REPR_OFFER", "XCDR2")]),
             (false, alloc::vec![XCDR2])
         );
+    }
+
+    /// DDS-XTypes 1.3 §7.6.3.2.1: by default the TypeInformation of a type
+    /// in a strongly connected component names the component by its
+    /// `SCCIdentifier`. `wire.codec_dialect` `cyclone` and `cyclone-11.0`
+    /// name the other members instead, as Cyclone DDS 11.1.0 does
+    /// (`zerodds_ast_layout::Dialect::component_dependents_as_members`);
+    /// `wire.rtps_dialect` does not, because the form belongs with the
+    /// component hash the types were generated with.
+    #[test]
+    fn xtypes_7_6_3_2_1_the_cyclone_codec_dialects_name_a_components_other_members() {
+        let read = |vars: &[(&str, &str)]| {
+            let vars: Vec<(String, String)> = vars
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect();
+            let cl = zerodds_config::CommandLine::default();
+            let source = ConfigSource::from_command_line_with_env(&cl, |name| {
+                vars.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone())
+            })
+            .expect("source");
+            RuntimeConfig::from_source(&source)
+                .expect("valid settings")
+                .component_dependents_as_members
+        };
+        assert!(!read(&[]));
+        assert!(!RuntimeConfig::default().component_dependents_as_members);
+        assert!(read(&[("ZERODDS_CODEC_DIALECT", "cyclone")]));
+        assert!(read(&[("ZERODDS_CODEC_DIALECT", "cyclone-11.0")]));
+        for dialect in ["specification", "ros-cyclone", "fastdds", "opendds", "rti"] {
+            assert!(!read(&[("ZERODDS_CODEC_DIALECT", dialect)]), "{dialect}");
+        }
+        assert!(!read(&[("ZERODDS_RTPS_DIALECT", "cyclone")]));
+    }
+
+    /// The forms of the `TypeObject`s (GitHub #79, projector #13858): each
+    /// has a setting and an environment variable, unset each follows
+    /// `wire.codec_dialect` (Cyclone DDS's `idlc` under `cyclone` and
+    /// `cyclone-11.0`, the specification's otherwise), a set one wins over
+    /// the dialect, and a misspelt one is refused.
+    #[test]
+    fn xtypes_annex_b_the_type_object_forms_follow_the_codec_dialect_and_each_setting_wins() {
+        use zerodds_types::from_ast::{HashIdForm, TypeObjectForm};
+        let read = |vars: &[(&str, &str)]| {
+            let vars: Vec<(String, String)> = vars
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect();
+            let cl = zerodds_config::CommandLine::default();
+            let source = ConfigSource::from_command_line_with_env(&cl, |name| {
+                vars.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone())
+            })
+            .expect("source");
+            RuntimeConfig::from_source(&source).expect("valid settings")
+        };
+        assert_eq!(read(&[]).type_object_form(), TypeObjectForm::default());
+        assert_eq!(
+            RuntimeConfig::default().type_object_form(),
+            TypeObjectForm::default()
+        );
+        for dialect in ["cyclone", "cyclone-11.0"] {
+            let config = read(&[("ZERODDS_CODEC_DIALECT", dialect)]);
+            let form = config.type_object_form();
+            assert!(form.minimal_type_flags_kept, "{dialect}");
+            assert_eq!(form.hash_id, HashIdForm::Argument, "{dialect}");
+            assert!(form.key_must_understand_declared, "{dialect}");
+            assert!(form.component_hash_without_dheader, "{dialect}");
+            assert!(form.component_dependents_as_members, "{dialect}");
+            assert_eq!(
+                form.union_branches_from_zero,
+                dialect == "cyclone-11.0",
+                "{dialect}"
+            );
+            assert!(config.minimal_type_flags_kept, "{dialect}");
+        }
+        for dialect in ["specification", "ros-cyclone", "fastdds", "opendds", "rti"] {
+            let form = read(&[("ZERODDS_CODEC_DIALECT", dialect)]).type_object_form();
+            assert!(!form.minimal_type_flags_kept, "{dialect}");
+            assert_eq!(form.hash_id, HashIdForm::HashedName, "{dialect}");
+            assert!(!form.key_must_understand_declared, "{dialect}");
+            assert!(!form.component_hash_without_dheader, "{dialect}");
+        }
+        // `wire.rtps_dialect` names no TypeObject form.
+        assert_eq!(
+            read(&[("ZERODDS_RTPS_DIALECT", "cyclone")]).type_object_form(),
+            TypeObjectForm::default()
+        );
+        // Each setting against the dialect, both ways.
+        let cyclone = ("ZERODDS_CODEC_DIALECT", "cyclone");
+        let form = read(&[
+            cyclone,
+            ("ZERODDS_MINIMAL_TYPE_FLAGS", "masked"),
+            ("ZERODDS_HASH_ID", "omitted"),
+            ("ZERODDS_KEY_MUST_UNDERSTAND_WRITTEN", "always"),
+            ("ZERODDS_COMPONENT_HASH", "dheader"),
+            ("ZERODDS_COMPONENT_DEPENDENTS", "component"),
+        ])
+        .type_object_form();
+        assert_eq!(
+            form,
+            TypeObjectForm::default().with_hash_id(HashIdForm::Omitted)
+        );
+        let form = read(&[
+            ("ZERODDS_MINIMAL_TYPE_FLAGS", "kept"),
+            ("ZERODDS_HASH_ID", "argument"),
+            ("ZERODDS_KEY_MUST_UNDERSTAND_WRITTEN", "declared"),
+            ("ZERODDS_COMPONENT_HASH", "no-dheader"),
+            ("ZERODDS_COMPONENT_DEPENDENTS", "members"),
+        ])
+        .type_object_form();
+        assert_eq!(
+            form,
+            read(&[cyclone]).type_object_form(),
+            "the settings alone give the cyclone dialect's form"
+        );
+        assert_eq!(
+            read(&[("ZERODDS_HASH_ID", "name"), cyclone]).hash_id,
+            HashIdForm::HashedName
+        );
+        // The spellings, and what the operator is told.
+        let spellings: [(&str, &[&str], &str); 5] = [
+            (
+                "xtypes.minimal_type_flags",
+                &["masked", "kept"],
+                "masked,kept",
+            ),
+            (
+                "xtypes.hash_id",
+                &["name", "argument", "omitted"],
+                "written",
+            ),
+            (
+                "xtypes.key_must_understand_written",
+                &["always", "declared"],
+                "implied",
+            ),
+            (
+                "xtypes.component_hash",
+                &["dheader", "no-dheader"],
+                "cyclone",
+            ),
+            (
+                "xtypes.component_dependents",
+                &["component", "members"],
+                "cyclone",
+            ),
+        ];
+        for (path, good, bad) in spellings {
+            for value in good {
+                assert!(valid_runtime_value(path, value), "{path}: {value}");
+                assert!(runtime_expectation(path).contains(value), "{path}");
+            }
+            assert!(!valid_runtime_value(path, bad), "{path}: {bad}");
+        }
+        for (path, default) in [
+            ("xtypes.minimal_type_flags", "masked"),
+            ("xtypes.hash_id", "name"),
+            ("xtypes.key_must_understand_written", "always"),
+            ("xtypes.component_hash", "dheader"),
+            ("xtypes.component_dependents", "component"),
+        ] {
+            assert_eq!(runtime_default_text(path), format!("{default} [default]"));
+        }
+    }
+
+    /// `wire.codec_dialect: cyclone` keeps the MINIMAL type flags in the
+    /// objects the started runtime projects and announces, without a call
+    /// of `set_minimal_type_flags_kept`; `xtypes.minimal_type_flags` wins.
+    #[test]
+    fn xtypes_annex_b_the_started_runtime_projects_in_the_configured_minimal_form() {
+        let started = |config: RuntimeConfig| {
+            let lease = zerodds_test_domains::lease_domain();
+            let rt = ShutsDown(
+                DcpsRuntime::start(lease.id(), GuidPrefix::from_bytes([0xD7; 12]), config)
+                    .expect("start runtime"),
+            );
+            rt.type_lookup_server
+                .lock()
+                .expect("server")
+                .registry
+                .minimal_type_flags_kept()
+        };
+        assert!(!started(RuntimeConfig::default()));
+        let cyclone = RuntimeConfig {
+            codec_dialect: zerodds_ast_layout::Dialect::Cyclone,
+            minimal_type_flags_kept: zerodds_ast_layout::Dialect::Cyclone.minimal_type_flags_kept(),
+            ..RuntimeConfig::default()
+        };
+        assert!(started(cyclone));
     }
 
     /// A `wire.codec_dialect` spelling that names no dialect leaves the
@@ -39495,6 +40412,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: Default::default(),
             partition,
@@ -41579,6 +42497,7 @@ mod tests {
             .insert(zerodds_discovery::spdp::DiscoveredParticipant {
                 sender_prefix: remote,
                 sender_vendor: VendorId::ZERODDS,
+                vendor_flags: Default::default(),
                 data,
             });
         assert_eq!(rt.wlp.lock().unwrap().peer_reader_count(), 0);
@@ -41706,6 +42625,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: Default::default(),
             partition: Vec::new(),
@@ -41925,6 +42845,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: Default::default(),
             partition: Vec::new(),
@@ -45440,6 +46361,7 @@ mod tests {
                 DiscoveredParticipant {
                     sender_prefix: GuidPrefix::from_bytes([0x51; 12]),
                     sender_vendor: VendorId::ZERODDS,
+                    vendor_flags: Default::default(),
                     data,
                 }
             };
@@ -45608,6 +46530,7 @@ mod tests {
             .insert(zerodds_discovery::spdp::DiscoveredParticipant {
                 sender_prefix: peer,
                 sender_vendor: VendorId::ZERODDS,
+                vendor_flags: Default::default(),
                 data,
             });
         let local = rt.user_endpoint_security_info("Track");
@@ -46650,6 +47573,7 @@ mod tests {
                 deadline: zerodds_qos::DeadlineQosPolicy::default(),
                 latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
                 destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+                history: zerodds_qos::HistoryQosPolicy::default(),
                 lifespan: zerodds_qos::LifespanQosPolicy::default(),
                 presentation: Default::default(),
                 partition: Vec::new(),
@@ -46726,6 +47650,7 @@ mod tests {
                 time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
                 latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
                 destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+                history: zerodds_qos::HistoryQosPolicy::default(),
                 presentation: Default::default(),
                 partition: Vec::new(),
                 user_data: Vec::new(),
@@ -46859,6 +47784,7 @@ mod tests {
                 deadline: zerodds_qos::DeadlineQosPolicy::default(),
                 latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
                 destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+                history: zerodds_qos::HistoryQosPolicy::default(),
                 lifespan: zerodds_qos::LifespanQosPolicy::default(),
                 presentation: Default::default(),
                 partition: Vec::new(),
@@ -46947,6 +47873,7 @@ mod tests {
                 time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
                 latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
                 destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+                history: zerodds_qos::HistoryQosPolicy::default(),
                 presentation: Default::default(),
                 partition: Vec::new(),
                 user_data: Vec::new(),
@@ -47035,6 +47962,7 @@ mod tests {
                 deadline: zerodds_qos::DeadlineQosPolicy::default(),
                 latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
                 destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+                history: zerodds_qos::HistoryQosPolicy::default(),
                 lifespan: zerodds_qos::LifespanQosPolicy::default(),
                 presentation: Default::default(),
                 partition: Vec::new(),
@@ -47130,6 +48058,7 @@ mod tests {
         zerodds_discovery::spdp::DiscoveredParticipant {
             sender_prefix: prefix,
             sender_vendor: VendorId::ZERODDS,
+            vendor_flags: Default::default(),
             data: ParticipantBuiltinTopicData {
                 guid: Guid::new(prefix, EntityId::PARTICIPANT),
                 protocol_version: ProtocolVersion::V2_5,
@@ -48688,6 +49617,7 @@ mod tests {
         let local_dp = DiscoveredParticipant {
             sender_prefix: rt.guid_prefix,
             sender_vendor: VendorId::ZERODDS,
+            vendor_flags: Default::default(),
             data: rt.spdp_beacon.lock().unwrap().data.clone(),
         };
         peer_sedp.on_participant_discovered(&local_dp);
@@ -48848,6 +49778,7 @@ mod tests {
         let local_dp = DiscoveredParticipant {
             sender_prefix: rt.guid_prefix,
             sender_vendor: VendorId::ZERODDS,
+            vendor_flags: Default::default(),
             data: rt.spdp_beacon.lock().unwrap().data.clone(),
         };
         let source = Locator::udp_v4([127, 0, 0, 99], 7501);
@@ -50694,6 +51625,7 @@ mod tests {
             },
             destination_order: zerodds_qos::DestinationOrderQosPolicy { kind: dest },
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             liveliness: zerodds_qos::LivelinessQosPolicy::default(),
             ownership: zerodds_qos::OwnershipKind::Shared,
             ownership_strength: 0,
@@ -50754,6 +51686,7 @@ mod tests {
                 duration: zerodds_qos::Duration::from_millis(latency_ms),
             },
             destination_order: zerodds_qos::DestinationOrderQosPolicy { kind: dest },
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: Default::default(),
             partition: alloc::vec![],
             user_data: alloc::vec![],
@@ -50812,6 +51745,7 @@ mod tests {
                 duration: zerodds_qos::Duration::from_millis(latency_ms),
             },
             destination_order: zerodds_qos::DestinationOrderQosPolicy { kind: dest },
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: Default::default(),
             partition: alloc::vec![],
@@ -53531,6 +54465,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: Default::default(),
             partition: alloc::vec![],
@@ -53845,6 +54780,7 @@ mod tests {
                     deadline: zerodds_qos::DeadlineQosPolicy::default(),
                     latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
                     destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+                    history: zerodds_qos::HistoryQosPolicy::default(),
                     lifespan: zerodds_qos::LifespanQosPolicy::default(),
                     presentation: Default::default(),
                     partition: alloc::vec![],
@@ -54189,6 +55125,7 @@ mod tests {
                 time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
                 latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
                 destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+                history: zerodds_qos::HistoryQosPolicy::default(),
                 presentation: Default::default(),
                 partition: alloc::vec!["p".into()],
                 user_data: alloc::vec![],
@@ -54491,6 +55428,7 @@ mod tests {
                 time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
                 latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
                 destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+                history: zerodds_qos::HistoryQosPolicy::default(),
                 presentation: Default::default(),
                 partition: alloc::vec![],
                 user_data: alloc::vec![],

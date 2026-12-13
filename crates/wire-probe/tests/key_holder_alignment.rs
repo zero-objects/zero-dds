@@ -11,7 +11,10 @@
 //! - OpenSplice 6.9, on the wire: every user DATA carries `PID_KEY_HASH`,
 //!   with no padding between key fields of different widths.
 //! - RTI Connext 7.7.0 and Cyclone 11.0.1 under XCDR1 align to eight, the
-//!   XCDR1 `MAXALIGN`; under XCDR2 to four, as the clause says.
+//!   XCDR1 `MAXALIGN`; under XCDR2 to four, as the clause says. Cyclone C
+//!   11.1.0 and cyclonedds-cxx master (PR #592) do the same; Cyclone C
+//!   PR #2517 (open) aligns the XCDR1 holder to four, as the specification
+//!   dialect does.
 //! - Fast DDS 3.6.1 aligns to four, as the clause says. Its probe prints
 //!   one KeyHash per type, so which encoding version it computed under is
 //!   not recorded; only its XCDR2 dialect is asserted here.
@@ -120,6 +123,39 @@ fn the_rti_and_cyclone_dialects_align_the_holder_to_eight_under_xcdr1() {
             );
         }
     }
+}
+
+/// The same types under XCDR1 in the specification dialect: the holder is
+/// PLAIN_CDR2 whatever the data encoding is (§7.6.8), so the KeyHashes are
+/// the clause's and `WideKey` keeps its four-octet alignment where Cyclone
+/// C up to 11.1.0 and RTI align to eight (`XCDR1_ALIGNED`). Cyclone C
+/// PR #2517 (open) computes exactly these for XCDR1 samples.
+#[test]
+fn the_specification_aligns_the_xcdr1_holder_as_plain_cdr2() {
+    for (type_name, expected) in CLAUSE {
+        assert_eq!(
+            key_hash(
+                Dialect::Specification,
+                Encoding::PlainCdr1,
+                type_name,
+                &sample(type_name)
+            ),
+            expected,
+            "{type_name}"
+        );
+    }
+    let (_, cyclone_c_11_1) = XCDR1_ALIGNED
+        .iter()
+        .find(|(type_name, _)| *type_name == "WideKey")
+        .expect("WideKey");
+    let (_, clause) = CLAUSE
+        .iter()
+        .find(|(type_name, _)| *type_name == "WideKey")
+        .expect("WideKey");
+    assert_ne!(
+        cyclone_c_11_1, clause,
+        "WideKey is the type on which the two alignments differ"
+    );
 }
 
 #[test]

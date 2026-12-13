@@ -38,6 +38,9 @@
     clippy::print_stderr
 )]
 
+#[path = "support/lua.rs"]
+mod lua_tool;
+
 #[path = "support/corpus_frontend.rs"]
 mod corpus_frontend;
 #[path = "support/resolved.rs"]
@@ -678,20 +681,14 @@ fn xtypes_7_3_1_every_corpus_case_renders_or_names_its_failure() {
 
 // -- the interpreter ------------------------------------------------------
 
-/// Whether `lua` is on the path at all.
+/// Whether a Lua 5.3 or later is there (`support/lua.rs`).
 fn lua_available() -> bool {
-    Command::new("lua")
-        .arg("-v")
-        .output()
-        .is_ok_and(|output| output.status.success())
+    lua_tool::lua().is_some()
 }
 
-/// Whether `luac` is on the path at all.
+/// Whether a `luac` 5.3 or later is there.
 fn luac_available() -> bool {
-    Command::new("luac")
-        .arg("-v")
-        .output()
-        .is_ok_and(|output| output.status.success())
+    lua_tool::luac().is_some()
 }
 
 /// A generated chunk written to a file of its own.
@@ -715,6 +712,7 @@ fn write_chunk(source: &str, tag: &str) -> std::path::PathBuf {
 /// call runs it, so every table constructor is built, the trailing local
 /// calls every constructor, and the `assert`s in `M._resolved` fire.
 fn lua_run(source: &str, tag: &str, script: &str) -> Result<String, String> {
+    let lua = lua_tool::lua().ok_or("no Lua 5.3 or later")?;
     let path = write_chunk(source, tag);
     let program = format!(
         "local m = assert(loadfile({}))()\n\
@@ -722,7 +720,7 @@ fn lua_run(source: &str, tag: &str, script: &str) -> Result<String, String> {
          {script}",
         lua_string(&path.display().to_string())
     );
-    let output = Command::new("lua")
+    let output = Command::new(lua)
         .arg("-e")
         .arg(&program)
         .output()
@@ -745,8 +743,9 @@ fn lua_loads(source: &str, tag: &str) -> Result<(), String> {
 
 /// One generated chunk through `luac -p`, which only parses it.
 fn luac_parses(source: &str, tag: &str) -> Result<(), String> {
+    let luac = lua_tool::luac().ok_or("no luac 5.3 or later")?;
     let path = write_chunk(source, tag);
-    let output = Command::new("luac")
+    let output = Command::new(luac)
         .arg("-p")
         .arg(&path)
         .output()

@@ -500,6 +500,17 @@ impl StaticTopicCodec {
         }
     }
 
+    /// [`Self::of`] with `T`'s objects in the form `form`
+    /// ([`DdsType::type_object_dependencies_in`]), the form of the
+    /// participant the topic is created on.
+    pub(crate) fn of_in<T: DdsType>(form: zerodds_types::from_ast::TypeObjectForm) -> Self {
+        Self {
+            dependencies: T::type_object_dependencies_in(form),
+            validates_metadata: true,
+            component: T::type_component_in(form),
+        }
+    }
+
     /// The codec of a topic whose type is described by `dependencies`
     /// and not by `T`'s own objects.
     pub(crate) fn described_by<T: DdsType>(dependencies: Vec<zerodds_types::TypeObject>) -> Self {
@@ -514,6 +525,14 @@ impl StaticTopicCodec {
         Self {
             validates_metadata: false,
             ..Self::of::<T>()
+        }
+    }
+
+    /// [`Self::named_of`] in the form `form`, as [`Self::of_in`].
+    pub(crate) fn named_of_in<T: DdsType>(form: zerodds_types::from_ast::TypeObjectForm) -> Self {
+        Self {
+            validates_metadata: false,
+            ..Self::of_in::<T>(form)
         }
     }
 }
@@ -645,6 +664,24 @@ impl TopicTypeMetadata {
             max_serialized_size: T::max_serialized_size(),
         }
     }
+
+    /// [`Self::of`] with the identifier and the object in the form `form`
+    /// ([`DdsType::type_identifier_in`], [`DdsType::type_object_in`]): the
+    /// form of the participant the topic is created on, so that a type
+    /// whose objects are formed when the program runs announces the
+    /// identity its participant's `wire.codec_dialect` and `xtypes.*`
+    /// settings name.
+    pub(crate) fn of_in<T: DdsType>(form: zerodds_types::from_ast::TypeObjectForm) -> Self {
+        Self {
+            type_name: Cow::Borrowed(T::type_name()),
+            type_identifier: T::type_identifier_in(form),
+            type_object: T::type_object_in(form),
+            keyed: T::has_key(),
+            extensibility: T::extensibility(),
+            key_holder_max_size: T::key_holder_max_size(),
+            max_serialized_size: T::max_serialized_size(),
+        }
+    }
 }
 
 /// Shared topic identity with owned TypeObject and TypeIdentifier.
@@ -758,7 +795,7 @@ impl<T: DdsType> Topic<T> {
     /// `DomainParticipant::create_topic<T>(name, qos)`.
     #[must_use]
     pub fn new(name: String, qos: TopicQos, participant: DomainParticipant) -> Self {
-        let metadata = TopicTypeMetadata::of::<T>();
+        let metadata = TopicTypeMetadata::of_in::<T>(participant.type_object_form());
         Self::with_static_metadata(name, qos, participant, metadata)
     }
 
@@ -770,10 +807,11 @@ impl<T: DdsType> Topic<T> {
         participant: DomainParticipant,
         metadata: TopicTypeMetadata,
     ) -> Self {
+        let codec = StaticTopicCodec::of_in::<T>(participant.type_object_form());
         let topic = Self {
             inner: Arc::new(TopicInner::new(name, metadata, qos)),
             participant: Some(participant),
-            codec: Arc::new(StaticTopicCodec::of::<T>()),
+            codec: Arc::new(codec),
             _t: PhantomData,
         };
         #[cfg(feature = "std")]
@@ -840,9 +878,17 @@ impl<T: DdsType> Topic<T> {
     /// Accessors may describe runtime types: reject changed identity rather
     /// than announcing contradictory endpoints under one shared topic.
     /// This does not authorize later mutation of the type's codecs.
+    ///
+    /// The identity is compared in the form the topic was created in, its
+    /// participant's ([`TopicTypeMetadata::of_in`]).
     pub(crate) fn checked_type_metadata(&self) -> Result<&TopicTypeMetadata> {
+        let form = self
+            .participant
+            .as_ref()
+            .map(DomainParticipant::type_object_form)
+            .unwrap_or_default();
         if self.codec.validates_static_metadata()
-            && self.inner.metadata != TopicTypeMetadata::of::<T>()
+            && self.inner.metadata != TopicTypeMetadata::of_in::<T>(form)
         {
             return Err(DdsError::PreconditionNotMet {
                 reason: "DdsType metadata changed after topic creation (name, identifier, object, keyedness, extensibility or key maximum)",
@@ -997,10 +1043,11 @@ impl<T: DdsType> Topic<T> {
     /// participant topic registry (`create_topic` second round with the
     /// same name + type).
     pub(crate) fn _from_inner_impl(inner: Arc<TopicInner>, participant: DomainParticipant) -> Self {
+        let codec = StaticTopicCodec::of_in::<T>(participant.type_object_form());
         Self {
             inner,
             participant: Some(participant),
-            codec: Arc::new(StaticTopicCodec::of::<T>()),
+            codec: Arc::new(codec),
             _t: PhantomData,
         }
     }

@@ -24,3 +24,7 @@ proc-macro = true
 syn = { version = "2", features = ["full", "visit"] }
 quote = "1"
 proc-macro2 = "1"
+
+[dev-dependencies]
+# The unit tests read the line and column of an error's span.
+proc-macro2 = { version = "1", features = ["span-locations"] }

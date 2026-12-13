@@ -60,6 +60,7 @@ fn make_pub_data(data_rep: Vec<i16>) -> PublicationBuiltinTopicData {
         deadline: zerodds_qos::DeadlineQosPolicy::default(),
         latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
         destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+        history: zerodds_qos::HistoryQosPolicy::default(),
         lifespan: zerodds_qos::LifespanQosPolicy::default(),
         presentation: zerodds_qos::PresentationQosPolicy::default(),
         partition: Vec::new(),

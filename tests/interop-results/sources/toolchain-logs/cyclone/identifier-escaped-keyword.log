@@ -1,1 +1,2 @@
 fill_13.inc:1:7: error: 'zd_c13_Sample' has no member named '_long'
+ 2941 |   DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_SGN, offsetof (zd_c31_Sample, long),

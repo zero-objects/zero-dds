@@ -109,9 +109,9 @@ fn the_negative_label_exemption_is_not_in_force_under_the_default() {
     // And the dialect that does suppress it still does, so this test is
     // measuring the default and not the disappearance of the setting.
     assert_eq!(
-        Dialect::Cyclone.union_label(),
+        Dialect::Cyclone11_0.union_label(),
         zerodds_ast_layout::UnionLabelMatch::NegativeLabelUnmatchedBelow32,
-        "`--dialect cyclone` stopped suppressing the label, which would make the assertion \
+        "`--dialect cyclone-11.0` stopped suppressing the label, which would make the assertion \
          above pass for the wrong reason"
     );
 }

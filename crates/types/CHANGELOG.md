@@ -6,6 +6,45 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ### Added
 
+- `from_ast::TypeObjectForm` and `from_ast::HashIdForm` implement `Hash`, so
+  a form keys a map (the identities of `derive(DdsType)` per form; GitHub
+  #88, projector arc 32, #14182).
+- `from_ast::TypeObjectForm::key_must_understand_declared` (a `@key` member
+  carries `IS_MUST_UNDERSTAND` only where it is `@must_understand` itself, as
+  Cyclone DDS's `idlc` writes it since 11.0.0), `from_ast::HashIdForm`
+  (`HashedName`, the default; `Argument`, `idlc`'s: the argument of `@hashid`
+  as written, `""` without one; `Omitted`; `as_str`, `parse`) and the builders
+  `with_minimal_type_flags_kept`, `with_hash_id`,
+  `with_key_must_understand_declared`. Tests: `typeobject_vendor_forms.rs`
+  (`xtypes_annex_b_hash_id_is_the_name_the_argument_or_nothing`,
+  `xtypes_7_2_2_4_4_4_8_a_key_member_is_must_understand_unless_the_form_is_cyclones`),
+  `type_object_bridge.rs` (`xtypes_7_3_4_6_the_type_identifiers_of_the_corpus_types_are_cyclones`
+  compares identifiers and COMPLETE objects under the dialect of each corpus
+  file) (projector arc 32, #13858; GitHub #79).
+
+- `from_ast::TypeObjectForm::component_hash_without_dheader` (the hash of a
+  strongly connected component over the member count and the objects, without
+  the `DHEADER` of rule (12) of §7.4.3.5.3, as Cyclone DDS 11.1.0 takes it) and
+  `TypeObjectForm::component_dependents_as_members` (the TypeInformation of a
+  type in a component names the other members by their own `scc_index`, not
+  the `SCCIdentifier`), with `with_component_hash_without_dheader` and
+  `with_component_dependents_as_members`; `TypeInformation::from_component_in`
+  takes the form. Tests: `type_object_bridge.rs`
+  (`xtypes_7_3_4_9_2_the_recursive_corpus_types_are_cyclones_components`,
+  `xtypes_7_6_3_2_1_the_type_information_of_a_recursive_corpus_type_is_cyclones`),
+  `scc_type_information.rs` (projector arc 32, #13722).
+
+- `qos::TypeConsistencyKindEncoding` (`Specification`, the default, and
+  `OpenDdsLegacy`; `as_str`, `parse`), `TypeConsistencyKind::to_u16_in` /
+  `from_u16_in` and `TypeConsistencyEnforcement::to_bytes_in` /
+  `from_bytes_in`: `TypeConsistencyKind` numbered as Annex D does (0, 1) or as
+  OpenDDS before 3.35 does (1, 2). `from_bytes` reads a value longer than
+  eight octets as far as the type has members (DDS-XTypes 1.4 Beta 1 appends
+  five booleans). Tests `opendds_legacy_numbering_reads_one_as_disallow_and_two_as_allow`,
+  `opendds_legacy_numbering_writes_the_kind_plus_one`,
+  `type_consistency_kind_encoding_spellings`,
+  `xtypes_1_4_beta_1_a_twelve_octet_policy_reads_its_first_seven`.
+
 - `from_ast::TypeObjectForm` with the forms in which the implementations read
   Annex B otherwise than the default: `minimal_type_flags_kept` (the MINIMAL
   object of a structure or union keeps `IS_NESTED` and `IS_AUTOID_HASH`
@@ -183,6 +222,45 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ### Changed
 
+- **BREAKING:** `from_ast::TypeObjectForm::hash_id_omitted: bool` is replaced by
+  `TypeObjectForm::hash_id: HashIdForm`; `HashIdForm::Omitted` is the former
+  `true`. Cyclone DDS's `idlc` does not leave `hash_id` out, it writes the
+  argument (projector arc 32, #13864).
+
+- `FromAstError::Recursive` says a cycle outside every strongly connected
+  component, where it said component identifiers were not implemented. The
+  component identifiers are compared with Cyclone DDS 11.1.0's `idlc` over
+  the seven recursive corpus cases: members, order, `scc_length`,
+  `scc_index` and the members' objects are the same, the hash differs by
+  the `DHEADER` `idlc` leaves out before the count of the `TypeObjectSeq`
+  (§7.3.4.9.2 step 4d, rule (12) of §7.4.3.5.3); ZeroDDS keeps it. Test:
+  `tests/type_object_bridge.rs`
+  `xtypes_7_3_4_9_2_the_recursive_corpus_types_are_cyclones_components_but_for_the_dheader`.
+- **BREAKING:** `from_ast::TypeObjectForm` has the field
+  `mutable_union_branches_from_zero` (and `with_mutable_union_branches_from_zero`);
+  `union_branches_from_zero` covers `@final` and `@appendable` unions only.
+  `TypeObjectForm::union_branch_id` takes the union's `Extensibility` before
+  the index. A `@mutable` union's branches carry their member ids on the
+  wire, and its TypeObject takes the frame's numbering
+  (`zerodds_ast_layout::Dialect::mutable_union_branches_from_zero`, true for
+  `opendds` alone); a `@mutable` union formed for `cyclone-11.0` or
+  `ros-cyclone` is numbered from 1, where it was from 0 (DDS-XTypes 1.3
+  §7.2.2.4.4.3, §7.3.1.2.1.1). A struct literal of `TypeObjectForm` needs the
+  new field. Tests: `tests/union_branch_ids.rs`
+  (`the_numbering_from_0_gives_the_first_branch_member_id_0` was
+  `cyclones_numbering_gives_the_first_branch_member_id_0`;
+  `xtypes_7_3_1_2_1_1_the_type_objects_of_the_cyclone_and_opendds_dialects`
+  replaces `the_cyclone_dialects_select_the_numbering_and_no_other_dialect_does`;
+  new `every_dialect_numbers_the_branches_as_its_peer_does`,
+  `xtypes_7_3_1_2_1_1_a_mutable_unions_type_object_and_frame_agree`, three
+  `xtypes_7_4_3_5_3_*` frame tests); `tests/type_object_bridge.rs` holds each
+  `tests/interop-corpus/cyclone*-type-objects.tsv` to the dialect of its
+  `# dialect:` line.
+- A FLOAT128 annotation parameter value in a `TypeObject` and in a
+  `TypeObjectV1` is written and read as binary128 whatever
+  `wire.long_double_format` says (`zerodds_wire::Writer::write_f128_as`,
+  `Reader::read_f128_as`; DDS-XTypes 1.3 §7.4.1.1.1, the object is hashed).
+
 - The TypeLookup codecs and the `TypeObject` codecs follow the encoding version of the stream they
   are given (`framing::EncodingVersion`, read off the alignment cap: `xcdr1_writer`/`xcdr1_reader`
   eight, `xcdr2_writer`/`xcdr2_reader` four). Under XCDR1 an appendable aggregate has no `DHEADER`,
@@ -237,6 +315,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ### Fixed
 
+- `from_ast`: a cycle through a union's branch is a strongly connected
+  component (§7.3.4.9.2). The walk that finds components did not follow a
+  union's branches, so such a type was refused with
+  `FromAstError::Recursive`. Test:
+  `tests/strongly_connected_components.rs`
+  `xtypes_7_3_4_9_2_a_cycle_through_a_union_branch_is_one_component`.
 - `TypeInformation::from_registry` and `from_component` take the minimal
   hashes and sizes in the registry's camp
   (`TypeRegistry::minimal_member_trailing_octet`). In the RTI/CoreDX camp they

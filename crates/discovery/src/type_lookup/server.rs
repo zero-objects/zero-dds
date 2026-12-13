@@ -77,6 +77,37 @@ impl TypeLookupServer {
         self.page_size
     }
 
+    /// Whether the registry holds the TypeObject of at least one of
+    /// `type_ids`, by the rule [`Self::handle_get_types`] answers by: a
+    /// hash identifier in the equivalence kind it names, a strongly
+    /// connected component with all `scc_length` members in the kind its
+    /// identifier names. Primitive and plain collection identifiers have
+    /// no TypeObject and count as unknown.
+    ///
+    /// The runtime answers a request whose `instanceName` names the null
+    /// GUID only where this holds (XTypes 1.3 §7.6.3.3.4; OMG issue
+    /// DDSXTY14-53).
+    #[must_use]
+    pub fn knows_any(&self, type_ids: &[TypeIdentifier]) -> bool {
+        use zerodds_types::type_identifier::kinds::{EK_COMPLETE, EK_MINIMAL};
+        type_ids.iter().any(|ti| match ti {
+            TypeIdentifier::EquivalenceHashMinimal(h) => self.registry.get_minimal(h).is_some(),
+            TypeIdentifier::EquivalenceHashComplete(h) => self.registry.get_complete(h).is_some(),
+            TypeIdentifier::StronglyConnectedComponent(scc) => {
+                let members = match scc.equivalence_kind {
+                    EK_COMPLETE => self.registry.component_members(&scc.hash).map(<[_]>::len),
+                    EK_MINIMAL => self
+                        .registry
+                        .minimal_component_members(&scc.hash)
+                        .map(<[_]>::len),
+                    _ => None,
+                };
+                members.is_some_and(|len| i32::try_from(len).ok() == Some(scc.scc_length))
+            }
+            _ => false,
+        })
+    }
+
     /// Answers `getTypes(type_ids)`.
     ///
     /// For each known `EquivalenceHashMinimal/Complete`, the matching
@@ -848,5 +879,28 @@ mod tests {
     fn page_size_zero_normalizes_to_one() {
         let server = TypeLookupServer::new().with_page_size(0);
         assert_eq!(server.page_size(), 1);
+    }
+
+    /// `knows_any` holds where `handle_get_types` would answer an object:
+    /// one known hash among unknown ones is enough; a primitive, an
+    /// unknown hash, the other equivalence kind of a known hash and an
+    /// empty list are not.
+    #[test]
+    fn knows_any_holds_for_a_hash_the_registry_holds_in_the_kind_asked() {
+        let mut server = TypeLookupServer::new();
+        let known = EquivalenceHash([0x11; 14]);
+        let unknown = EquivalenceHash([0xAA; 14]);
+        server
+            .registry
+            .insert_minimal(known, sample_struct("::tl::Known"));
+        assert!(server.knows_any(&[TypeIdentifier::EquivalenceHashMinimal(known)]));
+        assert!(server.knows_any(&[
+            TypeIdentifier::EquivalenceHashMinimal(unknown),
+            TypeIdentifier::EquivalenceHashMinimal(known),
+        ]));
+        assert!(!server.knows_any(&[TypeIdentifier::EquivalenceHashMinimal(unknown)]));
+        assert!(!server.knows_any(&[TypeIdentifier::EquivalenceHashComplete(known)]));
+        assert!(!server.knows_any(&[TypeIdentifier::Primitive(PrimitiveKind::Int32)]));
+        assert!(!server.knows_any(&[]));
     }
 }

@@ -20,16 +20,19 @@
 //! either plain, so its `TypeIdentifier` describes it outright, or it is
 //! not, so the identifier is the hash of its `TypeObject`.
 //!
+//! ## A recursive type
+//!
+//! §7.3.4.9.2 answers it with a strongly connected component identifier
+//! over the whole cycle (`TI_STRONGLY_CONNECTED_COMPONENT`), a different
+//! computation from a single type's hash (`component_identifier`,
+//! [`type_component`]). A cycle outside every component is refused
+//! ([`FromAstError::Recursive`]): a hash of a partially built object would
+//! be a `TypeIdentifier` no peer computes the same way.
+//!
 //! ## What it refuses
 //!
 //! Loudly, with the declaration named:
 //!
-//! - **A recursive type.** §7.3.4.9 answers it with a strongly connected
-//!   component identifier over the whole cycle, which is a different
-//!   computation from a single type's hash and is not implemented.
-//!   Returning a hash of a partially built object instead would be a
-//!   `TypeIdentifier` no peer computes the same way, and two peers
-//!   disagreeing about an identifier is worse than either refusing.
 //! - **A construct §7.3 has no `TypeIdentifier` for**: `fixed`,
 //!   `valuetype`, a value box, `native`, `any`, `ValueBase`, an object
 //!   reference. IDL 4.2 declares them and XTypes does not carry them,
@@ -97,11 +100,12 @@ struct Descent {
     form: TypeObjectForm,
 }
 
-/// How the TypeObjects of a type are formed where the implementations
+/// How the TypeObjects of a type, and the TypeInformation of a type in a
+/// strongly connected component, are formed where the implementations
 /// read DDS-XTypes 1.3 otherwise than this tree does. The default is this
 /// tree's reading: the specification's, and for the octet the clause
 /// leaves open the camp of Cyclone DDS and Fast DDS.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct TypeObjectForm {
     /// Minimal hashes over the RTI Connext/CoreDX byte stream, one
     /// trailing octet per minimal aggregated member
@@ -112,37 +116,107 @@ pub struct TypeObjectForm {
     /// `TypeFlagMinimalMask` keeps only the extensibility. RTI Connext
     /// 7.7.0, CoreDX 6.15.3, Cyclone DDS 11.0.1 and HDDS 1.4.8 keep
     /// `IS_AUTOID_HASH` (their equivalence hashes of the OMG dds-xtypes
-    /// type `struct_hashid_1`); `IS_NESTED` by the same reading, not
-    /// measured.
+    /// type `struct_hashid_1`). Cyclone DDS's `idlc` keeps both
+    /// (`get_struct_flags` and `get_union_flags` in
+    /// `descriptor_type_meta.c` at tags `11.0.1` and `11.1.0`; the corpus
+    /// cases with `@nested` and `@autoid(HASH)` in
+    /// `tests/interop-corpus/cyclone*-type-objects.tsv`), and the dialects
+    /// `cyclone` and `cyclone-11.0` select it
+    /// (`zerodds_ast_layout::Dialect::minimal_type_flags_kept`).
+    ///
+    /// The runtime projects the MINIMAL objects it announces from the
+    /// COMPLETE ones with its own setting
+    /// (`TypeRegistry::set_minimal_type_flags_kept`, which
+    /// `xtypes.minimal_type_flags` and `wire.codec_dialect` set), so a
+    /// type generated in this form is announced in it only where the
+    /// runtime keeps the flags too.
     pub minimal_type_flags_kept: bool,
-    /// The COMPLETE object leaves `AppliedBuiltinMemberAnnotations::hash_id`
-    /// out for a member with `@hashid`, as RTI Connext 7.7.0, CoreDX
-    /// 6.15.3, Cyclone DDS 11.0.1 and HDDS 1.4.8 do (their equivalence
-    /// hashes of `struct_hashid_2`); the member id is still the hash.
-    pub hash_id_omitted: bool,
-    /// The branches of a union that carry no `@id` are numbered from 0,
-    /// the first branch sharing member id 0 with the discriminator, where
-    /// this tree numbers them from 1 (the reasoning is at the union
+    /// What the COMPLETE object writes in
+    /// `AppliedBuiltinMemberAnnotations::hash_id` for a member with
+    /// `@hashid` ([`HashIdForm`]). The member id is the hash either way.
+    pub hash_id: HashIdForm,
+    /// A `@key` member's flags carry `IS_MUST_UNDERSTAND` only where the
+    /// member is `@must_understand` itself, where this tree sets it on
+    /// every key member (§7.2.2.4.4.4.8: key members "shall always have
+    /// their must understand attribute set to true").
+    ///
+    /// Cyclone DDS's `idlc` writes them so since 11.0.0: "Key and
+    /// must-understand are independent member flags"
+    /// (`get_struct_member_flags`, `descriptor_type_meta.c` at tag
+    /// `11.1.0`), a key member at `0x21` (`IS_KEY | TRY_CONSTRUCT1`) in the
+    /// corpus files `tests/interop-corpus/cyclone*-type-objects.tsv`
+    /// (`identifier-keyword-member-ids`: `@key @hashid long class`). The
+    /// dialects `cyclone` and `cyclone-11.0` select it
+    /// (`zerodds_ast_layout::Dialect::key_must_understand_declared`). The
+    /// flag is part of the MINIMAL object too, so it changes both
+    /// identifiers of every keyed type.
+    pub key_must_understand_declared: bool,
+    /// The branches of a `@final` or `@appendable` union that carry no
+    /// `@id` are numbered from 0, the first branch sharing member id 0
+    /// with the discriminator, where this tree numbers them from 1 (XTypes
+    /// 1.3 §7.2.2.4.4.3 and §7.3.1.2.1.1; the reasoning is at the union
     /// builder below).
     ///
     /// Cyclone DDS 11.0.1 (`idlc`) writes them so: `case 1: long whole;
     /// case 2: double fraction;` is `whole` 0 and `fraction` 1 in its
-    /// COMPLETE object (`tests/interop-corpus/cyclone-type-objects.tsv`).
-    /// A union whose branch ids disagree is neither equivalent
-    /// (§7.6.3.4.2, which a Cyclone peer's absent
+    /// COMPLETE object (`tests/interop-corpus/cyclone-type-objects.tsv`
+    /// as generated with 11.0.1). A union whose branch ids disagree is
+    /// neither equivalent (§7.6.3.4.2, which a Cyclone peer's absent
     /// `TypeConsistencyEnforcement` makes the rule) nor assignable
     /// (§7.2.4.4.4.5, member names and ids agree), so no type holding a
     /// union matched between the two in either direction until the
     /// numbering was Cyclone's: measured on the Linux test host against
     /// Cyclone 11.0.1 with a `long` and an enumeration discriminator,
-    /// a selected and an unselected branch.
+    /// a selected and an unselected branch. Cyclone DDS 11.1.0 numbers
+    /// from 1 and keeps 0 behind `idlc -f legacy-union-member-ids`;
+    /// OpenDDS 3.34.0 numbers from 0.
     ///
     /// A branch with `@id` keeps it either way; the numbering is only the
     /// fallback for a branch without one. It changes no octet of a sample
     /// of a `@final` or `@appendable` union, whose branches carry no
-    /// member id on the wire; a `@mutable` union's wire numbering is
-    /// `zerodds_ast_layout::MutableUnionFraming`, a separate axis.
+    /// member id on the wire. A `@mutable` union is
+    /// [`Self::mutable_union_branches_from_zero`]'s.
     pub union_branches_from_zero: bool,
+    /// The branches of a `@mutable` union that carry no `@id` are
+    /// numbered from 0, where this tree numbers them from 1.
+    ///
+    /// A `@mutable` union's branches carry their member ids on the wire,
+    /// so this is the frame's numbering and follows it:
+    /// `zerodds_ast_layout::Dialect::mutable_union_branches_from_zero` is
+    /// `zerodds_ast_layout::MutableUnionFraming::first_branch_id` read
+    /// as a flag, `true` under the OpenDDS 3.34.0 dialect alone. Cyclone
+    /// DDS 11.1.0 numbers a `@mutable` union from 1 with and without
+    /// `-f legacy-union-member-ids`, so the Cyclone dialects that set
+    /// [`Self::union_branches_from_zero`] leave this one clear.
+    pub mutable_union_branches_from_zero: bool,
+    /// The hash of a strongly connected component is the MD5 of the
+    /// member count and the members' objects with no `DHEADER` before the
+    /// count, where this tree serialises the `TypeObjectSeq` of
+    /// §7.3.4.9.2 step 4d with one (rule (12) of §7.4.3.5.3).
+    ///
+    /// Cyclone DDS 11.1.0 forms it so, in `idlc` and in `libddsc`, and
+    /// `libddsc` refuses a component it receives whose hash is not its own
+    /// computation over the members (`zerodds_ast_layout::Dialect::
+    /// component_hash_without_dheader`, which carries the sources). Under
+    /// the dialects `cyclone` and `cyclone-11.0` the component identifiers
+    /// and objects of the seven recursive corpus cases are Cyclone's octet
+    /// for octet (`crates/types/tests/type_object_bridge.rs`). The objects
+    /// of the members carry the hash, so it changes them too, not only the
+    /// identifier.
+    pub component_hash_without_dheader: bool,
+    /// The TypeInformation of a type in a strongly connected component
+    /// names the other members of its component as dependencies, each by
+    /// its own `scc_index` and with the size of its own object, where this
+    /// tree names the component by its `SCCIdentifier` (`scc_index` 0,
+    /// §7.6.3.2.1, §7.3.4.9.3).
+    ///
+    /// Cyclone DDS 11.1.0's `idlc` writes them so, and `libddsc` marks a
+    /// type invalid whose TypeInformation names a component with
+    /// `scc_index` 0 (`zerodds_ast_layout::Dialect::
+    /// component_dependents_as_members`).
+    /// [`crate::TypeInformation::from_component_in`] reads it; the objects
+    /// themselves do not depend on it.
+    pub component_dependents_as_members: bool,
 }
 
 impl TypeObjectForm {
@@ -158,29 +232,140 @@ impl TypeObjectForm {
     /// This form with [`Self::union_branches_from_zero`] set to `on`.
     ///
     /// A dialect answers it: `zerodds_ast_layout::Dialect::
-    /// union_branches_from_zero` is `true` for Cyclone DDS and for ROS 2
-    /// over Cyclone DDS, the peers measured to need it, and `false` for
-    /// every other one. [`Self::minimal_type_flags_kept`] and
-    /// [`Self::hash_id_omitted`] are Cyclone's answers too, measured as
-    /// equivalence hashes, and no dialect selects them: the TypeLookup
-    /// registry projects the minimal objects it announces with its own
-    /// setting (`TypeRegistry::set_minimal_type_flags_kept`), and a form
-    /// that formed them one way while the registry announced them the
-    /// other would announce a hash no object behind it has.
+    /// union_branches_from_zero` is `true` for Cyclone DDS 11.0.x
+    /// (`cyclone-11.0`), for ROS 2 over Cyclone DDS (`ros-cyclone`) and
+    /// for OpenDDS 3.34.0 (`opendds`), and `false` for every other one,
+    /// Cyclone DDS 11.1.0 (`cyclone`) among them.
     #[must_use]
     pub const fn with_union_branches_from_zero(mut self, on: bool) -> Self {
         self.union_branches_from_zero = on;
         self
     }
 
-    /// The member id a union branch without `@id` takes at position
-    /// `index` (counted from 0) of its union's cases.
+    /// This form with [`Self::minimal_type_flags_kept`] set to `on`; a
+    /// dialect answers it with
+    /// `zerodds_ast_layout::Dialect::minimal_type_flags_kept`.
     #[must_use]
-    pub fn union_branch_id(self, index: usize) -> u32 {
-        let first = if self.union_branches_from_zero { 0 } else { 1 };
+    pub const fn with_minimal_type_flags_kept(mut self, on: bool) -> Self {
+        self.minimal_type_flags_kept = on;
+        self
+    }
+
+    /// This form with [`Self::hash_id`] set to `hash_id`; a dialect
+    /// answers it with `zerodds_ast_layout::Dialect::hash_id_as_written`
+    /// ([`HashIdForm::Argument`] where it is `true`).
+    #[must_use]
+    pub const fn with_hash_id(mut self, hash_id: HashIdForm) -> Self {
+        self.hash_id = hash_id;
+        self
+    }
+
+    /// This form with [`Self::key_must_understand_declared`] set to `on`;
+    /// a dialect answers it with
+    /// `zerodds_ast_layout::Dialect::key_must_understand_declared`.
+    #[must_use]
+    pub const fn with_key_must_understand_declared(mut self, on: bool) -> Self {
+        self.key_must_understand_declared = on;
+        self
+    }
+
+    /// This form with [`Self::mutable_union_branches_from_zero`] set to
+    /// `on`; a dialect answers it with
+    /// `zerodds_ast_layout::Dialect::mutable_union_branches_from_zero`.
+    #[must_use]
+    pub const fn with_mutable_union_branches_from_zero(mut self, on: bool) -> Self {
+        self.mutable_union_branches_from_zero = on;
+        self
+    }
+
+    /// This form with [`Self::component_hash_without_dheader`] set to
+    /// `on`; a dialect answers it with
+    /// `zerodds_ast_layout::Dialect::component_hash_without_dheader`.
+    #[must_use]
+    pub const fn with_component_hash_without_dheader(mut self, on: bool) -> Self {
+        self.component_hash_without_dheader = on;
+        self
+    }
+
+    /// This form with [`Self::component_dependents_as_members`] set to
+    /// `on`; a dialect answers it with
+    /// `zerodds_ast_layout::Dialect::component_dependents_as_members`.
+    #[must_use]
+    pub const fn with_component_dependents_as_members(mut self, on: bool) -> Self {
+        self.component_dependents_as_members = on;
+        self
+    }
+
+    /// The member id a branch without `@id` takes at position `index`
+    /// (counted from 0) of the cases of a union of `extensibility`.
+    #[must_use]
+    pub fn union_branch_id(self, extensibility: Extensibility, index: usize) -> u32 {
+        let from_zero = if extensibility == Extensibility::Mutable {
+            self.mutable_union_branches_from_zero
+        } else {
+            self.union_branches_from_zero
+        };
+        let first = if from_zero { 0 } else { 1 };
         u32::try_from(index)
             .unwrap_or(u32::MAX)
             .saturating_add(first)
+    }
+}
+
+/// What a COMPLETE object writes in `AppliedBuiltinMemberAnnotations::
+/// hash_id` (Annex B: `@optional string hash_id; // @hashid("<membername>")`)
+/// for a member with `@hashid` ([`TypeObjectForm::hash_id`]).
+///
+/// The implementations part three ways, and none of them changes the
+/// member id, which is the hash of the name the clause names
+/// (§7.3.1.2.1.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum HashIdForm {
+    /// The name the member id is hashed from: the annotation's argument,
+    /// or the member's own name for `@hashid` without one or with `""`.
+    /// This tree's default, so that the type goes back to IDL that hashes
+    /// the same name (§7.3.4.3).
+    #[default]
+    HashedName,
+    /// The annotation's argument as it is written, the empty string for
+    /// `@hashid` without one: Cyclone DDS's `idlc` 11.0.1 and 11.1.0
+    /// (`get_builtin_member_ann`, `descriptor_type_meta.c`). Measured in
+    /// the corpus files: `@hashid("alpha") long renamed` carries `"alpha"`,
+    /// `@hashid long beta` carries `""` (`annotation-hashid-named`, both
+    /// versions of `idlc`).
+    ///
+    /// The model keeps the name that was hashed, not whether an argument
+    /// was written, so a member whose argument is its own name
+    /// (`@hashid("x") long x`) is written as `""` here, where `idlc`
+    /// writes `"x"`.
+    Argument,
+    /// None: the RTI Connext 7.7.0, CoreDX 6.15.3, HDDS 1.4.8 clients of
+    /// the OMG dds-xtypes suite, and Cyclone DDS 11.0.1's, which builds
+    /// its types at run time and not with `idlc` (their equivalence
+    /// hashes of `struct_hashid_2`).
+    Omitted,
+}
+
+impl HashIdForm {
+    /// The configuration spelling (`xtypes.hash_id`).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::HashedName => "name",
+            Self::Argument => "argument",
+            Self::Omitted => "omitted",
+        }
+    }
+
+    /// Parse [`Self::as_str`]'s spelling; anything else is `None`.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "name" => Some(Self::HashedName),
+            "argument" => Some(Self::Argument),
+            "omitted" => Some(Self::Omitted),
+            _ => None,
+        }
     }
 }
 
@@ -205,15 +390,12 @@ struct Scc {
     /// the component's own hash exists, the temporary identifier
     /// `{TI_STRONGLY_CONNECTED_COMPONENT, sc_component_id = {EK, hash=0},
     /// scc_length, scc_index}`, and that is what the objects of step
-    /// 4b.ii are built with.
-    ///
-    /// No implementation in the interop matrix computes an SCC
-    /// identifier at all — Fast DDS declares
-    /// `build_strongly_connected_component_id` and `fastddsgen` never
-    /// calls it; for a mutually recursive pair it emits
-    /// `register_A_type_identifier` calling `register_B` calling
-    /// `register_A`. So this hash cannot be checked against another
-    /// implementation.
+    /// 4b.ii are built with. Cyclone DDS 11.1.0 (`idlc`) builds them so
+    /// too: its objects of the seven recursive corpus cases are this
+    /// project's octet for octet once the hash is set aside, and with the
+    /// hash under [`TypeObjectForm::component_hash_without_dheader`]
+    /// (`crates/types/tests/type_object_bridge.rs`; on
+    /// [`component_identifier`] the one part where the two forms differ).
     hash: Option<crate::type_identifier::EquivalenceHash>,
 }
 
@@ -273,43 +455,47 @@ impl Descent {
     }
 }
 
+/// The types `type_` names directly: what its kind references (an
+/// element, an aliased type, a base, a discriminator), the types of its
+/// members, and the types of a union's branches.
+///
+/// The branches were missing: a union keeps them as cases, which neither
+/// `type_refs` nor `all_members_of` returns, so a cycle through a branch
+/// (`recursive-union-branch`: `Node` holds a `Branch` whose `default:`
+/// branch is a `sequence<Node>`) was no component, and the walk refused
+/// `Node` as recursive. `idlc` 11.1.0 puts `m::Branch` and `m::Node` in
+/// one component (`tests/interop-corpus/cyclone-type-objects.tsv`); a
+/// union's TypeObject names its branches' types as a structure's names its
+/// members' (§7.3.4.9.2, the dependency graph of step 1).
+fn direct_references(ast: &Ast, type_: Id<TypeNode>) -> Vec<Id<TypeNode>> {
+    let mut out: Vec<Id<TypeNode>> = Vec::new();
+    if let Ok(node) = ast.type_(type_) {
+        out.extend(node.kind.type_refs().into_iter().filter_map(Ref::resolved));
+    }
+    let branches = ast
+        .cases_of(type_)
+        .iter()
+        .filter_map(|case| ast.case(*case).ok().map(|case| case.member));
+    for member in ast.all_members_of(type_).into_iter().chain(branches) {
+        if let Ok(m) = ast.member(member)
+            && let Some(target) = m.type_.resolved()
+        {
+            out.push(target);
+        }
+    }
+    out
+}
+
 /// Every type reachable from `type_`, itself included when it is.
 fn reachable(ast: &Ast, type_: Id<TypeNode>) -> Vec<Id<TypeNode>> {
     let mut found: Vec<Id<TypeNode>> = Vec::new();
-    let mut queue: Vec<Id<TypeNode>> = Vec::new();
-    if let Ok(node) = ast.type_(type_) {
-        for reference in node.kind.type_refs() {
-            if let Some(target) = reference.resolved() {
-                queue.push(target);
-            }
-        }
-        for member in ast.all_members_of(type_) {
-            if let Ok(m) = ast.member(member)
-                && let Some(target) = m.type_.resolved()
-            {
-                queue.push(target);
-            }
-        }
-    }
+    let mut queue: Vec<Id<TypeNode>> = direct_references(ast, type_);
     while let Some(next) = queue.pop() {
         if found.contains(&next) {
             continue;
         }
         found.push(next);
-        if let Ok(node) = ast.type_(next) {
-            for reference in node.kind.type_refs() {
-                if let Some(target) = reference.resolved() {
-                    queue.push(target);
-                }
-            }
-        }
-        for member in ast.all_members_of(next) {
-            if let Ok(m) = ast.member(member)
-                && let Some(target) = m.type_.resolved()
-            {
-                queue.push(target);
-            }
-        }
+        queue.extend(direct_references(ast, next));
     }
     found
 }
@@ -375,10 +561,10 @@ pub enum FromAstError {
         /// Which construct it is.
         kind: &'static str,
     },
-    /// The type refers to itself, directly or through other types.
-    ///
-    /// §7.3.4.9's strongly connected component identifiers are the
-    /// answer and are not implemented; see the module documentation.
+    /// The type refers to itself, directly or through other types, and
+    /// the cycle is in no strongly connected component this module
+    /// identifies (§7.3.4.9.2; see the module documentation), or the
+    /// component is too large to count.
     Recursive {
         /// The declaration the cycle was entered at.
         what: String,
@@ -414,7 +600,7 @@ impl core::fmt::Display for FromAstError {
             }
             Self::Recursive { what } => write!(
                 f,
-                "{what}: recursive, and §7.3.4.9's strongly connected component identifiers are not implemented"
+                "{what}: recursive, and in no strongly connected component of §7.3.4.9.2 that could be identified"
             ),
             Self::NotAConstant { at } => write!(f, "{at}: not a constant integer"),
             Self::OutOfRange { at, expected } => write!(f, "{at}: expected {expected}"),
@@ -536,13 +722,24 @@ pub fn type_identifier_in(
 ///    and the objects, each on a four-octet boundary — and the first
 ///    fourteen octets of that stream's MD5 are the component hash.
 ///
-/// # What is measured here and what is not
+/// # Against Cyclone DDS 11.1.0
 ///
 /// The order, the numbering from one, the temporary identifier, the
-/// fourteen-octet MD5 and the XCDR2 stream are the specification's. No
-/// implementation in the interop matrix computes an SCC identifier, so
-/// this hash cannot be checked against one and is not claimed to match
-/// any.
+/// fourteen-octet MD5 and the XCDR2 stream are the specification's.
+/// Cyclone DDS 11.1.0's `idlc` computes component identifiers as well,
+/// and for the seven recursive cases of the interop corpus
+/// (`tests/interop-corpus/cyclone*-type-objects.tsv`,
+/// `crates/types/tests/type_object_bridge.rs`) it agrees on the members,
+/// their order, `scc_length`, `scc_index` and every member's object. The
+/// hash differs: `idlc` takes the MD5 over the `UInt32` count and the
+/// objects with no `DHEADER` before them (`get_scc_type_hash`,
+/// `src/tools/idlc/libidl/src/descriptor_type_meta.c`), where step 4d's
+/// "XCDR serialization for sequences with encoding version 2" is rule
+/// (12) of §7.4.3.5.3, which puts a `DHEADER` before a sequence of a
+/// non-primitive element (projector #12918). The default form writes the
+/// `DHEADER`; [`TypeObjectForm::component_hash_without_dheader`], which
+/// the dialects `cyclone` and `cyclone-11.0` select, leaves it out, and
+/// the identifiers and objects are then Cyclone's (projector #13722).
 fn component_identifier(
     ast: &Ast,
     type_: Id<TypeNode>,
@@ -582,7 +779,10 @@ fn component_hash(
     // a non-primitive element is a `DHEADER` over a `UInt32` count and
     // the elements (rule (12)); each element is a `TypeObject`, an
     // `@appendable` union with a `DHEADER` of its own, and starts on a
-    // four-octet boundary (`MAXALIGN` is four under XCDR2).
+    // four-octet boundary (`MAXALIGN` is four under XCDR2). Under
+    // `component_hash_without_dheader` the stream is the count and the
+    // elements alone, Cyclone DDS 11.1.0's; the alignment of the elements
+    // is the same, since the count is four octets either way.
     let count = u32::try_from(members.len()).map_err(|_| FromAstError::Recursive {
         what: qualified_name(ast, type_),
     })?;
@@ -617,6 +817,9 @@ fn component_hash(
         body.extend_from_slice(&bytes);
     }
 
+    if object_form.component_hash_without_dheader {
+        return Ok(crate::hash::hash_bytes(&body));
+    }
     let length = u32::try_from(body.len()).map_err(|_| FromAstError::Recursive {
         what: qualified_name(ast, type_),
     })?;
@@ -2130,7 +2333,7 @@ fn aggregate_flags(ast: &Ast, type_: Id<TypeNode>) -> u16 {
     bits
 }
 
-fn member_bits(ast: &Ast, member: &MemberNode) -> u16 {
+fn member_bits(ast: &Ast, member: &MemberNode, object_form: TypeObjectForm) -> u16 {
     let behaviour = member
         .facets
         .xtypes
@@ -2155,8 +2358,12 @@ fn member_bits(ast: &Ast, member: &MemberNode) -> u16 {
         // §7.2.2.4.4.4.8: a key member's must-understand property "shall
         // always be true". No implementation writes it — `docs/omg-
         // xtypes-issues.md` §B3 is that report — and the TypeObject is
-        // where the clause is unambiguous, so it is set here.
-        bits |= StructMemberFlag::IS_MUST_UNDERSTAND;
+        // where the clause is unambiguous, so it is set here, unless the
+        // form is Cyclone's, which sets it from `@must_understand` alone
+        // (`TypeObjectForm::key_must_understand_declared`).
+        if !object_form.key_must_understand_declared {
+            bits |= StructMemberFlag::IS_MUST_UNDERSTAND;
+        }
     }
     let _ = ast;
     bits
@@ -2427,9 +2634,14 @@ pub(crate) fn fixed_text(digits: &str, scale: u8) -> String {
 /// branch's sit on the `CaseNode` the branch was declared through, so
 /// the caller hands both and the case's answer wins where both speak.
 /// The minimal form (§7.3.4.1) has no place for any of them.
+///
+/// `member_name` is the member's own name, which [`HashIdForm::Argument`]
+/// tells an argument from: the model records the name that was hashed,
+/// and that is the member's name where `@hashid` had no argument.
 fn builtin_member_annotations(
     ast: &Ast,
     facets: &[Option<&zerodds_ast::XTypesFacet>],
+    member_name: &str,
     member_type: Id<TypeNode>,
     at: &str,
     object_form: TypeObjectForm,
@@ -2453,9 +2665,13 @@ fn builtin_member_annotations(
         origin: MemberIdOrigin::Hashed { source_name },
         ..
     }) = &facet.member_id
-        && !object_form.hash_id_omitted
     {
-        out.hash_id = Some(source_name.clone());
+        out.hash_id = match object_form.hash_id {
+            HashIdForm::HashedName => Some(source_name.clone()),
+            HashIdForm::Argument if source_name == member_name => Some(String::new()),
+            HashIdForm::Argument => Some(source_name.clone()),
+            HashIdForm::Omitted => None,
+        };
     }
     if let Some(facet) = first(|f| f.range.is_some())
         && let Some(range) = &facet.range
@@ -2746,7 +2962,7 @@ fn structure(
         let member_type = target(ast, &member.type_, &at)?;
         let common = CommonStructMember {
             member_id: member_id(member, u32::try_from(index).unwrap_or(u32::MAX)),
-            member_flags: StructMemberFlag(member_bits(ast, member)),
+            member_flags: StructMemberFlag(member_bits(ast, member, seen.form)),
             member_type_id: identifier(ast, member_type, form, seen)?,
         };
         match form {
@@ -2764,6 +2980,7 @@ fn structure(
                     ann_builtin: builtin_member_annotations(
                         ast,
                         &[member.facets.xtypes.as_ref()],
+                        &member.name,
                         member_type,
                         &at,
                         seen.form,
@@ -2875,7 +3092,7 @@ fn union(
             })?);
         }
 
-        let mut bits = member_bits(ast, member);
+        let mut bits = member_bits(ast, member, seen.form);
         if default_case == Some(*case_id) {
             bits |= UnionMemberFlag::IS_DEFAULT;
         }
@@ -2903,11 +3120,19 @@ fn union(
             // eight slots — `union-mutable` and `evolution-union-
             // unselected`, four modes each.
             //
-            // Cyclone DDS numbers them from 0, and a peer that does
-            // matches no union of ours unless the objects are formed its
-            // way: `TypeObjectForm::union_branches_from_zero`, which its
-            // dialect selects (`Dialect::union_branches_from_zero`).
-            member_id: member_id(member, seen.form.union_branch_id(index)),
+            // Cyclone DDS 11.0.x and OpenDDS 3.34.0 number them from 0,
+            // and a peer that does matches no union of ours unless the
+            // objects are formed its way: `TypeObjectForm::
+            // union_branches_from_zero` for a `@final` or `@appendable`
+            // union, `mutable_union_branches_from_zero` for a `@mutable`
+            // one, which the dialect selects
+            // (`Dialect::union_branches_from_zero`,
+            // `Dialect::mutable_union_branches_from_zero`).
+            member_id: member_id(
+                member,
+                seen.form
+                    .union_branch_id(ast.effective_extensibility(type_), index),
+            ),
             member_flags: UnionMemberFlag(bits),
             type_id: identifier(ast, member_type, form, seen)?,
             label_seq: labels,
@@ -2938,6 +3163,7 @@ fn union(
                         ann_builtin: builtin_member_annotations(
                             ast,
                             &[case.facets.xtypes.as_ref(), member.facets.xtypes.as_ref()],
+                            &member.name,
                             member_type,
                             &at,
                             seen.form,

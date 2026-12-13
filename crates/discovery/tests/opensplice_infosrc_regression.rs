@@ -96,6 +96,7 @@ fn internal_participant(prefix: GuidPrefix) -> DiscoveredParticipant {
     DiscoveredParticipant {
         sender_prefix: prefix,
         sender_vendor: VendorId([0x01, 0x02]),
+        vendor_flags: Default::default(),
         data: ParticipantBuiltinTopicData {
             guid: Guid::new(prefix, EntityId::PARTICIPANT),
             protocol_version: ProtocolVersion::V2_1,

@@ -1,0 +1,9 @@
+# What opendds's front end said about member-id-private-parameter. Not why a slot carries no
+# bytes — that is STATUS beside this file — but what the front end printed
+# while it did take the case. tests/interop-results/WARNINGS.md says what
+# each of these means and which of them changes a verdict.
+# program	warning
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 110: error in lookup of symbol: mutable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 111: error in lookup of symbol: id
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: mutable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 4: error in lookup of symbol: id

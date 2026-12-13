@@ -239,6 +239,18 @@ pub struct PublicationBuiltinTopicData {
     pub destination_order: zerodds_qos::DestinationOrderQosPolicy,
     /// Lifespan QoS (spec §2.2.3.16) — writer-only.
     pub lifespan: zerodds_qos::LifespanQosPolicy,
+    /// HISTORY (DDS 1.4 §2.2.3.18, `PID_HISTORY` 0x0040). An extension on
+    /// this announcement: DDS 1.4 §2.2.5's `PublicationBuiltinTopicData`
+    /// has no such member and DDSI-RTPS 2.5 Table 9.19 maps the parameter
+    /// to `TopicBuiltinTopicData::history` alone. Cyclone DDS sends it when
+    /// it is not KEEP_LAST 1 and takes KEEP_LAST 1 for a publication
+    /// without it (11.1.0: `ddsi_discovery_endpoint.c`,
+    /// `ddsi_handle_sedp_alive_endpoint`, merged with
+    /// `ddsi_default_qos_writer`), which Cyclone DDS Insight then shows
+    /// (GitHub #87). Left out at its default KEEP_LAST 1 and read as that
+    /// default when absent; a parameter that does not decode refuses the
+    /// announcement.
+    pub history: zerodds_qos::HistoryQosPolicy,
     /// Presentation QoS (spec §2.2.3.6, PID 0x0021). Publisher/Subscriber-group
     /// scope, inherited by every contained writer/reader. Default
     /// `PresentationQosPolicy::default()` (INSTANCE scope, no coherent/ordered
@@ -552,6 +564,9 @@ impl PublicationBuiltinTopicData {
                 encode_duration_le(self.lifespan.duration).to_vec(),
             ));
         }
+
+        // HISTORY: 4 byte kind + 4 byte depth, left out at KEEP_LAST 1.
+        write_history(&mut params, self.history);
 
         // PRESENTATION: 4 byte access_scope + 1 byte coherent + 1 byte
         // ordered + 2 byte padding = 8 byte (spec §2.2.3.6 / PID 0x0021).
@@ -923,6 +938,8 @@ impl PublicationBuiltinTopicData {
             .map(|duration| zerodds_qos::LifespanQosPolicy { duration })
             .unwrap_or_default();
 
+        let history = read_history(&pl, little_endian)?;
+
         // PRESENTATION (PID 0x0021): default INSTANCE/no-coherent/no-ordered
         // if the peer does not send it (legacy vendor without PRESENTATION
         // on the wire, or LE/BE mismatch on the padding bytes — decode
@@ -1134,6 +1151,7 @@ impl PublicationBuiltinTopicData {
             latency_budget,
             destination_order,
             lifespan,
+            history,
             presentation,
             partition,
             user_data,
@@ -1268,6 +1286,66 @@ pub(crate) fn guid_from_param(p: &Parameter) -> Option<Guid> {
     } else {
         None
     }
+}
+
+/// Pushes `PID_HISTORY` (0x0040, DDSI-RTPS 2.5 Table 9.18: kind as a
+/// 4-octet enum, depth as a `long`, little-endian) onto an endpoint
+/// announcement, unless `history` is its default KEEP_LAST 1.
+///
+/// On a publication or a subscription the parameter is an extension
+/// (Table 9.19 has it on `TopicBuiltinTopicData` alone), and it is the one
+/// a peer's tool shows the endpoint's HISTORY from: Cyclone DDS 11.1.0
+/// sends it when the policy is not at its default and fills a missing one
+/// with KEEP_LAST 1 (`ddsi_xqos_mergein_missing` with
+/// `ddsi_default_qos_writer` / `ddsi_default_qos_reader`), so without it a
+/// KEEP_ALL writer showed up in Cyclone DDS Insight as KEEP_LAST 1 (GitHub
+/// #87). Read from the source, not measured: Fast DDS reads the parameter
+/// into its optional QoS (`WriterProxyData.cpp`, `ReaderProxyData.cpp`),
+/// OpenDDS 3.34 skips it on an endpoint, and Dust DDS 0.15.0, 0.17.0 and
+/// the revision the OMG `dds-rtps` suite builds (`7cd45ffc`) read only the
+/// parameters their `DiscoveredWriterData` / `DiscoveredReaderData` name,
+/// which do not include it. The executor stop of Dust DDS 0.15.0 on a
+/// `PID_HISTORY` (`topic_data.rs`) is in its *topic* announcement.
+///
+/// Cyclone refuses a whole announcement whose HISTORY is KEEP_LAST with a
+/// depth below 1 (`validate_history_qospolicy`); `create_datawriter` and
+/// `create_datareader` refuse such a QoS before it is announced
+/// (`check_history_and_limits` in `zerodds-dcps`).
+pub(crate) fn write_history(params: &mut ParameterList, history: zerodds_qos::HistoryQosPolicy) {
+    if history != zerodds_qos::HistoryQosPolicy::default() {
+        let mut w = zerodds_wire::Writer::new(zerodds_wire::Endianness::Little);
+        history.encode_into(&mut w);
+        params.push(Parameter::new(pid::HISTORY, w.finish()));
+    }
+}
+
+/// Reads `PID_HISTORY` of an endpoint announcement (see
+/// [`write_history`]): absent is the default KEEP_LAST 1 (DDSI-RTPS 2.5
+/// §9.4.2.11: "If a ParameterId is expected, but not present, the protocol
+/// will assume the default value"); present, it is the policy it encodes,
+/// the depth as sent also under KEEP_ALL.
+///
+/// # Errors
+/// `ValueOutOfRange` for a parameter that is present and does not decode
+/// (shorter than 8 octets, a kind other than 0 and 1), as
+/// `TopicBuiltinTopicData::from_pl_cdr` reads it; Cyclone refuses such an
+/// announcement as well.
+pub(crate) fn read_history(
+    pl: &ParameterList,
+    little_endian: bool,
+) -> Result<zerodds_qos::HistoryQosPolicy, WireError> {
+    let Some(p) = pl.find(pid::HISTORY) else {
+        return Ok(zerodds_qos::HistoryQosPolicy::default());
+    };
+    let endianness = if little_endian {
+        zerodds_wire::Endianness::Little
+    } else {
+        zerodds_wire::Endianness::Big
+    };
+    let mut r = zerodds_wire::Reader::new(&p.value, endianness);
+    zerodds_qos::HistoryQosPolicy::decode_from(&mut r).map_err(|_| WireError::ValueOutOfRange {
+        message: "PID_HISTORY does not decode",
+    })
 }
 
 /// CDR string as value bytes (incl. a 4-byte length prefix + null
@@ -1738,6 +1816,7 @@ mod tests {
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
             user_data: alloc::vec::Vec::new(),
@@ -1761,6 +1840,112 @@ mod tests {
             data_max_size_serialized: None,
             entity_name: None,
         }
+    }
+
+    /// The octets of the one `PID_HISTORY` parameter of `bytes`, a
+    /// `PL_CDR_LE` announcement; `None` without one.
+    fn history_param(bytes: &[u8]) -> Option<Vec<u8>> {
+        let pl = ParameterList::from_bytes(&bytes[4..], true).unwrap();
+        let mut found = pl.parameters.iter().filter(|p| p.id == pid::HISTORY);
+        let first = found.next().map(|p| p.value.to_vec());
+        assert!(found.next().is_none(), "PID_HISTORY more than once");
+        first
+    }
+
+    /// GitHub #87: a writer at KEEP_ALL announces `PID_HISTORY` with kind 1
+    /// and its depth, so that a peer reads KEEP_ALL and not the KEEP_LAST 1
+    /// it takes for an absent parameter (Cyclone DDS 11.1.0,
+    /// `ddsi_default_qos_writer`). At the default KEEP_LAST 1 the parameter
+    /// is left out, as before; another KEEP_LAST depth is sent.
+    #[test]
+    fn issue87_history_is_announced_when_it_is_not_keep_last_1() {
+        let default = sample_data();
+        assert_eq!(history_param(&default.to_pl_cdr_le().unwrap()), None);
+
+        let mut keep_all = sample_data();
+        keep_all.history = zerodds_qos::HistoryQosPolicy {
+            kind: zerodds_qos::HistoryKind::KeepAll,
+            depth: -1,
+        };
+        let bytes = keep_all.to_pl_cdr_le().unwrap();
+        assert_eq!(
+            history_param(&bytes),
+            Some(vec![0x01, 0, 0, 0, 0xff, 0xff, 0xff, 0xff]),
+            "kind KEEP_ALL (1), depth -1, little-endian"
+        );
+        let back = PublicationBuiltinTopicData::from_pl_cdr_le(&bytes).unwrap();
+        assert_eq!(back.history, keep_all.history);
+        assert_eq!(back, keep_all);
+
+        let mut keep_last_5 = sample_data();
+        keep_last_5.history = zerodds_qos::HistoryQosPolicy {
+            kind: zerodds_qos::HistoryKind::KeepLast,
+            depth: 5,
+        };
+        let bytes = keep_last_5.to_pl_cdr_le().unwrap();
+        assert_eq!(history_param(&bytes), Some(vec![0, 0, 0, 0, 5, 0, 0, 0]));
+        assert_eq!(
+            PublicationBuiltinTopicData::from_pl_cdr_le(&bytes)
+                .unwrap()
+                .history,
+            keep_last_5.history
+        );
+    }
+
+    /// HISTORY is not one of the in-line policies of DDSI-RTPS 2.5 Table
+    /// 8.85; a KEEP_ALL writer's in-line QoS carries none.
+    #[test]
+    fn history_is_not_an_inline_policy() {
+        let mut d = sample_data();
+        d.history.kind = zerodds_qos::HistoryKind::KeepAll;
+        let inline = d.inline_qos(0).unwrap();
+        assert!(inline.find(pid::HISTORY).is_none());
+    }
+
+    /// An announcement without `PID_HISTORY` reads as KEEP_LAST 1 (DDSI-RTPS
+    /// 2.5 §9.4.2.11); a big-endian one is read in its byte order; one that
+    /// does not decode refuses the announcement.
+    #[test]
+    fn rtps_9_4_2_11_pid_history_absent_big_endian_and_undecodable() {
+        let mut pl = ParameterList::new();
+        pl.push(Parameter::new(
+            pid::ENDPOINT_GUID,
+            sample_data().key.to_bytes().to_vec(),
+        ));
+        pl.push(Parameter::new(pid::TOPIC_NAME, string_param_le("T")));
+        pl.push(Parameter::new(pid::TYPE_NAME, string_param_le("X")));
+        let absent = PublicationBuiltinTopicData::from_pl_cdr_le(&pl_cdr_le_of(&pl)).unwrap();
+        assert_eq!(absent.history, zerodds_qos::HistoryQosPolicy::default());
+
+        let mut short = pl.clone();
+        short.push(Parameter::new(pid::HISTORY, vec![1, 0, 0, 0]));
+        assert!(PublicationBuiltinTopicData::from_pl_cdr_le(&pl_cdr_le_of(&short)).is_err());
+        let mut unknown_kind = pl.clone();
+        unknown_kind.push(Parameter::new(pid::HISTORY, vec![2, 0, 0, 0, 1, 0, 0, 0]));
+        assert!(PublicationBuiltinTopicData::from_pl_cdr_le(&pl_cdr_le_of(&unknown_kind)).is_err());
+
+        // PL_CDR_BE: the same list with every length word and value in
+        // big-endian order.
+        let mut be = Vec::new();
+        be.extend_from_slice(&[0x00, 0x02, 0, 0]);
+        let mut param = |id: u16, value: &[u8]| {
+            be.extend_from_slice(&id.to_be_bytes());
+            be.extend_from_slice(&(value.len() as u16).to_be_bytes());
+            be.extend_from_slice(value);
+        };
+        param(pid::ENDPOINT_GUID, &sample_data().key.to_bytes());
+        param(pid::TOPIC_NAME, &[0, 0, 0, 2, b'T', 0, 0, 0]);
+        param(pid::TYPE_NAME, &[0, 0, 0, 2, b'X', 0, 0, 0]);
+        param(pid::HISTORY, &[0, 0, 0, 1, 0, 0, 0, 7]);
+        param(pid::SENTINEL, &[]);
+        let read = PublicationBuiltinTopicData::from_pl_cdr_le(&be).unwrap();
+        assert_eq!(
+            read.history,
+            zerodds_qos::HistoryQosPolicy {
+                kind: zerodds_qos::HistoryKind::KeepAll,
+                depth: 7,
+            }
+        );
     }
 
     /// LIVELINESS, DEADLINE and LIFESPAN at their default (Duration_t

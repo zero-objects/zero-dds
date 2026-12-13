@@ -26,6 +26,7 @@ use zerodds_rtps::submessages::NackFragSubmessage;
 use zerodds_rtps::subscription_data::SubscriptionBuiltinTopicData;
 use zerodds_rtps::topic_data::TopicBuiltinTopicData;
 use zerodds_rtps::wire_types::{EntityId, Guid, GuidPrefix, SequenceNumber, VendorId};
+use zerodds_types::qos::TypeConsistencyKindEncoding;
 
 /// Default history depth for SEDP builtin writers. Spec §8.5.4.2 says
 /// keep-last depth=1 for discovery (each topic is announced individually);
@@ -67,6 +68,9 @@ pub struct SedpPublicationsWriter {
 #[derive(Debug)]
 pub struct SedpSubscriptionsWriter {
     inner: ReliableWriter,
+    /// How `TypeConsistencyKind` is numbered in the PID 0x0074 this writer
+    /// announces (`xtypes.type_consistency_kind_encoding`).
+    kind_encoding: TypeConsistencyKindEncoding,
 }
 
 impl SedpPublicationsWriter {
@@ -282,7 +286,15 @@ impl SedpSubscriptionsWriter {
     fn with_entity(participant_prefix: GuidPrefix, vendor_id: VendorId, entity: EntityId) -> Self {
         Self {
             inner: make_sedp_writer(Guid::new(participant_prefix, entity), vendor_id),
+            kind_encoding: TypeConsistencyKindEncoding::Specification,
         }
+    }
+
+    /// Sets how `TypeConsistencyKind` is numbered in the PID 0x0074 of the
+    /// subscriptions announced from now on
+    /// (`xtypes.type_consistency_kind_encoding`).
+    pub fn set_type_consistency_kind_encoding(&mut self, encoding: TypeConsistencyKindEncoding) {
+        self.kind_encoding = encoding;
     }
 
     /// GUID.
@@ -309,7 +321,7 @@ impl SedpSubscriptionsWriter {
         &mut self,
         s: &SubscriptionBuiltinTopicData,
     ) -> Result<Vec<OutboundDatagram>, WireError> {
-        let payload = s.to_pl_cdr_le()?;
+        let payload = s.to_pl_cdr_le_with(self.kind_encoding)?;
         self.inner
             .write_keyed_stamped(&payload, None, Some(s.key.to_bytes()))
     }
@@ -629,6 +641,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),

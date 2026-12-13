@@ -95,7 +95,16 @@ else
 fi
 if [ ! -x "$FILL" ]; then
     echo "wireprobe-batch: $FILL is not there." >&2
-    echo "  Build it first: cargo build --release --bin wireprobe-fill" >&2
+    if [ -n "${WIREPROBE_FILL:-}" ]; then
+        # The corpus sweeps set WIREPROBE_FILL from WIREPROBE_TARGET,
+        # target/debug by default: a release build is not looked for
+        # there, and advising one sent Arc 29 to build the wrong profile.
+        echo "  WIREPROBE_FILL names it. Build that profile," >&2
+        echo "  cargo build -p zerodds-wire-probe --bin wireprobe-fill for target/debug," >&2
+        echo "  or set WIREPROBE_TARGET to the directory of the build there is." >&2
+    else
+        echo "  Build it first: cargo build --release --bin wireprobe-fill" >&2
+    fi
     echo "  Every case would otherwise be recorded as refused, with a" >&2
     echo "  missing file as the vendor's reason." >&2
     exit 2
@@ -343,6 +352,34 @@ refuse_fill() {
     printf '%s\n' "$1" >> "$work/no-retry"
 }
 
+# fill_refused <case> <chunk dir> <cases in the chunk>
+#
+# `wireprobe-fill` refused the case inside the chunk. It plans the whole
+# `gen.idl`, so the refusal is the case's own only when the case is
+# refused alone as well (`batch_fill_alone`): then it is recorded with
+# the text of that run, which names this case and no other. A case the
+# fill takes alone is kept for the next round; the case that broke the
+# chunk is refused in this one, as its own turn in this loop. A chunk of
+# one case is its own answer already.
+fill_refused() {
+    local name=$1 dir=$2 count=$3 text
+    fill_failed=1
+    if [ "$count" -gt 1 ]; then
+        if batch_fill_alone "$FILL" "$fill_vendor" "$CORPUS" "$name" "$dir/alone"; then
+            printf '%s\t%s\n' "$name" \
+                "$(tr '\n\t' '  ' < "$dir/build/fill.err" | cut -c1-400)" \
+                >> "$dir/build/fill-chunk-only.tsv"
+            return 0
+        fi
+        text="$(cat "$dir/alone/fill.err")"
+    else
+        text="$(cat "$dir/build/fill.err")"
+    fi
+    refuse_fill "$name" "$text"
+    drop_case "$name" "$dir"
+    fill_own=$((fill_own + 1))
+}
+
 # refuse <case> <reason> — record it, and drop it from the next round.
 #
 # The reason is cleaned of everything that is not a property of the
@@ -372,6 +409,7 @@ refuse() {
         | sed -e "s/$(printf '\033')\\[[0-9;]*m//g" \
               -e 's|[^ ]*gen\.idl:[0-9]*:[0-9]*: *||g' \
               -e 's|[^ ]*gen\.idl:[0-9]*: *||g' \
+              -e 's|[^ ]*gen\.idl: *||g' \
               -e 's|"[^"]*gen\.idl", line [0-9]*: *||g' \
               -e 's|[^ ]*fill_[0-9]*\.inc:[0-9]*:[0-9]*: *|the fill: |g' \
               -e 's|[^ ]*fill_[0-9]*\.inc|the fill|g' \
@@ -502,8 +540,10 @@ run_chunk() {
     # -- the fill for every case, and the driver ----------------------
     : > "$chunk_dir/build/cases.inc"
     : > "$chunk_dir/build/calls.inc"
+    : > "$chunk_dir/build/fill-chunk-only.tsv"
     index=0
     fill_failed=0
+    fill_own=0
     while IFS=$'\t' read -r _line case_name module; do
         [ -n "$case_name" ] || continue
         index=$((index + 1))
@@ -511,9 +551,7 @@ run_chunk() {
         c_name="$("$FILL" --vendor "$fill_vendor" --idl "$chunk_dir/build/gen.idl" \
                           --type "$scoped" --print-c-name 2>"$chunk_dir/build/fill.err")"
         if [ -z "$c_name" ]; then
-            refuse_fill "$case_name" "$(cat "$chunk_dir/build/fill.err")"
-            drop_case "$case_name" "$chunk_dir"
-            fill_failed=1
+            fill_refused "$case_name" "$chunk_dir" "$remaining"
             continue
         fi
         if ! "$FILL" --vendor "$fill_vendor" --idl "$chunk_dir/build/gen.idl" --type "$scoped" \
@@ -523,9 +561,7 @@ run_chunk() {
             # harness's limit and is worded as such — the message names
             # the probe, not the vendor — but it is a row, not a
             # silence.
-            refuse_fill "$case_name" "$(cat "$chunk_dir/build/fill.err")"
-            drop_case "$case_name" "$chunk_dir"
-            fill_failed=1
+            fill_refused "$case_name" "$chunk_dir" "$remaining"
             continue
         fi
         case_body "zd_case_$index" "$c_name" "fill_$index.inc" "$case_name" \
@@ -533,6 +569,19 @@ run_chunk() {
         printf '    zd_case_%s();\n' "$index" >> "$chunk_dir/build/calls.inc"
     done < "$chunk_dir/build/map.tsv"
     if [ "$fill_failed" = 1 ]; then
+        # A fill the chunk refused and the case alone does not: another
+        # case's module broke the chunk's IDL. When this round found that
+        # case (`fill_own`), the next round runs without it and these
+        # cases stay in. When it found none, no single case is to blame,
+        # and each of these is asked again on its own below, with the
+        # per-case probe, as an excluded case is.
+        if [ "$fill_own" -eq 0 ]; then
+            while IFS=$'\t' read -r name reason; do
+                [ -n "$name" ] || continue
+                refuse "$name" "$reason"
+                drop_case "$name" "$chunk_dir"
+            done < "$chunk_dir/build/fill-chunk-only.tsv"
+        fi
         # The excluded cases changed the module numbering, so the whole
         # round is redone rather than patched.
         continue

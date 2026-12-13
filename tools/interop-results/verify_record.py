@@ -20,6 +20,19 @@ def batch_build_count(log):
     return builds + retries
 
 
+def set_aside(fresh):
+    """Move the fresh.tsv of an earlier run to fresh.previous.tsv and return
+    that path, or None when there is none. The sweep merges into its output
+    file, so an earlier run's rows would stand in for cells this run did not
+    measure; refusing to start instead stopped every second run in the same
+    output directory, interop-gate's `interop-out` among them (Arc 29)."""
+    if not fresh.exists():
+        return None
+    previous = fresh.with_name('fresh.previous.tsv')
+    fresh.replace(previous)
+    return previous
+
+
 def cells(path):
     result = {}
     for row in path.read_text().splitlines():
@@ -78,8 +91,9 @@ def main():
     output = Path(os.environ.get('INTEROP_OUT', root / 'interop-out'))
     output.mkdir(parents=True, exist_ok=True)
     fresh = output / 'fresh.tsv'
-    if fresh.exists():
-        raise RuntimeError('fresh.tsv already exists; refuse stale measurement reuse')
+    previous = set_aside(fresh)
+    if previous:
+        print(f'verify_record: the fresh.tsv of an earlier run is now {previous}; this run starts empty', flush=True)
     names = output / 'cases.txt'
     names.write_text('\n'.join(selected) + '\n')
     command = [str(root / 'tools/interop-results/vendor-corpus-sweep.sh'), '--vendors', args.vendors,

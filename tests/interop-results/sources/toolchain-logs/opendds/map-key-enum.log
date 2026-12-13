@@ -1,1 +1,2 @@
 wireprobe-fill: zd_c10::Sample.entries: a map, which no CORBA IDL front end on the test host parses
+genTypeSupportImpl.cpp:44869:19: error: invalid conversion from 'CORBA::Octet' {aka 'unsigned char'} to 'zd_c51::Colour' [-fpermissive]

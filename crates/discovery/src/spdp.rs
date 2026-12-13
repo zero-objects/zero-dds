@@ -26,6 +26,7 @@ use zerodds_rtps::error::WireError;
 use zerodds_rtps::header::RtpsHeader;
 use zerodds_rtps::participant_data::ParticipantBuiltinTopicData;
 use zerodds_rtps::submessages::DataSubmessage;
+use zerodds_rtps::vendor_participant_flags::VendorParticipantFlags;
 use zerodds_rtps::wire_types::{EntityId, GuidPrefix, SequenceNumber, VendorId};
 
 /// SPDP-specific errors.
@@ -467,6 +468,10 @@ impl SpdpReader {
                     Ok(data) => SpdpSample::Announced(Box::new(DiscoveredParticipant {
                         sender_prefix: state.source_guid_prefix,
                         sender_vendor: state.source_vendor_id,
+                        vendor_flags: VendorParticipantFlags::from_pl_cdr(
+                            &d.serialized_payload,
+                            state.source_vendor_id,
+                        ),
                         data,
                     })),
                     Err(error) => SpdpSample::Unreadable {
@@ -563,8 +568,36 @@ pub struct DiscoveredParticipant {
     pub sender_prefix: GuidPrefix,
     /// VendorId from the RTPS header.
     pub sender_vendor: VendorId,
+    /// The vendor-specific flags of the announcement that decide how the
+    /// participant's readers' `TypeConsistencyEnforcement` is read
+    /// (OpenDDS `PID_OPENDDS_PARTICIPANT_FLAGS` 0xB005, Cyclone DDS
+    /// `PID_ADLINK_PARTICIPANT_VERSION_INFO` 0x8007), each read only under
+    /// [`Self::sender_vendor`] of its vendor.
+    pub vendor_flags: VendorParticipantFlags,
     /// Parsed participant data.
     pub data: ParticipantBuiltinTopicData,
+}
+
+impl DiscoveredParticipant {
+    /// How the participant's readers number `TypeConsistencyKind` in
+    /// PID 0x0074; see
+    /// [`VendorParticipantFlags::type_consistency_kind_encoding`].
+    #[must_use]
+    pub fn type_consistency_kind_encoding(
+        &self,
+    ) -> zerodds_types::qos::TypeConsistencyKindEncoding {
+        self.vendor_flags
+            .type_consistency_kind_encoding(self.sender_vendor)
+    }
+
+    /// The kind a reader of the participant requests when its
+    /// announcement carries no PID 0x0074 (XTypes 1.3 §7.6.3.4.1); see
+    /// [`VendorParticipantFlags::absent_type_consistency_kind`].
+    #[must_use]
+    pub fn absent_type_consistency_kind(&self) -> zerodds_types::qos::TypeConsistencyKind {
+        self.vendor_flags
+            .absent_type_consistency_kind(self.sender_vendor)
+    }
 }
 
 // ============================================================================
@@ -851,6 +884,7 @@ mod tests {
         let p = DiscoveredParticipant {
             sender_prefix: GuidPrefix::from_bytes([0xA; 12]),
             sender_vendor: VendorId::ZERODDS,
+            vendor_flags: Default::default(),
             data: sample_participant(),
         };
         let prefix = p.data.guid.prefix;

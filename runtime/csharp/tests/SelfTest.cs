@@ -383,7 +383,7 @@ namespace ZeroDds.Wire.Tests
             // alignment from its own first octet, so the second Cell's long lands
             // at offset six and not eight.
             Writer packed = new Writer(Endianness.Little, 4, null, false);
-            int saved = packed.BeginPackedElement();
+            long saved = packed.BeginPackedElement();
             packed.WriteI32(1);
             packed.WriteI16(2);
             packed.FinishPackedElement(saved);

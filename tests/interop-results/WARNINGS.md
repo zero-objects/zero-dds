@@ -13,7 +13,7 @@ A front end is not the only program a probe runs. Every probe in `tools/wireprob
 
 So a system with no row below is a system whose front end and compiler printed nothing the sweeps recorded, and nothing more.
 
-58 distinct warning texts over 555 case-and-system pairs. 5 of them change what a row of [`write.md`](write.md) says.
+178 distinct warning texts over 800 case-and-system pairs. 22 of them change what a row of [`write.md`](write.md) says.
 
 | system | program | cases | class | the warning |
 |---|---|---:|---|---|
@@ -22,54 +22,174 @@ So a system with no row below is a system whose front end and compiler printed n
 | `opendds` | `opendds_idl` | 36 | not implemented | Warning - opendds_idl: "gen.idl", line L: error in lookup of symbol: bit_bound |
 | `opendds` | `tao_idl` | 36 | not implemented | Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: bit_bound |
 | `opendds` | `tao_idl` | 27 | not implemented | Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 21 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: final |
 | `opendds` | `tao_idl` | 18 | not implemented | Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: appendable |
 | `opendds` | `tao_idl` | 14 | not implemented | Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: id |
+| `opendds` | `tao_idl` | 13 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 4: error in lookup of symbol: final |
 | `opendds` | `tao_idl` | 13 | not implemented | Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: key |
+| `opendds` | `tao_idl` | 12 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 7: error in lookup of symbol: final |
 | `opendds` | `tao_idl` | 12 | not implemented | Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: value |
 | `opendds` | `opendds_idl` | 11 | not implemented | Warning - opendds_idl: "gen.idl", line L: @optional annotation isn't fully supported |
 | `opendds` | `tao_idl` | 11 | not implemented | Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 10 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: mutable |
 | `cyclone` | `idlc` | 8 | not implemented | gen.idl:L:C: Warning: values for literals of this enumerator are not consecutive or not starting from zero. The serializer currently does not support checking for valid values for incoming and outgoing data for enums using non-consecutive literal values. |
 | `omniorb` | `omniidl` | 8 | a cascade, not a statement | gen.idl:L: Warning: Confused by pre-processor line directives |
+| `opendds` | `opendds_idl` | 8 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 2: error in lookup of symbol: bit_bound |
+| `opendds` | `tao_idl` | 8 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 8 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: bit_bound |
+| `opendds` | `tao_idl` | 8 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: final |
+| `opendds` | `tao_idl` | 6 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 1: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 6 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: id |
 | `opendds` | `tao_idl` | 6 | not implemented | Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: hashid |
+| `opendds` | `tao_idl` | 4 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 10: error in lookup of symbol: final |
+| `opendds` | `tao_idl` | 4 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 4 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: value |
+| `opendds` | `tao_idl` | 4 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 4: error in lookup of symbol: value |
+| `opendds` | `tao_idl` | 4 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 8: error in lookup of symbol: final |
+| `opendds` | `tao_idl` | 4 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 9: error in lookup of symbol: final |
 | `opendds` | `tao_idl` | 4 | not implemented | Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: external |
 | `cyclone` | `idlc` | 3 | not implemented | gen.idl:L:C: Explicit defaults are not supported yet in the C generator, the value from the @default annotation will not be used |
+| `opendds` | `tao_idl` | 3 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 1: error in lookup of symbol: final |
+| `opendds` | `tao_idl` | 3 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: key |
+| `opendds` | `tao_idl` | 3 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 5: error in lookup of symbol: final |
 | `opendds` | `tao_idl` | 3 | not implemented | Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: must_understand |
 | `hdds` | `cargo` | 2 | about the generated source, not the wire | warning: unused variable: `member_start` |
-| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 5: error in lookup of symbol: bit_bound |
-| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 6: error in lookup of symbol: final |
+| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 12: error in lookup of symbol: final |
+| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 130: error in lookup of symbol: bit_bound |
+| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 1: error in lookup of symbol: key |
+| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 24: error in lookup of symbol: final |
+| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 254: error in lookup of symbol: value |
+| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 399: error in lookup of symbol: bit_bound |
+| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: bit_bound |
+| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: hashid |
+| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 4: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 4: error in lookup of symbol: id |
+| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 5: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 2 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 5: error in lookup of symbol: mutable |
+| `cyclone` | `cc` | 1 | a cascade, not a statement `-Wincompatible-pointer-types` | fill_48.inc: error: assignment to 'struct zd_c48_m_E *' from incompatible pointer type 'int *' [-Wincompatible-pointer-types] |
+| `cyclone` | `cc` | 1 | about the generated source, not the wire | gen.h: warning: declaration does not declare anything |
 | `cyclone` | `idlc` | 1 | unspecified by the standard | gen.idl:L:C: Inheriting from appendable structs is unsafe |
-| `fastdds` | `fastddsgen` | 1 | about the measuring host, not the case `os,thread` | [0.217s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached. |
-| `fastdds` | `fastddsgen` | 1 | about the measuring host, not the case `os,thread` | [0.219s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached. |
-| `fastdds` | `fastddsgen` | 1 | about the measuring host, not the case `os,thread` | [0.220s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached. |
-| `fastdds` | `fastddsgen` | 1 | about the measuring host, not the case `os,thread` | [0.221s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached. |
-| `fastdds` | `fastddsgen` | 1 | about the measuring host, not the case `os,thread` | [0.222s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached. |
-| `fastdds` | `fastddsgen` | 1 | about the measuring host, not the case `os,thread` | [0.224s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached. |
-| `fastdds` | `fastddsgen` | 1 | about the measuring host, not the case `os,thread` | [0.293s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached. |
+| `fastdds` | `cc` | 1 | about the generated source, not the wire | gen.hpp: warning: elaborated-type-specifier for a scoped enum must not use the 'class' keyword |
+| `fastdds` | `cc` | 1 | about the generated source, not the wire | gen.hpp: warning: integer constant is so large that it is unsigned |
+| `fastdds` | `cc` | 1 | about the generated source, not the wire | genCdrAux.ipp: warning: integer constant is so large that it is unsigned |
+| `fastdds` | `cc` | 1 | about the generated source, not the wire `-Wchanges-meaning` | genPubSubTypes.hpp: error: declaration of 'typedef int16_t class zd_c43::package::type::* zd_c43::package::detail::type_f::type' changes meaning of 'type' [-Wchanges-meaning] |
+| `fastdds` | `cc` | 1 | about the generated source, not the wire | genTypeObjectSupport.cxx: warning: integer constant is so large that it is unsigned |
 | `fastdds` | `fastddsgen` | 1 | not implemented | no such attribute: parent |
 | `hdds` | `cargo` | 1 | a cascade, not a statement | error: could not compile `wireprobe-hdds-run-802630-16952` (bin "wireprobe-hdds-run-802630-16952") due to 5 previous errors; 1 warning emitted |
 | `hdds` | `cargo` | 1 | a cascade, not a statement | error: could not compile `wireprobe-hdds-run-802721-18736` (bin "wireprobe-hdds-run-802721-18736") due to 9 previous errors; 1 warning emitted |
 | `omniorb` | `cc` | 1 | about the generated source, not the wire `-Wswitch-bool` | gen.hh: warning: switch condition has boolean value [-Wswitch-bool] |
 | `opendds` | `cc` | 1 | a cascade, not a statement `-Wreturn-type` | genTypeSupportImpl.cpp: warning: control reaches end of non-void function [-Wreturn-type] |
 | `opendds` | `cc` | 1 | a cascade, not a statement `-Wreturn-type` | genTypeSupportImpl.cpp: warning: no return statement in function returning non-void [-Wreturn-type] |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 20: @optional annotation isn't fully supported |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 8: @optional annotation isn't fully supported |
+| `opendds` | `opendds_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 3: error in lookup of symbol: bit_bound |
+| `opendds` | `opendds_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 6: error in lookup of symbol: default_literal |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 117: error in lookup of symbol: bit_bound |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 119: error in lookup of symbol: default_literal |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 208: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 268: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 286: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 289: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 297: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 29: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 305: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 326: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 334: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 341: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 343: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 344: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 350: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 352: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 353: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 360: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 368: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 3: error in lookup of symbol: bit_bound |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 41: @optional annotation isn't fully supported |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 87: error in lookup of symbol: bit_bound |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 10: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 110: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 111: error in lookup of symbol: id |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 113: error in lookup of symbol: external |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 117: error in lookup of symbol: bit_bound |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 119: error in lookup of symbol: default_literal |
 | `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 11: error in lookup of symbol: final |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 12: error in lookup of symbol: mutable |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 13: error in lookup of symbol: final |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 14: error in lookup of symbol: external |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 14: error in lookup of symbol: mutable |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 14: error in lookup of symbol: optional |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 16: error in lookup of symbol: optional |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 24: error in lookup of symbol: appendable |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 29: error in lookup of symbol: appendable |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: final |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: key |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 6: error in lookup of symbol: appendable |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 7: error in lookup of symbol: final |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 7: error in lookup of symbol: key |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 8: error in lookup of symbol: ::key |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 8: error in lookup of symbol: external |
-| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 8: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 11: error in lookup of symbol: id |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 126: error in lookup of symbol: hashid |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 129: error in lookup of symbol: external |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 149: error in lookup of symbol: hashid |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 15: error in lookup of symbol: final |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 183: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 184: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 18: error in lookup of symbol: id |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 192: error in lookup of symbol: key |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 1: error in lookup of symbol: value |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 208: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 20: error in lookup of symbol: final |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 215: error in lookup of symbol: key |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 226: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 226: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 227: error in lookup of symbol: id |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 234: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 235: error in lookup of symbol: id |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 242: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 253: error in lookup of symbol: key |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 258: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 25: error in lookup of symbol: external |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 263: error in lookup of symbol: key |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 268: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 273: error in lookup of symbol: nested |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 278: error in lookup of symbol: must_understand |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 27: error in lookup of symbol: final |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 280: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 286: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 295: error in lookup of symbol: must_understand |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 295: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 29: error in lookup of symbol: external |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 29: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 301: error in lookup of symbol: try_construct |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 307: error in lookup of symbol: value |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 310: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 312: error in lookup of symbol: nested |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 329: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 332: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 341: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 349: error in lookup of symbol: hashid |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 349: error in lookup of symbol: value |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 353: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 365: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 367: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 377: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 390: error in lookup of symbol: try_construct |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 39: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 433: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 457: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 47: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 484: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 48: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 4: error in lookup of symbol: autoid |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 52: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 53: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 54: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 5: error in lookup of symbol: must_understand |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 5: error in lookup of symbol: value |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 62: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 64: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 64: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 65: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 66: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 67: error in lookup of symbol: external |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 67: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 6: error in lookup of symbol: default_literal |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 6: error in lookup of symbol: final |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 6: error in lookup of symbol: hashid |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 71: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 7: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 80: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 82: error in lookup of symbol: optional |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 84: error in lookup of symbol: external |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 87: error in lookup of symbol: bit_bound |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 8: error in lookup of symbol: mutable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 93: error in lookup of symbol: appendable |
+| `opendds` | `tao_idl` | 1 | not implemented | Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 9: error in lookup of symbol: id |
 | `opendds` | `tao_idl` | 1 | not implemented | Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: ::key |
 | `ros-cyclone` | `cc` | 1 | about the generated source, not the wire | fill.inc: warning: integer constant is so large that it is unsigned |
 | `ros-fastrtps` | `cc` | 1 | about the generated source, not the wire | fill.inc: warning: integer constant is so large that it is unsigned |
@@ -128,6 +248,16 @@ Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventor
 
 Cases: [`annotation-hashid-implicit`](../interop-corpus/annotation-hashid-implicit/type.idl), [`annotation-hashid-named`](../interop-corpus/annotation-hashid-named/type.idl), [`annotation-id-explicit`](../interop-corpus/annotation-id-explicit/type.idl), [`annotation-id-sparse`](../interop-corpus/annotation-id-sparse/type.idl), [`annotation-must-understand`](../interop-corpus/annotation-must-understand/type.idl), [`annotation-optional-mixed`](../interop-corpus/annotation-optional-mixed/type.idl), [`array-1d-struct-mutable`](../interop-corpus/array-1d-struct-mutable/type.idl), [`evolution-mutable-default-annotation`](../interop-corpus/evolution-mutable-default-annotation/type.idl), [`evolution-mutable-defaults`](../interop-corpus/evolution-mutable-defaults/type.idl), [`evolution-mutable-key`](../interop-corpus/evolution-mutable-key/type.idl), [`evolution-mutable-map`](../interop-corpus/evolution-mutable-map/type.idl), [`evolution-mutable-middle`](../interop-corpus/evolution-mutable-middle/type.idl) and 15 more
 
+### `opendds` / `tao_idl` — 21 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: final
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-final-tail`](../interop-corpus/evolution-final-tail/type.idl), [`evolution-mutable-union`](../interop-corpus/evolution-mutable-union/type.idl), [`map-bounded`](../interop-corpus/map-bounded/type.idl), [`map-key-long`](../interop-corpus/map-key-long/type.idl), [`map-key-ulonglong`](../interop-corpus/map-key-ulonglong/type.idl), [`primitive-long`](../interop-corpus/primitive-long/type.idl), [`primitive-mixed`](../interop-corpus/primitive-mixed/type.idl), [`primitive-mixed-descending-alignment`](../interop-corpus/primitive-mixed-descending-alignment/type.idl), [`primitive-ushort`](../interop-corpus/primitive-ushort/type.idl), [`primitive-wchar`](../interop-corpus/primitive-wchar/type.idl), [`resolve-shadowed-name`](../interop-corpus/resolve-shadowed-name/type.idl), [`sequence-bounded-full`](../interop-corpus/sequence-bounded-full/type.idl) and 9 more
+
 ### `opendds` / `tao_idl` — 18 cases
 
 > Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: appendable
@@ -150,6 +280,16 @@ Cases: [`annotation-id-explicit`](../interop-corpus/annotation-id-explicit/type.
 
 ### `opendds` / `tao_idl` — 13 cases
 
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 4: error in lookup of symbol: final
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`array-1d-map`](../interop-corpus/array-1d-map/type.idl), [`enum-default-bitbound`](../interop-corpus/enum-default-bitbound/type.idl), [`float-negative-zero-denormal`](../interop-corpus/float-negative-zero-denormal/type.idl), [`integer-extremes`](../interop-corpus/integer-extremes/type.idl), [`module-nesting`](../interop-corpus/module-nesting/type.idl), [`module-root-anchored`](../interop-corpus/module-root-anchored/type.idl), [`name-absolute`](../interop-corpus/name-absolute/type.idl), [`name-from-enclosing`](../interop-corpus/name-from-enclosing/type.idl), [`name-relative`](../interop-corpus/name-relative/type.idl), [`name-through-typedef`](../interop-corpus/name-through-typedef/type.idl), [`sequence-bound-one`](../interop-corpus/sequence-bound-one/type.idl), [`sequence-enum`](../interop-corpus/sequence-enum/type.idl) and 1 more
+
+### `opendds` / `tao_idl` — 13 cases
+
 > Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: key
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
@@ -157,6 +297,16 @@ Cases: [`annotation-id-explicit`](../interop-corpus/annotation-id-explicit/type.
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
 Cases: [`annotation-key-multiple`](../interop-corpus/annotation-key-multiple/type.idl), [`annotation-key-multiple-unannotated`](../interop-corpus/annotation-key-multiple-unannotated/type.idl), [`annotation-key-nested-struct`](../interop-corpus/annotation-key-nested-struct/type.idl), [`annotation-key-nested-struct-unannotated`](../interop-corpus/annotation-key-nested-struct-unannotated/type.idl), [`annotation-key-single`](../interop-corpus/annotation-key-single/type.idl), [`annotation-key-single-unannotated`](../interop-corpus/annotation-key-single-unannotated/type.idl), [`annotation-key-whole-struct`](../interop-corpus/annotation-key-whole-struct/type.idl), [`annotation-key-whole-struct-unannotated`](../interop-corpus/annotation-key-whole-struct-unannotated/type.idl), [`combined-keyed-topic`](../interop-corpus/combined-keyed-topic/type.idl), [`combined-keyed-topic-unannotated`](../interop-corpus/combined-keyed-topic-unannotated/type.idl), [`evolution-mutable-key`](../interop-corpus/evolution-mutable-key/type.idl), [`identifier-keyword-member-ids`](../interop-corpus/identifier-keyword-member-ids/type.idl) and 1 more
+
+### `opendds` / `tao_idl` — 12 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 7: error in lookup of symbol: final
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`map-value-struct`](../interop-corpus/map-value-struct/type.idl), [`sequence-struct-appendable`](../interop-corpus/sequence-struct-appendable/type.idl), [`sequence-struct-mutable`](../interop-corpus/sequence-struct-mutable/type.idl), [`sequence-struct-unannotated`](../interop-corpus/sequence-struct-unannotated/type.idl), [`sequence-union`](../interop-corpus/sequence-union/type.idl), [`union-discriminator-short`](../interop-corpus/union-discriminator-short/type.idl), [`union-discriminator-uint8`](../interop-corpus/union-discriminator-uint8/type.idl), [`union-discriminator-ulong`](../interop-corpus/union-discriminator-ulong/type.idl), [`union-discriminator-ushort`](../interop-corpus/union-discriminator-ushort/type.idl), [`union-member-sequence`](../interop-corpus/union-member-sequence/type.idl), [`union-with-default`](../interop-corpus/union-with-default/type.idl), [`union-without-default`](../interop-corpus/union-without-default/type.idl)
 
 ### `opendds` / `tao_idl` — 12 cases
 
@@ -186,6 +336,16 @@ Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventor
 
 Cases: [`annotation-must-understand`](../interop-corpus/annotation-must-understand/type.idl), [`annotation-must-understand-unannotated`](../interop-corpus/annotation-must-understand-unannotated/type.idl), [`annotation-optional-absent`](../interop-corpus/annotation-optional-absent/type.idl), [`annotation-optional-absent-unannotated`](../interop-corpus/annotation-optional-absent-unannotated/type.idl), [`annotation-optional-mixed`](../interop-corpus/annotation-optional-mixed/type.idl), [`annotation-optional-mixed-unannotated`](../interop-corpus/annotation-optional-mixed-unannotated/type.idl), [`annotation-optional-present`](../interop-corpus/annotation-optional-present/type.idl), [`annotation-optional-present-unannotated`](../interop-corpus/annotation-optional-present-unannotated/type.idl), [`combined-keyed-topic`](../interop-corpus/combined-keyed-topic/type.idl), [`combined-keyed-topic-unannotated`](../interop-corpus/combined-keyed-topic-unannotated/type.idl), [`evolution-mutable-optional`](../interop-corpus/evolution-mutable-optional/type.idl)
 
+### `opendds` / `tao_idl` — 10 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-key`](../interop-corpus/evolution-mutable-key/type.idl), [`evolution-mutable-map`](../interop-corpus/evolution-mutable-map/type.idl), [`evolution-mutable-middle`](../interop-corpus/evolution-mutable-middle/type.idl), [`evolution-mutable-mustunderstand`](../interop-corpus/evolution-mutable-mustunderstand/type.idl), [`evolution-mutable-reordered`](../interop-corpus/evolution-mutable-reordered/type.idl), [`evolution-mutable-tail`](../interop-corpus/evolution-mutable-tail/type.idl), [`evolution-union-unselected`](../interop-corpus/evolution-union-unselected/type.idl), [`identifier-keyword-member-ids`](../interop-corpus/identifier-keyword-member-ids/type.idl), [`sequence-struct-mutable`](../interop-corpus/sequence-struct-mutable/type.idl), [`union-mutable`](../interop-corpus/union-mutable/type.idl)
+
 ### `cyclone` / `idlc` — 8 cases
 
 > gen.idl:L:C: Warning: values for literals of this enumerator are not consecutive or not starting from zero. The serializer currently does not support checking for valid values for incoming and outgoing data for enums using non-consecutive literal values.
@@ -204,6 +364,66 @@ Cases: [`enum-bitbound-16-value`](../interop-corpus/enum-bitbound-16-value/type.
 
 Cases: [`union-discriminator-int8`](../interop-corpus/union-discriminator-int8/type.idl), [`union-discriminator-int8-unannotated`](../interop-corpus/union-discriminator-int8-unannotated/type.idl), [`union-discriminator-octet`](../interop-corpus/union-discriminator-octet/type.idl), [`union-discriminator-octet-unannotated`](../interop-corpus/union-discriminator-octet-unannotated/type.idl), [`union-discriminator-uint8`](../interop-corpus/union-discriminator-uint8/type.idl), [`union-discriminator-uint8-unannotated`](../interop-corpus/union-discriminator-uint8-unannotated/type.idl), [`union-discriminator-wchar`](../interop-corpus/union-discriminator-wchar/type.idl), [`union-discriminator-wchar-unannotated`](../interop-corpus/union-discriminator-wchar-unannotated/type.idl)
 
+### `opendds` / `opendds_idl` — 8 cases
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 2: error in lookup of symbol: bit_bound
+
+**not implemented.** Neither of OpenDDS's two generators resolves `@bit_bound`. **It changes a verdict**: `enum-bitbound-8-plain` is three octets from Cyclone and from this project and nine from OpenDDS, because the enumeration keeps the 32-bit holder §7.3.1.2.1.5 lets `@bit_bound` narrow. The table recorded the difference; this is the sentence that says what caused it.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`enum-bitbound-32-value`](../interop-corpus/enum-bitbound-32-value/type.idl), [`enum-bitbound-32-value-unannotated`](../interop-corpus/enum-bitbound-32-value-unannotated/type.idl), [`enum-bitbound-8-plain`](../interop-corpus/enum-bitbound-8-plain/type.idl), [`enum-bitbound-8-plain-unannotated`](../interop-corpus/enum-bitbound-8-plain-unannotated/type.idl), [`enum-bitbound-8-value`](../interop-corpus/enum-bitbound-8-value/type.idl), [`enum-bitbound-8-value-unannotated`](../interop-corpus/enum-bitbound-8-value-unannotated/type.idl), [`map-key-enum`](../interop-corpus/map-key-enum/type.idl), [`map-key-enum-unannotated`](../interop-corpus/map-key-enum-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 8 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-appendable-nested`](../interop-corpus/evolution-appendable-nested/type.idl), [`evolution-appendable-tail`](../interop-corpus/evolution-appendable-tail/type.idl), [`evolution-final-to-appendable`](../interop-corpus/evolution-final-to-appendable/type.idl), [`map-value-struct`](../interop-corpus/map-value-struct/type.idl), [`recursive-self-sequence`](../interop-corpus/recursive-self-sequence/type.idl), [`sequence-struct-appendable`](../interop-corpus/sequence-struct-appendable/type.idl), [`union-enum-crossmodule`](../interop-corpus/union-enum-crossmodule/type.idl), [`union-member-struct`](../interop-corpus/union-member-struct/type.idl)
+
+### `opendds` / `tao_idl` — 8 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: bit_bound
+
+**not implemented.** Neither of OpenDDS's two generators resolves `@bit_bound`. **It changes a verdict**: `enum-bitbound-8-plain` is three octets from Cyclone and from this project and nine from OpenDDS, because the enumeration keeps the 32-bit holder §7.3.1.2.1.5 lets `@bit_bound` narrow. The table recorded the difference; this is the sentence that says what caused it.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`enum-bitbound-32-value`](../interop-corpus/enum-bitbound-32-value/type.idl), [`enum-bitbound-32-value-unannotated`](../interop-corpus/enum-bitbound-32-value-unannotated/type.idl), [`enum-bitbound-8-plain`](../interop-corpus/enum-bitbound-8-plain/type.idl), [`enum-bitbound-8-plain-unannotated`](../interop-corpus/enum-bitbound-8-plain-unannotated/type.idl), [`enum-bitbound-8-value`](../interop-corpus/enum-bitbound-8-value/type.idl), [`enum-bitbound-8-value-unannotated`](../interop-corpus/enum-bitbound-8-value-unannotated/type.idl), [`map-key-enum`](../interop-corpus/map-key-enum/type.idl), [`map-key-enum-unannotated`](../interop-corpus/map-key-enum-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 8 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: final
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`identifier-target-keyword-typename`](../interop-corpus/identifier-target-keyword-typename/type.idl), [`map-key-string`](../interop-corpus/map-key-string/type.idl), [`module-reopened`](../interop-corpus/module-reopened/type.idl), [`module-reopened-unqualified`](../interop-corpus/module-reopened-unqualified/type.idl), [`name-from-sibling`](../interop-corpus/name-from-sibling/type.idl), [`primitive-boolean`](../interop-corpus/primitive-boolean/type.idl), [`sequence-bounded-overrun`](../interop-corpus/sequence-bounded-overrun/type.idl), [`sequence-length-overflow`](../interop-corpus/sequence-length-overflow/type.idl)
+
+### `opendds` / `tao_idl` — 6 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 1: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`enum-value-gaps`](../interop-corpus/enum-value-gaps/type.idl), [`key-on-nested-struct`](../interop-corpus/key-on-nested-struct/type.idl), [`map-struct-value`](../interop-corpus/map-struct-value/type.idl), [`sequence-of-union`](../interop-corpus/sequence-of-union/type.idl), [`union-no-default`](../interop-corpus/union-no-default/type.idl), [`wstring-member`](../interop-corpus/wstring-member/type.idl)
+
+### `opendds` / `tao_idl` — 6 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: id
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-key`](../interop-corpus/evolution-mutable-key/type.idl), [`evolution-mutable-map`](../interop-corpus/evolution-mutable-map/type.idl), [`evolution-mutable-middle`](../interop-corpus/evolution-mutable-middle/type.idl), [`evolution-mutable-mustunderstand`](../interop-corpus/evolution-mutable-mustunderstand/type.idl), [`evolution-mutable-reordered`](../interop-corpus/evolution-mutable-reordered/type.idl), [`evolution-mutable-tail`](../interop-corpus/evolution-mutable-tail/type.idl)
+
 ### `opendds` / `tao_idl` — 6 cases
 
 > Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: hashid
@@ -213,6 +433,66 @@ Cases: [`union-discriminator-int8`](../interop-corpus/union-discriminator-int8/t
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
 Cases: [`annotation-hashid-implicit`](../interop-corpus/annotation-hashid-implicit/type.idl), [`annotation-hashid-implicit-unannotated`](../interop-corpus/annotation-hashid-implicit-unannotated/type.idl), [`annotation-hashid-named`](../interop-corpus/annotation-hashid-named/type.idl), [`annotation-hashid-named-unannotated`](../interop-corpus/annotation-hashid-named-unannotated/type.idl), [`identifier-keyword-member-ids`](../interop-corpus/identifier-keyword-member-ids/type.idl), [`identifier-keyword-member-ids-unannotated`](../interop-corpus/identifier-keyword-member-ids-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 4 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 10: error in lookup of symbol: final
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`enum-bitbound-32-value`](../interop-corpus/enum-bitbound-32-value/type.idl), [`enum-default-literal`](../interop-corpus/enum-default-literal/type.idl), [`identifier-target-keyword-enumerator`](../interop-corpus/identifier-target-keyword-enumerator/type.idl), [`primitive-ushort`](../interop-corpus/primitive-ushort/type.idl)
+
+### `opendds` / `tao_idl` — 4 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-mutual`](../interop-corpus/recursive-mutual/type.idl), [`resolve-array-of-typedef-array`](../interop-corpus/resolve-array-of-typedef-array/type.idl), [`resolve-forward-declared`](../interop-corpus/resolve-forward-declared/type.idl), [`resolve-typedef-chain-three`](../interop-corpus/resolve-typedef-chain-three/type.idl)
+
+### `opendds` / `tao_idl` — 4 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: value
+
+**not implemented.** `tao_idl` drops `@value` on an enumerator, so the C++ mapping the OpenDDS probe fills through numbers the enumerators by ordinal position. **It changes a verdict**: `enum-sparse-values` is `ffff0000 01000000 64000000` from four implementations and `02000000 00000000 01000000` from OpenDDS — the ordinals, not the declared values.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`enum-negative-value`](../interop-corpus/enum-negative-value/type.idl), [`enum-negative-value-unannotated`](../interop-corpus/enum-negative-value-unannotated/type.idl), [`enum-sparse-values`](../interop-corpus/enum-sparse-values/type.idl), [`enum-sparse-values-unannotated`](../interop-corpus/enum-sparse-values-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 4 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 4: error in lookup of symbol: value
+
+**not implemented.** `tao_idl` drops `@value` on an enumerator, so the C++ mapping the OpenDDS probe fills through numbers the enumerators by ordinal position. **It changes a verdict**: `enum-sparse-values` is `ffff0000 01000000 64000000` from four implementations and `02000000 00000000 01000000` from OpenDDS — the ordinals, not the declared values.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`enum-bitbound-32-value`](../interop-corpus/enum-bitbound-32-value/type.idl), [`enum-bitbound-32-value-unannotated`](../interop-corpus/enum-bitbound-32-value-unannotated/type.idl), [`enum-bitbound-8-value`](../interop-corpus/enum-bitbound-8-value/type.idl), [`enum-bitbound-8-value-unannotated`](../interop-corpus/enum-bitbound-8-value-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 4 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 8: error in lookup of symbol: final
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`array-1d-union`](../interop-corpus/array-1d-union/type.idl), [`enum-negative-value`](../interop-corpus/enum-negative-value/type.idl), [`enum-sparse-values`](../interop-corpus/enum-sparse-values/type.idl), [`evolution-union-unselected`](../interop-corpus/evolution-union-unselected/type.idl)
+
+### `opendds` / `tao_idl` — 4 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 9: error in lookup of symbol: final
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`enum-bitbound-32-value`](../interop-corpus/enum-bitbound-32-value/type.idl), [`enum-bitbound-8-value`](../interop-corpus/enum-bitbound-8-value/type.idl), [`evolution-appendable-nested`](../interop-corpus/evolution-appendable-nested/type.idl), [`identifier-target-keywords`](../interop-corpus/identifier-target-keywords/type.idl)
 
 ### `opendds` / `tao_idl` — 4 cases
 
@@ -236,6 +516,36 @@ Cases: [`annotation-default-value`](../interop-corpus/annotation-default-value/t
 
 ### `opendds` / `tao_idl` — 3 cases
 
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 1: error in lookup of symbol: final
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`key-on-nested-struct`](../interop-corpus/key-on-nested-struct/type.idl), [`key-on-union-discriminator`](../interop-corpus/key-on-union-discriminator/type.idl), [`map-struct-value`](../interop-corpus/map-struct-value/type.idl)
+
+### `opendds` / `tao_idl` — 3 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: key
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-key`](../interop-corpus/evolution-mutable-key/type.idl), [`identifier-keyword-member-ids`](../interop-corpus/identifier-keyword-member-ids/type.idl), [`identifier-keyword-member-ids-unannotated`](../interop-corpus/identifier-keyword-member-ids-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 3 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 5: error in lookup of symbol: final
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`enum-bitbound-8-plain`](../interop-corpus/enum-bitbound-8-plain/type.idl), [`map-key-enum`](../interop-corpus/map-key-enum/type.idl), [`sequence-of-typedef`](../interop-corpus/sequence-of-typedef/type.idl)
+
+### `opendds` / `tao_idl` — 3 cases
+
 > Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: must_understand
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
@@ -254,23 +564,149 @@ Cases: [`recursive-mutual-optional`](../interop-corpus/recursive-mutual-optional
 
 ### `opendds` / `tao_idl` — 2 cases
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 5: error in lookup of symbol: bit_bound
-
-**not implemented.** Neither of OpenDDS's two generators resolves `@bit_bound`. **It changes a verdict**: `enum-bitbound-8-plain` is three octets from Cyclone and from this project and nine from OpenDDS, because the enumeration keeps the 32-bit holder §7.3.1.2.1.5 lets `@bit_bound` narrow. The table recorded the difference; this is the sentence that says what caused it.
-
-Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
-
-Cases: [`identifier-target-keyword-bitmask-flag`](../interop-corpus/identifier-target-keyword-bitmask-flag/type.idl), [`identifier-target-keyword-bitmask-flag-unannotated`](../interop-corpus/identifier-target-keyword-bitmask-flag-unannotated/type.idl)
-
-### `opendds` / `tao_idl` — 2 cases
-
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 6: error in lookup of symbol: final
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 12: error in lookup of symbol: final
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`annotation-external-optional-absent`](../interop-corpus/annotation-external-optional-absent/type.idl), [`key-in-base-struct`](../interop-corpus/key-in-base-struct/type.idl)
+Cases: [`union-discriminator-typedef-enum`](../interop-corpus/union-discriminator-typedef-enum/type.idl), [`union-member-struct`](../interop-corpus/union-member-struct/type.idl)
+
+### `opendds` / `tao_idl` — 2 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 130: error in lookup of symbol: bit_bound
+
+**not implemented.** Neither of OpenDDS's two generators resolves `@bit_bound`. **It changes a verdict**: `enum-bitbound-8-plain` is three octets from Cyclone and from this project and nine from OpenDDS, because the enumeration keeps the 32-bit holder §7.3.1.2.1.5 lets `@bit_bound` narrow. The table recorded the difference; this is the sentence that says what caused it.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`sequence-bitmask`](../interop-corpus/sequence-bitmask/type.idl), [`sequence-bitmask-unannotated`](../interop-corpus/sequence-bitmask-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 2 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 1: error in lookup of symbol: key
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`key-on-nested-struct`](../interop-corpus/key-on-nested-struct/type.idl), [`key-on-union-discriminator`](../interop-corpus/key-on-union-discriminator/type.idl)
+
+### `opendds` / `tao_idl` — 2 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 24: error in lookup of symbol: final
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`annotation-default-value`](../interop-corpus/annotation-default-value/type.idl), [`annotation-external-primitive`](../interop-corpus/annotation-external-primitive/type.idl)
+
+### `opendds` / `tao_idl` — 2 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 254: error in lookup of symbol: value
+
+**not implemented.** `tao_idl` drops `@value` on an enumerator, so the C++ mapping the OpenDDS probe fills through numbers the enumerators by ordinal position. **It changes a verdict**: `enum-sparse-values` is `ffff0000 01000000 64000000` from four implementations and `02000000 00000000 01000000` from OpenDDS — the ordinals, not the declared values.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`combined-everything`](../interop-corpus/combined-everything/type.idl), [`combined-everything-unannotated`](../interop-corpus/combined-everything-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 2 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 399: error in lookup of symbol: bit_bound
+
+**not implemented.** Neither of OpenDDS's two generators resolves `@bit_bound`. **It changes a verdict**: `enum-bitbound-8-plain` is three octets from Cyclone and from this project and nine from OpenDDS, because the enumeration keeps the 32-bit holder §7.3.1.2.1.5 lets `@bit_bound` narrow. The table recorded the difference; this is the sentence that says what caused it.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`array-1d-bitmask`](../interop-corpus/array-1d-bitmask/type.idl), [`array-1d-bitmask-unannotated`](../interop-corpus/array-1d-bitmask-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 2 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: bit_bound
+
+**not implemented.** Neither of OpenDDS's two generators resolves `@bit_bound`. **It changes a verdict**: `enum-bitbound-8-plain` is three octets from Cyclone and from this project and nine from OpenDDS, because the enumeration keeps the 32-bit holder §7.3.1.2.1.5 lets `@bit_bound` narrow. The table recorded the difference; this is the sentence that says what caused it.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`enum-bitbound-32-value`](../interop-corpus/enum-bitbound-32-value/type.idl), [`enum-bitbound-twelve`](../interop-corpus/enum-bitbound-twelve/type.idl)
+
+### `opendds` / `tao_idl` — 2 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: hashid
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`identifier-keyword-member-ids`](../interop-corpus/identifier-keyword-member-ids/type.idl), [`identifier-keyword-member-ids-unannotated`](../interop-corpus/identifier-keyword-member-ids-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 2 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`member-id-private-parameter`](../interop-corpus/member-id-private-parameter/type.idl), [`member-id-reserved-range`](../interop-corpus/member-id-reserved-range/type.idl)
+
+### `opendds` / `tao_idl` — 2 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 4: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-defaults`](../interop-corpus/evolution-mutable-defaults/type.idl), [`resolve-const-from-const`](../interop-corpus/resolve-const-from-const/type.idl)
+
+### `opendds` / `tao_idl` — 2 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 4: error in lookup of symbol: id
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`member-id-private-parameter`](../interop-corpus/member-id-private-parameter/type.idl), [`member-id-reserved-range`](../interop-corpus/member-id-reserved-range/type.idl)
+
+### `opendds` / `tao_idl` — 2 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 5: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-through-map`](../interop-corpus/recursive-through-map/type.idl), [`resolve-shadowed-name`](../interop-corpus/resolve-shadowed-name/type.idl)
+
+### `opendds` / `tao_idl` — 2 cases
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 5: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`annotation-autoid-hash`](../interop-corpus/annotation-autoid-hash/type.idl), [`identifier-escaped-keyword`](../interop-corpus/identifier-escaped-keyword/type.idl)
+
+### `cyclone` / `cc` — 1 case
+
+> fill_48.inc: error: assignment to 'struct zd_c48_m_E *' from incompatible pointer type 'int *' [-Wincompatible-pointer-types]
+
+**a cascade, not a statement.** gcc on `fill.inc`, this harness's emitted C, in the Cyclone batch build that carries `empty-struct-in-sequence`: `assignment to 'struct zd_c48_m_E *' from incompatible pointer type 'int *'`, which gcc 14 reports as an error. The same build's first error is Cyclone's generated code naming a type it does not declare (`unknown type name 'zd_c46_m_S'`, the empty structure of `empty-struct`). **It changes no verdict**: the cell records Cyclone's refusal of `empty-struct-in-sequence` with that first error. Measured on the test host, gcc 14.2.0, in the full record of 2026-12-06; why the fill's operand is `int *` was not traced further.
+
+Cases: [`empty-struct-in-sequence`](../interop-corpus/empty-struct-in-sequence/type.idl)
+
+### `cyclone` / `cc` — 1 case
+
+> gen.h: warning: declaration does not declare anything
+
+**about the generated source, not the wire.** gcc on `gen.h`, Cyclone `idlc` 11.1.0's generated header, in a batch build. Filed under no case (`-`): the line names `gen.h` and no line of `gen.idl`, so the batch cannot say which case's declaration it is. A warning; the build went on. **It changes no verdict.** Measured on the test host, gcc 14.2.0, in the full record of 2026-12-06; the construct it belongs to was not traced.
+
+Cases: [`-`](../interop-corpus/-/type.idl)
 
 ### `cyclone` / `idlc` — 1 case
 
@@ -282,59 +718,43 @@ Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventor
 
 Cases: [`struct-inheritance-appendable`](../interop-corpus/struct-inheritance-appendable/type.idl)
 
-### `fastdds` / `fastddsgen` — 1 case
+### `fastdds` / `cc` — 1 case
 
-> [0.217s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached.
+> gen.hpp: warning: elaborated-type-specifier for a scoped enum must not use the 'class' keyword
 
-**about the measuring host, not the case.** **Not a statement about Fast DDS and not one about a case.** The JVM that runs `fastddsgen` could not create a thread: `[0.293s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN)`, printed by HotSpot's own unified logging, on a run that then exited 1. `EAGAIN` from `pthread_create` is the host at its thread or process limit, and the sweep runs `--jobs N` generators at once, each a JVM. **Which measurement it belonged to, and what became of it.** The row is filed under the case `-`, and `probe_diagnostics_batch` in `tools/wireprobe/diagnostics.sh` files a line under `-` only when the chunk that produced it held **more than one** case — a chunk of one names its case on every line. A multi-case chunk whose generator fails and whose log blames no case is `return 9` in `tools/wireprobe/wireprobe-batch`'s `run_chunk`: the chunk is split and the halves are built again, and no cell is recorded from it. The 52 rows that say `fastddsgen failed and named no case` come from the other branch of that same function, which is reached only at one case remaining, and none of them carries a thread diagnostic — `EAGAIN`, `Failed to start thread`, `unable to create native thread` and `OutOfMemoryError` appear in `sources/` exactly once, here. **So no committed cell was measured under it**, and it is kept because the next one might not be as harmless: a verdict reached while the host was refusing threads is not a verdict about the vendor, and it has to be re-recorded rather than read.
-
-Cases: [`-`](../interop-corpus/-/type.idl)
-
-### `fastdds` / `fastddsgen` — 1 case
-
-> [0.219s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached.
-
-**about the measuring host, not the case.** **Not a statement about Fast DDS and not one about a case.** The JVM that runs `fastddsgen` could not create a thread: `[0.293s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN)`, printed by HotSpot's own unified logging, on a run that then exited 1. `EAGAIN` from `pthread_create` is the host at its thread or process limit, and the sweep runs `--jobs N` generators at once, each a JVM. **Which measurement it belonged to, and what became of it.** The row is filed under the case `-`, and `probe_diagnostics_batch` in `tools/wireprobe/diagnostics.sh` files a line under `-` only when the chunk that produced it held **more than one** case — a chunk of one names its case on every line. A multi-case chunk whose generator fails and whose log blames no case is `return 9` in `tools/wireprobe/wireprobe-batch`'s `run_chunk`: the chunk is split and the halves are built again, and no cell is recorded from it. The 52 rows that say `fastddsgen failed and named no case` come from the other branch of that same function, which is reached only at one case remaining, and none of them carries a thread diagnostic — `EAGAIN`, `Failed to start thread`, `unable to create native thread` and `OutOfMemoryError` appear in `sources/` exactly once, here. **So no committed cell was measured under it**, and it is kept because the next one might not be as harmless: a verdict reached while the host was refusing threads is not a verdict about the vendor, and it has to be re-recorded rather than read.
+**about the generated source, not the wire.** g++ on `gen.hpp`, Fast-DDS-Gen 4.3.1's generated C++, in a batch build: an `enum class` named with `class` in an elaborated type specifier. Filed under no case (`-`): the line names `gen.hpp` and no line of `gen.idl`. A warning; the build went on. **It changes no verdict.** Measured on the test host, g++ 14.2.0, in the full record of 2026-12-06; the construct it belongs to was not traced.
 
 Cases: [`-`](../interop-corpus/-/type.idl)
 
-### `fastdds` / `fastddsgen` — 1 case
+### `fastdds` / `cc` — 1 case
 
-> [0.220s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached.
+> gen.hpp: warning: integer constant is so large that it is unsigned
 
-**about the measuring host, not the case.** **Not a statement about Fast DDS and not one about a case.** The JVM that runs `fastddsgen` could not create a thread: `[0.293s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN)`, printed by HotSpot's own unified logging, on a run that then exited 1. `EAGAIN` from `pthread_create` is the host at its thread or process limit, and the sweep runs `--jobs N` generators at once, each a JVM. **Which measurement it belonged to, and what became of it.** The row is filed under the case `-`, and `probe_diagnostics_batch` in `tools/wireprobe/diagnostics.sh` files a line under `-` only when the chunk that produced it held **more than one** case — a chunk of one names its case on every line. A multi-case chunk whose generator fails and whose log blames no case is `return 9` in `tools/wireprobe/wireprobe-batch`'s `run_chunk`: the chunk is split and the halves are built again, and no cell is recorded from it. The 52 rows that say `fastddsgen failed and named no case` come from the other branch of that same function, which is reached only at one case remaining, and none of them carries a thread diagnostic — `EAGAIN`, `Failed to start thread`, `unable to create native thread` and `OutOfMemoryError` appear in `sources/` exactly once, here. **So no committed cell was measured under it**, and it is kept because the next one might not be as harmless: a verdict reached while the host was refusing threads is not a verdict about the vendor, and it has to be re-recorded rather than read.
-
-Cases: [`-`](../interop-corpus/-/type.idl)
-
-### `fastdds` / `fastddsgen` — 1 case
-
-> [0.221s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached.
-
-**about the measuring host, not the case.** **Not a statement about Fast DDS and not one about a case.** The JVM that runs `fastddsgen` could not create a thread: `[0.293s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN)`, printed by HotSpot's own unified logging, on a run that then exited 1. `EAGAIN` from `pthread_create` is the host at its thread or process limit, and the sweep runs `--jobs N` generators at once, each a JVM. **Which measurement it belonged to, and what became of it.** The row is filed under the case `-`, and `probe_diagnostics_batch` in `tools/wireprobe/diagnostics.sh` files a line under `-` only when the chunk that produced it held **more than one** case — a chunk of one names its case on every line. A multi-case chunk whose generator fails and whose log blames no case is `return 9` in `tools/wireprobe/wireprobe-batch`'s `run_chunk`: the chunk is split and the halves are built again, and no cell is recorded from it. The 52 rows that say `fastddsgen failed and named no case` come from the other branch of that same function, which is reached only at one case remaining, and none of them carries a thread diagnostic — `EAGAIN`, `Failed to start thread`, `unable to create native thread` and `OutOfMemoryError` appear in `sources/` exactly once, here. **So no committed cell was measured under it**, and it is kept because the next one might not be as harmless: a verdict reached while the host was refusing threads is not a verdict about the vendor, and it has to be re-recorded rather than read.
+**about the generated source, not the wire.** gcc on `fill.inc`, in both ROS columns, on `integer-extremes` — **this harness's own emitted C and not a vendor's**. C has no literal for `INT64_MIN`: `-9223372036854775808LL` is a positive constant too large for `long long`, so the constant is given an unsigned type and the unary minus is applied to it. What reaches the field is then an implementation-defined conversion rather than the value the case declares. **It changed no verdict**: `integer-extremes` is `80ff0080 ffff0000 00000080 ffffffff 00000000 00000080 ffffffffffffffff` from both ROS type supports and byte for byte the same from Cyclone, Fast DDS, hdds and the C column, so the intended `i64_min` did arrive. It is classed here and not written off, because the reason it arrived is the compiler's choice and not the literal's meaning. `crates/wire-probe/src/fill.rs` had already spelled the value as `(-9223372036854775807LL - 1)`, the subtraction `<stdint.h>` uses; `fill_ros.rs` and `fill_cpp.rs` had not been given it and now are, so a re-record of the two ROS columns is where this warning stops being printed. Keyed by its text and not by a switch, unlike the entries in `COMPILER_CLASSIFICATION`: gcc prints this one unconditionally and names no `[-W…]`, so there is no switch to key it by.
 
 Cases: [`-`](../interop-corpus/-/type.idl)
 
-### `fastdds` / `fastddsgen` — 1 case
+### `fastdds` / `cc` — 1 case
 
-> [0.222s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached.
+> genCdrAux.ipp: warning: integer constant is so large that it is unsigned
 
-**about the measuring host, not the case.** **Not a statement about Fast DDS and not one about a case.** The JVM that runs `fastddsgen` could not create a thread: `[0.293s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN)`, printed by HotSpot's own unified logging, on a run that then exited 1. `EAGAIN` from `pthread_create` is the host at its thread or process limit, and the sweep runs `--jobs N` generators at once, each a JVM. **Which measurement it belonged to, and what became of it.** The row is filed under the case `-`, and `probe_diagnostics_batch` in `tools/wireprobe/diagnostics.sh` files a line under `-` only when the chunk that produced it held **more than one** case — a chunk of one names its case on every line. A multi-case chunk whose generator fails and whose log blames no case is `return 9` in `tools/wireprobe/wireprobe-batch`'s `run_chunk`: the chunk is split and the halves are built again, and no cell is recorded from it. The 52 rows that say `fastddsgen failed and named no case` come from the other branch of that same function, which is reached only at one case remaining, and none of them carries a thread diagnostic — `EAGAIN`, `Failed to start thread`, `unable to create native thread` and `OutOfMemoryError` appear in `sources/` exactly once, here. **So no committed cell was measured under it**, and it is kept because the next one might not be as harmless: a verdict reached while the host was refusing threads is not a verdict about the vendor, and it has to be re-recorded rather than read.
-
-Cases: [`-`](../interop-corpus/-/type.idl)
-
-### `fastdds` / `fastddsgen` — 1 case
-
-> [0.224s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached.
-
-**about the measuring host, not the case.** **Not a statement about Fast DDS and not one about a case.** The JVM that runs `fastddsgen` could not create a thread: `[0.293s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN)`, printed by HotSpot's own unified logging, on a run that then exited 1. `EAGAIN` from `pthread_create` is the host at its thread or process limit, and the sweep runs `--jobs N` generators at once, each a JVM. **Which measurement it belonged to, and what became of it.** The row is filed under the case `-`, and `probe_diagnostics_batch` in `tools/wireprobe/diagnostics.sh` files a line under `-` only when the chunk that produced it held **more than one** case — a chunk of one names its case on every line. A multi-case chunk whose generator fails and whose log blames no case is `return 9` in `tools/wireprobe/wireprobe-batch`'s `run_chunk`: the chunk is split and the halves are built again, and no cell is recorded from it. The 52 rows that say `fastddsgen failed and named no case` come from the other branch of that same function, which is reached only at one case remaining, and none of them carries a thread diagnostic — `EAGAIN`, `Failed to start thread`, `unable to create native thread` and `OutOfMemoryError` appear in `sources/` exactly once, here. **So no committed cell was measured under it**, and it is kept because the next one might not be as harmless: a verdict reached while the host was refusing threads is not a verdict about the vendor, and it has to be re-recorded rather than read.
+**about the generated source, not the wire.** gcc on `fill.inc`, in both ROS columns, on `integer-extremes` — **this harness's own emitted C and not a vendor's**. C has no literal for `INT64_MIN`: `-9223372036854775808LL` is a positive constant too large for `long long`, so the constant is given an unsigned type and the unary minus is applied to it. What reaches the field is then an implementation-defined conversion rather than the value the case declares. **It changed no verdict**: `integer-extremes` is `80ff0080 ffff0000 00000080 ffffffff 00000000 00000080 ffffffffffffffff` from both ROS type supports and byte for byte the same from Cyclone, Fast DDS, hdds and the C column, so the intended `i64_min` did arrive. It is classed here and not written off, because the reason it arrived is the compiler's choice and not the literal's meaning. `crates/wire-probe/src/fill.rs` had already spelled the value as `(-9223372036854775807LL - 1)`, the subtraction `<stdint.h>` uses; `fill_ros.rs` and `fill_cpp.rs` had not been given it and now are, so a re-record of the two ROS columns is where this warning stops being printed. Keyed by its text and not by a switch, unlike the entries in `COMPILER_CLASSIFICATION`: gcc prints this one unconditionally and names no `[-W…]`, so there is no switch to key it by.
 
 Cases: [`-`](../interop-corpus/-/type.idl)
 
-### `fastdds` / `fastddsgen` — 1 case
+### `fastdds` / `cc` — 1 case
 
-> [0.293s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, guardsize: 0k, detached.
+> genPubSubTypes.hpp: error: declaration of 'typedef int16_t class zd_c43::package::type::* zd_c43::package::detail::type_f::type' changes meaning of 'type' [-Wchanges-meaning]
 
-**about the measuring host, not the case.** **Not a statement about Fast DDS and not one about a case.** The JVM that runs `fastddsgen` could not create a thread: `[0.293s][warning][os,thread] Failed to start thread "Unknown thread" - pthread_create failed (EAGAIN)`, printed by HotSpot's own unified logging, on a run that then exited 1. `EAGAIN` from `pthread_create` is the host at its thread or process limit, and the sweep runs `--jobs N` generators at once, each a JVM. **Which measurement it belonged to, and what became of it.** The row is filed under the case `-`, and `probe_diagnostics_batch` in `tools/wireprobe/diagnostics.sh` files a line under `-` only when the chunk that produced it held **more than one** case — a chunk of one names its case on every line. A multi-case chunk whose generator fails and whose log blames no case is `return 9` in `tools/wireprobe/wireprobe-batch`'s `run_chunk`: the chunk is split and the halves are built again, and no cell is recorded from it. The 52 rows that say `fastddsgen failed and named no case` come from the other branch of that same function, which is reached only at one case remaining, and none of them carries a thread diagnostic — `EAGAIN`, `Failed to start thread`, `unable to create native thread` and `OutOfMemoryError` appear in `sources/` exactly once, here. **So no committed cell was measured under it**, and it is kept because the next one might not be as harmless: a verdict reached while the host was refusing threads is not a verdict about the vendor, and it has to be re-recorded rather than read.
+**about the generated source, not the wire.** g++ on `genPubSubTypes.hpp`, Fast-DDS-Gen 4.3.1's generated C++, for `identifier-target-keywords`: a typedef the generator declares as `type` changes the meaning of the case's own `type` in the same scope, which g++ 14 reports as an error. **It changes no verdict beyond the one recorded**: the same build fails on `invalid use of 'class …::Sample::m_lambda'` in `gen.hpp`, and the cell records Fast DDS's refusal of the case with that. Measured on the test host, g++ 14.2.0, in the full record of 2026-12-06.
+
+Cases: [`identifier-target-keywords`](../interop-corpus/identifier-target-keywords/type.idl)
+
+### `fastdds` / `cc` — 1 case
+
+> genTypeObjectSupport.cxx: warning: integer constant is so large that it is unsigned
+
+**about the generated source, not the wire.** gcc on `fill.inc`, in both ROS columns, on `integer-extremes` — **this harness's own emitted C and not a vendor's**. C has no literal for `INT64_MIN`: `-9223372036854775808LL` is a positive constant too large for `long long`, so the constant is given an unsigned type and the unary minus is applied to it. What reaches the field is then an implementation-defined conversion rather than the value the case declares. **It changed no verdict**: `integer-extremes` is `80ff0080 ffff0000 00000080 ffffffff 00000000 00000080 ffffffffffffffff` from both ROS type supports and byte for byte the same from Cyclone, Fast DDS, hdds and the C column, so the intended `i64_min` did arrive. It is classed here and not written off, because the reason it arrived is the compiler's choice and not the literal's meaning. `crates/wire-probe/src/fill.rs` had already spelled the value as `(-9223372036854775807LL - 1)`, the subtraction `<stdint.h>` uses; `fill_ros.rs` and `fill_cpp.rs` had not been given it and now are, so a re-record of the two ROS columns is where this warning stops being printed. Keyed by its text and not by a switch, unlike the entries in `COMPILER_CLASSIFICATION`: gcc prints this one unconditionally and names no `[-W…]`, so there is no switch to key it by.
 
 Cases: [`-`](../interop-corpus/-/type.idl)
 
@@ -386,9 +806,195 @@ Cases: [`-`](../interop-corpus/-/type.idl)
 
 Cases: [`-`](../interop-corpus/-/type.idl)
 
+### `opendds` / `opendds_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 3: error in lookup of symbol: bit_bound
+
+**not implemented.** Neither of OpenDDS's two generators resolves `@bit_bound`. **It changes a verdict**: `enum-bitbound-8-plain` is three octets from Cyclone and from this project and nine from OpenDDS, because the enumeration keeps the 32-bit holder §7.3.1.2.1.5 lets `@bit_bound` narrow. The table recorded the difference; this is the sentence that says what caused it.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`enum-bitbound-twelve`](../interop-corpus/enum-bitbound-twelve/type.idl)
+
+### `opendds` / `opendds_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 6: error in lookup of symbol: default_literal
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`enum-default-literal`](../interop-corpus/enum-default-literal/type.idl)
+
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 20: @optional annotation isn't fully supported
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 117: error in lookup of symbol: bit_bound
+
+**not implemented.** Neither of OpenDDS's two generators resolves `@bit_bound`. **It changes a verdict**: `enum-bitbound-8-plain` is three octets from Cyclone and from this project and nine from OpenDDS, because the enumeration keeps the 32-bit holder §7.3.1.2.1.5 lets `@bit_bound` narrow. The table recorded the difference; this is the sentence that says what caused it.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`array-3d-enum`](../interop-corpus/array-3d-enum/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 119: error in lookup of symbol: default_literal
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`enum-default-literal`](../interop-corpus/enum-default-literal/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 208: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`optional-nested-struct`](../interop-corpus/optional-nested-struct/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 268: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`combined-keyed-topic`](../interop-corpus/combined-keyed-topic/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 286: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`evolution-mutable-optional`](../interop-corpus/evolution-mutable-optional/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 289: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`combined-keyed-topic-unannotated`](../interop-corpus/combined-keyed-topic-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 297: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`annotation-must-understand`](../interop-corpus/annotation-must-understand/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 29: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`annotation-external-optional-absent`](../interop-corpus/annotation-external-optional-absent/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 305: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`annotation-must-understand-unannotated`](../interop-corpus/annotation-must-understand-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 326: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`annotation-optional-absent`](../interop-corpus/annotation-optional-absent/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 334: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`annotation-optional-absent-unannotated`](../interop-corpus/annotation-optional-absent-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 341: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`annotation-optional-mixed`](../interop-corpus/annotation-optional-mixed/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 343: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`annotation-optional-mixed`](../interop-corpus/annotation-optional-mixed/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 344: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`annotation-optional-mixed`](../interop-corpus/annotation-optional-mixed/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 350: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`annotation-optional-mixed-unannotated`](../interop-corpus/annotation-optional-mixed-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 352: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`annotation-optional-mixed-unannotated`](../interop-corpus/annotation-optional-mixed-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 353: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`annotation-optional-mixed-unannotated`](../interop-corpus/annotation-optional-mixed-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 360: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`annotation-optional-present`](../interop-corpus/annotation-optional-present/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 368: @optional annotation isn't fully supported
+
+**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+
+Cases: [`annotation-optional-present-unannotated`](../interop-corpus/annotation-optional-present-unannotated/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 3: error in lookup of symbol: bit_bound
+
+**not implemented.** Neither of OpenDDS's two generators resolves `@bit_bound`. **It changes a verdict**: `enum-bitbound-8-plain` is three octets from Cyclone and from this project and nine from OpenDDS, because the enumeration keeps the 32-bit holder §7.3.1.2.1.5 lets `@bit_bound` narrow. The table recorded the difference; this is the sentence that says what caused it.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`enum-bitbound-32-value`](../interop-corpus/enum-bitbound-32-value/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 41: @optional annotation isn't fully supported
 
 **not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
 
@@ -396,11 +1002,73 @@ Cases: [`annotation-external-optional-present`](../interop-corpus/annotation-ext
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 8: @optional annotation isn't fully supported
+> Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 87: error in lookup of symbol: bit_bound
 
-**not implemented.** `opendds_idl` says so itself, and every case it fires on is a case the OpenDDS column refuses: nine of them because the generated type support does not compile, and `combined-keyed-topic` and its unannotated twin because `vwrite` in that same generated file will not take a `String_Manager`. The harness had been saying `the probe did not compile` where the vendor had already said which construct it was.
+**not implemented.** Neither of OpenDDS's two generators resolves `@bit_bound`. **It changes a verdict**: `enum-bitbound-8-plain` is three octets from Cyclone and from this project and nine from OpenDDS, because the enumeration keeps the 32-bit holder §7.3.1.2.1.5 lets `@bit_bound` narrow. The table recorded the difference; this is the sentence that says what caused it.
 
-Cases: [`annotation-external-optional-absent`](../interop-corpus/annotation-external-optional-absent/type.idl)
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`union-discriminator-enum-bitbound`](../interop-corpus/union-discriminator-enum-bitbound/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 10: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-defaults`](../interop-corpus/evolution-mutable-defaults/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 110: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`member-id-private-parameter`](../interop-corpus/member-id-private-parameter/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 111: error in lookup of symbol: id
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`member-id-private-parameter`](../interop-corpus/member-id-private-parameter/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 113: error in lookup of symbol: external
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-optional-external`](../interop-corpus/recursive-optional-external/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 117: error in lookup of symbol: bit_bound
+
+**not implemented.** Neither of OpenDDS's two generators resolves `@bit_bound`. **It changes a verdict**: `enum-bitbound-8-plain` is three octets from Cyclone and from this project and nine from OpenDDS, because the enumeration keeps the 32-bit holder §7.3.1.2.1.5 lets `@bit_bound` narrow. The table recorded the difference; this is the sentence that says what caused it.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`array-3d-enum`](../interop-corpus/array-3d-enum/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 119: error in lookup of symbol: default_literal
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`enum-default-literal`](../interop-corpus/enum-default-literal/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
@@ -410,151 +1078,271 @@ Cases: [`annotation-external-optional-absent`](../interop-corpus/annotation-exte
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`identifier-target-keyword-enumerator`](../interop-corpus/identifier-target-keyword-enumerator/type.idl)
+Cases: [`union-multiple-labels`](../interop-corpus/union-multiple-labels/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 12: error in lookup of symbol: mutable
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 11: error in lookup of symbol: id
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`recursive-optional`](../interop-corpus/recursive-optional/type.idl)
+Cases: [`evolution-mutable-defaults`](../interop-corpus/evolution-mutable-defaults/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 13: error in lookup of symbol: final
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 126: error in lookup of symbol: hashid
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`annotation-external-typedef`](../interop-corpus/annotation-external-typedef/type.idl)
+Cases: [`annotation-hashid-implicit`](../interop-corpus/annotation-hashid-implicit/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 14: error in lookup of symbol: external
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 129: error in lookup of symbol: external
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`annotation-external-typedef`](../interop-corpus/annotation-external-typedef/type.idl)
+Cases: [`recursive-optional-external`](../interop-corpus/recursive-optional-external/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 14: error in lookup of symbol: mutable
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 149: error in lookup of symbol: hashid
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`recursive-mutual-optional`](../interop-corpus/recursive-mutual-optional/type.idl)
+Cases: [`annotation-hashid-implicit`](../interop-corpus/annotation-hashid-implicit/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 14: error in lookup of symbol: optional
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 15: error in lookup of symbol: final
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`recursive-optional`](../interop-corpus/recursive-optional/type.idl)
+Cases: [`sequence-wstring`](../interop-corpus/sequence-wstring/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 16: error in lookup of symbol: optional
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 183: error in lookup of symbol: mutable
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`recursive-mutual-optional`](../interop-corpus/recursive-mutual-optional/type.idl)
+Cases: [`struct-appendable-in-mutable`](../interop-corpus/struct-appendable-in-mutable/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 24: error in lookup of symbol: appendable
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 184: error in lookup of symbol: appendable
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`recursive-mutual-optional`](../interop-corpus/recursive-mutual-optional/type.idl)
+Cases: [`enum-value-gaps`](../interop-corpus/enum-value-gaps/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 29: error in lookup of symbol: appendable
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 18: error in lookup of symbol: id
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`annotation-external-typedef`](../interop-corpus/annotation-external-typedef/type.idl)
+Cases: [`annotation-autoid-sequential`](../interop-corpus/annotation-autoid-sequential/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: final
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 192: error in lookup of symbol: key
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`key-on-union-discriminator`](../interop-corpus/key-on-union-discriminator/type.idl)
+Cases: [`annotation-key-multiple`](../interop-corpus/annotation-key-multiple/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: key
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 1: error in lookup of symbol: value
+
+**not implemented.** `tao_idl` drops `@value` on an enumerator, so the C++ mapping the OpenDDS probe fills through numbers the enumerators by ordinal position. **It changes a verdict**: `enum-sparse-values` is `ffff0000 01000000 64000000` from four implementations and `02000000 00000000 01000000` from OpenDDS — the ordinals, not the declared values.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`enum-value-gaps`](../interop-corpus/enum-value-gaps/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 208: error in lookup of symbol: optional
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`key-on-union-discriminator`](../interop-corpus/key-on-union-discriminator/type.idl)
+Cases: [`optional-nested-struct`](../interop-corpus/optional-nested-struct/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 6: error in lookup of symbol: appendable
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 20: error in lookup of symbol: final
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`annotation-external-typedef`](../interop-corpus/annotation-external-typedef/type.idl)
+Cases: [`union-discriminator-boolean`](../interop-corpus/union-discriminator-boolean/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 7: error in lookup of symbol: final
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 215: error in lookup of symbol: key
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`annotation-scoped-name`](../interop-corpus/annotation-scoped-name/type.idl)
+Cases: [`annotation-key-multiple`](../interop-corpus/annotation-key-multiple/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 7: error in lookup of symbol: key
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 226: error in lookup of symbol: mutable
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`key-in-base-struct`](../interop-corpus/key-in-base-struct/type.idl)
+Cases: [`evolution-mutable-default-annotation`](../interop-corpus/evolution-mutable-default-annotation/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 8: error in lookup of symbol: ::key
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 226: error in lookup of symbol: optional
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
-Cases: [`annotation-scoped-name`](../interop-corpus/annotation-scoped-name/type.idl)
+Cases: [`optional-nested-struct`](../interop-corpus/optional-nested-struct/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 8: error in lookup of symbol: external
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 227: error in lookup of symbol: id
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-default-annotation`](../interop-corpus/evolution-mutable-default-annotation/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 234: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-defaults`](../interop-corpus/evolution-mutable-defaults/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 235: error in lookup of symbol: id
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-defaults`](../interop-corpus/evolution-mutable-defaults/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 242: error in lookup of symbol: optional
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`optional-nested-struct`](../interop-corpus/optional-nested-struct/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 253: error in lookup of symbol: key
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-key`](../interop-corpus/evolution-mutable-key/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 258: error in lookup of symbol: optional
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`optional-nested-struct`](../interop-corpus/optional-nested-struct/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 25: error in lookup of symbol: external
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`annotation-external-primitive`](../interop-corpus/annotation-external-primitive/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 263: error in lookup of symbol: key
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`combined-keyed-topic`](../interop-corpus/combined-keyed-topic/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 268: error in lookup of symbol: optional
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`combined-keyed-topic`](../interop-corpus/combined-keyed-topic/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 273: error in lookup of symbol: nested
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`annotation-nested`](../interop-corpus/annotation-nested/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 278: error in lookup of symbol: must_understand
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-mustunderstand`](../interop-corpus/evolution-mutable-mustunderstand/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 27: error in lookup of symbol: final
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
@@ -564,13 +1352,513 @@ Cases: [`annotation-external-optional-absent`](../interop-corpus/annotation-exte
 
 ### `opendds` / `tao_idl` — 1 case
 
-> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 8: error in lookup of symbol: optional
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 280: error in lookup of symbol: optional
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`optional-nested-struct`](../interop-corpus/optional-nested-struct/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 286: error in lookup of symbol: optional
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-optional`](../interop-corpus/evolution-mutable-optional/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 295: error in lookup of symbol: must_understand
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`annotation-must-understand`](../interop-corpus/annotation-must-understand/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 295: error in lookup of symbol: optional
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`optional-nested-struct`](../interop-corpus/optional-nested-struct/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 29: error in lookup of symbol: external
 
 **not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
 
 Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
 
 Cases: [`annotation-external-optional-absent`](../interop-corpus/annotation-external-optional-absent/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 29: error in lookup of symbol: optional
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`annotation-external-optional-absent`](../interop-corpus/annotation-external-optional-absent/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 301: error in lookup of symbol: try_construct
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`annotation-try-construct`](../interop-corpus/annotation-try-construct/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 307: error in lookup of symbol: value
+
+**not implemented.** `tao_idl` drops `@value` on an enumerator, so the C++ mapping the OpenDDS probe fills through numbers the enumerators by ordinal position. **It changes a verdict**: `enum-sparse-values` is `ffff0000 01000000 64000000` from four implementations and `02000000 00000000 01000000` from OpenDDS — the ordinals, not the declared values.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`enum-bitbound-16-value`](../interop-corpus/enum-bitbound-16-value/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 310: error in lookup of symbol: optional
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`optional-nested-struct`](../interop-corpus/optional-nested-struct/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 312: error in lookup of symbol: nested
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`annotation-nested`](../interop-corpus/annotation-nested/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 329: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`union-enum-crossmodule`](../interop-corpus/union-enum-crossmodule/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 332: error in lookup of symbol: optional
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`optional-nested-struct`](../interop-corpus/optional-nested-struct/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 341: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`union-enum-crossmodule`](../interop-corpus/union-enum-crossmodule/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 349: error in lookup of symbol: hashid
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`identifier-escaped-keyword`](../interop-corpus/identifier-escaped-keyword/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 349: error in lookup of symbol: value
+
+**not implemented.** `tao_idl` drops `@value` on an enumerator, so the C++ mapping the OpenDDS probe fills through numbers the enumerators by ordinal position. **It changes a verdict**: `enum-sparse-values` is `ffff0000 01000000 64000000` from four implementations and `02000000 00000000 01000000` from OpenDDS — the ordinals, not the declared values.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`enum-bitbound-16-value`](../interop-corpus/enum-bitbound-16-value/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 353: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`union-enum-crossmodule`](../interop-corpus/union-enum-crossmodule/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 365: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`union-enum-crossmodule`](../interop-corpus/union-enum-crossmodule/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 367: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`union-member-struct`](../interop-corpus/union-member-struct/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 377: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`union-enum-crossmodule`](../interop-corpus/union-enum-crossmodule/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 390: error in lookup of symbol: try_construct
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`annotation-try-construct`](../interop-corpus/annotation-try-construct/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 39: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-mutual`](../interop-corpus/recursive-mutual/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 433: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`union-mutable`](../interop-corpus/union-mutable/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 457: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`sequence-struct-mutable`](../interop-corpus/sequence-struct-mutable/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 47: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-mutual`](../interop-corpus/recursive-mutual/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 484: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`sequence-struct-mutable`](../interop-corpus/sequence-struct-mutable/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 48: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`annotation-external-struct`](../interop-corpus/annotation-external-struct/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 4: error in lookup of symbol: autoid
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`annotation-autoid-hash`](../interop-corpus/annotation-autoid-hash/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 52: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`string-bound-from-const`](../interop-corpus/string-bound-from-const/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 53: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`map-struct-value`](../interop-corpus/map-struct-value/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 54: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-array`](../interop-corpus/recursive-array/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 5: error in lookup of symbol: must_understand
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-mustunderstand`](../interop-corpus/evolution-mutable-mustunderstand/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 5: error in lookup of symbol: value
+
+**not implemented.** `tao_idl` drops `@value` on an enumerator, so the C++ mapping the OpenDDS probe fills through numbers the enumerators by ordinal position. **It changes a verdict**: `enum-sparse-values` is `ffff0000 01000000 64000000` from four implementations and `02000000 00000000 01000000` from OpenDDS — the ordinals, not the declared values.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`enum-bitbound-32-value`](../interop-corpus/enum-bitbound-32-value/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 62: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-optional`](../interop-corpus/recursive-optional/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 64: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-mutual-optional`](../interop-corpus/recursive-mutual-optional/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 64: error in lookup of symbol: optional
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-optional`](../interop-corpus/recursive-optional/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 65: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-optional-external`](../interop-corpus/recursive-optional-external/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 66: error in lookup of symbol: optional
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-mutual-optional`](../interop-corpus/recursive-mutual-optional/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 67: error in lookup of symbol: external
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-optional-external`](../interop-corpus/recursive-optional-external/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 67: error in lookup of symbol: optional
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-optional-external`](../interop-corpus/recursive-optional-external/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 6: error in lookup of symbol: default_literal
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`enum-default-literal`](../interop-corpus/enum-default-literal/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 6: error in lookup of symbol: final
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`enum-bitbound-twelve`](../interop-corpus/enum-bitbound-twelve/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 6: error in lookup of symbol: hashid
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`identifier-escaped-keyword`](../interop-corpus/identifier-escaped-keyword/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 71: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`annotation-external-struct`](../interop-corpus/annotation-external-struct/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 7: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-union-branch`](../interop-corpus/recursive-union-branch/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 80: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-mutual-optional`](../interop-corpus/recursive-mutual-optional/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 82: error in lookup of symbol: optional
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-mutual-optional`](../interop-corpus/recursive-mutual-optional/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 84: error in lookup of symbol: external
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`recursive-optional-external`](../interop-corpus/recursive-optional-external/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 87: error in lookup of symbol: bit_bound
+
+**not implemented.** Neither of OpenDDS's two generators resolves `@bit_bound`. **It changes a verdict**: `enum-bitbound-8-plain` is three octets from Cyclone and from this project and nine from OpenDDS, because the enumeration keeps the 32-bit holder §7.3.1.2.1.5 lets `@bit_bound` narrow. The table recorded the difference; this is the sentence that says what caused it.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **E1**.
+
+Cases: [`union-discriminator-enum-bitbound`](../interop-corpus/union-discriminator-enum-bitbound/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 8: error in lookup of symbol: mutable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-union`](../interop-corpus/evolution-mutable-union/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 93: error in lookup of symbol: appendable
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`array-2d-struct`](../interop-corpus/array-2d-struct/type.idl)
+
+### `opendds` / `tao_idl` — 1 case
+
+> Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 9: error in lookup of symbol: id
+
+**not implemented.** `tao_idl` 2.5.24 knows none of the XTypes annotations — `@final`, `@appendable`, `@mutable`, `@key`, `@id`, `@hashid`, `@optional`, `@external`, `@must_understand`. It parses each one, drops it, and exits 0, which is a fourth behaviour distinct from accepting, refusing and honouring. For the OpenDDS column it is the C++ *mapping* that loses them and `opendds_idl` that decides the wire, so most of these change nothing; `bit_bound` and `value` are the two that reach the octets and they have their own rows above.
+
+Carried into [`docs/wire-feature-inventory.md`](../../docs/wire-feature-inventory.md) row **G15**.
+
+Cases: [`evolution-mutable-union`](../interop-corpus/evolution-mutable-union/type.idl)
 
 ### `opendds` / `tao_idl` — 1 case
 

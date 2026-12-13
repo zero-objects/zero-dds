@@ -5,3 +5,5 @@
 # program	warning
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: hashid
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: mutable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 126: error in lookup of symbol: hashid
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 149: error in lookup of symbol: hashid

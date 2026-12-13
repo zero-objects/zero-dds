@@ -45,7 +45,30 @@
 //! `optional` (checked: the field's type must be an `Option`, which is
 //! what makes a member `@optional`), `with = "path::Adapter"` (a type from
 //! another crate, through a `WireReprWith` adapter that implements
-//! `Default`).
+//! `Default`), `idl = "octet"` (the field's `u8`, or the elements of a
+//! `Vec`, an array, a `&[u8]`, a `Cow<[u8]>` or an `Option` of them, are
+//! IDL `octet` and not `uint8`: the two are distinct types to DDS-XTypes
+//! 1.3, `TK_BYTE` and `TK_UINT8`, and a peer whose IDL says `octet` or
+//! `sequence<octet>` matches only the former; `idl = "uint8"` says the
+//! default, and either is refused on a field that holds no `u8`).
+//!
+//! A member's IDL type comes from its Rust type: `bool` `boolean`, `u8`
+//! `uint8`, `i8` `int8`, `i16` `short`, `u16` `unsigned short`, `i32`
+//! `long`, `u32` `unsigned long`, `i64` `long long`, `u64` `unsigned long
+//! long`, `f32` `float`, `f64` `double`, `char` `char`, `core::num::NonZero`
+//! of an integer that integer, `String`, `&str` and `Cow<str>` `string`,
+//! `Vec<T>` `sequence<T>` (`&[u8]` and `Cow<[u8]>` `sequence<uint8>`),
+//! `[T; N]` an array, `Option<T>` `@optional T`, `core::time::Duration`
+//! `DDS::Duration_t`, `std::time::SystemTime` `DDS::Time_t`, a derived type
+//! its name, a `WireRepr` type the `idl` it names.
+//!
+//! The `TypeObject`s are formed when the program runs, in the form of the
+//! participant the topic is created on (`RuntimeConfig::type_object_form`,
+//! which `wire.codec_dialect` and the `xtypes.*` form settings decide):
+//! under `wire.codec_dialect: cyclone` the form Cyclone DDS's `idlc`
+//! writes, as `zerodds-idlc generate --dialect cyclone` generates it for
+//! the same IDL. `DdsType::type_object()` and the other methods without a
+//! form are the specification's form.
 //!
 //! ## `derive(DdsType)` on an enum
 //!
@@ -66,7 +89,7 @@
 //!     #[dds(case = [2, 3], name = "kelvin")]
 //!     Kelvin(i16, f64),            // case 2: case 3: double kelvin;
 //!     #[dds(default)]
-//!     Raw(i16, Vec<u8>),           // default: sequence<octet> raw;
+//!     Raw(i16, Vec<u8>),           // default: sequence<uint8> raw;
 //! }
 //! ```
 //!
@@ -80,7 +103,8 @@
 //! variant: `case = label` or `case = [label,
 //! …]` (expressions of the discriminator type); without `case` and without
 //! `default` the label is one past the highest label before it, the first
-//! `0`; `default`; `id = N`, `hashid`, `name`, `bound`; `no_member` for a
+//! `0`; `default`; `id = N`, `hashid`, `name`, `bound`, `idl = "octet"`
+//! (or `"uint8"`, as on a field); `no_member` for a
 //! variant `V(D)` that holds a discriminator no case takes (the member is
 //! absent, IDL 4.2 §7.4.1.4.4.4). A unit variant with one label,
 //! `#[dds(case = label)] V`, is that discriminator value without a member:
@@ -130,7 +154,23 @@
 //!
 //! A refused `try_from` refuses the sample, with the error's text as the
 //! reason. The type works as a member of a derived type and as the
-//! target of `rust_type` in a `build.rs` of `zerodds-build`.
+//! target of `rust_type` in a `build.rs` of `zerodds-build`. As a member it
+//! is the IDL type `idl` names: `octet` and `uint8` both hold a `u8`, and
+//! each is the IDL type it names (`octet` through
+//! `dds_member_via_wire_repr!(T => octet)`).
+//!
+//! ## Attributes given twice, and the impls
+//!
+//! A meta item is given once per place (the type, a field, a variant), in
+//! one `#[dds(…)]` or across several: `#[dds(name = "a", name = "b")]`,
+//! `#[dds(key, key)]` or `#[dds(case = 1)] #[dds(case = 2)]` does not
+//! compile, and the error stands at the second occurrence. The same holds
+//! for `idl` in `#[wire(…)]`.
+//!
+//! Every trait impl of the expansion carries `#[automatically_derived]`,
+//! the `DdsMember` and `DdsMemberRead` impls of `derive(WireRepr)` too. The
+//! inherent impl that holds `idl()` does not: rustc warns on the attribute
+//! there.
 #![forbid(unsafe_code)]
 
 use proc_macro::TokenStream;
@@ -185,6 +225,8 @@ struct FieldAttrs {
     name: Option<LitStr>,
     optional: bool,
     with: Option<Path>,
+    /// `idl = "octet"` or `idl = "uint8"`: the IDL type of the field's `u8`.
+    u8_idl: Option<U8Idl>,
 }
 
 #[derive(Default)]
@@ -197,23 +239,101 @@ struct VariantAttrs {
     id: Option<LitInt>,
     hashid: Option<Option<LitStr>>,
     bound: Option<LitInt>,
+    /// `idl = "octet"` or `idl = "uint8"`: the IDL type of the branch's `u8`.
+    u8_idl: Option<U8Idl>,
 }
 
-fn dds_attrs(
+/// The IDL type a field or a union branch names for the `u8` it holds
+/// (`idl = "…"`).
+#[derive(Clone, Copy)]
+enum U8Idl {
+    /// `octet` (`TK_BYTE`).
+    Octet,
+    /// `uint8` (`TK_UINT8`), what a `u8` is unsaid.
+    UInt8,
+}
+
+impl U8Idl {
+    /// The builder of `MemberDesc` and `CaseDesc` that says it.
+    fn method(self) -> syn::Ident {
+        format_ident!(
+            "{}",
+            match self {
+                Self::Octet => "octet",
+                Self::UInt8 => "uint8",
+            }
+        )
+    }
+}
+
+/// `idl = "octet"` or `idl = "uint8"` on a field or a variant: the IDL type
+/// of the `u8` it holds, or of the elements of a `Vec`, an array or an
+/// `Option` of them. A `u8` stands for both IDL types and is `uint8`
+/// unsaid (GitHub #88: `uint8 a;` in a Cyclone DDS peer's IDL); DDS-XTypes
+/// 1.3 keeps them apart (`TK_UINT8`, `TK_BYTE`), so the choice is part of
+/// the type's identity, and a peer whose IDL says `octet` or
+/// `sequence<octet>` matches only `idl = "octet"`.
+fn u8_idl(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<U8Idl> {
+    let value: LitStr = meta.value()?.parse()?;
+    match value.value().as_str() {
+        "octet" => Ok(U8Idl::Octet),
+        "uint8" => Ok(U8Idl::UInt8),
+        _ => Err(syn::Error::new(
+            value.span(),
+            "`idl` names the IDL type of a `u8`: \"octet\" or \"uint8\" (the default)",
+        )),
+    }
+}
+
+/// The meta items of the `#[attr(…)]` attributes of one place (a type, a
+/// field or a variant), each handed to `each` in turn. A meta item named
+/// twice on the place, in one `#[attr(…)]` or across several, is refused
+/// at its second occurrence (GitHub #83): the fields `each` fills hold one
+/// value per item, and the second would replace the first.
+fn nested_attrs(
     attrs: &[Attribute],
+    attr_name: &str,
+    place: &str,
     mut each: impl FnMut(syn::meta::ParseNestedMeta<'_>) -> syn::Result<()>,
 ) -> syn::Result<()> {
+    let mut seen: Vec<String> = Vec::new();
     for attr in attrs {
-        if attr.path().is_ident("dds") {
-            attr.parse_nested_meta(&mut each)?;
+        if attr.path().is_ident(attr_name) {
+            attr.parse_nested_meta(|meta| {
+                if let Some(ident) = meta.path.get_ident() {
+                    let key = ident.to_string();
+                    if seen.contains(&key) {
+                        let hint = if key == "case" {
+                            "; several labels are one `case = [a, b]`"
+                        } else {
+                            ""
+                        };
+                        return Err(meta.error(format!(
+                            "duplicate `{key}` in the `#[{attr_name}(…)]` of this {place}: \
+                             each is given once{hint}"
+                        )));
+                    }
+                    seen.push(key);
+                }
+                each(meta)
+            })?;
         }
     }
     Ok(())
 }
 
+/// The `#[dds(…)]` meta items of one place; see [`nested_attrs`].
+fn dds_attrs(
+    attrs: &[Attribute],
+    place: &str,
+    each: impl FnMut(syn::meta::ParseNestedMeta<'_>) -> syn::Result<()>,
+) -> syn::Result<()> {
+    nested_attrs(attrs, "dds", place, each)
+}
+
 fn type_attrs(input: &DeriveInput) -> syn::Result<TypeAttrs> {
     let mut out = TypeAttrs::default();
-    dds_attrs(&input.attrs, |meta| {
+    dds_attrs(&input.attrs, "type", |meta| {
         if meta.path.is_ident("name") {
             out.name = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("extensibility") {
@@ -253,7 +373,7 @@ fn type_attrs(input: &DeriveInput) -> syn::Result<TypeAttrs> {
 
 fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
     let mut out = FieldAttrs::default();
-    dds_attrs(attrs, |meta| {
+    dds_attrs(attrs, "field", |meta| {
         if meta.path.is_ident("key") {
             out.key = true;
         } else if meta.path.is_ident("id") {
@@ -273,10 +393,12 @@ fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
         } else if meta.path.is_ident("with") {
             let value: LitStr = meta.value()?.parse()?;
             out.with = Some(value.parse()?);
+        } else if meta.path.is_ident("idl") {
+            out.u8_idl = Some(u8_idl(&meta)?);
         } else {
             return Err(meta.error(
                 "unknown `dds` attribute on a field; known: key, id, hashid, bound, name, \
-                 optional, with",
+                 optional, with, idl",
             ));
         }
         Ok(())
@@ -286,7 +408,7 @@ fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
 
 fn variant_attrs(attrs: &[Attribute]) -> syn::Result<VariantAttrs> {
     let mut out = VariantAttrs::default();
-    dds_attrs(attrs, |meta| {
+    dds_attrs(attrs, "variant", |meta| {
         if meta.path.is_ident("name") {
             out.name = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("value") {
@@ -311,10 +433,12 @@ fn variant_attrs(attrs: &[Attribute]) -> syn::Result<VariantAttrs> {
             });
         } else if meta.path.is_ident("bound") {
             out.bound = Some(meta.value()?.parse()?);
+        } else if meta.path.is_ident("idl") {
+            out.u8_idl = Some(u8_idl(&meta)?);
         } else {
             return Err(meta.error(
                 "unknown `dds` attribute on a variant; known: name, value, case, default, \
-                 no_member, id, hashid, bound",
+                 no_member, id, hashid, bound, idl",
             ));
         }
         Ok(())
@@ -482,20 +606,28 @@ impl<'a> Generics<'a> {
         out
     }
 
-    /// `impl<…> #trait for Self where …` with every type parameter a
-    /// `DdsMember`.
+    /// `#[automatically_derived] impl<…> #trait for Self where …` with
+    /// every type parameter a `DdsMember`.
+    ///
+    /// Each trait impl header carries `#[automatically_derived]` (GitHub
+    /// #84). The inherent impl of `idl()` does not: rustc 1.97 warns that
+    /// the attribute cannot be used on inherent impl blocks.
     fn owned_impl(&self, trait_: &Tokens, more: &[Tokens]) -> Tokens {
         let codec = quote!(::zerodds_codec::codec);
         let params = self.params();
         let self_ty = self.self_ty();
         let mut predicates = self.predicates(&|ident| quote!(#ident: #codec::DdsMember));
         predicates.extend(more.iter().cloned());
-        quote!(impl<#(#params),*> #trait_ for #self_ty where #(#predicates,)*)
+        quote! {
+            #[automatically_derived]
+            impl<#(#params),*> #trait_ for #self_ty where #(#predicates,)*
+        }
     }
 
-    /// `impl<…> #trait for Track<'static, …> where …`: a type with
-    /// lifetimes, each of them `'static`; the type and `const` parameters
-    /// as written, every type parameter a `DdsMember`.
+    /// `#[automatically_derived] impl<…> #trait for Track<'static, …>
+    /// where …`: a type with lifetimes, each of them `'static`; the type
+    /// and `const` parameters as written, every type parameter a
+    /// `DdsMember`.
     fn static_impl(&self, trait_: &Tokens) -> Tokens {
         let codec = quote!(::zerodds_codec::codec);
         let ident = &self.input.ident;
@@ -524,12 +656,15 @@ impl<'a> Generics<'a> {
             })
             .collect();
         let predicates = self.predicates(&|name| quote!(#name: #codec::DdsMember));
-        quote!(impl<#(#params),*> #trait_ for #ident<#(#args),*> where #(#predicates,)*)
+        quote! {
+            #[automatically_derived]
+            impl<#(#params),*> #trait_ for #ident<#(#args),*> where #(#predicates,)*
+        }
     }
 
-    /// `impl<'__de: 'a + …, …> #trait for Self where …` with every type
-    /// parameter a `DdsMemberRead<'__de>`: the impls that read, and may
-    /// lend from the bytes.
+    /// `#[automatically_derived] impl<'__de: 'a + …, …> #trait for Self
+    /// where …` with every type parameter a `DdsMemberRead<'__de>`: the
+    /// impls that read, and may lend from the bytes.
     fn read_impl(&self, trait_: &Tokens, more: &[Tokens]) -> Tokens {
         let codec = quote!(::zerodds_codec::codec);
         let params = self.params();
@@ -542,7 +677,10 @@ impl<'a> Generics<'a> {
         };
         let mut predicates = self.predicates(&|ident| quote!(#ident: #codec::DdsMemberRead<'__de>));
         predicates.extend(more.iter().cloned());
-        quote!(impl<#de, #(#params),*> #trait_ for #self_ty where #(#predicates,)*)
+        quote! {
+            #[automatically_derived]
+            impl<#de, #(#params),*> #trait_ for #self_ty where #(#predicates,)*
+        }
     }
 
     /// The name template: the given one or the type's name with `_{P}` per
@@ -763,6 +901,8 @@ fn common_impls(
         "The IDL `{template}` stands for, with every type it reaches: what a C, C++ or other \
          vendor's peer is generated from."
     );
+    // An inherent impl: without `#[automatically_derived]`, which rustc
+    // 1.97 refuses on inherent impl blocks with a warning.
     let idl_impl = {
         let params = generics.params();
         let predicates = generics.predicates(&|ident| quote!(#ident: #codec::DdsMember));
@@ -913,6 +1053,32 @@ fn common_impls(
 
                 fn type_component() -> ::core::option::Option<#private::types::resolve::TypeComponent> {
                     #private::type_component::<Self>()
+                }
+
+                // The identity in the participant's form (wire.codec_dialect,
+                // xtypes.*): the objects are formed as the program runs.
+                fn type_identifier_in(
+                    form: #private::types::from_ast::TypeObjectForm,
+                ) -> #private::types::TypeIdentifier {
+                    #private::type_identifier_in::<Self>(form)
+                }
+
+                fn type_object_in(
+                    form: #private::types::from_ast::TypeObjectForm,
+                ) -> ::core::option::Option<#private::types::type_object::TypeObject> {
+                    #private::type_object_in::<Self>(form)
+                }
+
+                fn type_object_dependencies_in(
+                    form: #private::types::from_ast::TypeObjectForm,
+                ) -> ::std::vec::Vec<#private::types::type_object::TypeObject> {
+                    #private::type_object_dependencies_in::<Self>(form)
+                }
+
+                fn type_component_in(
+                    form: #private::types::from_ast::TypeObjectForm,
+                ) -> ::core::option::Option<#private::types::resolve::TypeComponent> {
+                    #private::type_component_in::<Self>(form)
                 }
 
                 fn key_holder_max_size() -> ::core::option::Option<usize> {
@@ -1141,6 +1307,10 @@ fn structure(
         }
         if let Some(bound) = &fa.bound {
             desc = quote!(#desc.bound(#bound));
+        }
+        if let Some(said) = fa.u8_idl {
+            let method = said.method();
+            desc = quote!(#desc.#method());
         }
         member_descs.push(desc);
 
@@ -1373,7 +1543,8 @@ fn union(
                     || va.id.is_some()
                     || va.hashid.is_some()
                     || va.name.is_some()
-                    || va.bound.is_some();
+                    || va.bound.is_some()
+                    || va.u8_idl.is_some();
                 let [label] = labels.as_slice() else {
                     return Err(syn::Error::new(
                         variant.span(),
@@ -1536,6 +1707,10 @@ fn union(
         }
         if let Some(bound) = &va.bound {
             case = quote!(#case.bound(#bound));
+        }
+        if let Some(said) = va.u8_idl {
+            let method = said.method();
+            case = quote!(#case.#method());
         }
         cases.push(case);
 
@@ -1905,10 +2080,15 @@ fn enumeration(
             &enumerator,
             va.name.as_ref().map_or(variant.ident.span(), LitStr::span),
         )?;
-        if va.labels.is_some() || va.default || va.no_member || va.id.is_some() {
+        if va.labels.is_some()
+            || va.default
+            || va.no_member
+            || va.id.is_some()
+            || va.u8_idl.is_some()
+        {
             return Err(syn::Error::new(
                 variant.span(),
-                "`case`, `default`, `no_member` and `id` are for a union branch",
+                "`case`, `default`, `no_member`, `id` and `idl` are for a union branch",
             ));
         }
         let value = match (&va.value, &variant.discriminant) {
@@ -1969,6 +2149,7 @@ fn enumeration(
             const __ENUMERATORS: &[#codec::EnumeratorDesc] = &[#(#enumerators),*];
             const __LAYOUT: #codec::TypeDesc = #layout;
 
+            #[automatically_derived]
             impl #codec::DdsMember for #ident {
                 const DESC: #codec::ValueDesc = #codec::ValueDesc::Type { desc: &__LAYOUT };
 
@@ -2001,6 +2182,7 @@ fn enumeration(
                 }
             }
 
+            #[automatically_derived]
             impl<'__de> #codec::DdsMemberRead<'__de> for #ident {
                 fn deserialize_member(
                     __input: #codec::ValueDeserializer<'_, '__de>,
@@ -2017,6 +2199,7 @@ fn enumeration(
             }
 
             /// As a union's discriminator: the enumerator's wire value.
+            #[automatically_derived]
             impl #codec::Discriminator for #ident {
                 fn label(&self) -> i128 {
                     match self { #(#to_label)* }
@@ -2063,18 +2246,14 @@ fn wire_repr(input: &DeriveInput) -> syn::Result<Tokens> {
         ));
     }
     let mut idl: Option<LitStr> = None;
-    for attr in &input.attrs {
-        if attr.path().is_ident("wire") {
-            attr.parse_nested_meta(|meta| {
-                if meta.path.is_ident("idl") {
-                    idl = Some(meta.value()?.parse()?);
-                    Ok(())
-                } else {
-                    Err(meta.error("unknown `wire` attribute; known: idl"))
-                }
-            })?;
+    nested_attrs(&input.attrs, "wire", "type", |meta| {
+        if meta.path.is_ident("idl") {
+            idl = Some(meta.value()?.parse()?);
+            Ok(())
+        } else {
+            Err(meta.error("unknown `wire` attribute; known: idl"))
         }
-    }
+    })?;
     let idl = idl.ok_or_else(|| {
         syn::Error::new(
             input.ident.span(),
@@ -2087,6 +2266,7 @@ fn wire_repr(input: &DeriveInput) -> syn::Result<Tokens> {
     let text = idl.value();
     let body = if text == "string" {
         quote! {
+            #[automatically_derived]
             impl #wire::WireRepr for #ident {
                 type Idl = str;
 
@@ -2106,6 +2286,7 @@ fn wire_repr(input: &DeriveInput) -> syn::Result<Tokens> {
         }
     } else if let Some(holder) = idl_holder(&text) {
         quote! {
+            #[automatically_derived]
             impl #wire::WireRepr for #ident {
                 type Idl = #holder;
 
@@ -2133,8 +2314,604 @@ fn wire_repr(input: &DeriveInput) -> syn::Result<Tokens> {
              (int64), unsigned long long (uint64), float, double",
         ));
     };
+    // The `DdsMember` and `DdsMemberRead` impls, marked as derived as well.
+    // A `u8` describes itself as `uint8`; `octet` is said (GitHub #88).
+    let members = if text == "octet" {
+        quote!(#[automatically_derived] #ident => octet)
+    } else {
+        quote!(#[automatically_derived] #ident)
+    };
     Ok(quote! {
         #body
-        ::zerodds_codec::__private::wire::dds_member_via_wire_repr!(#ident);
+        ::zerodds_codec::__private::wire::dds_member_via_wire_repr!(#members);
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+mod tests {
+    use super::{Tokens, dds_type, wire_repr};
+    use proc_macro2::LineColumn;
+    use syn::visit::Visit;
+    use syn::{DeriveInput, parse_str};
+
+    fn parse(src: &str) -> DeriveInput {
+        parse_str::<DeriveInput>(src).expect("a derive input")
+    }
+
+    type Derive = fn(&DeriveInput) -> syn::Result<Tokens>;
+
+    /// One meta item on one place, given twice.
+    struct Twice {
+        derive: Derive,
+        /// `dds` or `wire`.
+        attr: &'static str,
+        /// The meta item.
+        item: &'static str,
+        /// `type`, `field` or `variant`, as the message names it.
+        place: &'static str,
+        first: &'static str,
+        second: &'static str,
+        /// The input on one line, `{}` where the attributes go. It names
+        /// `item` nowhere else.
+        template: &'static str,
+    }
+
+    /// Every meta item `derive(DdsType)` and `derive(WireRepr)` know, each
+    /// on a place that takes it: on the type the eight of `type_attrs`, on
+    /// a field the eight of `field_attrs`, on a variant the nine of
+    /// `variant_attrs` (`name` on an enumerator and on a union branch), and
+    /// `idl` of `derive(WireRepr)`.
+    const TWICE: &[Twice] = &[
+        // On the type (`type_attrs`).
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "name",
+            place: "type",
+            first: "name = \"hello\"",
+            second: "name = \"world\"",
+            template: "{} struct S { #[dds(key)] a: u8, b: String }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "extensibility",
+            place: "type",
+            first: "extensibility = \"final\"",
+            second: "extensibility = \"mutable\"",
+            template: "{} struct S { a: u8 }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "autoid",
+            place: "type",
+            first: "autoid = \"hash\"",
+            second: "autoid = \"sequential\"",
+            template: "{} struct S { a: u8 }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "nested",
+            place: "type",
+            first: "nested",
+            second: "nested",
+            template: "{} struct S { a: u8 }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "codec",
+            place: "type",
+            first: "codec = \"manual\"",
+            second: "codec = \"manual\"",
+            template: "{} struct S { a: u8 }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "bit_bound",
+            place: "type",
+            first: "bit_bound = 8",
+            second: "bit_bound = 16",
+            template: "{} enum E { A, B }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "discriminator",
+            place: "type",
+            first: "discriminator = \"i16\"",
+            second: "discriminator = \"i32\"",
+            template: "{} enum U { #[dds(case = 1)] A(u8) }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "key",
+            place: "type",
+            first: "key",
+            second: "key",
+            template: "{} enum U { #[dds(case = 1)] A(u8) }",
+        },
+        // On a field (`field_attrs`).
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "key",
+            place: "field",
+            first: "key",
+            second: "key",
+            template: "struct S { {} a: u8 }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "id",
+            place: "field",
+            first: "id = 1",
+            second: "id = 2",
+            template: "struct S { {} a: u8 }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "hashid",
+            place: "field",
+            first: "hashid",
+            second: "hashid = \"b\"",
+            template: "struct S { {} a: u8 }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "bound",
+            place: "field",
+            first: "bound = 8",
+            second: "bound = 16",
+            template: "struct S { {} a: String }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "name",
+            place: "field",
+            first: "name = \"b\"",
+            second: "name = \"c\"",
+            template: "struct S { {} a: u8 }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "optional",
+            place: "field",
+            first: "optional",
+            second: "optional",
+            template: "struct S { {} a: Option<u8> }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "with",
+            place: "field",
+            first: "with = \"m::A\"",
+            second: "with = \"m::B\"",
+            template: "struct S { {} a: u8 }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "idl",
+            place: "field",
+            first: "idl = \"octet\"",
+            second: "idl = \"uint8\"",
+            template: "struct S { {} a: u8 }",
+        },
+        // On an enumerator (`variant_attrs`).
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "name",
+            place: "variant",
+            first: "name = \"X\"",
+            second: "name = \"Y\"",
+            template: "enum E { {} A, B }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "value",
+            place: "variant",
+            first: "value = 1",
+            second: "value = 2",
+            template: "enum E { {} A, B }",
+        },
+        // On a union branch (`variant_attrs`).
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "name",
+            place: "variant",
+            first: "name = \"x\"",
+            second: "name = \"y\"",
+            template: "enum U { #[dds(case = 1)] {} A(u8) }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "case",
+            place: "variant",
+            first: "case = 1",
+            second: "case = 2",
+            template: "enum U { {} A(u8) }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "default",
+            place: "variant",
+            first: "default",
+            second: "default",
+            template: "enum U { #[dds(case = 1)] A(u8), {} B(i32, u8) }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "no_member",
+            place: "variant",
+            first: "no_member",
+            second: "no_member",
+            template: "enum U { #[dds(case = 1)] A(u8), {} B(i32) }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "id",
+            place: "variant",
+            first: "id = 1",
+            second: "id = 2",
+            template: "enum U { #[dds(case = 1)] {} A(u8) }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "hashid",
+            place: "variant",
+            first: "hashid = \"x\"",
+            second: "hashid",
+            template: "enum U { #[dds(case = 1)] {} A(u8) }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "bound",
+            place: "variant",
+            first: "bound = 8",
+            second: "bound = 16",
+            template: "enum U { #[dds(case = 1)] {} A(String) }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "idl",
+            place: "variant",
+            first: "idl = \"octet\"",
+            second: "idl = \"octet\"",
+            template: "enum U { #[dds(case = 1)] {} A(u8) }",
+        },
+        // `derive(WireRepr)`.
+        Twice {
+            derive: wire_repr,
+            attr: "wire",
+            item: "idl",
+            place: "type",
+            first: "idl = \"string\"",
+            second: "idl = \"uint32\"",
+            template: "{} struct C(String);",
+        },
+    ];
+
+    /// The columns of `word` as a whole word in the one-line `src`.
+    fn columns_of(src: &str, word: &str) -> Vec<usize> {
+        let chars: Vec<char> = src.chars().collect();
+        let word: Vec<char> = word.chars().collect();
+        let ident = |c: char| c.is_alphanumeric() || c == '_';
+        (0..=chars.len().saturating_sub(word.len()))
+            .filter(|&at| {
+                chars[at..at + word.len()] == word[..]
+                    && (at == 0 || !ident(chars[at - 1]))
+                    && chars.get(at + word.len()).is_none_or(|&c| !ident(c))
+            })
+            .collect()
+    }
+
+    /// GitHub #83: a meta item given twice on one place, in one
+    /// `#[dds(…)]` and across two, is refused with its name, at the second
+    /// occurrence; given once, the same input expands.
+    #[test]
+    fn a_meta_item_given_twice_on_one_place_is_refused_at_the_second() {
+        for case in TWICE {
+            let Twice {
+                derive,
+                attr,
+                item,
+                place,
+                first,
+                second,
+                template,
+            } = case;
+            let once = template.replace("{}", &format!("#[{attr}({first})]"));
+            if let Err(error) = derive(&parse(&once)) {
+                panic!("`{item}` once on a {place} is refused: {error}; input {once}");
+            }
+            for attrs in [
+                format!("#[{attr}({first}, {second})]"),
+                format!("#[{attr}({first})] #[{attr}({second})]"),
+            ] {
+                let src = template.replace("{}", &attrs);
+                let error = match derive(&parse(&src)) {
+                    Err(error) => error,
+                    Ok(_) => panic!("`{item}` twice on a {place} expands: {src}"),
+                };
+                let hint = if *item == "case" {
+                    "; several labels are one `case = [a, b]`"
+                } else {
+                    ""
+                };
+                assert_eq!(
+                    error.to_string(),
+                    format!(
+                        "duplicate `{item}` in the `#[{attr}(…)]` of this {place}: each is \
+                         given once{hint}"
+                    ),
+                    "{src}"
+                );
+                let at = columns_of(&src, item);
+                assert_eq!(at.len(), 2, "`{item}` twice in {src}");
+                assert_eq!(
+                    error.span().start(),
+                    LineColumn {
+                        line: 1,
+                        column: at[1],
+                    },
+                    "the error stands at the second `{item}` of {src}"
+                );
+                assert_eq!(
+                    error.span().end(),
+                    LineColumn {
+                        line: 1,
+                        column: at[1] + item.chars().count(),
+                    },
+                    "the error spans the second `{item}` of {src}"
+                );
+            }
+        }
+    }
+
+    /// GitHub #83: duplicates are counted per place; the same meta item on
+    /// the type, on two fields and on two variants is no duplicate.
+    #[test]
+    fn the_same_meta_item_on_distinct_places_is_accepted() {
+        for src in [
+            "#[dds(name = \"m::S\")] struct S { #[dds(key, name = \"x\")] a: u8, \
+             #[dds(key, name = \"y\")] b: u8 }",
+            "#[dds(key, name = \"m::U\")] enum U { #[dds(case = 1, name = \"x\")] A(u8), \
+             #[dds(case = 2, name = \"y\")] B(u8) }",
+            "#[dds(name = \"m::E\")] enum E { #[dds(name = \"X\", value = 1)] A, \
+             #[dds(name = \"Y\", value = 2)] B }",
+        ] {
+            if let Err(error) = dds_type(&parse(src)) {
+                panic!("refused: {error}; input {src}");
+            }
+        }
+    }
+
+    /// The impls of an expansion.
+    #[derive(Default)]
+    struct Impls {
+        /// Each trait impl: the trait's last path segment, and whether the
+        /// impl carries `#[automatically_derived]`.
+        traits: Vec<(String, bool)>,
+        /// Each inherent impl: whether it carries `#[automatically_derived]`.
+        inherent: Vec<bool>,
+        /// The tokens of each macro call among the items, without spaces.
+        macros: Vec<String>,
+    }
+
+    impl<'ast> Visit<'ast> for Impls {
+        fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
+            let marked = item
+                .attrs
+                .iter()
+                .any(|attr| attr.path().is_ident("automatically_derived"));
+            match &item.trait_ {
+                Some((_, path, _)) => {
+                    let name = path
+                        .segments
+                        .last()
+                        .map(|segment| segment.ident.to_string())
+                        .unwrap_or_default();
+                    self.traits.push((name, marked));
+                }
+                None => self.inherent.push(marked),
+            }
+            syn::visit::visit_item_impl(self, item);
+        }
+
+        fn visit_item_macro(&mut self, item: &'ast syn::ItemMacro) {
+            self.macros
+                .push(item.mac.tokens.to_string().replace(' ', ""));
+            syn::visit::visit_item_macro(self, item);
+        }
+    }
+
+    /// The impls `derive` writes for `src`: every trait impl carries
+    /// `#[automatically_derived]`, no inherent impl does (rustc 1.97 warns
+    /// on one there), and each of `traits` is among the trait impls.
+    fn derived(derive: Derive, src: &str, traits: &[&str]) -> Impls {
+        let tokens = derive(&parse(src)).expect("the input expands");
+        let file: syn::File = syn::parse2(tokens).expect("the expansion is items");
+        let mut found = Impls::default();
+        found.visit_file(&file);
+        for (name, marked) in &found.traits {
+            assert!(
+                marked,
+                "`impl {name}` without #[automatically_derived] in the expansion of {src}"
+            );
+        }
+        for marked in &found.inherent {
+            assert!(
+                !marked,
+                "an inherent impl with #[automatically_derived] in the expansion of {src}"
+            );
+        }
+        for name in traits {
+            assert!(
+                found.traits.iter().any(|(found, _)| found == name),
+                "no `impl {name}` in the expansion of {src}: {:?}",
+                found.traits
+            );
+        }
+        found
+    }
+
+    /// GitHub #84: each trait impl of a struct, with and without its codec,
+    /// generic and borrowing, carries `#[automatically_derived]`.
+    #[test]
+    fn every_trait_impl_of_a_struct_is_automatically_derived() {
+        let owned = derived(
+            dds_type,
+            "#[dds(name = \"m::S\")] struct S { #[dds(key)] a: u8, b: String }",
+            &[
+                "DdsTypeInfo",
+                "DdsSerialize",
+                "DdsDeserialize",
+                "DdsMember",
+                "DdsMemberRead",
+                "DdsType",
+            ],
+        );
+        assert_eq!(owned.inherent.len(), 1, "the impl of `idl()`");
+        let manual = derived(
+            dds_type,
+            "#[dds(codec = \"manual\")] struct S { a: u8 }",
+            &["DdsTypeInfo", "DdsMember", "DdsMemberRead", "DdsType"],
+        );
+        assert!(
+            !manual
+                .traits
+                .iter()
+                .any(|(name, _)| name == "DdsSerialize" || name == "DdsDeserialize"),
+            "a hand-written codec: {:?}",
+            manual.traits
+        );
+        derived(
+            dds_type,
+            "struct P<T> { a: T, b: u8 }",
+            &["DdsTypeInfo", "DdsSerialize", "DdsDeserialize", "DdsType"],
+        );
+        // The DCPS impl of a type with a lifetime is for its `'static` form.
+        derived(
+            dds_type,
+            "struct B<'a, T> { a: &'a str, b: T }",
+            &["DdsTypeInfo", "DdsSerialize", "DdsDeserialize", "DdsType"],
+        );
+    }
+
+    /// GitHub #84: each trait impl of a union and of a field-less enum
+    /// carries `#[automatically_derived]`.
+    #[test]
+    fn every_trait_impl_of_a_union_and_an_enum_is_automatically_derived() {
+        derived(
+            dds_type,
+            "#[dds(discriminator = \"i16\")] enum U { #[dds(case = 1)] A(u8), \
+             #[dds(default)] B(i16, String) }",
+            &[
+                "DdsTypeInfo",
+                "DdsUnionInfo",
+                "DdsSerialize",
+                "DdsDeserialize",
+                "DdsMember",
+                "DdsMemberRead",
+                "DdsType",
+            ],
+        );
+        derived(
+            dds_type,
+            "#[dds(codec = \"manual\")] enum U<'a> { #[dds(case = 1)] A(&'a str) }",
+            &["DdsTypeInfo", "DdsUnionInfo", "DdsType"],
+        );
+        let enumeration = derived(
+            dds_type,
+            "#[dds(bit_bound = 8)] enum E { A, B }",
+            &["DdsMember", "DdsMemberRead", "Discriminator"],
+        );
+        assert!(enumeration.inherent.is_empty());
+    }
+
+    /// GitHub #84: `derive(WireRepr)` marks its `WireRepr` impl, and the
+    /// `DdsMember` and `DdsMemberRead` impls through
+    /// `dds_member_via_wire_repr!(#[automatically_derived] …)`. GitHub #88:
+    /// `idl = "octet"` says `=> octet`, since its `u8` describes itself as
+    /// `uint8`; `idl = "uint8"` is a `u8` as it is.
+    #[test]
+    fn every_trait_impl_of_wire_repr_is_automatically_derived() {
+        for (src, call) in [
+            (
+                "#[wire(idl = \"string\")] struct C(String);",
+                "#[automatically_derived]C",
+            ),
+            (
+                "#[wire(idl = \"uint32\")] struct C(u32);",
+                "#[automatically_derived]C",
+            ),
+            (
+                "#[wire(idl = \"uint8\")] struct C(u8);",
+                "#[automatically_derived]C",
+            ),
+            (
+                "#[wire(idl = \"octet\")] struct C(u8);",
+                "#[automatically_derived]C=>octet",
+            ),
+        ] {
+            let found = derived(wire_repr, src, &["WireRepr"]);
+            assert_eq!(found.macros, [call], "the member impls of {src}");
+        }
+    }
+
+    /// GitHub #88: `idl` is a field's and a union branch's; on an
+    /// enumerator it is refused, and a value other than `octet` or `uint8`
+    /// everywhere.
+    #[test]
+    fn idl_names_octet_or_uint8_on_a_field_or_a_branch() {
+        for src in [
+            "struct S { #[dds(idl = \"octet\")] a: u8, #[dds(idl = \"uint8\")] b: Vec<u8> }",
+            "enum U { #[dds(case = 1, idl = \"octet\")] A(u8), #[dds(case = 2)] B(u8) }",
+        ] {
+            if let Err(error) = dds_type(&parse(src)) {
+                panic!("refused: {error}; input {src}");
+            }
+        }
+        for (src, message) in [
+            (
+                "struct S { #[dds(idl = \"byte\")] a: u8 }",
+                "`idl` names the IDL type of a `u8`: \"octet\" or \"uint8\" (the default)",
+            ),
+            (
+                "enum E { #[dds(idl = \"octet\")] A, B }",
+                "`case`, `default`, `no_member`, `id` and `idl` are for a union branch",
+            ),
+            (
+                "enum U { #[dds(case = 1)] A(u8), #[dds(case = 2, idl = \"octet\")] B }",
+                "a variant without a member takes `case` only: it declares no branch",
+            ),
+        ] {
+            match dds_type(&parse(src)) {
+                Err(error) => assert_eq!(error.to_string(), message, "{src}"),
+                Ok(_) => panic!("expands: {src}"),
+            }
+        }
+    }
 }

@@ -7,14 +7,18 @@ Depend on `zerodds-codec`, not on this crate.
 - `derive(DdsType)` on a struct with named fields: a DDS topic type defined
   in Rust. Attributes mirror the IDL annotations: on the struct `name`,
   `extensibility`, `autoid`, `nested`, `codec = "manual"`; on a field `key`,
-  `id`, `hashid`, `bound`, `name`, `optional`, `with`.
+  `id`, `hashid`, `bound`, `name`, `optional`, `with`, `idl = "octet"`
+  (a `u8` is IDL `uint8` unless the field says `octet`; see below).
+- The TypeObjects are formed when the program runs, in the form of the
+  participant's `wire.codec_dialect` and `xtypes.*` settings: under
+  `cyclone` the form of Cyclone DDS's `idlc`.
 - `derive(DdsType)` on a field-less enum: an IDL `enum`, with `name` and
   `bit_bound`, and `name` and `value` on a variant; it also serves as a
   union's discriminator type.
 - `derive(DdsType)` on an enum whose variants carry data: an IDL `union`.
   On the enum `discriminator = "Type"` (default `i32`), beside the struct's
   attributes; on a variant `case = label` or `case = [label, …]`, `default`,
-  `no_member`, `id`, `hashid`, `name`, `bound`. A variant `V(T)` holds the
+  `no_member`, `id`, `hashid`, `name`, `bound`, `idl`. A variant `V(T)` holds the
   branch; `V(D, T)` also holds the discriminator, which a case with several
   labels and the `default:` case need.
 - Generic types (one IDL type per instantiation, the name from a template
@@ -24,5 +28,45 @@ Depend on `zerodds-codec`, not on this crate.
   through `FromStr` and written through `Display`; with an IDL
   primitive (`#[wire(idl = "uint32")]`), read through `TryFrom<u32>` and
   written through `Into<u32>`.
+- Each attribute is given once per place (the type, a field, a variant),
+  in one `#[dds(…)]` or across several; `#[dds(name = "a", name = "b")]`
+  is a compile error at the second `name`. Every trait impl of the
+  expansion carries `#[automatically_derived]`.
+
+## Rust type and IDL type
+
+A member's IDL type comes from its Rust type. `Pair<u8>` of a generic
+`Pair<T>` is named `Pair_uint8`.
+
+| Rust | IDL |
+|---|---|
+| `bool` | `boolean` |
+| `u8` | `uint8` (`TK_UINT8`); `octet` (`TK_BYTE`) with `#[dds(idl = "octet")]` |
+| `i8` | `int8` (`TK_INT8`) |
+| `i16`, `u16` | `short`, `unsigned short` |
+| `i32`, `u32` | `long`, `unsigned long` |
+| `i64`, `u64` | `long long`, `unsigned long long` |
+| `f32`, `f64` | `float`, `double` |
+| `char` | `char` |
+| `core::num::NonZero<T>` | the IDL type of `T` |
+| `String`, `&str`, `Cow<str>` | `string`; `string<N>` with `bound = N` |
+| `Vec<T>` | `sequence<T>`; `Vec<u8>` is `sequence<uint8>` |
+| `&[u8]`, `Cow<[u8]>` | `sequence<uint8>` |
+| `[T; N]` | the array `T x[N]` |
+| `Option<T>` | `@optional T` |
+| `core::time::Duration`, `std::time::SystemTime` | `DDS::Duration_t`, `DDS::Time_t` |
+| a type with `derive(DdsType)` | its IDL name |
+| a type with `derive(WireRepr)` | the type `#[wire(idl = "…")]` names; `octet` and `uint8` both hold a `u8` |
+| a union discriminator `u8` | `switch (uint8)` |
+
+`#[dds(idl = "octet")]` on a field or a union branch makes its `u8`, or the
+elements of a `Vec`, an array, a `&[u8]`, a `Cow<[u8]>` or an `Option` of
+`u8`, IDL `octet`. DDS-XTypes 1.3 keeps `octet` and `uint8` apart, and a
+type with one is not assignable to a type with the other, so a field whose
+peer's IDL says `octet` or `sequence<octet>` (a byte buffer in many
+existing IDL files) needs it. `#[dds(idl = "uint8")]` says the default. On
+a field that holds no `u8` either is refused when the type's model is built.
+The octets on the wire are the same for both. Until projector #14231
+(GitHub #88) a `u8` was `octet`.
 
 License: Apache-2.0

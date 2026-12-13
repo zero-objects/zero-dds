@@ -7,6 +7,7 @@
 //! the encapsulation, which is why a `long` after a `char` sits at 4 and
 //! not at 1. DDS-XTypes 1.3 §7.4.1.1.
 
+use crate::long_double::LongDoubleFormat;
 use crate::{Endianness, WireError};
 use alloc::format;
 use alloc::vec::Vec;
@@ -1179,6 +1180,13 @@ pub struct Writer {
     /// met. The bytes are not a valid stream once it is set; see
     /// [`Writer::deferred_error`].
     deferred: Option<WireError>,
+    /// The form a FLOAT128 goes out in; `None` takes the process's
+    /// ([`crate::long_double::long_double_format`]) at each write. See
+    /// [`Writer::with_long_double_format`].
+    long_double: Option<LongDoubleFormat>,
+    /// How many FLOAT128 values this writer rounded to write them in
+    /// [`LongDoubleFormat::X87`].
+    long_double_inexact: usize,
 }
 
 impl Writer {
@@ -1198,6 +1206,8 @@ impl Writer {
             minimal_member_trailing_octet: false,
             padding: None,
             deferred: None,
+            long_double: None,
+            long_double_inexact: 0,
         }
     }
 
@@ -1358,6 +1368,40 @@ impl Writer {
     #[must_use]
     pub const fn minimal_member_trailing_octet(&self) -> bool {
         self.minimal_member_trailing_octet
+    }
+
+    /// The same writer putting every FLOAT128 on the wire in `format`,
+    /// whatever the process's setting
+    /// ([`crate::long_double::set_long_double_format`]) is.
+    ///
+    /// For a stream whose form is fixed by its own specification rather
+    /// than by the peer: a `TypeObject` (DDS-XTypes 1.3 §7.3.4) is
+    /// binary128 whatever the samples beside it carry.
+    #[must_use]
+    pub const fn with_long_double_format(mut self, format: LongDoubleFormat) -> Self {
+        self.long_double = Some(format);
+        self
+    }
+
+    /// The form [`Writer::write_f128`] writes in now: the writer's own, or
+    /// the process's.
+    #[must_use]
+    pub fn long_double_format(&self) -> LongDoubleFormat {
+        self.long_double
+            .unwrap_or_else(crate::long_double::long_double_format)
+    }
+
+    /// How many FLOAT128 values this writer rounded because
+    /// [`LongDoubleFormat::X87`] could not hold them: a significand of more
+    /// than 64 bits, or a finite value that rounds past x87's largest.
+    ///
+    /// Not an error. The value goes out rounded, as the x86 peer's own
+    /// `long double` would hold it; this count and
+    /// [`crate::long_double::long_double_inexact_writes`] are how a caller
+    /// learns that it happened.
+    #[must_use]
+    pub const fn long_double_inexact(&self) -> usize {
+        self.long_double_inexact
     }
 
     /// A writer whose alignment is capped at `max_align`.
@@ -1908,13 +1952,27 @@ impl Writer {
     /// length and the wrong value in every column and it reported
     /// success; `zerodds_float128::Float128` carries the value instead.
     /// Nothing here computes with it — a wire runtime never needs to.
+    ///
+    /// The form is [`Writer::long_double_format`]: binary128 unless the
+    /// writer or the process names [`LongDoubleFormat::X87`], the form
+    /// OpenDDS up to 3.34 and Fast CDR write on x86-64. Size and
+    /// alignment are the same in both.
     pub fn write_f128(&mut self, value: Float128) {
+        let format = self.long_double_format();
+        self.write_f128_as(value, format);
+    }
+
+    /// `long double` in `format`, whatever the writer's form is.
+    ///
+    /// A value [`LongDoubleFormat::X87`] cannot hold exactly is written
+    /// rounded and counted ([`Writer::long_double_inexact`]).
+    pub fn write_f128_as(&mut self, value: Float128, format: LongDoubleFormat) {
         self.align_to(8);
-        let bytes = if self.endianness.is_little() {
-            value.to_le_bytes()
-        } else {
-            value.to_be_bytes()
-        };
+        let (bytes, exact) = format.encode(value, self.endianness);
+        if !exact {
+            self.long_double_inexact = self.long_double_inexact.saturating_add(1);
+            crate::long_double::note_inexact_write();
+        }
         self.extend(&bytes);
     }
 

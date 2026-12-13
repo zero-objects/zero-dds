@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 ZeroDDS Contributors
+//
+// The types of the OMG dds-xtypes suite (types/idl/extensibility.idl,
+// types/idl/primitives.idl) that the live measurements use, with the same
+// names, for opendds_idl. fastdds/live.idl is the same file without @topic.
+module Test {
+
+  @topic
+  @appendable
+  struct struct_a1 {
+    int32 x1;
+  };
+
+  @topic
+  @appendable
+  struct struct_a2 {
+    int32 x1;
+    int32 x2;
+  };
+
+  @topic
+  @final
+  struct struct_primitive_float128 {
+    long double x1;
+  };
+
+  @topic
+  @final
+  struct struct_primitive_char8 {
+    char x1;
+  };
+
+  @topic
+  @final
+  struct struct_primitive_byte {
+    octet x1;
+  };
+
+};

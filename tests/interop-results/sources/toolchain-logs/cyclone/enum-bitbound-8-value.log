@@ -1,0 +1,2 @@
+chunk.000.d/build/gen.idl:210:17: Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
+chunk.002.d/build/gen.idl:81:17: Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)

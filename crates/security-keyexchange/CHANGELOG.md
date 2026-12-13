@@ -13,6 +13,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   as SP 800-56A §5.6.2.3.1 asks. The constants are compared with the text of
   the RFC by a test (`tests/fixtures/rfc5114_2_3.txt`).
 
+### Changed
+
+- `crypto-bigint` 0.7.11 or later (`Cargo.lock`: 0.7.12, from 0.7.9), the
+  version `rsa` 0.10 of the OPC-UA crates requires (projector arc 32,
+  #13861). 0.7.11 fixes constant-time issues on Thumb-1, 0.7.12 a branch on
+  the modulus in `BoxedMontyParams::new`; neither touches the
+  `FixedMontyForm` arithmetic of `DhModp2048_256`. The group test counts the
+  bits of `p` and `q` with `bit_width_vartime`, the name 0.7.11 gives
+  `bits_vartime`.
+
 ## [1.0.0-rc.1] — 2026-05-06
 
 Initial release materialization of the `zerodds-security-keyexchange` crate.

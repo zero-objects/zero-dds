@@ -25,9 +25,9 @@
 //!
 //! ## The whole matrix, not one configuration
 //!
-//! `zerodds_wire_probe::matrix` holds it: twelve configurations — the
-//! ten dialects plus the two settings no dialect selects — five
-//! encodings, both byte orders, four emit forms. 420 slots per case.
+//! `zerodds_wire_probe::matrix` holds it: thirteen configurations — the
+//! eleven dialects plus the two settings no dialect selects — five
+//! encodings, both byte orders, four emit forms. 455 slots per case.
 //!
 //! A column that answered only the default dialect would be a column
 //! that can talk to exactly one peer. The 25 axes of

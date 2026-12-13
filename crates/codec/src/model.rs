@@ -18,8 +18,9 @@ use zerodds_ast_core::Id;
 use zerodds_ast_layout::key::{Encoding, Endianness, LayoutKey, Purpose};
 use zerodds_ast_layout::keyhash::KeyHashForm;
 use zerodds_ast_layout::xcdr::DepCollector;
-use zerodds_ast_layout::{ElementPadding, MemberHeader};
+use zerodds_ast_layout::{ElementPadding, MemberHeader, PidRole};
 use zerodds_types::TypeIdentifier;
+use zerodds_types::from_ast::TypeObjectForm;
 use zerodds_types::type_object::TypeObject;
 use zerodds_wire::ParameterRole;
 use zerodds_wire::codec::{
@@ -145,79 +146,17 @@ pub fn build(desc: &'static TypeDesc) -> Result<Model, ModelError> {
     let scoped = desc.scoped_name();
     let name: &str = &scoped;
     let idl = crate::idl::idl_of(desc).map_err(|error| refused(name, error.to_string()))?;
-    let composed = zerodds_idl_compose::compose_source(
-        "derived.idl",
-        &idl,
-        &zerodds_idl_compose::PathLoader::bare(),
-    );
-    if composed.failed() {
-        let errors: Vec<String> = composed
-            .diagnostics
-            .iter()
-            .map(|d| d.message.clone())
-            .collect();
-        return Err(refused(
-            name,
-            format!("its IDL does not compose: {}\n{idl}", errors.join("; ")),
-        ));
-    }
-    let ast = composed.ast;
-    let root = find(&ast, name).ok_or_else(|| refused(name, "its IDL declares no such type"))?;
+    let (ast, root) = compose(name, &idl)?;
 
     let xcdr2 = plan_set(&ast, root, Version::Two).map_err(|detail| refused(name, detail))?;
     let xcdr1 = plan_set(&ast, root, Version::One);
 
-    // As the generated `DdsType` impl of `zerodds-build` states it: the
-    // complete equivalence hash, or a strongly connected component's
-    // identifier; any other shape is `TypeIdentifier::None`, and matching
-    // falls back to the type name (DDS 1.4 §2.2.3).
-    let type_identifier = match zerodds_types::from_ast::type_identifier(
-        &ast,
-        root,
-        zerodds_types::from_ast::Form::Complete,
-    ) {
-        Ok(id @ TypeIdentifier::EquivalenceHashComplete(_)) => id,
-        Ok(TypeIdentifier::StronglyConnectedComponent(scc))
-            if scc.equivalence_kind == zerodds_types::type_identifier::kinds::EK_COMPLETE =>
-        {
-            TypeIdentifier::StronglyConnectedComponent(scc)
-        }
-        _ => TypeIdentifier::None,
-    };
-    // The object only if it survives its own round trip, as the generated
-    // `DdsType` impl of `zerodds-build` keeps it.
-    let type_object = zerodds_types::from_ast::complete_type_object(&ast, root)
-        .ok()
-        .map(TypeObject::Complete)
-        .filter(|object| {
-            object
-                .to_bytes_le()
-                .is_ok_and(|bytes| TypeObject::from_bytes_le(&bytes).is_ok())
-        });
-    let dependencies = if type_object.is_none() {
-        Vec::new()
-    } else {
-        zerodds_types::from_ast::dependency_type_objects(&ast, root).unwrap_or_default()
-    };
-    let dependencies = dependencies
-        .into_iter()
-        .map(TypeObject::Complete)
-        .filter(|object| {
-            object
-                .to_bytes_le()
-                .is_ok_and(|bytes| TypeObject::from_bytes_le(&bytes).is_ok())
-        })
-        .collect();
-    let component = if matches!(
+    let Identity {
         type_identifier,
-        TypeIdentifier::StronglyConnectedComponent(_)
-    ) {
-        zerodds_types::from_ast::type_component(&ast, root)
-            .ok()
-            .flatten()
-    } else {
-        None
-    };
+        type_object,
+        dependencies,
+        component,
+    } = identity_of(&ast, root, TypeObjectForm::default());
     let key_holder_max_size = xcdr2.key.as_ref().filter(|key| key.zero_padded).map(|_| 16);
     // Leaked once per type: `DdsType::type_name` hands out a `&'static
     // str`, and a generic type's name exists only at run time.
@@ -236,6 +175,153 @@ pub fn build(desc: &'static TypeDesc) -> Result<Model, ModelError> {
         component,
         key_holder_max_size,
     })
+}
+
+/// The XTypes identity of a described type in one form of its
+/// `TypeObject`s ([`TypeObjectForm`]): what `DdsType::type_identifier_in`
+/// and its siblings hand out.
+#[derive(Debug)]
+pub struct Identity {
+    /// The complete `TypeIdentifier` (XTypes 1.3 §7.3.4.6), or a strongly
+    /// connected component's; `TypeIdentifier::None` for any other shape.
+    pub type_identifier: TypeIdentifier,
+    /// The complete `TypeObject`, when it survives its own round trip.
+    pub type_object: Option<TypeObject>,
+    /// The `TypeObject`s it names by hash.
+    pub dependencies: Vec<TypeObject>,
+    /// The strongly connected component a recursive type is in.
+    pub component: Option<zerodds_types::resolve::TypeComponent>,
+}
+
+/// The identity of the type `T` describes in the form `form`, built on the
+/// first call for each form and kept for the process.
+///
+/// The model ([`model`]) holds the identity in the specification's form
+/// (`TypeObjectForm::default()`), the one the plans do not depend on. A
+/// participant asks for its own form (`RuntimeConfig::type_object_form`):
+/// under `wire.codec_dialect: cyclone` that is the form of Cyclone DDS's
+/// `idlc`, in which a `@key` member carries no `IS_MUST_UNDERSTAND` of its
+/// own and `hash_id` is the `@hashid` argument as written, so the
+/// identifiers of a keyed type differ between the two. The IDL is composed
+/// once more for each form; the layout and the codec are the model's.
+///
+/// # Errors
+/// As [`model`].
+pub fn identity_in<T: DdsTypeInfo>(form: TypeObjectForm) -> Result<&'static Identity, ModelError> {
+    identity_of_desc(T::LAYOUT_REF, form)
+}
+
+/// [`identity_in`] for a description.
+///
+/// # Errors
+/// As [`model`].
+pub fn identity_of_desc(
+    desc: &'static TypeDesc,
+    form: TypeObjectForm,
+) -> Result<&'static Identity, ModelError> {
+    type Identities = HashMap<(usize, TypeObjectForm), Result<&'static Identity, ModelError>>;
+    static IDENTITIES: OnceLock<Mutex<Identities>> = OnceLock::new();
+    let key = (core::ptr::from_ref(desc).addr(), form);
+    let identities = IDENTITIES.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(found) = identities
+        .lock()
+        .map_err(|_| poisoned(desc.name))?
+        .get(&key)
+    {
+        return found.clone();
+    }
+    let model = model_of(desc)?;
+    let built = compose(model.name, &model.idl).map(|(ast, root)| {
+        let identity: &'static Identity = Box::leak(Box::new(identity_of(&ast, root, form)));
+        identity
+    });
+    let mut identities = identities.lock().map_err(|_| poisoned(desc.name))?;
+    identities.entry(key).or_insert(built).clone()
+}
+
+/// The model of the IDL `idl` and the type `name` in it.
+fn compose(name: &str, idl: &str) -> Result<(Ast, Id<TypeNode>), ModelError> {
+    let composed = zerodds_idl_compose::compose_source(
+        "derived.idl",
+        idl,
+        &zerodds_idl_compose::PathLoader::bare(),
+    );
+    if composed.failed() {
+        let errors: Vec<String> = composed
+            .diagnostics
+            .iter()
+            .map(|d| d.message.clone())
+            .collect();
+        return Err(refused(
+            name,
+            format!("its IDL does not compose: {}\n{idl}", errors.join("; ")),
+        ));
+    }
+    let ast = composed.ast;
+    let root = find(&ast, name).ok_or_else(|| refused(name, "its IDL declares no such type"))?;
+    Ok((ast, root))
+}
+
+/// The identity of `root` in `form`.
+fn identity_of(ast: &Ast, root: Id<TypeNode>, form: TypeObjectForm) -> Identity {
+    // As the generated `DdsType` impl of `zerodds-build` states it: the
+    // complete equivalence hash, or a strongly connected component's
+    // identifier; any other shape is `TypeIdentifier::None`, and matching
+    // falls back to the type name (DDS 1.4 §2.2.3).
+    let type_identifier = match zerodds_types::from_ast::type_identifier_in(
+        ast,
+        root,
+        zerodds_types::from_ast::Form::Complete,
+        form,
+    ) {
+        Ok(id @ TypeIdentifier::EquivalenceHashComplete(_)) => id,
+        Ok(TypeIdentifier::StronglyConnectedComponent(scc))
+            if scc.equivalence_kind == zerodds_types::type_identifier::kinds::EK_COMPLETE =>
+        {
+            TypeIdentifier::StronglyConnectedComponent(scc)
+        }
+        _ => TypeIdentifier::None,
+    };
+    // The object only if it survives its own round trip, as the generated
+    // `DdsType` impl of `zerodds-build` keeps it.
+    let type_object = zerodds_types::from_ast::complete_type_object_in(ast, root, form)
+        .ok()
+        .map(TypeObject::Complete)
+        .filter(|object| {
+            object
+                .to_bytes_le()
+                .is_ok_and(|bytes| TypeObject::from_bytes_le(&bytes).is_ok())
+        });
+    let dependencies = if type_object.is_none() {
+        Vec::new()
+    } else {
+        zerodds_types::from_ast::dependency_type_objects_in(ast, root, form).unwrap_or_default()
+    };
+    let dependencies = dependencies
+        .into_iter()
+        .map(TypeObject::Complete)
+        .filter(|object| {
+            object
+                .to_bytes_le()
+                .is_ok_and(|bytes| TypeObject::from_bytes_le(&bytes).is_ok())
+        })
+        .collect();
+    let component = if matches!(
+        type_identifier,
+        TypeIdentifier::StronglyConnectedComponent(_)
+    ) {
+        zerodds_types::from_ast::type_component_in(ast, root, form)
+            .ok()
+            .flatten()
+    } else {
+        None
+    };
+    Identity {
+        type_identifier,
+        type_object,
+        dependencies,
+        component,
+    }
 }
 
 /// The type of the scoped name `name` (`app::Track`).
@@ -796,11 +882,15 @@ fn header(header: MemberHeader) -> Header {
             pid,
             extended,
             must_understand,
+            role,
         } => Header::Pid {
             pid,
             extended,
             must_understand,
-            role: ParameterRole::Member,
+            role: match role {
+                PidRole::Member => ParameterRole::Member,
+                PidRole::Optional => ParameterRole::Optional,
+            },
         },
         MemberHeader::OptionalCdr1 {
             pid,

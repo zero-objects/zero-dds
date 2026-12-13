@@ -1,1 +1,3 @@
 chunk.000.d/build/gen.idl:226:61: Inheriting from appendable structs is unsafe
+chunk.000.d/build/gen.idl:285:61: Inheriting from appendable structs is unsafe
+chunk.002.d/build/gen.idl:524:61: Inheriting from appendable structs is unsafe

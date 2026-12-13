@@ -625,6 +625,8 @@ fn reader_registration(
             time_based_filter: qos.time_based_filter,
             latency_budget: qos.latency_budget,
             destination_order: qos.destination_order,
+            // `PID_HISTORY` (GitHub #87), with the depth this reader keeps.
+            history: crate::announced_history(qos.history),
             type_consistency: qos.type_consistency.clone(),
             liveliness: qos.liveliness.clone(),
             ownership: qos.ownership.kind,

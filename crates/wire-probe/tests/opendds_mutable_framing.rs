@@ -277,9 +277,14 @@ fn xtypes_7_2_2_4_4_4_8_the_clause_reaches_only_the_specification_dialect() {
         Dialect::OpenDds.must_understand(),
         MustUnderstandPolicy::DeclaredAndKey
     );
-    for dialect in [Dialect::Cyclone, Dialect::Rti] {
+    for dialect in [Dialect::Cyclone11_0, Dialect::Rti] {
         assert_eq!(dialect.must_understand(), MustUnderstandPolicy::Declared);
     }
+    // Cyclone DDS 11.1.0: the discriminator's flag and not the keys'.
+    assert_eq!(
+        Dialect::Cyclone.must_understand(),
+        MustUnderstandPolicy::DeclaredAndDiscriminator
+    );
     assert_eq!(
         Dialect::FastDds.must_understand(),
         MustUnderstandPolicy::Omitted

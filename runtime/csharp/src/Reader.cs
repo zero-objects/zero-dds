@@ -177,19 +177,25 @@ namespace ZeroDds.Wire
         /// <summary>Move the alignment origin to the current position.</summary>
         /// <remarks>
         /// The read-side pair of <c>Writer.BeginPackedElement</c>, for
-        /// <c>ElementPadding::Packed</c>. Returns the origin displaced.
+        /// <c>ElementPadding::Packed</c>. Returns the origin displaced, as the
+        /// <c>long</c> of <c>Scalar::Size</c> the generated codec holds it in
+        /// (see <c>Writer.BeginPackedElement</c>).
         /// </remarks>
-        public int ReaderBeginPackedElement()
+        public long ReaderBeginPackedElement()
         {
-            int saved = origin;
+            long saved = origin;
             origin = at;
             return saved;
         }
 
         /// <summary>Restore the origin <see cref="ReaderBeginPackedElement"/> displaced.</summary>
-        public void ReaderFinishPackedElement(int saved)
+        /// <remarks>
+        /// <paramref name="saved"/> is an origin this reader handed out and fits
+        /// its <c>int</c>, as the target of <see cref="ReaderSkipTo"/> does.
+        /// </remarks>
+        public void ReaderFinishPackedElement(long saved)
         {
-            origin = saved;
+            origin = (int)saved;
         }
 
         /// <summary>

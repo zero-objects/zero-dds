@@ -61,7 +61,9 @@ pub use keyhash::{
     key_holder_plan_with, key_members, key_members_with, member_key, union_key_discriminator,
 };
 pub use large_sample::keeps_short_header;
-pub use plan::{Extent, LayoutError, LengthCode, MemberHeader, MemberPlan, Offset, TypeLayout};
+pub use plan::{
+    Extent, LayoutError, LengthCode, MemberHeader, MemberPlan, Offset, PidRole, TypeLayout,
+};
 pub use xcdr::{
     DepCollector, PID_EXTENDED, PID_LIST_END, PID_SHORT_MAX_ID, PID_SHORT_MAX_LEN,
     PL_CDR1_ALIGNMENT, array_is_delimited, collection_is_delimited, enumeration_bit_bound,

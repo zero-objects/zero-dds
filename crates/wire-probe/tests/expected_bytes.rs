@@ -25,7 +25,8 @@
 //! One allowance, the one `tools/interop-results/tests/dialect_read_completeness.rs`
 //! makes and for the same rows: a read that does not return the sample is
 //! no failure when the dialect suppresses a negative narrow case label
-//! (Cyclone's) **and** this project's own writer and reader under the same
+//! (`cyclone-11.0`'s, Cyclone DDS 11.0.x; `cyclone` is 11.1.0, which
+//! writes the branch) **and** this project's own writer and reader under the same
 //! request do not return it either — the vendor's frame carries no branch for
 //! the member the sample names. `the_unreadable_cells_are_cyclones_24` keeps
 //! it to those rows.
@@ -448,8 +449,9 @@ fn the_unreadable_cells_are_cyclones_24() {
         .collect();
     assert_eq!(
         counts,
-        [("cyclone", 24)].into_iter().collect(),
-        "the cells no reader can return the sample from are Cyclone's 24 and no others"
+        [("cyclone-11.0", 24)].into_iter().collect(),
+        "the cells no reader can return the sample from are Cyclone 11.0.x's 24 \
+         (`cyclone-11.0`) and no others"
     );
 }
 
@@ -484,6 +486,14 @@ fn specification() {
 #[test]
 fn cyclone() {
     dialect_matches_the_table("cyclone");
+}
+
+/// Cyclone DDS 11.0.1's rows: the table's `cyclone-11.0` reads the
+/// matrix column `cyclone` (`tools/expected-bytes/generate.py`); `cyclone`
+/// reads `cyclone-11.1`, Cyclone DDS 11.1.0.
+#[test]
+fn cyclone_11_0() {
+    dialect_matches_the_table("cyclone-11.0");
 }
 
 #[test]

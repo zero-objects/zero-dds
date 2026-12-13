@@ -16,7 +16,7 @@ use zerodds_qos::{DurabilityQosPolicy, ReaderQos, WriterQos};
 // **Important:** `PublicationBuiltinTopicData` /
 // `SubscriptionBuiltinTopicData` carry only a subset of the QoS on the
 // wire (durability, reliability, presentation, latency_budget,
-// destination_order). The remaining policies (liveliness, partition,
+// destination_order, history). The remaining policies (liveliness, partition,
 // ownership, …) stay at the zerodds-qos defaults if they are not set
 // explicitly.
 //
@@ -33,7 +33,7 @@ impl PublicationBuiltinTopicData {
     /// Builds a `WriterQos` from the wire fields.
     ///
     /// **Limitation:** only durability + reliability + presentation +
-    /// latency_budget + destination_order are taken from `self`; all other
+    /// latency_budget + destination_order + history are taken from `self`; all other
     /// policies stay at their `WriterQos::default()` values. Applications that want to match
     /// against the discovered peer must be aware of this limitation —
     /// see the module documentation.
@@ -47,6 +47,7 @@ impl PublicationBuiltinTopicData {
             presentation: self.presentation,
             latency_budget: self.latency_budget,
             destination_order: self.destination_order,
+            history: self.history,
             ..WriterQos::default()
         }
     }
@@ -61,6 +62,7 @@ impl PublicationBuiltinTopicData {
         self.presentation = qos.presentation;
         self.latency_budget = qos.latency_budget;
         self.destination_order = qos.destination_order;
+        self.history = qos.history;
         self
     }
 }
@@ -69,7 +71,7 @@ impl SubscriptionBuiltinTopicData {
     /// Analogous to [`PublicationBuiltinTopicData::as_writer_qos`] for readers.
     ///
     /// **Limitation:** only durability + reliability + presentation +
-    /// latency_budget + destination_order; the remaining policies at
+    /// latency_budget + destination_order + history; the remaining policies at
     /// `ReaderQos::default()`.
     #[must_use]
     pub fn as_reader_qos(&self) -> ReaderQos {
@@ -81,6 +83,7 @@ impl SubscriptionBuiltinTopicData {
             presentation: self.presentation,
             latency_budget: self.latency_budget,
             destination_order: self.destination_order,
+            history: self.history,
             ..ReaderQos::default()
         }
     }
@@ -93,6 +96,7 @@ impl SubscriptionBuiltinTopicData {
         self.presentation = qos.presentation;
         self.latency_budget = qos.latency_budget;
         self.destination_order = qos.destination_order;
+        self.history = qos.history;
         self
     }
 }
@@ -156,6 +160,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
@@ -204,6 +209,7 @@ mod tests {
             time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
             user_data: alloc::vec::Vec::new(),
@@ -266,6 +272,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
@@ -314,6 +321,7 @@ mod tests {
             time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
             user_data: alloc::vec::Vec::new(),
@@ -385,6 +393,7 @@ mod tests {
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
@@ -433,6 +442,7 @@ mod tests {
             time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec::Vec::new(),
             user_data: alloc::vec::Vec::new(),

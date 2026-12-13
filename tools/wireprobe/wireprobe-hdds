@@ -29,7 +29,9 @@
 set -euo pipefail
 
 HDDSGEN="${HDDSGEN:-/root/hdds-probe/hdds_gen_src/target/release/hddsgen}"
-HDDS_VERSION="${HDDS_VERSION:-1.1.2}"
+# Unset, the runtime and its version follow what hddsgen wrote; see the
+# Cargo.toml below.
+HDDS_VERSION="${HDDS_VERSION:-}"
 FILL="${WIREPROBE_FILL:-wireprobe-fill}"
 DUMP="${WIREPROBE_DUMP:-wireprobe-dump}"
 TOOLS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -223,16 +225,25 @@ DRIVE
 fi
 cp "$TEMPLATE" "$work/main.rs"
 
-# `hdds` here is the declaration shim in `hdds-shim/`, not the published
-# crate. hddsgen 1.2.0 emits code against a runtime that is not
-# published: `hdds` 1.1.2 declares `Cdr2Encode` without the
-# `encode_cdr2_le_at` the generated code implements, and the
-# `ci-v1.1.5` branch drops the trait entirely. The shim carries
-# signatures only — the encoders compiled here are hddsgen's own output,
-# unedited, and they are what produces the octets.
+# Which `hdds` the generated file is compiled against follows from the
+# file itself.
 #
-# Set HDDS_RUNTIME=crate to build against the published crate instead,
-# for the day the two line up again.
+# hddsgen 1.2.0 emits code against a runtime that is not published:
+# `hdds` 1.1.2 declares `Cdr2Encode` without the `encode_cdr2_le_at` the
+# generated code implements, and the `ci-v1.1.5` branch drops the trait
+# entirely. Its output is built against the declaration shim in
+# `hdds-shim/`, which carries signatures only — the encoders compiled
+# here are hddsgen's own output, unedited, and they are what produces
+# the octets.
+#
+# hddsgen 2.0.0 is released together with HDDS 1.5.0 ("hddsgen 2.0 pairs
+# with HDDS 1.5", v1.5.0 release notes) and writes a guard into its
+# output that names `hdds::codegen::CODEGEN_ABI`, which only the
+# published hdds >= 1.5.0 declares; the shim re-exports 1.1.2 and cannot
+# carry such a file. Output with the guard is built against the
+# published crate, pinned to HDDS_VERSION (default 1.5.0); output
+# without it against the shim. HDDS_RUNTIME=crate or =shim overrides
+# the choice, HDDS_VERSION the pinned version.
 cat > "$work/Cargo.toml" <<TOML
 [package]
 name = "wireprobe-hdds-run"
@@ -241,8 +252,17 @@ edition = "2021"
 
 [dependencies]
 TOML
-if [ "${HDDS_RUNTIME:-shim}" = "crate" ]; then
-    printf 'hdds = "%s"\n' "$HDDS_VERSION" >> "$work/Cargo.toml"
+if grep -q 'hdds::codegen::CODEGEN_ABI' "$work/generated.rs"; then
+    runtime="${HDDS_RUNTIME:-crate}"
+    runtime_version="${HDDS_VERSION:-1.5.0}"
+else
+    runtime="${HDDS_RUNTIME:-shim}"
+    runtime_version="${HDDS_VERSION:-1.1.2}"
+fi
+if [ "$runtime" = "crate" ]; then
+    # `=`: a bare "1.1.2" is a caret requirement and resolves to 1.5.0
+    # since that release.
+    printf 'hdds = "=%s"\n' "$runtime_version" >> "$work/Cargo.toml"
 else
     printf 'hdds = { path = "%s/hdds-shim" }\n' "$TOOLS" >> "$work/Cargo.toml"
 fi

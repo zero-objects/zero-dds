@@ -1,0 +1,1 @@
+genTypeSupportImpl.cpp:24095:6: note: candidate: 'bool OpenDDS::DCPS::operator>>(Serializer&, zd_c27::Evo&)'

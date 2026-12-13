@@ -98,12 +98,14 @@ or `latest`. The image pins the exact revisions verified on our Linux CI host:
 
 | Component | Pin |
 |---|---|
-| CycloneDDS (C+Python) | `cyclonedds==11.0.1` wheel, SHA-256 `dce6350…6101` (bundles libddsc 11.0.1) |
-| Fast DDS | `v3.6.1` = `4e81e8b71bcd6e7c5213c000503cba8e49d6022a` |
-| Fast CDR | `v2.3.5` = `7d33a3b51a1585f5631b0a8d905bcc4f249d0f34` |
-| Fast-DDS-Gen | `v4.3.0` = `cc0072b8849b35c67bd7e187990efad58e2871ae` |
-| foonathan_memory_vendor | `v1.4.1` = `347cb67581e51273a612780eb256a3c134c10bae` (Fast DDS v3.6.1's `fastdds.repos` pairing) |
-| Base | `ci-rust` (its `rust:1.88-bookworm` base is `sha256`-pinned) |
+| CycloneDDS (Python) | `cyclonedds==11.1.0` wheel, SHA-256 per CPython ABI (cp313 `026c853…2a90`; bundles libddsc 11.1.0) |
+| CycloneDDS (C) | `11.1.0` = `179ae6fe82c9954c73aa5e31bd28f994a853dcf1`, built from source for the headers the wheel lacks |
+| OpenDDS | `v3.34.0` = `1a9f3ccca65c8933f2698a7cd45a1cef54c64780` (3.35.0 not tagged on 2026-12-06) |
+| Fast DDS | `v3.6.3` = `16c31a885b99c966431cf66c6acba14e955141aa` |
+| Fast CDR | `v2.3.8` = `6dc3f359e59be8efa74921e876272f3997f1ce75` |
+| Fast-DDS-Gen | `v4.3.1` = `bcbdd03090965b79fa2b992b106cd76dd9df6073` |
+| foonathan_memory_vendor | `v1.4.1` = `347cb67581e51273a612780eb256a3c134c10bae` (Fast DDS v3.6.3's `fastdds.repos` pairing) |
+| Base | `ci-rust` (its `rust:1.97.1-slim-trixie` base is `sha256`-pinned) |
 
 HDDS is not in the image; Cargo fetches it when `hdds/build.sh` runs:
 

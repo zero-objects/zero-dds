@@ -73,6 +73,8 @@ Extensibility without annotation: `zerodds-idlc` assumes `@appendable` by defaul
 
 Vendor fixtures that the parser reads: `crates/idl-parse/tests/fixtures/{cyclonedds,fastdds,rti,omg}/` (test `crates/idl-parse/tests/parse.rs`). There are no OpenDDS or OpenSplice fixtures there.
 
+Types defined in Rust with `derive(DdsType)` (`zerodds-codec`) instead of IDL have to meet the peer's IDL, or the identifiers differ. A `u8` is IDL `uint8` (`TK_UINT8`) there, also as the element of `Vec<u8>`, `[u8; N]` and `&[u8]`; a field that is `octet` or `sequence<octet>` at the peer needs `#[dds(idl = "octet")]` (projector #14231, GitHub #88; [interop-and-dialects.en.md](interop-and-dialects.en.md)). `Type::idl()` prints the IDL the Rust type stands for.
+
 ### 2.3 QoS XML
 
 - Parser: `crates/xml` (DDS-XML 1.0, `roxmltree`). Root `<dds>` or `<qos_library>`, otherwise error `expected <dds> or <qos_library> root` (`crates/xml/src/parser.rs:81–99`).

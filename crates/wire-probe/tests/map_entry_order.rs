@@ -49,9 +49,11 @@
 //!    BLUE }`, so the sample `["BLUE", "RED"]` is `[2, 0]` and
 //!    **descending**; and `wireprobe-fastdds` records the case as
 //!    `refused — fastddsgen failed` in all ten slots, because the key is
-//!    a `@bit_bound(16)` enumeration. There are no octets from any
-//!    implementation. [`the_enumeration_key_has_no_recorded_octets`] is
-//!    that correction as a test, so the arm is not read as measured.
+//!    a `@bit_bound(16)` enumeration. Until projector arc 30 there were no
+//!    octets from any implementation; since the re-record against the CI
+//!    image's peers OpenDDS 3.34 writes the case, `RED` (0) before `BLUE`
+//!    (2). [`the_enumeration_key_is_ascending_in_the_recorded_octets`]
+//!    holds those rows to [`MapEntryOrder::AscendingKey`].
 //! 2. **The order is the key's own value order and not one order.** The
 //!    corpus separates signed from unsigned — `map-key-long` puts
 //!    `-1234567` first and `map-key-ulonglong` puts `7` before
@@ -458,10 +460,9 @@ fn only_the_unsorted_samples_diverge() {
 // that guess put this file's first run red on a case that agrees.
 //
 // An **enumeration** key answers `None`. Ranking one needs the declared
-// `@value`s, and the only case that has one — `map-key-enum` — carries
-// no recorded octets from any implementation, so there is nothing for a
-// rank to be checked against. [`the_enumeration_key_has_no_recorded_octets`]
-// is where that is recorded.
+// `@value`s; the only case that has one, `map-key-enum`, has no Fast DDS
+// row to rank against, and its OpenDDS rows are held to the axis by
+// [`the_enumeration_key_is_ascending_in_the_recorded_octets`] instead.
 fn sample_is_sorted(case: &str) -> Option<bool> {
     let files = case_files(case);
     let entries = files.values.get("entries")?.as_array()?;
@@ -809,46 +810,65 @@ fn unhex(text: &str) -> Vec<u8> {
         .collect()
 }
 
-// `map-key-enum` has no recorded octets from any implementation, and
-// its sample is descending.
+// `map-key-enum`'s keys go out in ascending enumerator value, measured
+// on OpenDDS.
 //
 // The correction to `0b2e8df9f6b:docs/open-rows-breakdown.md`, which lists the case
 // among the ones that are "already ascending and all agree" with
 // `BLUE`=0 and `RED`=1. Its IDL declares `enum Colour { RED, GREEN,
-// BLUE }` and its sample is `["BLUE", "RED"]`, which is `[2, 0]`; and
-// `wireprobe-fastdds` refused every slot because the key is a
-// `@bit_bound(16)` enumeration. So the enumeration arm of the crossing
-// is written from the C++ mapping — `enum class E : int32_t` under
-// `std::less` is the underlying integer — and no octets confirm it.
-//
-// Recorded as a test rather than as a comment, so that the arm is not
-// read as measured and so that the day Fast DDS answers for the case
-// this goes red and somebody looks.
+// BLUE }` and its sample is `["BLUE", "RED"]`, which is `[2, 0]`, so the
+// sample is descending. Until projector arc 30 no implementation wrote
+// the case (`wireprobe-fastdds` refuses the `@bit_bound(16)` key), and
+// this test asserted that no octets existed, so that the enumeration
+// arm of the crossing was not read as measured. The re-record against
+// the CI image's peers has OpenDDS 3.34 write it: `RED` (0) before
+// `BLUE` (2), four octets per key. So the arm is measured now, on one
+// implementation, and the rows are held to it in both directions:
+// reproduced, and only under [`MapEntryOrder::AscendingKey`].
 #[test]
-fn the_enumeration_key_has_no_recorded_octets() {
+fn the_enumeration_key_is_ascending_in_the_recorded_octets() {
     let rows = recorded();
-    let mut refusals = 0usize;
-    for (key, (outcome, _)) in &rows {
-        if key.0 != "map-key-enum" {
-            continue;
+    let mut seen = 0usize;
+    for case in ["map-key-enum", "map-key-enum-unannotated"] {
+        for version in ["xcdr1", "xcdr2"] {
+            for endian in ["le", "be"] {
+                let key = (
+                    case.to_string(),
+                    "opendds".to_string(),
+                    version.to_string(),
+                    endian.to_string(),
+                );
+                let Some((outcome, theirs)) = rows.get(&key) else {
+                    panic!("{case} opendds {version} {endian} is not in vendor-corpus.tsv");
+                };
+                assert_eq!(
+                    outcome, "wrote",
+                    "{case} opendds {version} {endian} carries no octets; the enumeration arm \
+                     of the crossing has no evidence again"
+                );
+                let found = matching(case, version, endian, theirs);
+                assert!(
+                    !found.is_empty(),
+                    "{case} opendds {version} {endian}: none of the {} combinations reproduce \
+                     {theirs}",
+                    combinations().len()
+                );
+                for (dialect, order) in &found {
+                    assert_eq!(
+                        *order,
+                        MapEntryOrder::AscendingKey,
+                        "{case} opendds {version} {endian} is reproduced under {dialect:?} with \
+                         the declaration order, so the recorded octets do not pin the axis"
+                    );
+                }
+                seen += 1;
+            }
         }
-        assert_ne!(
-            outcome, "wrote",
-            "{} now carries octets for map-key-enum — the enumeration arm of the crossing has \
-             evidence and this file's claim that it has none is stale",
-            key.1
-        );
-        refusals += 1;
     }
-    assert!(
-        refusals >= 10,
-        "only {refusals} map-key-enum rows were read — this check must not pass by finding \
-         nothing"
-    );
+    assert_eq!(seen, 8, "{seen} OpenDDS rows of map-key-enum were measured");
 
-    // And the sample is descending, which is the other half of the
-    // correction: the case would have separated the two values if the
-    // peer had produced octets.
+    // And the sample is descending, which is what makes the case
+    // separate the two values.
     assert_eq!(
         sample_is_sorted("map-key-enum"),
         // `BLUE` and `RED` are enumerator names, which `sample_is_sorted`

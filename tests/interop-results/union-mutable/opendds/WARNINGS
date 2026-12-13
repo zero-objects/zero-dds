@@ -4,3 +4,5 @@
 # each of these means and which of them changes a verdict.
 # program	warning
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: mutable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: mutable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 433: error in lookup of symbol: mutable

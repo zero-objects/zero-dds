@@ -46,7 +46,7 @@ use zerodds_ast_layout::key::{
     WstringCodeUnits, WstringLengthCounts, WstringLengthPolicy, WstringUnitOrder, WstringUnitWidth,
 };
 use zerodds_ast_layout::key::{FixedDigitCount, MapKeyOrdering};
-use zerodds_ast_layout::plan::{Extent, MemberHeader, ScalarWrite, scalar_write};
+use zerodds_ast_layout::plan::{Extent, MemberHeader, PidRole, ScalarWrite, scalar_write};
 use zerodds_ast_layout::xcdr::DepCollector;
 use zerodds_lang_cst::common::{Doc, Literal};
 
@@ -1254,6 +1254,7 @@ fn framed_member<T: CodecTarget>(
             pid,
             extended,
             must_understand,
+            role,
         } => {
             let mut body = open_pid_header::<T>(
                 ast,
@@ -1262,7 +1263,7 @@ fn framed_member<T: CodecTarget>(
                 pid,
                 member.member_id,
                 extended,
-                Constant::ParameterMember,
+                parameter_role(role),
                 must_understand,
                 member_type,
             )?;
@@ -1666,6 +1667,19 @@ fn bit_pattern_source(
     }
 }
 
+/// The runtime's role constant for the role a plan gave a PL_CDR1
+/// parameter.
+///
+/// One mapping for the encoder and the decoder: the constant decides the
+/// length a writer declares and the length a reader checks, and two
+/// mappings that disagreed would write one and refuse it.
+pub(crate) const fn parameter_role(role: PidRole) -> Constant {
+    match role {
+        PidRole::Member => Constant::ParameterMember,
+        PidRole::Optional => Constant::ParameterOptional,
+    }
+}
+
 /// One value behind the `MMEMBER` header the plan gave it, or bare.
 ///
 /// `None` is a union of any extensibility but `@mutable`, where rules
@@ -1690,7 +1704,11 @@ fn mmember<T: CodecTarget>(
             pid,
             extended,
             must_understand,
+            role,
         }) => {
+            // The role is the plan's: a union member's parameter is
+            // closed as an `@optional` member's under Cyclone DDS
+            // 11.1.0's framing (`MutableUnionFraming::member_role`).
             let mut statements = open_pid_header::<T>(
                 ast,
                 key,
@@ -1698,7 +1716,7 @@ fn mmember<T: CodecTarget>(
                 pid,
                 member_id,
                 extended,
-                Constant::ParameterMember,
+                parameter_role(role),
                 must_understand,
                 member_type,
             )?;

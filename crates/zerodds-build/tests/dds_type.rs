@@ -2208,7 +2208,7 @@ module DDS {
 module eq {
     enum Color { RED, GREEN, BLUE };
     @bit_bound(8) enum Level { LOW, @value(5) MID, HIGH };
-    @final struct Prims { boolean b; octet o; char c; int8 i1; short s; unsigned short us;
+    @final struct Prims { boolean b; uint8 o; char c; int8 i1; short s; unsigned short us;
         long l; unsigned long ul; long long ll; unsigned long long ull; float f; double d; };
     @appendable struct Inner { long x; string<8> tag; };
     @final struct Collections { sequence<long> longs; sequence<long, 3> few;
@@ -2238,7 +2238,7 @@ module eq {
     @appendable struct Pair_long { long first; long second; };
     @appendable struct Pair_eq_Inner { eq::Inner first; eq::Inner second; };
     @final struct Grid_3 { long cells[3]; };
-    @final struct Borrowed { string text; sequence<octet> data; string note; sequence<octet> blob;
+    @final struct Borrowed { string text; sequence<uint8> data; string note; sequence<octet> blob;
         @key string name; };
     @final struct Vec3F32 { float x; float y; float z; };
     @final enum MessagePayloadDiscriminator { @value(0) MESSAGE_PAYLOAD_DISCRIMINATOR_POSITION,
@@ -2502,7 +2502,8 @@ pub mod derived {
     #[derive(DdsType, Debug, Clone, PartialEq)]
     #[dds(name = "eq::UnionKeys", extensibility = "mutable")]
     pub struct UnionKeys {
-        #[dds(key)]
+        // GitHub #88: a `u8` is `uint8`; the IDL says `octet`.
+        #[dds(key, idl = "octet")]
         pub tag: u8,
         #[dds(key)]
         pub c: Command,
@@ -2530,6 +2531,8 @@ pub mod derived {
         pub text: &'a str,
         pub data: &'a [u8],
         pub note: std::borrow::Cow<'a, str>,
+        // `sequence<octet>` as the IDL says; `data` is `sequence<uint8>`.
+        #[dds(idl = "octet")]
         pub blob: std::borrow::Cow<'a, [u8]>,
         #[dds(key)]
         pub name: &'a str,

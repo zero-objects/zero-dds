@@ -79,10 +79,10 @@ byte-gate	array_stride	opendds	xcdr1	le	unfilled			no fill.odds.inc; the Fast DD
 byte-gate	array_stride	opendds	xcdr2	le	unfilled			no fill.odds.inc; the Fast DDS fill calls setters OpenDDS's C++ mapping does not have
 byte-gate	array_stride	opendds	xcdr1	be	unfilled			no fill.odds.inc; the Fast DDS fill calls setters OpenDDS's C++ mapping does not have
 byte-gate	array_stride	opendds	xcdr2	be	unfilled			no fill.odds.inc; the Fast DDS fill calls setters OpenDDS's C++ mapping does not have
-byte-gate	enum_bb8_200	cyclone	xcdr1	le	wrote	3		c809ab
-byte-gate	enum_bb8_200	cyclone	xcdr2	le	wrote	3		c809ab
-byte-gate	enum_bb8_200	cyclone	xcdr1	be	wrote	3		c809ab
-byte-gate	enum_bb8_200	cyclone	xcdr2	be	wrote	3		c809ab
+byte-gate	enum_bb8_200	cyclone	xcdr1	le	ungenerated			gen.idl:1:72: Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
+byte-gate	enum_bb8_200	cyclone	xcdr2	le	ungenerated			gen.idl:1:72: Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
+byte-gate	enum_bb8_200	cyclone	xcdr1	be	ungenerated			gen.idl:1:72: Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
+byte-gate	enum_bb8_200	cyclone	xcdr2	be	ungenerated			gen.idl:1:72: Enumerator overflow for value 'BLUE' (200), allowed range is -128..127 (bit_bound 8)
 byte-gate	enum_bb8_200	rti	xcdr1	le	ungenerated			ERROR com.rti.ndds.nddsgen.Nddsgen gen.idl line 1:0 Only 32 bit bounds are accepted for enumerations.
 byte-gate	enum_bb8_200	rti	xcdr2	le	ungenerated			ERROR com.rti.ndds.nddsgen.Nddsgen gen.idl line 1:0 Only 32 bit bounds are accepted for enumerations.
 byte-gate	enum_bb8_200	rti	xcdr1	be	ungenerated			ERROR com.rti.ndds.nddsgen.Nddsgen gen.idl line 1:0 Only 32 bit bounds are accepted for enumerations.
@@ -95,10 +95,10 @@ byte-gate	enum_bb8_200	opendds	xcdr1	le	unfilled			no fill.odds.inc; the Fast DD
 byte-gate	enum_bb8_200	opendds	xcdr2	le	unfilled			no fill.odds.inc; the Fast DDS fill calls setters OpenDDS's C++ mapping does not have
 byte-gate	enum_bb8_200	opendds	xcdr1	be	unfilled			no fill.odds.inc; the Fast DDS fill calls setters OpenDDS's C++ mapping does not have
 byte-gate	enum_bb8_200	opendds	xcdr2	be	unfilled			no fill.odds.inc; the Fast DDS fill calls setters OpenDDS's C++ mapping does not have
-byte-gate	enum_negative	cyclone	xcdr1	le	ungenerated			gen.idl:1:15: @value(-1) cannot be applied to 'enumerator' element
-byte-gate	enum_negative	cyclone	xcdr2	le	ungenerated			gen.idl:1:15: @value(-1) cannot be applied to 'enumerator' element
-byte-gate	enum_negative	cyclone	xcdr1	be	ungenerated			gen.idl:1:15: @value(-1) cannot be applied to 'enumerator' element
-byte-gate	enum_negative	cyclone	xcdr2	be	ungenerated			gen.idl:1:15: @value(-1) cannot be applied to 'enumerator' element
+byte-gate	enum_negative	cyclone	xcdr1	le	wrote	8		ffffffffffffff7f
+byte-gate	enum_negative	cyclone	xcdr2	le	wrote	8		ffffffffffffff7f
+byte-gate	enum_negative	cyclone	xcdr1	be	wrote	8		ffffffff7fffffff
+byte-gate	enum_negative	cyclone	xcdr2	be	wrote	8		ffffffff7fffffff
 byte-gate	enum_negative	rti	xcdr1	le	wrote	8	0001	ffffffffffffff7f
 byte-gate	enum_negative	rti	xcdr2	le	wrote	8	0007	ffffffffffffff7f
 byte-gate	enum_negative	rti	xcdr1	be	wrote	8		ffffffff7fffffff
@@ -335,10 +335,10 @@ byte-gate	mut_string	opendds	xcdr1	le	unfilled			no fill.odds.inc; the Fast DDS 
 byte-gate	mut_string	opendds	xcdr2	le	unfilled			no fill.odds.inc; the Fast DDS fill calls setters OpenDDS's C++ mapping does not have
 byte-gate	mut_string	opendds	xcdr1	be	unfilled			no fill.odds.inc; the Fast DDS fill calls setters OpenDDS's C++ mapping does not have
 byte-gate	mut_string	opendds	xcdr2	be	unfilled			no fill.odds.inc; the Fast DDS fill calls setters OpenDDS's C++ mapping does not have
-byte-gate	mut_union	cyclone	xcdr1	le	ungenerated			gen.idl:1:10: Mutable unions are not supported yet
-byte-gate	mut_union	cyclone	xcdr2	le	ungenerated			gen.idl:1:10: Mutable unions are not supported yet
-byte-gate	mut_union	cyclone	xcdr1	be	ungenerated			gen.idl:1:10: Mutable unions are not supported yet
-byte-gate	mut_union	cyclone	xcdr2	be	ungenerated			gen.idl:1:10: Mutable unions are not supported yet
+byte-gate	mut_union	cyclone	xcdr1	le	wrote	40		017f0800000000400400000001000000017f0800010000000400000007000000027f0000feffffff
+byte-gate	mut_union	cyclone	xcdr2	le	wrote	32		18000000000000c00400000001000000010000400400000007000000feffffff
+byte-gate	mut_union	cyclone	xcdr1	be	wrote	40		7f0100084000000000000004000000017f0100080000000100000004000000077f020000fffffffe
+byte-gate	mut_union	cyclone	xcdr2	be	wrote	32		00000018c00000000000000400000001400000010000000400000007fffffffe
 byte-gate	mut_union	rti	xcdr1	le	wrote	24	0001	00000400010000000100040007000000027f0000feffffff
 byte-gate	mut_union	rti	xcdr2	le	wrote	24	0007	1000000000000020010000000100002007000000feffffff
 byte-gate	mut_union	rti	xcdr1	be	wrote	24		000000040000000100010004000000077f020000fffffffe

@@ -16,3 +16,4 @@ wireprobe-fill — the C that fills one sample, for a foreign probe
                             with --vendor ros, rosidl's; with omniorb
                             or tao the OMG C++ one, with jacorb Java,
                             with hdds the Rust path)
+wireprobe-fill: zd_c1::Sample.too_wide: expected a character below U+0100, found U+0161

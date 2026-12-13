@@ -1897,6 +1897,10 @@ pub enum PlCdr1HeaderPolicy {
     /// instead of four, and legal under §7.4.1.2.3 — the clause makes
     /// the extended form mandatory above the short form's limits, not
     /// exclusive to them.
+    ///
+    /// No padding follows a parameter's value of its own; see
+    /// [`Self::pads_after_value`], which is where Cyclone parts from
+    /// RTI's rounded length at the end of a stream.
     AlwaysExtended,
     /// The short header and the value's own length, with the padding
     /// outside it.
@@ -1980,9 +1984,30 @@ impl PlCdr1HeaderPolicy {
     /// under XCDR1, 24 octets against 22 for the same values.
     /// [`Self::ShortTrueLength`] is Fast DDS's spelling of PL_CDR1 and
     /// carries this answer with the true length it is named for.
+    ///
+    /// Cyclone DDS does not pad there either, and
+    /// [`Self::AlwaysExtended`] answers with it. Measured on Cyclone DDS
+    /// 11.1.0, the same case under XCDR1: 30 octets, ending
+    /// `0a000000 06000000 c3bc6265 7200` — the `@optional` string's
+    /// parameter declares its exact ten octets and the sample ends with
+    /// the value; this answer used to be `true` and wrote two octets of
+    /// fill behind it. The source says why and says it for both
+    /// releases: `dds_stream_write_adrBO` closes an `@optional`
+    /// member's parameter with `dds_stream_write_xcdr1_paramheader_closeBO`
+    /// and no alignment (`src/core/cdr/src/dds_cdrstream_write.part.h`
+    /// at tag `11.1.0` line 876, at `11.0.1` line 738), and only
+    /// `dds_stream_write_xcdr1_pl_memberBO` — a `@mutable` member —
+    /// aligns before it closes, which is
+    /// [`Self::pads_declared_length`] and not this. No Cyclone 11.0.1
+    /// row asked: its `idlc` refuses `@must_understand` on a member of a
+    /// type that is not `@mutable`, and in every other recorded case
+    /// what follows an `@optional` parameter aligns to four or more by
+    /// itself. Between two parameters, and before the sentinel, the two
+    /// answers write the same octets, because every header aligns
+    /// itself.
     #[must_use]
     pub const fn pads_after_value(self) -> bool {
-        !matches!(self, Self::ShortTrueLength)
+        !matches!(self, Self::ShortTrueLength | Self::AlwaysExtended)
     }
 
     /// Whether every member takes the extended header, whatever its id
@@ -2371,6 +2396,20 @@ impl PidFlagPolicy {
 /// `FLAG_MUST_UNDERSTAND` on **every** parameter id whatever the member
 /// declared, so its `@key` members are indistinguishable from the rest.
 /// The two rows this closes are XCDR2's.
+///
+/// # The discriminator of a `@mutable` union is a third question
+///
+/// §7.2.2.4.4.4.6: "In a union type, the discriminator member shall
+/// always have the 'must understand' attribute set to true." Cyclone DDS
+/// 11.1.0 is the first measured implementation that writes it, and it
+/// answers the two clauses apart: `dds_stream_write_mutable_uniBO`
+/// (`src/core/cdr/src/dds_cdrstream_write.part.h`, tag `11.1.0`) writes
+/// the discriminator's EMHEADER and its XCDR1 parameter header with the
+/// flag set, and a struct member's header carries it only where the
+/// member declares `@must_understand` (`DDS_OP_FLAG_MU`, which `idlc`
+/// sets on a `@key` member only when it is declared; the writer's
+/// comment names RTI's reader as the reason the key does not imply it).
+/// That is [`Self::DeclaredAndDiscriminator`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub enum MustUnderstandPolicy {
     /// The flag is set wherever the member declares it, in whichever of
@@ -2404,22 +2443,39 @@ pub enum MustUnderstandPolicy {
     /// discriminator has a member header in a `@mutable` union (rule (27)
     /// under XCDR2, rule (28) under XCDR1), and that header's `M_FLAG`
     /// (§7.4.3.4.2) or `FLAG_MUST_UNDERSTAND` (§7.4.1.2.1) is the
-    /// attribute. RTI Connext 7.7 and OpenDDS were measured writing
+    /// attribute. RTI Connext 7.7 and OpenDDS 3.34.0 were measured writing
     /// `union-mutable` and `evolution-union-unselected` with the bit
-    /// clear on the discriminator (`20000000 00000001` under XCDR2); the
-    /// other measured toolchains refuse a `@mutable` union. So this is the
-    /// clause read whole, and [`Dialect::Specification`] takes it; the
-    /// vendors' reading is [`Self::DeclaredAndKey`].
+    /// clear on the discriminator (`20000000 00000001` under XCDR2);
+    /// Cyclone DDS 11.0.1, Fast DDS and the ORBs refuse a `@mutable`
+    /// union. So this is the clause read whole, and
+    /// [`Dialect::Specification`] takes it; OpenDDS 3.34.0's reading is
+    /// [`Self::DeclaredAndKey`] and Cyclone DDS 11.1.0's
+    /// [`Self::DeclaredAndDiscriminator`]. OpenDDS `master` after PR
+    /// #5300 (not in a release on 2026-12-06) sets the flag on the
+    /// discriminator and on the keys in its EMHEADERs, which is this
+    /// value; read from its source, not measured.
     DeclaredKeyAndDiscriminator,
+    /// The flag is set wherever the member declares it and on the
+    /// discriminator of a `@mutable` union, and **not** on an undeclared
+    /// `@key` member.
+    ///
+    /// §7.2.2.4.4.4.6 read and §7.2.2.4.4.4.8 not. What Cyclone DDS 11.1.0
+    /// writes: the discriminator's EMHEADER `a0000000` under XCDR2 and its
+    /// extended XCDR1 parameter id `40000000`, read from
+    /// `dds_stream_write_mutable_uniBO` at tag `11.1.0`; a `@key` member
+    /// keeps the bit clear as Cyclone 11.0.1 was measured doing on
+    /// `evolution-mutable-key` (`20000001`). [`Dialect::Cyclone`] takes it.
+    DeclaredAndDiscriminator,
 }
 
 impl MustUnderstandPolicy {
     /// Every policy.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Declared,
         Self::Omitted,
         Self::DeclaredAndKey,
         Self::DeclaredKeyAndDiscriminator,
+        Self::DeclaredAndDiscriminator,
     ];
 
     /// Whether this is the default.
@@ -2436,6 +2492,7 @@ impl MustUnderstandPolicy {
             Self::Omitted => "omitted",
             Self::DeclaredAndKey => "declared-and-key",
             Self::DeclaredKeyAndDiscriminator => "declared-key-and-discriminator",
+            Self::DeclaredAndDiscriminator => "declared-and-discriminator",
         }
     }
 
@@ -2458,7 +2515,10 @@ impl MustUnderstandPolicy {
     /// per §7.2.2.4.4.4.6.
     #[must_use]
     pub const fn discriminator_is_understood(self) -> bool {
-        matches!(self, Self::DeclaredKeyAndDiscriminator)
+        matches!(
+            self,
+            Self::DeclaredKeyAndDiscriminator | Self::DeclaredAndDiscriminator
+        )
     }
 
     /// Parse a configuration value.
@@ -2472,6 +2532,7 @@ impl MustUnderstandPolicy {
             "omitted" => Some(Self::Omitted),
             "declared-and-key" => Some(Self::DeclaredAndKey),
             "declared-key-and-discriminator" => Some(Self::DeclaredKeyAndDiscriminator),
+            "declared-and-discriminator" => Some(Self::DeclaredAndDiscriminator),
             _ => None,
         }
     }
@@ -2668,16 +2729,19 @@ impl EnumHolderWidth {
 /// big-endian one — unmeasured, and stated rather than left to be
 /// discovered.
 ///
-/// # No dialect selects the second value
+/// # One dialect selects the second value
 ///
-/// Not even [`Dialect::Cyclone`], which is this project's default. A
-/// default has to be the form a conforming reader gets right, and this
-/// one drops the selected branch off the wire: a peer reading
+/// [`Dialect::Cyclone11_0`], Cyclone DDS 11.0.x, and no other. It drops
+/// the selected branch off the wire: a peer reading
 /// `union-discriminator-short` takes the member *after* the union for
-/// the branch. That is a silent wrong value, and shipping it to every
-/// caller who wrote `--dialect cyclone` would be shipping the defect.
-/// `--union-labels negative-unmatched-below-32` reaches it, and so does
-/// the configuration of that name — the same construction
+/// the branch, which is what a peer talking to Cyclone 11.0.x has to
+/// expect. [`Dialect::Cyclone`] is Cyclone DDS 11.1.0, which writes the
+/// branch (`union-discriminator-short`, XCDR1 little endian,
+/// `c7cf0000 7929edff ffffffff` as RTI, Fast DDS and OpenDDS write it,
+/// recorded in `tests/interop-results/sources/vendor-corpus.tsv` since
+/// `747342bb067`), and takes the clause. The default never selected it.
+/// `--union-labels negative-unmatched-below-32` reaches it as a single
+/// point — the same construction
 /// [`EnumHolderWidth::BitBoundDroppedByFrontEnd`] and
 /// [`PidFlagPolicy::ImplExtensionOnMembers`] are reached by.
 ///
@@ -2699,13 +2763,13 @@ impl EnumHolderWidth {
 /// through and a `string` or `sequence` branch is read as a *pointer*.
 /// `union-member-sequence` is
 /// `switch (short) { case -1: sequence<long> ids; default: string text; }`,
-/// its `-1` is the union's only label, and
-/// `tests/interop-results/sources/vendor-corpus.tsv` records Cyclone on
-/// it and on its twin — both encoding versions, both byte orders — as
-/// `refused — the probe was killed: Segmentation fault`. There are no
-/// octets to reproduce, so the setting does not reach the shape and this
-/// project writes the clause's frame there: a complete frame a
-/// conforming reader can use.
+/// its `-1` is the union's only label, and Cyclone DDS 11.0.1 was
+/// recorded on it and on its twin — both encoding versions, both byte
+/// orders — as `refused — the probe was killed: Segmentation fault`
+/// (`crates/wire-probe/tests/fixtures/cyclone-11.0.1-union-labels.tsv`).
+/// There are no octets to reproduce, so the setting does not reach the
+/// shape and this project writes the clause's frame there: a complete
+/// frame a conforming reader can use.
 ///
 /// It is **not** a planner setting. A union's extent is the
 /// discriminator plus the widest branch under both values — with a
@@ -2725,9 +2789,9 @@ pub enum UnionLabelMatch {
     /// A negative label on a signed discriminator narrower than 32 bits
     /// matches nothing.
     ///
-    /// What Cyclone DDS writes. Named for the behaviour and not for the
-    /// vendor, so that a reader does not take it for a reading of
-    /// §7.4.1.4.4.2.4.
+    /// What Cyclone DDS 11.0.x writes; 11.1.0 writes the branch. Named
+    /// for the behaviour and not for the vendor, so that a reader does
+    /// not take it for a reading of §7.4.1.4.4.2.4.
     NegativeLabelUnmatchedBelow32,
 }
 
@@ -3082,8 +3146,10 @@ impl EnumeratorValue {
     }
 }
 
-/// How a `@mutable` union numbers its branches, and whether its XCDR1
-/// parameter list is terminated.
+/// How a `@mutable` union numbers its branches, whether its XCDR1
+/// parameter list is terminated, which length code its members take
+/// under XCDR2, and which length convention closes their XCDR1
+/// parameters.
 ///
 /// # The clause
 ///
@@ -3121,7 +3187,75 @@ impl EnumeratorValue {
 /// reader walking the parameter list takes `0000002a` for another
 /// parameter header. RTI and Fast DDS both number the branch 1 and both
 /// write the sentinel, so two implementations are with the clause and
-/// one against it.
+/// one against it. Cyclone DDS 11.1.0 numbers from 1 and writes the
+/// sentinel as well (`dds_stream_write_mutable_uniBO` at tag `11.1.0`,
+/// and the recorded rows of 11.1.0 agree); 11.0.1's `idlc` refuses a
+/// `@mutable` union ("Mutable unions are not supported yet").
+///
+/// # A third value, for the length code
+///
+/// Cyclone DDS 11.1.0 numbers and terminates as the clause does, and
+/// under XCDR2 writes **every** member of a `@mutable` union — the
+/// discriminator included — with LC4 and a NEXTINT, where a structure's
+/// member of the same type takes the code [`LengthCodePolicy`] gives it.
+/// `union-mutable`, XCDR2 big endian, recorded (projector arc 30):
+///
+/// ```text
+/// cyclone  00000018 c0000000 00000004 00000001 40000001 00000004 ffed2979
+/// compact  00000010 a0000000 00000001 20000001 ffed2979
+/// ```
+///
+/// The source has it as a function of its own:
+/// `dds_stream_write_xcdr2_mutable_union_memberBO` writes
+/// `LENGTH_CODE_NEXTINT << 28` whatever the member's type
+/// (`src/core/cdr/src/dds_cdrstream_write.part.h` at tag `11.1.0`, line
+/// 616), where `dds_stream_write_xcdr2_pl_memberBO`, a structure's
+/// member, asks `get_length_code`. §7.4.3.4.2 permits LC4 for any
+/// member, so it is a reading and not a defect. Six recorded rows pin
+/// it — `union-mutable` and both samples of `evolution-union-unselected`,
+/// XCDR2, both byte orders — and it is [`Self::NextIntMembers`].
+///
+/// # The same value, under XCDR1
+///
+/// The same code frames the members under XCDR1 with `PID_EXTENDED`
+/// and closes each parameter with the value's own length:
+/// `dds_stream_write_mutable_uniBO` (`dds_cdrstream_write.part.h` at tag
+/// `11.1.0`, line 643) calls `dds_stream_write_xcdr1_paramheader_closeBO`
+/// directly, which is what `dds_stream_write_adrBO` does for an
+/// `@optional` member of a type that is not `@mutable` (line 876), and
+/// not the alignment to four that `dds_stream_write_xcdr1_pl_memberBO`
+/// gives a structure's member first (line 919). `evolution-union-unselected`,
+/// sample `values`, XCDR1 little endian, recorded (projector arc 30):
+///
+/// ```text
+/// cyclone  017f0800 00000040 04000000 02000000
+///          017f0800 02000000 02000000 fdff0000 027f0000 2a000000
+/// ```
+///
+/// The branch `short b = -3` declares 2, where a structure's `short`
+/// under the same Cyclone declares 4 (`vendor_bytes.md` §1, `ext_mutable`).
+/// So under this value a union member's parameter takes the role of an
+/// `@optional` member's, `crate::plan::PidRole::Optional`
+/// ([`Self::member_role`]): the writer declares the length that role
+/// declares, which is the value's own under
+/// [`PlCdr1HeaderPolicy::AlwaysExtended`]
+/// ([`PlCdr1HeaderPolicy::pads_declared_optional_length`]), and the
+/// reader checks the declared length against the same role. The role
+/// reaches every writer and reader through the plan, as the length code
+/// does, and every runtime already answers for both roles: no runtime
+/// changed. The four rows of the case under XCDR1 (two samples, two byte
+/// orders) pin it; the `old` sample's union selects no branch and its
+/// discriminator is a `long`, whose length is four in either role, so the
+/// two `values` rows are the ones that separate the readings
+/// (projector #12915, #12985).
+///
+/// The question does not separate the other measured implementations:
+/// RTI rounds a member's length and an `@optional` member's alike, Fast
+/// DDS, OpenDDS and the clause round neither
+/// ([`PlCdr1HeaderPolicy::pads_declared_length`] and
+/// [`PlCdr1HeaderPolicy::pads_declared_optional_length`] agree for every
+/// policy but [`PlCdr1HeaderPolicy::AlwaysExtended`]). Their values keep
+/// the role of a structure's member and write the octets they wrote.
 ///
 /// # One axis and not two, and the corpus says why
 ///
@@ -3138,35 +3272,72 @@ impl EnumeratorValue {
 /// Both halves reach `TypeLayout` — the branch's `member_id` and
 /// `needs_sentinel` — so it is in [`LayoutKey::offset_key`]. A cache
 /// that left it out would serve a plan numbered from one to a caller
-/// that asked for zero.
+/// that asked for zero. The third value's length code reaches it the
+/// same way, as the `lc` of each member's `MemberHeader::EmHeader`, and
+/// so does its XCDR1 role, as the `role` of each member's
+/// `MemberHeader::PidCdr1`; the writers and readers take both from the
+/// plan.
 ///
-/// # No dialect selects the second value
+/// # One dialect selects the third value
+///
+/// [`Dialect::Cyclone`]. [`Dialect::Cyclone11_0`] keeps
+/// [`Self::Specification`], which no 11.0.x row can contradict: that
+/// `idlc` writes no `@mutable` union.
+///
+/// # One dialect selects the second value
 ///
 /// It reproduces a defect: a parameter list with two parameters sharing
 /// member id 0 and no terminator is not a frame a conforming reader can
-/// walk. `--union-framing branches-from-zero` reaches it.
+/// walk. [`Dialect::OpenDds`] selects it all the same, because it is
+/// what an OpenDDS 3.34.0 peer sends ([`Dialect::union_framing`] gives
+/// the reasoning); `--union-framing branches-from-zero` reaches it as a
+/// single point. OpenDDS `master` after PR #5300 numbers from 1 and
+/// writes the sentinel, which is [`Self::Specification`] (read from its
+/// source; no release carries it on 2026-12-06).
+///
+/// # The type's description follows the frame
+///
+/// The `TypeObject` of a `@mutable` union numbers its branches as this
+/// setting does under the same dialect
+/// ([`Dialect::mutable_union_branches_from_zero`]), so a peer that reads
+/// the member ids out of the type finds the ids it reads on the wire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub enum MutableUnionFraming {
     /// The discriminator takes member id 0, the branches run on from 1,
     /// and the XCDR1 parameter list closes with `PID_SENTINEL`.
     ///
-    /// The default, the clause, and what RTI Connext 7.7 and Fast DDS
-    /// both write.
+    /// The default, the clause (XTypes 1.3 §7.2.2.4.4.3, §7.3.1.2.1.1,
+    /// rule (28) of §7.4.3.5.3), and what RTI Connext 7.7 and Fast DDS
+    /// write. Each member's XCDR2 length code is the one
+    /// [`LengthCodePolicy`] gives a structure's member of its type.
     #[default]
     Specification,
     /// The branches are numbered from 0, sharing member id 0 with the
     /// discriminator, and the XCDR1 parameter list closes without a
     /// sentinel.
     ///
-    /// What OpenDDS writes. Select it to reproduce an OpenDDS peer's
-    /// `@mutable` union; it produces a frame no conforming reader can
-    /// walk, which is why no dialect selects it.
+    /// What OpenDDS 3.34.0 writes, and [`Dialect::OpenDds`]'s value. It
+    /// produces a frame no conforming reader can walk.
     BranchesFromZero,
+    /// [`Self::Specification`]'s numbering and sentinel, and under XCDR2
+    /// the discriminator and the branch each take LC4 with a NEXTINT,
+    /// whatever [`LengthCodePolicy`] gives a structure's member.
+    ///
+    /// What Cyclone DDS 11.1.0 writes, and [`Dialect::Cyclone`]'s value.
+    /// Four octets more per member than the compact codes, and legal
+    /// under §7.4.3.4.2. Under XCDR1 the numbering and the sentinel are
+    /// [`Self::Specification`]'s, and each member's parameter is closed
+    /// in the role of an `@optional` member's ([`Self::member_role`]).
+    NextIntMembers,
 }
 
 impl MutableUnionFraming {
-    /// Both.
-    pub const ALL: [Self; 2] = [Self::Specification, Self::BranchesFromZero];
+    /// All three.
+    pub const ALL: [Self; 3] = [
+        Self::Specification,
+        Self::BranchesFromZero,
+        Self::NextIntMembers,
+    ];
 
     /// Whether this is the default.
     #[must_use]
@@ -3180,6 +3351,7 @@ impl MutableUnionFraming {
         match self {
             Self::Specification => "specification",
             Self::BranchesFromZero => "branches-from-zero",
+            Self::NextIntMembers => "nextint-members",
         }
     }
 
@@ -3187,7 +3359,7 @@ impl MutableUnionFraming {
     #[must_use]
     pub const fn first_branch_id(self) -> u32 {
         match self {
-            Self::Specification => 1,
+            Self::Specification | Self::NextIntMembers => 1,
             Self::BranchesFromZero => 0,
         }
     }
@@ -3195,7 +3367,31 @@ impl MutableUnionFraming {
     /// Whether a `@mutable` union's XCDR1 parameter list is terminated.
     #[must_use]
     pub const fn writes_the_sentinel(self) -> bool {
-        matches!(self, Self::Specification)
+        matches!(self, Self::Specification | Self::NextIntMembers)
+    }
+
+    /// Whether every member of a `@mutable` union takes LC4 with a
+    /// NEXTINT under XCDR2, the discriminator included.
+    #[must_use]
+    pub const fn members_take_nextint(self) -> bool {
+        matches!(self, Self::NextIntMembers)
+    }
+
+    /// The role a `@mutable` union's members' XCDR1 parameters are
+    /// closed in, where it is not a structure's member's.
+    ///
+    /// `Some(PidRole::Optional)` under [`Self::NextIntMembers`], the
+    /// discriminator included: Cyclone DDS 11.1.0 closes every parameter
+    /// of a `@mutable` union as it closes an `@optional` member's (the
+    /// type's documentation has the source and the rows). `None` under
+    /// the other two, whose members keep the role of a structure's
+    /// member.
+    #[must_use]
+    pub const fn member_role(self) -> Option<crate::plan::PidRole> {
+        match self {
+            Self::NextIntMembers => Some(crate::plan::PidRole::Optional),
+            Self::Specification | Self::BranchesFromZero => None,
+        }
     }
 
     /// Parse a configuration value.
@@ -3207,6 +3403,7 @@ impl MutableUnionFraming {
         match value {
             "specification" => Some(Self::Specification),
             "branches-from-zero" => Some(Self::BranchesFromZero),
+            "nextint-members" => Some(Self::NextIntMembers),
             _ => None,
         }
     }
@@ -3943,6 +4140,14 @@ pub enum KeyHolderAlignment {
     /// Each member aligned to its size, capped at the `MAXALIGN` of the
     /// encoding the data goes out in: eight under XCDR1, four under XCDR2.
     /// Cyclone and RTI under XCDR1.
+    ///
+    /// For Cyclone this reproduces Cyclone C up to 11.1.0 and
+    /// cyclonedds-cxx master (PR #592, "Serialize wire key hashes using the
+    /// writer's encoding"). Cyclone C PR #2517 (open) computes the KeyHash
+    /// from the big-endian PLAIN_CDR2 holder for XCDR1 samples too, which
+    /// is [`Self::Aligned`]. Cyclone C up to 11.1.0 also decides between
+    /// zero padding and MD5 by a maximum that counts the PL_CDR1 parameter
+    /// headers (Cyclone issue #2498); that is not reproduced here.
     DataEncoding,
     /// No padding between members: every member at the next free octet.
     /// OpenSplice 6.9.
@@ -4619,7 +4824,7 @@ impl DefaultedDiscriminatorMember {
 /// left to right against the products; nothing else follows from the
 /// order.
 ///
-/// | setting | Cyclone | RTI 7.7 | Fast DDS | OpenDDS | Specification |
+/// | setting | Cyclone 11.1.0 | RTI 7.7 | Fast DDS | OpenDDS 3.34.0 | Specification |
 /// |---|---|---|---|---|---|
 /// | collection delimiters | specification | never | enum-is-primitive | specification | specification |
 /// | a `map`'s delimiter | either half | either half | **value only** | either half | either half |
@@ -4631,11 +4836,12 @@ impl DefaultedDiscriminatorMember {
 /// | `wstring` unit order | **host-unswapped** | stream | stream | stream | stream |
 /// | scalar `wchar` width | 2 | 4 under XCDR1, 2 under XCDR2 | 2 | 2 | 2 |
 /// | length codes | compact | reuse-nested-delimiter | short-where-it-fits | **sized-or-nextint** | compact |
-/// | member must-understand | declared | declared | omitted | declared-and-key | declared-and-key |
+/// | member must-understand | **declared-and-discriminator** | declared | omitted | declared-and-key | declared-key-and-discriminator |
 /// | enumeration holder | declared | declared | **bit-bound-dropped** | **bit-bound-dropped** | declared |
 /// | enumerator value | declared | declared | declared | **ordinal** | declared |
-/// | union labels | **negative-unmatched-below-32** | sign-extended | sign-extended | sign-extended | sign-extended |
+/// | union labels | sign-extended | sign-extended | sign-extended | sign-extended | sign-extended |
 /// | `@mutable` union framing | specification | specification | specification | **branches-from-zero** | specification |
+/// | `TypeObject` branch ids of a `@final`/`@appendable` union | from 1 | from 1 | from 1 | **from 0** | from 1 |
 /// | short pid range | up-to-reserved | up-to-reserved | up-to-reserved | **all-fourteen-bits** | up-to-reserved |
 /// | `map` entry order | declaration | declaration | **ascending-key** | **ascending-key** | declaration |
 /// | `@hashid` counter | advances | skipped | advances | skipped | advances |
@@ -4645,6 +4851,13 @@ impl DefaultedDiscriminatorMember {
 /// The three CORBA presets and the two ROS presets are in their own
 /// sections below, because most of this table is unreachable under
 /// them.
+///
+/// [`Self::Cyclone11_0`] (`cyclone-11.0`) is the Cyclone column with
+/// `declared` must-understand, branch ids from 0 for a `@final` or
+/// `@appendable` union and **negative-unmatched-below-32** union labels:
+/// Cyclone DDS 11.0.x, the release the recorded Cyclone column was taken
+/// from until `747342bb067`. Its union rows are kept in
+/// `crates/wire-probe/tests/fixtures/cyclone-11.0.1-union-labels.tsv`.
 ///
 /// **Fast DDS's default extensibility is measured after all.** It was
 /// carried here as an unknown, on the ground that `fastddsgen` refuses
@@ -4761,23 +4974,24 @@ impl DefaultedDiscriminatorMember {
 /// formatting difference — so unlike the byte order above, the departure
 /// is modelled rather than recorded.
 ///
-/// # What a dialect deliberately does not set
+/// # A `map`'s entry count is a dialect's, outside the plan
 ///
-/// A `map`'s entry **count**, which is `MapLengthPolicy` and is not a
-/// `Dialect` method at all. XTypes 1.3 §7.4.1.1.4 and rule (15) of
-/// §7.4.3.5.3 contradict each other; Fast DDS is the one implementation
-/// in the corpus that produces a `map`'s octets, and its rows pin the
+/// A `map`'s entry **count** is `MapLengthPolicy`, which lives with the
+/// codec and not in [`LayoutKey`]; the dialect answers it through
+/// [`Self::map_count_omitted_when_delimited`]. XTypes 1.3 §7.4.1.1.4 and
+/// rule (15) of §7.4.3.5.3 contradict each other. Fast DDS's rows pin the
 /// equivalence's reading — the count is there under a delimiter as well
 /// as without one. OpenDDS's generated `operator<<` reads rule (15) the
 /// other way, calling `write_delimiter` under version 2 and the
-/// `<< length` in the `else` branch under version 1 — and since
-/// 2026-08-24 its own rows measure exactly that: `map-key-enum` and
-/// `map-value-struct` under XCDR2 carry the DHEADER and no count,
-/// `map-key-long` (primitive on both halves, undelimited) carries the
-/// count. The `opendds` matrix configuration passes
-/// `--map-length rule-15-omits`; the policy stays a probe flag rather
-/// than a `Dialect` method because the two readings now have one
-/// measured implementation each.
+/// `<< length` in the `else` branch under version 1, and its rows measure
+/// exactly that: OpenDDS 3.34's `map-key-enum`, `map-struct-value`,
+/// `map-value-struct` and `recursive-through-map` under XCDR2 carry the
+/// DHEADER and no count, `map-key-long` (primitive on both halves,
+/// undelimited) carries the count. `ProbeRequest::in_dialect` and the
+/// dialect fit of `interop-results` take the answer from the dialect;
+/// the fit took the codec's default for every dialect until projector
+/// #12983, which left those twelve OpenDDS rows unreached by
+/// `--dialect opendds` alone.
 ///
 /// Which of a map's two halves decides whether it is *delimited* is a
 /// different question, is measured, and is [`MapDelimiter`].
@@ -4909,11 +5123,43 @@ impl DefaultedDiscriminatorMember {
 /// special case in one overloaded enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub enum Dialect {
-    /// Eclipse Cyclone DDS.
+    /// Eclipse Cyclone DDS 11.1.0, the current release.
+    ///
+    /// Every axis is the one measured against Cyclone DDS 11.0.1 except
+    /// the three that 11.1.0 changed for unions (eclipse-cyclonedds
+    /// #2446): the branches of a union without `@id` are numbered from 1
+    /// in its `TypeObject`s (`assign_field_ids`,
+    /// `src/tools/idlc/libidl/src/tree.c` at tag `11.1.0`), a `@mutable`
+    /// union is accepted and framed as the clause frames it (member id 0
+    /// for the discriminator, the sentinel under XCDR1), and the
+    /// discriminator's member header carries the must-understand flag
+    /// while a `@key` member's does not
+    /// ([`MustUnderstandPolicy::DeclaredAndDiscriminator`]). The three
+    /// were read from Cyclone's source at the tag. Since projector arc 30
+    /// the recorded Cyclone column is 11.1.0's (matrix column
+    /// `cyclone-11.1`), and two more answers come from it: a negative
+    /// label of a narrow signed discriminator selects its branch
+    /// ([`UnionLabelMatch::SignExtended`]), and a `@mutable` union's
+    /// discriminator and branch take LC4 with a NEXTINT under XCDR2 and
+    /// declare their values' own lengths under XCDR1, where a structure's
+    /// member declares its length rounded to four
+    /// ([`MutableUnionFraming::NextIntMembers`]; projector #12915,
+    /// #12985). A peer on 11.0.x is [`Self::Cyclone11_0`].
+    ///
+    /// A peer on 11.1.0 under `idlc -f legacy-union-member-ids` writes
+    /// this dialect's octets: measured against the matrix column
+    /// `cyclone-11.1-legacy-ids` (`zerodds-matrix` `5a5aeaaadd1`), all 1380
+    /// of its cells are the octets of the column `cyclone-11.1`, and this
+    /// dialect writes all 1380. The option changes only the member ids of
+    /// a `@final` or `@appendable` union's branches in the `TypeObject`s,
+    /// which are [`Self::Cyclone11_0`]'s
+    /// ([`Self::union_branches_from_zero`]); no dialect gives both
+    /// (projector #12951).
     Cyclone,
     /// RTI Connext DDS 7.7.
     Rti,
-    /// eProsima Fast DDS with Fast CDR 2.3.5.
+    /// eProsima Fast DDS 3.6.3 with Fast CDR 2.3.8, the recorded peer since
+    /// projector arc 30 (Fast DDS 3.6.1 with Fast CDR 2.3.5 before).
     FastDds,
     /// The clause-by-clause reading of XTypes 1.3, and **the default**.
     ///
@@ -4952,6 +5198,16 @@ pub enum Dialect {
     /// a nested delimiter, `@key` implying must-understand as
     /// §7.2.2.4.4.4.8 requires, and a front end that carries neither
     /// `@value` nor `@bit_bound` as far as a serialiser.
+    ///
+    /// A union's branches without `@id` are numbered from 0, in its
+    /// `TypeObject`s and in a `@mutable` union's frame alike
+    /// ([`Self::union_branches_from_zero`],
+    /// [`MutableUnionFraming::BranchesFromZero`]), and the discriminator's
+    /// member header carries no must-understand flag. OpenDDS `master`
+    /// after PR #5300, in no release on 2026-12-06, numbers from 1, sets
+    /// the flag on the discriminator and on the keys and writes the
+    /// XCDR1 sentinel: on these axes it is [`Self::Specification`] (read
+    /// from its source, not measured).
     OpenDds,
     /// `rosidl_typesupport_fastrtps_c` 2.2.2, ROS 2 Humble.
     ///
@@ -4968,6 +5224,14 @@ pub enum Dialect {
     /// stream's order, and a **two**-octet scalar `wchar` beside those
     /// four-octet units — the one implementation of the nine where the
     /// two widths part, and the reason [`WcharWidth`] is an axis.
+    ///
+    /// ROS 2 ships Cyclone DDS from its `releases/11.0.x` branch, so the
+    /// union answers are [`Self::Cyclone11_0`]'s: a union's branches
+    /// without `@id` numbered from 0 in its `TypeObject`s where the union
+    /// is `@final` or `@appendable`, and no must-understand flag on a
+    /// discriminator. A ROS message itself holds no union; the answers
+    /// reach a type that is not a ROS message, whose peer is Cyclone
+    /// DDS's own.
     RosCyclone,
     /// OpenSplice Community Edition 6.9, over
     /// `DDS::OpenSplice::CdrTypeSupport`.
@@ -5021,11 +5285,46 @@ pub enum Dialect {
     /// (`sequence-struct-final`). What is left is unpinned and takes the
     /// clause's answer, each arm of each method saying which.
     Hdds,
+    /// Eclipse Cyclone DDS 11.0.x. Spelled `cyclone-11.0`.
+    ///
+    /// [`Self::Cyclone`] on every axis but the union ones it changed in
+    /// 11.1.0: the branches of a `@final` or `@appendable` union without
+    /// `@id` are numbered from 0 in its `TypeObject`s, as `idlc` 11.0.1
+    /// writes them (`tests/interop-corpus/cyclone-type-objects.tsv` before
+    /// its regeneration with 11.1.0), and no discriminator carries the
+    /// must-understand flag ([`MustUnderstandPolicy::Declared`]). `idlc`
+    /// 11.0.x refuses a `@mutable` union, so neither answer for one is
+    /// measured; a `@mutable` union takes the clause's numbering from 1,
+    /// on the wire and in its `TypeObject`, which is what 11.1.0 keeps
+    /// for one under `-f legacy-union-member-ids` ("Mutable unions always
+    /// reserve 0 for the discriminator", `idlc.c` at tag `11.1.0`), and
+    /// the clause's length codes ([`MutableUnionFraming::Specification`]),
+    /// which that 11.1.0 peer does not write.
+    ///
+    /// It is not that peer's dialect on the wire. 11.1.0 under `-f
+    /// legacy-union-member-ids` writes the octets of 11.1.0, which are
+    /// [`Self::Cyclone`]'s, and numbers a `@final` or `@appendable` union's
+    /// branches in its `TypeObject`s as this dialect does. Measured against
+    /// the matrix column `cyclone-11.1-legacy-ids` (`zerodds-matrix`
+    /// `5a5aeaaadd1`, projector #12951): this dialect writes 1344 of its
+    /// 1380 cells. The 36 others are the 24 rows of a negative case label
+    /// on a signed discriminator narrower than 32 bits
+    /// (`union-discriminator-int8`, `union-discriminator-short`,
+    /// `combined-everything`, each with its unannotated twin, both encoding
+    /// versions, both byte orders), where 11.1.0 writes the branch and this
+    /// dialect, as 11.0.1, does not; and the 12 rows of `@mutable` unions
+    /// (`union-mutable`, both samples of `evolution-union-unselected`, both
+    /// versions, both orders), which 11.0.x does not write and 11.1.0
+    /// writes as [`MutableUnionFraming::NextIntMembers`] with the
+    /// discriminator's must-understand flag. With `--union-framing
+    /// nextint-members --union-labels sign-extended` it writes 1368; the
+    /// flag on the discriminator has no axis flag.
+    Cyclone11_0,
 }
 
 impl Dialect {
     /// Every dialect.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Cyclone,
         Self::Rti,
         Self::FastDds,
@@ -5038,6 +5337,7 @@ impl Dialect {
         Self::RosCyclone,
         Self::OpenSplice,
         Self::Hdds,
+        Self::Cyclone11_0,
     ];
 
     /// Every dialect that is a CORBA ORB rather than a DDS
@@ -5100,6 +5400,7 @@ impl Dialect {
             Self::RosCyclone => "ros-cyclone",
             Self::OpenSplice => "opensplice",
             Self::Hdds => "hdds",
+            Self::Cyclone11_0 => "cyclone-11.0",
         }
     }
 
@@ -5122,7 +5423,229 @@ impl Dialect {
             "ros-cyclone" => Some(Self::RosCyclone),
             "opensplice" => Some(Self::OpenSplice),
             "hdds" => Some(Self::Hdds),
+            "cyclone-11.0" => Some(Self::Cyclone11_0),
             _ => None,
+        }
+    }
+
+    /// Whether the hash of a strongly connected component
+    /// (`TI_STRONGLY_CONNECTED_COMPONENT`, XTypes 1.3 §7.3.4.9.2) is taken
+    /// over the member count and the members' `TypeObject`s without the
+    /// `DHEADER` before them.
+    ///
+    /// Step 4d serialises the members as a `TypeObjectSeq` "using the XCDR
+    /// serialization for sequences with encoding version 2", and rule (12)
+    /// of §7.4.3.5.3 puts a `DHEADER` before a sequence of a non-primitive
+    /// element. That is this tree's default.
+    ///
+    /// Cyclone DDS 11.1.0 leaves it out: `idlc` (`get_scc_type_hash`,
+    /// `src/tools/idlc/libidl/src/descriptor_type_meta.c`) and `libddsc`
+    /// (`ddsi_typeobj_get_scc_hash`, `src/core/ddsi/src/ddsi_typewrap.c`)
+    /// take the MD5 over the `UInt32` count and the objects, and `libddsc`
+    /// recomputes it so for a component it receives and refuses one whose
+    /// hash differs (`type_scc_verify_component_hash`, `ddsi_typelib.c`),
+    /// read at tag `11.1.0`. Measured: the components of the seven
+    /// recursive corpus cases in the matrix columns `cyclone-11.1` and
+    /// `cyclone-11.1-legacy-ids` are this form's
+    /// (`crates/types/tests/type_object_bridge.rs`).
+    ///
+    /// [`Self::Cyclone11_0`] answers as [`Self::Cyclone`]: `idlc` 11.0.1
+    /// compiles none of the recursive corpus cases (the matrix column
+    /// `cyclone` records it running until killed) and 11.0.1 has no code
+    /// that forms a component hash, so the one peer of the dialect that
+    /// writes a component is 11.1.0 under `-f legacy-union-member-ids`.
+    /// `zerodds_types::from_ast::TypeObjectForm::component_hash_without_dheader`
+    /// is where the answer is applied.
+    ///
+    /// Written out for all of them rather than a catch-all arm, so that a
+    /// new dialect does not inherit an answer nobody measured for it.
+    #[must_use]
+    pub const fn component_hash_without_dheader(self) -> bool {
+        match self {
+            Self::Cyclone | Self::Cyclone11_0 => true,
+            // OpenDDS 3.34.0 writes the `DHEADER` (`typeobject_generator.cpp`,
+            // read, not measured).
+            Self::OpenDds
+            | Self::Specification
+            // ROS 2 ships Cyclone DDS 11.0.x, which forms no component; a
+            // ROS message is not recursive.
+            | Self::RosCyclone
+            | Self::RosFastRtps
+            // CORBA has no TypeObject.
+            | Self::OmniOrb
+            | Self::Tao
+            | Self::JacOrb
+            // Not measured.
+            | Self::Rti
+            | Self::FastDds
+            | Self::OpenSplice
+            | Self::Hdds => false,
+        }
+    }
+
+    /// Whether the TypeInformation of a type in a strongly connected
+    /// component names the other members of the component as its
+    /// dependencies, each by its own identifier, instead of the identifier
+    /// of the whole component.
+    ///
+    /// XTypes 1.3 §7.6.3.2.1: the dependent identifiers "shall not contain
+    /// individual type identifiers for types belonging to Strongly
+    /// Connected Component [...], instead it shall include the identifier
+    /// of the whole Strongly-Connected Component (SCCIdentifier)", which
+    /// this tree writes with `scc_index` 0. That is the default.
+    ///
+    /// Cyclone DDS 11.1.0's `idlc` writes the other members, each with its
+    /// own `scc_index` and the size of its own object, and no
+    /// SCCIdentifier; for a component of one type the list is empty
+    /// (`TYPE_INFO_CDR_*` of the seven recursive corpus cases in the
+    /// matrix columns `cyclone-11.1` and `cyclone-11.1-legacy-ids`,
+    /// measured). `libddsc` 11.1.0 marks a type invalid whose
+    /// TypeInformation names a component identifier with `scc_index` 0
+    /// (`type_add_deps`, `ddsi_typelib.c` at tag `11.1.0`, read).
+    /// [`Self::Cyclone11_0`] answers as [`Self::Cyclone`], for the reason
+    /// [`Self::component_hash_without_dheader`] gives.
+    /// `zerodds_types::from_ast::TypeObjectForm::component_dependents_as_members`
+    /// is where the answer is applied.
+    #[must_use]
+    pub const fn component_dependents_as_members(self) -> bool {
+        match self {
+            Self::Cyclone | Self::Cyclone11_0 => true,
+            Self::OpenDds
+            | Self::Specification
+            | Self::RosCyclone
+            | Self::RosFastRtps
+            | Self::OmniOrb
+            | Self::Tao
+            | Self::JacOrb
+            // Not measured.
+            | Self::Rti
+            | Self::FastDds
+            | Self::OpenSplice
+            | Self::Hdds => false,
+        }
+    }
+
+    /// Whether the MINIMAL `TypeObject` of a structure or union keeps
+    /// every type flag, `IS_NESTED` and `IS_AUTOID_HASH` among them.
+    ///
+    /// Annex B of XTypes 1.3 masks them with `TypeFlagMinimalMask`, which
+    /// keeps the extensibility alone. That is the default.
+    ///
+    /// Cyclone DDS's `idlc` keeps them: `get_struct_flags` and
+    /// `get_union_flags` (`descriptor_type_meta.c` at tags `11.0.1` and
+    /// `11.1.0`, read) set them in the one flag word both objects share,
+    /// and the corpus cases with `@nested`, `@default_nested` or
+    /// `@autoid(HASH)` take Cyclone's MINIMAL identifiers only so
+    /// (`tests/interop-corpus/cyclone*-type-objects.tsv`, `idlc` 11.1.0
+    /// with and without `-f legacy-union-member-ids`,
+    /// `crates/types/tests/type_object_bridge.rs`). A MINIMAL identifier
+    /// names the MINIMAL identifiers of the types a type refers to, so a
+    /// `@nested` member type moves the identifier of the topic type too.
+    ///
+    /// The other dialects are not changed. RTI Connext 7.7.0, CoreDX
+    /// 6.15.3 and HDDS 1.4.8 keep `IS_AUTOID_HASH` as well (the OMG
+    /// dds-xtypes suite's `struct_hashid_1`), but Connext's MINIMAL hash
+    /// also takes a trailing octet per member that no dialect selects,
+    /// and the HDDS dialect is its serialiser's, not its `TypeObject`s'.
+    /// `zerodds_types::from_ast::TypeObjectForm::minimal_type_flags_kept`
+    /// is where the answer is applied; the runtime takes it from
+    /// `wire.codec_dialect` for the objects it projects.
+    #[must_use]
+    pub const fn minimal_type_flags_kept(self) -> bool {
+        match self {
+            Self::Cyclone | Self::Cyclone11_0 => true,
+            Self::Specification
+            // ROS 2 ships Cyclone DDS 11.0.x, but `rmw_cyclonedds_cpp`
+            // walks the introspection type support and a ROS message is
+            // neither `@nested` nor `@autoid(HASH)`; not measured.
+            | Self::RosCyclone
+            | Self::RosFastRtps
+            // CORBA has no TypeObject.
+            | Self::OmniOrb
+            | Self::Tao
+            | Self::JacOrb
+            // Not measured, or measured for one flag in another camp (see
+            // above).
+            | Self::Rti
+            | Self::FastDds
+            | Self::OpenDds
+            | Self::OpenSplice
+            | Self::Hdds => false,
+        }
+    }
+
+    /// Whether the COMPLETE `TypeObject` writes the argument of `@hashid`
+    /// as it is written, and the empty string for `@hashid` without one,
+    /// in `AppliedBuiltinMemberAnnotations::hash_id`, where this tree
+    /// writes the name the member id is hashed from.
+    ///
+    /// Cyclone DDS's `idlc` 11.0.1 and 11.1.0 write it so
+    /// (`get_builtin_member_ann`, `descriptor_type_meta.c`, read): the
+    /// corpus case `annotation-hashid-named` carries `"alpha"` for
+    /// `@hashid("alpha") long renamed` and `""` for `@hashid long beta` in
+    /// both versions' files (measured). The OMG dds-xtypes suite's clients
+    /// of RTI Connext 7.7.0, CoreDX 6.15.3, HDDS 1.4.8 and Cyclone DDS
+    /// 11.0.1 (which builds its types at run time, not with `idlc`) write
+    /// none; no dialect selects that.
+    /// `zerodds_types::from_ast::TypeObjectForm::hash_id` is where the
+    /// answer is applied (`HashIdForm::Argument`).
+    #[must_use]
+    pub const fn hash_id_as_written(self) -> bool {
+        match self {
+            Self::Cyclone | Self::Cyclone11_0 => true,
+            Self::Specification
+            | Self::RosCyclone
+            | Self::RosFastRtps
+            | Self::OmniOrb
+            | Self::Tao
+            | Self::JacOrb
+            // Not measured for `idlc`-like generated code.
+            | Self::Rti
+            | Self::FastDds
+            | Self::OpenDds
+            | Self::OpenSplice
+            | Self::Hdds => false,
+        }
+    }
+
+    /// Whether a `@key` member's flags in the `TypeObject`s carry
+    /// `IS_MUST_UNDERSTAND` only where the member is `@must_understand`
+    /// itself, where this tree sets it on every key member
+    /// (§7.2.2.4.4.4.8: key members "shall always have their must
+    /// understand attribute set to true").
+    ///
+    /// Cyclone DDS's `idlc` since 11.0.0 ("Key and must-understand are
+    /// independent member flags", `get_struct_member_flags`,
+    /// `descriptor_type_meta.c` at tag `11.1.0`, read) writes a key member
+    /// as `0x21`; the corpus files of `idlc` 11.1.0 carry it so
+    /// (`identifier-keyword-member-ids`: `@key @hashid long class` at
+    /// `0x21`), and so did the file of `idlc` 11.0.1 (matrix `6875a8ab317`,
+    /// replaced in `26977e60ac0`).
+    ///
+    /// The other dialects are not changed. The type supports of fastddsgen
+    /// (Fast DDS 3.6.1) and opendds_idl (OpenDDS 3.35) leave the flag off
+    /// a key member too (measured, `dialect_key_must_understand` in
+    /// `crates/dcps/src/runtime.rs`), but the `opendds` dialect is OpenDDS
+    /// 3.34.0, and neither has had its other `TypeObject` forms compared.
+    /// `zerodds_types::from_ast::TypeObjectForm::key_must_understand_declared`
+    /// is where the answer is applied.
+    #[must_use]
+    pub const fn key_must_understand_declared(self) -> bool {
+        match self {
+            Self::Cyclone | Self::Cyclone11_0 => true,
+            Self::Specification
+            // `rmw_cyclonedds_cpp` 1.3.4: a ROS message has no key.
+            | Self::RosCyclone
+            | Self::RosFastRtps
+            | Self::OmniOrb
+            | Self::Tao
+            | Self::JacOrb
+            // Not measured as a TypeObject form of the dialect's peer.
+            | Self::Rti
+            | Self::FastDds
+            | Self::OpenDds
+            | Self::OpenSplice
+            | Self::Hdds => false,
         }
     }
 
@@ -5136,9 +5659,12 @@ impl Dialect {
             // encoding version 2. Written out rather than folded into
             // the `Specification` arm so that adding an eighth dialect
             // does not silently inherit an answer nobody measured.
-            Self::Cyclone | Self::Specification | Self::OmniOrb | Self::Tao | Self::JacOrb => {
-                CollectionDelimiterPolicy::Specification
-            }
+            Self::Cyclone
+            | Self::Cyclone11_0
+            | Self::Specification
+            | Self::OmniOrb
+            | Self::Tao
+            | Self::JacOrb => CollectionDelimiterPolicy::Specification,
             Self::Rti => CollectionDelimiterPolicy::Never,
             Self::FastDds => CollectionDelimiterPolicy::EnumIsPrimitive,
             // Pinned by OpenDDS's own XCDR2 rows: it delimits exactly
@@ -5172,7 +5698,7 @@ impl Dialect {
             // §7.4.3.4.2 permits every one of them, so the
             // clause-by-clause dialect takes the majority form rather
             // than a form of its own.
-            Self::Cyclone | Self::Specification => LengthCodePolicy::Compact,
+            Self::Cyclone | Self::Cyclone11_0 | Self::Specification => LengthCodePolicy::Compact,
             Self::Rti => LengthCodePolicy::ReuseNestedDelimiter,
             Self::FastDds => LengthCodePolicy::ShortWhereItFits,
             // Unreachable under an ORB: a length code lives in an
@@ -5198,7 +5724,7 @@ impl Dialect {
     #[must_use]
     pub const fn pl_cdr1_headers(self) -> PlCdr1HeaderPolicy {
         match self {
-            Self::Cyclone => PlCdr1HeaderPolicy::AlwaysExtended,
+            Self::Cyclone | Self::Cyclone11_0 => PlCdr1HeaderPolicy::AlwaysExtended,
             Self::Specification => PlCdr1HeaderPolicy::Specification,
             Self::Rti => PlCdr1HeaderPolicy::ExtendedForConstructedInLargeSamples,
             Self::FastDds => PlCdr1HeaderPolicy::ShortTrueLength,
@@ -5247,7 +5773,7 @@ impl Dialect {
     #[must_use]
     pub const fn pid_flags(self) -> PidFlagPolicy {
         match self {
-            Self::Cyclone | Self::Rti | Self::Specification => {
+            Self::Cyclone | Self::Cyclone11_0 | Self::Rti | Self::Specification => {
                 PidFlagPolicy::SentinelMustUnderstand
             }
             Self::FastDds => PidFlagPolicy::Bare,
@@ -5308,7 +5834,7 @@ impl Dialect {
             Self::Hdds => EnumHolderWidth::BitBoundDroppedByFrontEnd,
             // Cyclone honours the bound: `enum-bitbound-8-plain` under
             // XCDR1 big endian is `0200ab`, one octet a value.
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::Rti
             | Self::Specification
             // Unreachable in either ROS column: no recorded row of
@@ -5334,14 +5860,16 @@ impl Dialect {
     /// negative.
     ///
     /// [`UnionLabelMatch::NegativeLabelUnmatchedBelow32`] is
-    /// **[`Self::Cyclone`]'s**, and it is in that dialect because it is
-    /// what Cyclone puts on the wire. It drops the selected branch, so
-    /// a conforming reader of the frame takes the member *after* the
-    /// union for the branch — which is precisely what a peer talking to
-    /// Cyclone has to expect, and what this dialect is a name for.
+    /// **[`Self::Cyclone11_0`]'s**, and it is in that dialect because it
+    /// is what Cyclone DDS 11.0.x puts on the wire. It drops the selected
+    /// branch, so a conforming reader of the frame takes the member
+    /// *after* the union for the branch — which is precisely what a peer
+    /// talking to Cyclone 11.0.x has to expect.
     ///
-    /// Pinned by 24 recorded rows, both encoding versions and both byte
-    /// orders. `union-discriminator-short`, XCDR1: Cyclone writes
+    /// Pinned by 24 rows Cyclone DDS 11.0.1 wrote, both encoding versions
+    /// and both byte orders (`vendor-corpus.tsv` up to `747342bb067`, kept
+    /// in `crates/wire-probe/tests/fixtures/cyclone-11.0.1-union-labels.tsv`).
+    /// `union-discriminator-short`, XCDR1: Cyclone 11.0.1 writes
     /// `c7cf0000 ffffffff` where RTI, Fast DDS and OpenDDS write
     /// `c7cf0000 7929edff ffffffff`. `f3` read as 243 is not `-13` and
     /// `cfc7` read as 53191 is not `-12345`; a negative label on a
@@ -5350,14 +5878,16 @@ impl Dialect {
     /// `tests/interop-corpus/union-discriminator-short/README.md` and
     /// `combined-everything/README.md` carry the runs.
     ///
-    /// **[`Self::Cyclone`] is not [`Dialect::default`]**, so naming the
-    /// dialect is what it takes to get this. It was the default once,
-    /// and this setting is one of the two that made the reversal:
-    /// a caller who named nothing got a frame with no branch in it. The
-    /// default is [`Self::Specification`], which is
-    /// [`UnionLabelMatch::SignExtended`], the clause. This setting
-    /// leaves this dialect the day Cyclone matches the label, with the
-    /// version it started in.
+    /// **It left [`Self::Cyclone`] with Cyclone DDS 11.1.0**, as this
+    /// comment said it would the day Cyclone matched the label: 11.1.0
+    /// writes `c7cf0000 7929edff ffffffff` for the same case, the same
+    /// 24 rows as RTI (recorded since `747342bb067`), so
+    /// [`Self::Cyclone`] takes [`UnionLabelMatch::SignExtended`], the
+    /// clause. It was never the default's: [`Dialect::default`] is
+    /// [`Self::Specification`].
+    ///
+    /// `--union-labels negative-unmatched-below-32` reaches it as a
+    /// single point.
     ///
     /// `--union-labels negative-unmatched-below-32` reaches it as a
     /// single point.
@@ -5368,8 +5898,10 @@ impl Dialect {
     #[must_use]
     pub const fn union_label(self) -> UnionLabelMatch {
         match self {
-            Self::Cyclone => UnionLabelMatch::NegativeLabelUnmatchedBelow32,
-            Self::Rti
+            Self::Cyclone11_0 => UnionLabelMatch::NegativeLabelUnmatchedBelow32,
+            // Cyclone DDS 11.1.0 writes the branch (above).
+            Self::Cyclone
+            | Self::Rti
             | Self::FastDds
             | Self::OpenDds
             | Self::Specification
@@ -5413,7 +5945,7 @@ impl Dialect {
         match self {
             Self::OpenDds => true,
             Self::FastDds
-            | Self::Cyclone
+            | Self::Cyclone | Self::Cyclone11_0
             | Self::Rti
             | Self::Specification
             | Self::RosFastRtps
@@ -5437,7 +5969,7 @@ impl Dialect {
     pub const fn array_element_flattening(self) -> ArrayElementFlattening {
         match self {
             Self::OpenDds => ArrayElementFlattening::StopsAtAlias,
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::FastDds
             | Self::Rti
             | Self::Specification
@@ -5493,7 +6025,7 @@ impl Dialect {
     pub const fn map_entries(self) -> MapEntryOrder {
         match self {
             Self::FastDds | Self::OpenDds => MapEntryOrder::AscendingKey,
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::Rti
             | Self::Specification
             // Unreachable in either ROS column: no ROS message has a
@@ -5546,7 +6078,7 @@ impl Dialect {
     pub const fn enumerator_value(self) -> EnumeratorValue {
         match self {
             Self::OpenDds => EnumeratorValue::Ordinal,
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::Specification
@@ -5574,42 +6106,59 @@ impl Dialect {
         }
     }
 
-    /// Whether the `TypeObject`s of a union number its branches without
-    /// `@id` from 0 instead of from 1.
+    /// Whether the `TypeObject`s of a `@final` or `@appendable` union
+    /// number its branches without `@id` from 0 instead of from 1.
+    ///
+    /// XTypes 1.3 §7.2.2.4.4.3: "The discriminator member is always
+    /// considered to be the first member of a union", and §7.3.1.2.1.1
+    /// numbers the members of an aggregated type from 0 and on by one, so
+    /// the discriminator is 0 and the branches run from 1; 1.4 Beta 1
+    /// §7.2.3.2.4.3 adds that the discriminator "has ID 0". That is this
+    /// tree's default.
     ///
     /// Cyclone DDS 11.0.1 (`idlc`) numbers them from 0: `case 1: long
     /// whole; case 2: double fraction;` is `whole` 0 and `fraction` 1 in
-    /// its COMPLETE object (`tests/interop-corpus/cyclone-type-objects.tsv`).
-    /// The specification's reading, and this tree's default, gives the
-    /// discriminator member id 0 and the branches 1 and on. A union whose
-    /// branch ids disagree is neither equivalent nor assignable
-    /// (XTypes 1.3 §7.6.3.4.2, §7.2.4.4.4.5), so no type holding a union
-    /// matched a Cyclone DDS peer in either direction until the numbering
-    /// was Cyclone's: measured on the Linux test host against Cyclone
-    /// 11.0.1, a `long` and an enumeration discriminator, a selected and
-    /// an unselected branch.
+    /// its COMPLETE object (`tests/interop-corpus/cyclone-type-objects.tsv`
+    /// as generated with 11.0.1). A union whose branch ids disagree is
+    /// neither equivalent nor assignable (XTypes 1.3 §7.6.3.4.2,
+    /// §7.2.4.4.4.5), so no type holding a union matched a Cyclone DDS
+    /// 11.0.1 peer in either direction until the numbering was Cyclone's:
+    /// measured on the Linux test host, a `long` and an enumeration
+    /// discriminator, a selected and an unselected branch. Cyclone DDS
+    /// 11.1.0 numbers from 1 (eclipse-cyclonedds #2446, `tree.c` at tag
+    /// `11.1.0`) unless `idlc -f legacy-union-member-ids` is given, which
+    /// numbers as [`Self::Cyclone11_0`] does; the octets of that peer are
+    /// [`Self::Cyclone`]'s (projector #12951). OpenDDS 3.34.0 numbers from
+    /// 0.
     ///
-    /// This is a question about the type's description and not about its
-    /// octets: a `@final` or `@appendable` union carries no member id on
-    /// the wire, and a `@mutable` union's wire numbering is
-    /// [`Self::union_framing`]. `zerodds_types::from_ast::TypeObjectForm::
-    /// union_branches_from_zero` is where the answer is applied.
+    /// A `@final` or `@appendable` union carries no member id on the
+    /// wire, so this is a question about the type's description and not
+    /// about its octets. A `@mutable` union's branches carry theirs, and
+    /// its `TypeObject` takes the wire's numbering
+    /// ([`Self::mutable_union_branches_from_zero`]).
+    /// `zerodds_types::from_ast::TypeObjectForm::union_branches_from_zero`
+    /// is where the answer is applied.
     ///
     /// Written out for all of them rather than a catch-all arm, so that a
     /// new dialect does not inherit an answer nobody measured for it.
     #[must_use]
     pub const fn union_branches_from_zero(self) -> bool {
         match self {
-            Self::Cyclone | Self::RosCyclone => true,
-            // RTI Connext and Fast DDS write `01000020` for the first
-            // branch of a `@mutable` union (`crates/ast-layout/tests/
-            // fixtures/vendor_bytes.md` §8), the numbering from 1.
-            Self::Rti
+            // `idlc` 11.0.1, measured; ROS 2 ships Cyclone DDS from
+            // `releases/11.0.x`.
+            Self::Cyclone11_0 | Self::RosCyclone => true,
+            // OpenDDS 3.34.0: `opendds_idl` numbers a union's branches
+            // from 0, in the `TypeObject` as on the wire
+            // (`union_framing`).
+            Self::OpenDds => true,
+            // Cyclone DDS 11.1.0 numbers from 1. RTI Connext and Fast DDS
+            // write `01000020` for the first branch of a `@mutable` union
+            // (`crates/ast-layout/tests/fixtures/vendor_bytes.md` §8),
+            // the numbering from 1.
+            Self::Cyclone
+            | Self::Rti
             | Self::FastDds
             | Self::Specification
-            // OpenDDS's 0 is a wire framing (`union_framing`), not
-            // measured as a TypeObject.
-            | Self::OpenDds
             // CORBA has no TypeObject; a ROS 2 message over Fast DDS has
             // no union.
             | Self::OmniOrb
@@ -5620,6 +6169,23 @@ impl Dialect {
             | Self::OpenSplice
             | Self::Hdds => false,
         }
+    }
+
+    /// Whether the `TypeObject`s of a `@mutable` union number its
+    /// branches without `@id` from 0 instead of from 1.
+    ///
+    /// The frame's numbering ([`Self::union_framing`],
+    /// [`MutableUnionFraming::first_branch_id`]): a `@mutable` union's
+    /// branches carry their member ids on the wire, and a `TypeObject`
+    /// that numbered them otherwise would describe ids the samples beside
+    /// it do not carry. [`Self::OpenDds`] is the one dialect where this is
+    /// `true`. Cyclone DDS 11.1.0 numbers a `@mutable` union from 1 with
+    /// and without `-f legacy-union-member-ids`, which is why
+    /// [`Self::Cyclone11_0`] answers [`Self::union_branches_from_zero`]
+    /// and this differently.
+    #[must_use]
+    pub const fn mutable_union_branches_from_zero(self) -> bool {
+        self.union_framing().first_branch_id() == 0
     }
 
     /// Whether a writer of an `@appendable` or `@mutable` type whose QoS
@@ -5653,7 +6219,7 @@ impl Dialect {
     #[must_use]
     pub const fn non_final_writers_offer_xcdr2(self) -> bool {
         match self {
-            Self::Cyclone => true,
+            Self::Cyclone | Self::Cyclone11_0 => true,
             // Not measured against `rmw_cyclonedds_cpp`. A ROS message is
             // `@final` (`default_extensibility`), so no type `rosidl`
             // generates is asked; a type that is not `@final` in such a
@@ -5679,8 +6245,9 @@ impl Dialect {
         }
     }
 
-    /// How a `@mutable` union numbers its branches, and whether its
-    /// XCDR1 parameter list is terminated.
+    /// How a `@mutable` union numbers its branches, whether its XCDR1
+    /// parameter list is terminated, and which length code its members
+    /// take under XCDR2.
     ///
     /// [`MutableUnionFraming::BranchesFromZero`] is **OpenDDS's**, and
     /// it is in [`Self::OpenDds`] although it reproduces a frame in
@@ -5697,6 +6264,16 @@ impl Dialect {
     /// `--union-framing branches-from-zero` reaches it as a single
     /// point.
     ///
+    /// [`MutableUnionFraming::NextIntMembers`] is **Cyclone DDS
+    /// 11.1.0's**: the clause's numbering and sentinel, LC4 with a
+    /// NEXTINT on the discriminator and the branch under XCDR2, and under
+    /// XCDR1 each member's parameter closed in an `@optional` member's
+    /// role. Pinned by 8 recorded rows: `union-mutable` and both samples
+    /// of `evolution-union-unselected` under XCDR2 in both orders, and the
+    /// `values` sample of `evolution-union-unselected` under XCDR1 in both
+    /// orders; the type carries the source. `--union-framing
+    /// nextint-members` reaches it as a single point.
+    ///
     /// Written out for all ten rather than a catch-all arm, so that an
     /// eleventh dialect does not silently inherit an answer nobody
     /// measured for it.
@@ -5704,7 +6281,18 @@ impl Dialect {
     pub const fn union_framing(self) -> MutableUnionFraming {
         match self {
             Self::OpenDds => MutableUnionFraming::BranchesFromZero,
-            Self::Cyclone
+            // Cyclone DDS 11.1.0 numbers from 1, writes the sentinel
+            // (`dds_stream_write_mutable_uniBO`, tag `11.1.0`) and frames
+            // each member under XCDR2 with LC4 and a NEXTINT
+            // (`dds_stream_write_xcdr2_mutable_union_memberBO`); the
+            // recorded rows of 11.1.0 agree on all three.
+            Self::Cyclone => MutableUnionFraming::NextIntMembers,
+            // 11.0.x refuses a `@mutable` union ("Mutable unions are not
+            // supported yet"), so no row of it asks, and the value is the
+            // clause's. 11.1.0 under `-f legacy-union-member-ids` writes
+            // the NEXTINT form (matrix column `cyclone-11.1-legacy-ids`,
+            // projector #12951); that peer's octets are `cyclone`'s.
+            Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::Specification
@@ -5743,7 +6331,7 @@ impl Dialect {
     pub const fn short_pid_range(self) -> ShortPidRange {
         match self {
             Self::OpenDds => ShortPidRange::AllFourteenBits,
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::Specification
@@ -5800,7 +6388,7 @@ impl Dialect {
             // A `fixed` is CORBA's and no DDS implementation writes one:
             // XTypes 1.3 has no fixed-point type, and the DDS probes
             // refuse the construct. `tao_idl` refuses it too.
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::Specification
@@ -5821,13 +6409,14 @@ impl Dialect {
     /// encoding version.
     ///
     /// [`Dialect::Specification`] takes
-    /// [`MustUnderstandPolicy::DeclaredAndKey`] and the three vendor
-    /// dialects do not, which is the one place in this table where the
-    /// specification's answer and every measured vendor's part company:
-    /// §7.2.2.4.4.4.8 says a `@key` member always has the attribute, and
-    /// Cyclone, RTI and Fast DDS were all measured writing
-    /// `evolution-mutable-key`'s two key members with `M_FLAG` clear.
-    /// OpenDDS writes them with it set.
+    /// [`MustUnderstandPolicy::DeclaredKeyAndDiscriminator`], the clause
+    /// read whole, and no vendor dialect does: §7.2.2.4.4.4.8 says a
+    /// `@key` member always has the attribute, and Cyclone DDS 11.0.1, RTI
+    /// and Fast DDS were all measured writing `evolution-mutable-key`'s
+    /// two key members with `M_FLAG` clear; OpenDDS 3.34.0 writes them
+    /// with it set and leaves it clear on a `@mutable` union's
+    /// discriminator (§7.2.2.4.4.4.6), and Cyclone DDS 11.1.0 sets it on
+    /// the discriminator and leaves the keys clear.
     #[must_use]
     pub const fn must_understand(self) -> MustUnderstandPolicy {
         match self {
@@ -5841,7 +6430,16 @@ impl Dialect {
             // discriminator of a `@mutable` union (§7.2.2.4.4.4.6 and
             // §7.2.2.4.4.4.8).
             Self::Specification => MustUnderstandPolicy::DeclaredKeyAndDiscriminator,
-            Self::Cyclone | Self::Rti => MustUnderstandPolicy::Declared,
+            // Cyclone DDS 11.1.0: the discriminator's header with the
+            // flag (`dds_stream_write_mutable_uniBO` passes `true` for
+            // member id 0), a member's only where `DDS_OP_FLAG_MU` is
+            // set, which `idlc` does for a declared `@must_understand`
+            // and not for `@key`. Read from source at tag `11.1.0`; the
+            // key half is measured on 11.0.1 (`evolution-mutable-key`).
+            Self::Cyclone => MustUnderstandPolicy::DeclaredAndDiscriminator,
+            // Cyclone DDS 11.0.x writes no `@mutable` union, so its
+            // discriminator flag is unreached; the keys are measured.
+            Self::Cyclone11_0 | Self::Rti => MustUnderstandPolicy::Declared,
             // Unreachable under an ORB: the flag is a bit of an
             // EMHEADER or of a parameter id, both `@mutable` framing.
             // Unreachable in a ROS column for the same reason: every
@@ -5869,7 +6467,7 @@ impl Dialect {
     #[must_use]
     pub const fn default_extensibility(self) -> Extensibility {
         match self {
-            Self::Cyclone => Extensibility::Final,
+            Self::Cyclone | Self::Cyclone11_0 => Extensibility::Final,
             Self::Rti | Self::FastDds | Self::OpenDds | Self::Specification => {
                 Extensibility::Appendable
             }
@@ -5947,7 +6545,7 @@ impl Dialect {
             // OpenDDS numbers the next member from the last *declared*
             // id, the way RTI does. Pinned by its own `@hashid` rows.
             Self::Rti | Self::OpenDds => false,
-            Self::Cyclone | Self::FastDds | Self::Specification => true,
+            Self::Cyclone | Self::Cyclone11_0 | Self::FastDds | Self::Specification => true,
             // Unreachable under an ORB: `@hashid` is an XTypes
             // annotation and CORBA IDL has no member ids at all.
             // Unreachable in a ROS column: `rosidl` drops the
@@ -6000,6 +6598,7 @@ impl Dialect {
             // accepts the file where §7.5.2 refuses it.
             Self::Rti | Self::FastDds | Self::RosFastRtps | Self::RosCyclone | Self::Hdds => true,
             Self::Cyclone
+            | Self::Cyclone11_0
             | Self::OpenDds
             | Self::Specification
             | Self::OmniOrb
@@ -6039,7 +6638,7 @@ impl Dialect {
             // `identifier-escaped-keyword` cells; OpenDDS numbers as
             // the clause reads. Unreachable under an ORB or a ROS
             // column, which drop the annotation.
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::FastDds
             | Self::OpenDds
             | Self::Specification
@@ -6065,7 +6664,7 @@ impl Dialect {
             Self::Rti if encoding.is_v1() => KeyHolderExtensibility::AsDeclared,
             // Unreachable under an ORB: a KeyHash is DDSI-RTPS §9.6.3.8
             // and CORBA has no instances, no keys and no discovery.
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::OpenDds
@@ -6093,7 +6692,7 @@ impl Dialect {
         match self {
             Self::Rti if encoding.is_v1() => KeyHolderNesting::KeylessNestedWhole,
             // Unreachable under an ORB, as `key_holder_extensibility`.
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::OpenDds
@@ -6117,7 +6716,7 @@ impl Dialect {
         match self {
             Self::Rti if encoding.is_v1() => KeyHolderOrder::Declaration,
             // Unreachable under an ORB, as `key_holder_extensibility`.
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::OpenDds
@@ -6141,11 +6740,16 @@ impl Dialect {
     pub const fn key_holder_alignment(self, encoding: Encoding) -> KeyHolderAlignment {
         match self {
             Self::OpenSplice => KeyHolderAlignment::Packed,
-            Self::Cyclone | Self::Rti if encoding.is_v1() => KeyHolderAlignment::DataEncoding,
+            // Cyclone C up to 11.1.0 and cyclonedds-cxx master (PR #592,
+            // merged 2026-11-16) align the XCDR1 holder to eight. Cyclone C
+            // PR #2517 (open) computes the KeyHash from the PLAIN_CDR2
+            // holder for XCDR1 as well, as §7.6.8 says; a Cyclone C with it
+            // is `Specification` here.
+            Self::Cyclone | Self::Cyclone11_0 | Self::Rti if encoding.is_v1() => KeyHolderAlignment::DataEncoding,
             // Fast DDS measured as the clause; OpenDDS not measured and
             // takes the clause's value. The ORBs and the ROS type supports
             // never reach a key holder.
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::OpenDds
@@ -6188,6 +6792,7 @@ impl Dialect {
     pub const fn defaulted_discriminator_member(self) -> DefaultedDiscriminatorMember {
         match self {
             Self::Cyclone
+            | Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::OpenDds
@@ -6227,7 +6832,7 @@ impl Dialect {
     pub const fn minimal_member_trailing_octet(self) -> bool {
         match self {
             Self::Rti => true,
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::FastDds
             | Self::OpenDds
             | Self::Specification
@@ -6251,7 +6856,9 @@ impl Dialect {
     #[must_use]
     pub const fn wstring_length(self, encoding: Encoding) -> WstringLengthPolicy {
         match self {
-            Self::Cyclone | Self::Specification => WstringLengthPolicy::SPECIFICATION,
+            Self::Cyclone | Self::Cyclone11_0 | Self::Specification => {
+                WstringLengthPolicy::SPECIFICATION
+            }
             Self::FastDds => WstringLengthPolicy::CHARACTER_COUNT,
             // Measured on every `wstring` row OpenDDS wrote: octets, no
             // terminator, two-octet units, which is §7.4.1.1.2's own
@@ -6305,7 +6912,7 @@ impl Dialect {
     #[must_use]
     pub const fn wchar_framing(self) -> WcharFraming {
         match self {
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::OpenDds
@@ -6341,9 +6948,12 @@ impl Dialect {
             // Table 31's two octets, and the value every DDS
             // implementation but RTI-under-XCDR1 was measured writing.
             // Unreachable: `idlpp` itself refuses `wchar` outright.
-            Self::Cyclone | Self::Rti | Self::FastDds | Self::Specification | Self::OpenSplice => {
-                WcharWidth::Two
-            }
+            Self::Cyclone
+            | Self::Cyclone11_0
+            | Self::Rti
+            | Self::FastDds
+            | Self::Specification
+            | Self::OpenSplice => WcharWidth::Two,
             // Measured, and the pair the axis exists for.
             // `primitive-wchar` under XCDR1 little endian:
             // `rosidl_typesupport_fastrtps_c` writes `e400000034120000`
@@ -6383,7 +6993,7 @@ impl Dialect {
             // answer and not a measurement, and it is written out for
             // each rather than folded into one arm so that a dialect
             // added later does not inherit an answer nobody took.
-            Self::Cyclone
+            Self::Cyclone | Self::Cyclone11_0
             | Self::Rti
             | Self::OpenDds
             | Self::Specification
@@ -6430,7 +7040,7 @@ impl Dialect {
             // dialect the day Cyclone swaps the units, with the version
             // it started in.
             Self::RosFastRtps => WstringUnitOrder::HostUnswapped,
-            Self::Cyclone => WstringUnitOrder::HostUnswapped,
+            Self::Cyclone | Self::Cyclone11_0 => WstringUnitOrder::HostUnswapped,
             // Unreachable: `idlpp` itself refuses `wstring` outright.
             // `Hdds` is unreachable here for the same axis rather than
             // for the front end: its `wstring` is UTF-8 octets, which
@@ -6477,6 +7087,7 @@ impl Dialect {
         match self {
             Self::Hdds => ElementPadding::Packed,
             Self::Cyclone
+            | Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::Specification
@@ -6515,6 +7126,7 @@ impl Dialect {
             }
             Self::Hdds => AggregateDelimiter::Never,
             Self::Cyclone
+            | Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::Specification
@@ -6540,6 +7152,7 @@ impl Dialect {
         match self {
             Self::Hdds => SequenceElementDelimiter::BeforeEachNonFinalElement,
             Self::Cyclone
+            | Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::Specification
@@ -6566,6 +7179,7 @@ impl Dialect {
         match self {
             Self::Hdds => WstringCodeUnits::Utf8,
             Self::Cyclone
+            | Self::Cyclone11_0
             | Self::Rti
             | Self::FastDds
             | Self::Specification
@@ -7301,14 +7915,14 @@ mod tests {
     use super::*;
 
     /// DDS-XTypes 1.3 §7.6.3.1.1 makes XCDR the default representation;
-    /// the two Cyclone dialects, and no other, move a writer of a type
+    /// the three Cyclone dialects, and no other, move a writer of a type
     /// that is not `@final` to XCDR2 (see
     /// [`Dialect::non_final_writers_offer_xcdr2`]). The two lists below
     /// together are [`Dialect::ALL`], so a new dialect has to be put in
     /// one of them.
     #[test]
     fn xtypes_7_6_3_1_1_the_cyclone_dialects_offer_xcdr2_for_non_final_writers_and_no_other_does() {
-        let offering = [Dialect::Cyclone, Dialect::RosCyclone];
+        let offering = [Dialect::Cyclone, Dialect::Cyclone11_0, Dialect::RosCyclone];
         let keeping = [
             Dialect::Specification,
             Dialect::Rti,
@@ -7329,11 +7943,158 @@ mod tests {
         }
         assert!(!Dialect::default().non_final_writers_offer_xcdr2());
         assert_eq!(offering.len() + keeping.len(), Dialect::ALL.len());
+        assert_eq!(Dialect::ALL.len(), 13);
         for dialect in Dialect::ALL {
             assert!(
                 offering.contains(&dialect) || keeping.contains(&dialect),
                 "{dialect:?} is in neither list"
             );
+        }
+    }
+
+    /// `cyclone-11.0` is `cyclone` on every answer but the three union
+    /// answers Cyclone DDS 11.1.0 changed: the `TypeObject` numbering of a
+    /// `@final` or `@appendable` union's branches (eclipse-cyclonedds
+    /// #2446), the must-understand flag on a `@mutable` union's
+    /// discriminator (XTypes 1.3 §7.2.2.4.4.4.6), and the branch a
+    /// negative case label of a narrow signed discriminator selects
+    /// (11.1.0 writes it, recorded since `747342bb067`).
+    #[test]
+    fn cyclone_11_0_parts_from_cyclone_on_the_union_answers_alone() {
+        for encoding in Encoding::ALL {
+            for endianness in [Endianness::Little, Endianness::Big] {
+                for purpose in [Purpose::Data, Purpose::Key] {
+                    let current =
+                        LayoutKey::in_dialect(Dialect::Cyclone, encoding, endianness, purpose);
+                    let legacy =
+                        LayoutKey::in_dialect(Dialect::Cyclone11_0, encoding, endianness, purpose);
+                    assert_eq!(
+                        current.must_understand,
+                        MustUnderstandPolicy::DeclaredAndDiscriminator
+                    );
+                    assert_eq!(legacy.must_understand, MustUnderstandPolicy::Declared);
+                    assert_eq!(current.union_label, UnionLabelMatch::SignExtended);
+                    assert_eq!(
+                        legacy.union_label,
+                        UnionLabelMatch::NegativeLabelUnmatchedBelow32
+                    );
+                    // 11.1.0 frames a `@mutable` union's members with LC4
+                    // and a NEXTINT; 11.0.x writes no `@mutable` union.
+                    assert_eq!(current.union_framing, MutableUnionFraming::NextIntMembers);
+                    assert_eq!(legacy.union_framing, MutableUnionFraming::Specification);
+                    assert_eq!(
+                        current
+                            .with_must_understand(MustUnderstandPolicy::Declared)
+                            .with_union_label(UnionLabelMatch::NegativeLabelUnmatchedBelow32)
+                            .with_union_framing(MutableUnionFraming::Specification),
+                        legacy,
+                        "{encoding:?} {endianness:?} {purpose:?}"
+                    );
+                }
+            }
+        }
+        assert!(!Dialect::Cyclone.union_branches_from_zero());
+        assert!(Dialect::Cyclone11_0.union_branches_from_zero());
+        for dialect in [Dialect::Cyclone, Dialect::Cyclone11_0] {
+            assert!(!dialect.mutable_union_branches_from_zero(), "{dialect:?}");
+        }
+        let rest = |d: Dialect| {
+            (
+                d.non_final_writers_offer_xcdr2(),
+                d.default_extensibility(),
+                d.map_count_omitted_when_delimited(),
+                d.hashed_id_advances_the_counter(),
+                d.admits_the_name_of_the_enclosing_scope(),
+                d.hashid_reads_the_escaped_spelling(),
+                d.is_corba(),
+            )
+        };
+        assert_eq!(rest(Dialect::Cyclone), rest(Dialect::Cyclone11_0));
+    }
+
+    /// The `TypeObject` numbering of a `@mutable` union's branches is the
+    /// frame's under every dialect, and only OpenDDS 3.34.0 numbers
+    /// either kind of union from 0 throughout.
+    #[test]
+    fn xtypes_7_3_1_2_1_1_a_mutable_unions_type_object_numbering_is_its_frames() {
+        for dialect in Dialect::ALL {
+            assert_eq!(
+                dialect.mutable_union_branches_from_zero(),
+                dialect.union_framing() == MutableUnionFraming::BranchesFromZero,
+                "{dialect:?}"
+            );
+        }
+        let from_zero: alloc::vec::Vec<Dialect> = Dialect::ALL
+            .into_iter()
+            .filter(|d| d.mutable_union_branches_from_zero())
+            .collect();
+        assert_eq!(from_zero, [Dialect::OpenDds]);
+        assert!(Dialect::OpenDds.union_branches_from_zero());
+    }
+
+    /// The form of a strongly connected component (XTypes 1.3 §7.3.4.9.2,
+    /// §7.6.3.2.1) is Cyclone DDS 11.1.0's under the two Cyclone dialects
+    /// and the clause's under every other one.
+    #[test]
+    fn xtypes_7_3_4_9_2_only_the_cyclone_dialects_form_components_as_cyclone() {
+        let cyclone: alloc::vec::Vec<Dialect> = Dialect::ALL
+            .into_iter()
+            .filter(|d| d.component_hash_without_dheader())
+            .collect();
+        assert_eq!(cyclone, [Dialect::Cyclone, Dialect::Cyclone11_0]);
+        for dialect in Dialect::ALL {
+            assert_eq!(
+                dialect.component_dependents_as_members(),
+                dialect.component_hash_without_dheader(),
+                "{dialect:?}"
+            );
+        }
+        assert!(!Dialect::default().component_hash_without_dheader());
+        assert!(!Dialect::default().component_dependents_as_members());
+    }
+
+    /// The rest of Cyclone DDS's `TypeObject` forms (`idlc` 11.0.1 and
+    /// 11.1.0: the MINIMAL type flags kept, `hash_id` as the argument is
+    /// written, a key member without `IS_MUST_UNDERSTAND`) are selected by
+    /// the two Cyclone dialects and by no other; the default is Annex B's
+    /// and §7.2.2.4.4.4.8's.
+    #[test]
+    fn xtypes_annex_b_only_the_cyclone_dialects_write_cyclones_type_objects() {
+        let cyclone: alloc::vec::Vec<Dialect> = Dialect::ALL
+            .into_iter()
+            .filter(|d| d.minimal_type_flags_kept())
+            .collect();
+        assert_eq!(cyclone, [Dialect::Cyclone, Dialect::Cyclone11_0]);
+        for dialect in Dialect::ALL {
+            let all = [
+                dialect.minimal_type_flags_kept(),
+                dialect.hash_id_as_written(),
+                dialect.key_must_understand_declared(),
+                dialect.component_hash_without_dheader(),
+                dialect.component_dependents_as_members(),
+            ];
+            assert!(all.iter().all(|on| *on == all[0]), "{dialect:?}: {all:?}");
+        }
+        assert!(!Dialect::default().minimal_type_flags_kept());
+        assert!(!Dialect::default().hash_id_as_written());
+        assert!(!Dialect::default().key_must_understand_declared());
+    }
+
+    /// `cyclone-11.0` is a spelling `Dialect::parse` takes and
+    /// `Dialect::as_str` gives back.
+    #[test]
+    fn the_cyclone_11_0_spelling_round_trips() {
+        assert_eq!(Dialect::parse("cyclone-11.0"), Some(Dialect::Cyclone11_0));
+        assert_eq!(Dialect::Cyclone11_0.as_str(), "cyclone-11.0");
+        assert_eq!(Dialect::parse("cyclone"), Some(Dialect::Cyclone));
+        assert_eq!(Dialect::parse("cyclone-11.1"), None);
+        assert_eq!(Dialect::parse("cyclone-11"), None);
+        assert_eq!(
+            MustUnderstandPolicy::parse("declared-and-discriminator"),
+            Some(MustUnderstandPolicy::DeclaredAndDiscriminator)
+        );
+        for policy in MustUnderstandPolicy::ALL {
+            assert_eq!(MustUnderstandPolicy::parse(policy.as_str()), Some(policy));
         }
     }
 
@@ -7398,10 +8159,12 @@ mod tests {
     /// under the default, and the product's under the product's name.
     ///
     /// Named rather than implied: these are the two axes on which
-    /// `Dialect::Cyclone` departs from XTypes 1.3, and a caller who
-    /// names no dialect used to get both. A regression that put the
-    /// default back on a product would leave this red with the two axes
-    /// in the message rather than leaving a table to be re-read.
+    /// `Dialect::Cyclone` departed from XTypes 1.3 when it was the
+    /// default, and a caller who named no dialect got both. A regression
+    /// that put the default back on a product would leave this red with
+    /// the two axes in the message rather than leaving a table to be
+    /// re-read. Cyclone DDS 11.1.0 writes the branch, so the union-label
+    /// half is `cyclone-11.0`'s now and `cyclone` takes the clause.
     #[test]
     fn the_default_takes_no_product_departure_on_the_two_axes() {
         assert_eq!(
@@ -7416,8 +8179,13 @@ mod tests {
         );
         assert_eq!(
             Dialect::Cyclone.union_label(),
+            UnionLabelMatch::SignExtended,
+            "`--dialect cyclone` is Cyclone DDS 11.1.0, which writes the branch"
+        );
+        assert_eq!(
+            Dialect::Cyclone11_0.union_label(),
             UnionLabelMatch::NegativeLabelUnmatchedBelow32,
-            "`--dialect cyclone` stopped reproducing Cyclone"
+            "`--dialect cyclone-11.0` stopped reproducing Cyclone DDS 11.0.x"
         );
         assert_eq!(
             Dialect::Cyclone.wstring_unit_order(),

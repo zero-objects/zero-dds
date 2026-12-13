@@ -6,3 +6,7 @@
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: id
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: key
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: mutable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 253: error in lookup of symbol: key
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 2: error in lookup of symbol: mutable
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: id
+tao_idl	Warning - /opt/opendds/bin/tao_idl: "gen.idl", line 3: error in lookup of symbol: key

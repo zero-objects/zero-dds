@@ -37,6 +37,8 @@ TEMPLATE="$TOOLS/rti-template.c"
 DECODE_TEMPLATE="$TOOLS/rti-decode-template.c"
 # shellcheck source=probe-cache.sh
 . "$TOOLS/probe-cache.sh"
+# The installation goes into every cache key (probe-cache.sh, projector #12671).
+PROBE_TOOLCHAIN="$(probe_toolchain_id "$NDDSHOME" "$NDDSHOME/bin/rtiddsgen" "$RTI_LIB/libnddsc.so" "$RTI_LIB/libnddscore.so")"
 # shellcheck source=bounded.sh
 . "$TOOLS/bounded.sh"
 # shellcheck source=diagnostics.sh

@@ -1,1 +1,3 @@
 wireprobe-fill: zd_c16::Evo.m: a map, which no CORBA IDL front end on the test host parses
+genC.cpp:599:18: error: redefinition of 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c4::Evo::_tao_map_CORBA_Long_CORBA_Long_&)'
+genC.cpp:1532:18: note: 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c22::Evo::_tao_map_CORBA_Long_CORBA_Long_&)' previously defined here

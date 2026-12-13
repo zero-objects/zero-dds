@@ -54,7 +54,9 @@ pub enum AutoId {
 pub enum Primitive {
     /// `boolean`, `bool`.
     Boolean,
-    /// `octet`, `u8`.
+    /// `octet`: a `u8` of a member that says so ([`MemberDesc::octet`]),
+    /// or a `WireRepr` type of `#[wire(idl = "octet")]`
+    /// ([`super::octet_desc`]).
     Octet,
     /// `char`, `char` (U+0000 to U+00FF).
     Char,
@@ -165,6 +167,14 @@ pub struct MemberDesc {
     pub hash_id: Option<HashId>,
     /// The bound of the member's `string` or outermost `sequence`.
     pub bound: Option<u32>,
+    /// The IDL type of the member's `u8`s (a `u8`, or the elements of a
+    /// sequence or an array of them), where the member says so:
+    /// [`Primitive::Octet`] ([`Self::octet`], `#[dds(idl = "octet")]`) or
+    /// [`Primitive::UInt8`] ([`Self::uint8`]). `None` keeps the
+    /// description's own: `uint8` for a `u8`. A `u8` stands for both, and
+    /// DDS-XTypes 1.3 keeps them apart (`TK_BYTE` and `TK_UINT8`,
+    /// §7.3.4.6.1), so the `TypeObject` and its identifier differ.
+    pub u8_idl: Option<Primitive>,
 }
 
 impl MemberDesc {
@@ -177,6 +187,7 @@ impl MemberDesc {
             id: None,
             hash_id: None,
             bound: None,
+            u8_idl: None,
         }
     }
 
@@ -207,6 +218,23 @@ impl MemberDesc {
         self.bound = Some(bound);
         self
     }
+
+    /// The member's `u8` (a `u8`, or the element of a sequence or an array
+    /// of them) is IDL `octet`, as a peer's IDL with `octet` or
+    /// `sequence<octet>` declares it.
+    #[must_use]
+    pub const fn octet(mut self) -> Self {
+        self.u8_idl = Some(Primitive::Octet);
+        self
+    }
+
+    /// The member's `u8` is IDL `uint8`, as a `u8` is unsaid; said, the
+    /// member is checked to hold one.
+    #[must_use]
+    pub const fn uint8(mut self) -> Self {
+        self.u8_idl = Some(Primitive::UInt8);
+        self
+    }
 }
 
 /// One enumerator: its IDL name, and `@value` when it has one.
@@ -235,6 +263,9 @@ pub struct CaseDesc {
     pub hash_id: Option<HashId>,
     /// The bound of the branch's `string` or outermost `sequence`.
     pub bound: Option<u32>,
+    /// The IDL type of the branch's `u8`s where it says so, as
+    /// [`MemberDesc::u8_idl`].
+    pub u8_idl: Option<Primitive>,
 }
 
 impl CaseDesc {
@@ -248,6 +279,7 @@ impl CaseDesc {
             id: None,
             hash_id: None,
             bound: None,
+            u8_idl: None,
         }
     }
 
@@ -276,6 +308,20 @@ impl CaseDesc {
     #[must_use]
     pub const fn bound(mut self, bound: u32) -> Self {
         self.bound = Some(bound);
+        self
+    }
+
+    /// The branch's `u8` is IDL `octet`, as [`MemberDesc::octet`].
+    #[must_use]
+    pub const fn octet(mut self) -> Self {
+        self.u8_idl = Some(Primitive::Octet);
+        self
+    }
+
+    /// The branch's `u8` is IDL `uint8`, as [`MemberDesc::uint8`].
+    #[must_use]
+    pub const fn uint8(mut self) -> Self {
+        self.u8_idl = Some(Primitive::UInt8);
         self
     }
 }

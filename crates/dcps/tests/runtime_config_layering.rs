@@ -690,6 +690,7 @@ fn discovery_periods_threads_and_transports_are_settings() {
         ("ZERODDS_EXTRA_RECV_THREADS", "1000"),
         ("ZERODDS_DATA_REPR_MATCH", "loose"),
         ("ZERODDS_TYPE_CONSISTENCY_ABSENT", "maybe"),
+        ("ZERODDS_TYPE_CONSISTENCY_KIND_ENCODING", "opendds"),
     ] {
         let source = ConfigSource::from_command_line_with_env(
             &cli(&["--config", empty.to_str().unwrap()]),
@@ -878,29 +879,73 @@ fn the_shipped_example_and_the_man_page_name_every_setting() {
     }
 }
 
-/// DDS-XTypes 1.3 §7.6.3.1.1 and §7.6.3.4.1: both defaults are the clause's,
-/// and a peer that needs the older behaviour has a named setting for each.
+/// DDS-XTypes 1.3 §7.6.3.1.1 and §7.6.3.4.1: the data representation
+/// default is the clause's; an absent TypeConsistencyEnforcement is read by
+/// default as the vendor of the reader's participant reads it (the clause
+/// for every vendor but OpenDDS and Cyclone DDS without flag 0x40), and both
+/// have a named setting that overrides it.
 #[test]
-fn xtypes_7_6_3_4_1_the_xtypes_defaults_are_the_clauses_and_each_has_a_named_way_back() {
+fn xtypes_7_6_3_4_1_the_xtypes_defaults_and_each_has_a_named_way_back() {
     use zerodds_dcps::runtime::AbsentTypeConsistency;
     use zerodds_rtps::publication_data::data_representation::DataRepMatchMode;
     let defaults = RuntimeConfig::default();
     assert_eq!(defaults.data_rep_match_mode, DataRepMatchMode::Strict);
     assert_eq!(
         defaults.absent_type_consistency,
-        AbsentTypeConsistency::Disallow
+        AbsentTypeConsistency::Vendor
+    );
+    for (value, expected) in [
+        ("allow", AbsentTypeConsistency::Allow),
+        ("disallow", AbsentTypeConsistency::Disallow),
+        ("vendor", AbsentTypeConsistency::Vendor),
+    ] {
+        let source = ConfigSource::from_command_line_with_env(
+            &cli(&[]),
+            env_of(&[
+                ("ZERODDS_DATA_REPR_MATCH", "tolerant"),
+                ("ZERODDS_TYPE_CONSISTENCY_ABSENT", value),
+            ]),
+        )
+        .unwrap();
+        let config = RuntimeConfig::from_source(&source).unwrap();
+        assert_eq!(config.data_rep_match_mode, DataRepMatchMode::Tolerant);
+        assert_eq!(config.absent_type_consistency, expected, "{value}");
+    }
+}
+
+/// `xtypes.type_consistency_kind_encoding`: Annex D's numbering of
+/// `TypeConsistencyKind` by default, OpenDDS's numbering before 3.35
+/// (kind + 1) by the environment or a file.
+#[test]
+fn xtypes_7_6_3_4_3_the_type_consistency_kind_encoding_is_a_setting() {
+    use zerodds_types::qos::TypeConsistencyKindEncoding;
+    assert_eq!(
+        RuntimeConfig::default().type_consistency_kind_encoding,
+        TypeConsistencyKindEncoding::Specification
     );
     let source = ConfigSource::from_command_line_with_env(
         &cli(&[]),
-        env_of(&[
-            ("ZERODDS_DATA_REPR_MATCH", "tolerant"),
-            ("ZERODDS_TYPE_CONSISTENCY_ABSENT", "allow"),
-        ]),
+        env_of(&[("ZERODDS_TYPE_CONSISTENCY_KIND_ENCODING", "opendds-legacy")]),
     )
     .unwrap();
-    let config = RuntimeConfig::from_source(&source).unwrap();
-    assert_eq!(config.data_rep_match_mode, DataRepMatchMode::Tolerant);
-    assert_eq!(config.absent_type_consistency, AbsentTypeConsistency::Allow);
+    assert_eq!(
+        RuntimeConfig::from_source(&source)
+            .unwrap()
+            .type_consistency_kind_encoding,
+        TypeConsistencyKindEncoding::OpenDdsLegacy
+    );
+    let dir = workdir("type-consistency-kind-encoding");
+    let source = source_from(
+        &dir,
+        "xtypes:\n  type_consistency_kind_encoding: opendds-legacy\n",
+        None,
+    );
+    assert_eq!(
+        RuntimeConfig::from_source(&source)
+            .unwrap()
+            .type_consistency_kind_encoding,
+        TypeConsistencyKindEncoding::OpenDdsLegacy
+    );
 }
 
 /// DDSI-RTPS 2.5 §8.4.7.1 heartbeatPeriod, nackResponseDelay, §8.4.10.1

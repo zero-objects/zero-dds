@@ -13,9 +13,11 @@
 //! held could not be compared: an identifier that is a component had no
 //! arm in the assignability walk.
 //!
-//! What these tests do not establish: that another implementation
-//! computes the same component hash. No vendor in the interop matrix
-//! writes an SCC identifier (`strongly_connected_components.rs`).
+//! Cyclone DDS 11.1.0 names the other members of the component instead,
+//! each by its own `scc_index`, and refuses an `SCCIdentifier`; the form
+//! `TypeObjectForm::component_dependents_as_members` writes that, and
+//! `type_object_bridge.rs` holds it to Cyclone's own TypeInformation of the
+//! recursive corpus types, as it holds the component hash.
 
 #![allow(
     clippy::expect_used,
@@ -31,7 +33,7 @@ use zerodds_ast::{Ast, TypeNode};
 use zerodds_ast_core::Id;
 use zerodds_types::TypeInformation;
 use zerodds_types::assignability::{AssignabilityConfig, Assignable, is_assignable};
-use zerodds_types::from_ast::{Form, register_all, type_identifier};
+use zerodds_types::from_ast::{Form, TypeObjectForm, register_all, type_identifier};
 use zerodds_types::resolve::TypeRegistry;
 use zerodds_types::type_identifier::{StronglyConnectedComponentId, TypeIdentifier, kinds};
 
@@ -230,6 +232,153 @@ module m {
     assert_eq!(
         minimal.dependent_typeid_count,
         i32::try_from(minimal.dependent_typeids.len()).unwrap()
+    );
+}
+
+/// Cyclone DDS 11.1.0's form: no `SCCIdentifier`, the other member of the
+/// component by its own position and with the size of its own object, in
+/// both forms; the count is the length of the list.
+#[test]
+fn xtypes_7_6_3_2_1_the_members_form_names_the_other_members_by_their_position() {
+    let ast = model(MUTUAL);
+    let registry = registry_of(&[&ast]);
+    let members = TypeObjectForm::default().with_component_dependents_as_members(true);
+    for (name, own, other) in [("m::A", 1, 2), ("m::B", 2, 1)] {
+        let complete = component(&ast, name, Form::Complete);
+        let minimal = component(&ast, name, Form::Minimal);
+        assert_eq!(complete.scc_index, own);
+        let information =
+            TypeInformation::from_component_in(&complete, &registry, members).expect("it builds");
+        let specification = TypeInformation::from_component(&complete, &registry).expect("too");
+        assert_eq!(
+            information.complete.typeid_with_size, specification.complete.typeid_with_size,
+            "the type itself is named as before"
+        );
+        assert_eq!(
+            information.minimal.typeid_with_size,
+            specification.minimal.typeid_with_size
+        );
+        let other_name = if own == 1 { "m::B" } else { "m::A" };
+        let other_complete = TypeInformation::from_component(
+            &component(&ast, other_name, Form::Complete),
+            &registry,
+        )
+        .expect("the other member's");
+        for (side, kind, hash, own_size) in [
+            (
+                &information.complete,
+                kinds::EK_COMPLETE,
+                complete.hash,
+                other_complete
+                    .complete
+                    .typeid_with_size
+                    .typeobject_serialized_size,
+            ),
+            (
+                &information.minimal,
+                kinds::EK_MINIMAL,
+                minimal.hash,
+                other_complete
+                    .minimal
+                    .typeid_with_size
+                    .typeobject_serialized_size,
+            ),
+        ] {
+            assert_eq!(side.dependent_typeid_count, 1, "{name}: {side:?}");
+            assert_eq!(side.dependent_typeids.len(), 1);
+            assert_eq!(
+                side.dependent_typeids[0].type_id,
+                TypeIdentifier::StronglyConnectedComponent(StronglyConnectedComponentId {
+                    equivalence_kind: kind,
+                    hash,
+                    scc_length: 2,
+                    scc_index: other,
+                }),
+                "{name}"
+            );
+            assert_eq!(
+                side.dependent_typeids[0].typeobject_serialized_size,
+                own_size
+            );
+        }
+        let bytes = information.to_bytes_le().expect("it encodes");
+        assert_eq!(
+            TypeInformation::from_bytes_le(&bytes).expect("it decodes"),
+            information
+        );
+    }
+}
+
+/// A component of one type has no other member: in the members form its
+/// TypeInformation lists nothing, as `idlc` 11.1.0 writes it for
+/// `recursive-self-sequence`.
+#[test]
+fn xtypes_7_6_3_2_1_a_component_of_one_type_lists_nothing_in_the_members_form() {
+    let ast = model(NODE_V1);
+    let registry = registry_of(&[&ast]);
+    let node = component(&ast, "m::Node", Form::Complete);
+    let information = TypeInformation::from_component_in(
+        &node,
+        &registry,
+        TypeObjectForm::default().with_component_dependents_as_members(true),
+    )
+    .expect("it builds");
+    for side in [&information.complete, &information.minimal] {
+        assert_eq!(side.dependent_typeid_count, 0, "{side:?}");
+        assert!(side.dependent_typeids.is_empty());
+    }
+    let specification = TypeInformation::from_component(&node, &registry).expect("it builds");
+    assert_eq!(specification.complete.dependent_typeid_count, 1);
+}
+
+/// In the members form a second component the type reaches is named
+/// member by member, and a type reached by hash stays a hash dependency.
+#[test]
+fn xtypes_7_6_3_2_1_the_members_form_names_a_second_component_member_by_member() {
+    let ast = model(
+        "
+module m {
+  enum Colour { RED, GREEN };
+  struct Inner;
+  @appendable struct Outer { Colour c; sequence<Inner> xs; sequence<Outer> ys; };
+  @appendable struct Inner { long v; sequence<Inner> more; };
+};
+",
+    );
+    let registry = registry_of(&[&ast]);
+    let outer = component(&ast, "m::Outer", Form::Complete);
+    let inner = component(&ast, "m::Inner", Form::Complete);
+    let information = TypeInformation::from_component_in(
+        &outer,
+        &registry,
+        TypeObjectForm::default().with_component_dependents_as_members(true),
+    )
+    .expect("it builds");
+    let complete = &information.complete;
+    assert_eq!(
+        complete.dependent_typeid_count,
+        i32::try_from(complete.dependent_typeids.len()).unwrap()
+    );
+    assert!(
+        complete
+            .dependent_typeids
+            .iter()
+            .any(|d| d.type_id == TypeIdentifier::StronglyConnectedComponent(inner)),
+        "the second component's member by its own position: {complete:?}"
+    );
+    assert!(
+        complete.dependent_typeids.iter().all(|d| !matches!(
+            &d.type_id,
+            TypeIdentifier::StronglyConnectedComponent(s) if s.scc_index == 0
+        )),
+        "no SCCIdentifier: {complete:?}"
+    );
+    assert!(
+        complete
+            .dependent_typeids
+            .iter()
+            .any(|d| matches!(d.type_id, TypeIdentifier::EquivalenceHashComplete(_))),
+        "the enumeration is a hash dependency: {complete:?}"
     );
 }
 

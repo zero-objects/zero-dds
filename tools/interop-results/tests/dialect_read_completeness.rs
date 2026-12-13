@@ -28,11 +28,14 @@
 //!
 //! ## The two allowances, and why neither is a class
 //!
-//! **A row the peer's own writer left nothing readable in.** 24 of
-//! Cyclone's 964. Cyclone matches no negative case label on a signed
-//! discriminator narrower than 32 bits, so for `union-discriminator-short`
-//! it writes the discriminator and stops: the member the sample names is not on the
-//! wire, and a reader that returned it would be inventing it.
+//! **A row the peer's own writer left nothing readable in.** None in the
+//! record since the Cyclone column is Cyclone DDS 11.1.0 (projector arc
+//! 30); 24 of Cyclone's 964 while it was 11.0.1. Cyclone DDS 11.0.x
+//! matches no negative case label on a signed discriminator narrower than
+//! 32 bits, so for `union-discriminator-short` it writes the discriminator
+//! and stops: the member the sample names is not on the wire, and a reader
+//! that returned it would be inventing it. `Dialect::Cyclone11_0` keeps
+//! that reading; no measured system of the record is read under it.
 //! [`dialect_fit::ReadVerdict::NothingToRead`] is that row, and it is
 //! reached by two measured conditions together — the dialect suppresses,
 //! **and** this project's own writer and reader do not return the sample
@@ -142,6 +145,14 @@ fn answers() -> Vec<Answer> {
 /// the write side, and for the same reason nothing said so: the write
 /// register failed first and `cargo test` stops at the first failing
 /// target, so this file had not run.
+///
+/// One entry while Cyclone DDS 11.1.0 joined the record (projector arc
+/// 31, #12915): `evolution-union-unselected` under XCDR1, whose union
+/// branch Cyclone declares with the value's own length and this dialect,
+/// reading strictly, expected rounded to four. Empty since the dialect
+/// reads a `@mutable` union member's parameter in an `@optional` member's
+/// role, the role Cyclone closes it in (projector arc 32, #12985). The
+/// write half is `dialect_completeness.rs`'s `DIALECT_GAPS`.
 const READ_GAPS: &[&str] = &[];
 
 #[test]
@@ -222,15 +233,28 @@ fn one_dialect_alone_reads_back_every_row_of_its_own_system() {
     // Fast DDS +8: `annotation-external-union-branch` and its twin, which
     // the fill had recorded as Fast DDS refusals until it wrote the
     // `@external` branch through its pointee.
+    //
+    // Re-measured after the re-record against Cyclone DDS 11.1.0, Fast DDS
+    // 3.6.3 and OpenDDS 3.34 (`747342bb067`, projector arc 30), which this
+    // weekly test had not followed (projector #12983). Cyclone (1124, 24)
+    // -> (1344, 0): 11.1.0's column, and `Dialect::Cyclone` takes
+    // `UnionLabelMatch::SignExtended` since projector #12877, so no row is
+    // left without a branch to read; 1342 at the end of projector arc 31
+    // and 1344 since the dialect reads a `@mutable` union member in an
+    // `@optional` member's role (#12985). Fast DDS 1412 -> 1456, OpenDDS
+    // 1168 -> 1236, the rows the re-record added; the twelve OpenDDS rows of
+    // a delimited `map` under XCDR2 read back since `dialect_fit` takes the
+    // dialect's map entry count (#12983). Measured on the Linux test host,
+    // board job 8968.
     let counts: BTreeMap<&str, (usize, usize)> = [
-        ("cyclone", (1124, 24)),
+        ("cyclone", (1344, 0)),
         ("rti", (1090, 0)),
-        ("fastdds", (1412, 0)),
+        ("fastdds", (1456, 0)),
         // +16: the four `fixed` cases OpenDDS writes through its FACE
         // mapping, four rows each, read back under `Dialect::OpenDds`.
         // +4: `key-on-union-discriminator`, OpenDDS the one system that
         // writes it.
-        ("opendds", (1168, 0)),
+        ("opendds", (1236, 0)),
         // Joined with `Dialect::Hdds`: all 326 of its rows (163 per
         // encoding version, little-endian only) read back as the sample
         // under its own dialect.
@@ -347,9 +371,24 @@ fn what_the_default_alone_reads_of_every_systems_rows() {
     //
     // 6772 -> 6776: the four rows OpenDDS wrote for
     // `key-on-union-discriminator`, all read into the sample.
+    //
+    // 6776 -> 7032: the re-record against Cyclone DDS 11.1.0 and Fast DDS
+    // 3.6.3 (OpenDDS 3.34 unchanged), 256 rows with octets more: Cyclone
+    // +144 (152 written where it refused, 8 refused where it wrote —
+    // `enum-bitbound-8-value` and its twin, which `idlc` 11.1.0 refuses),
+    // Fast DDS +44, OpenDDS +68 (cases the harness fills now).
+    //
+    // 7032 -> 7084: the full record of the three after wireprobe-batch
+    // refuses only the case whose fill breaks a chunk (projector #12408):
+    // Cyclone writes 13 cases more (the recursive ones it maps under
+    // component identifiers, `resolve-anonymous-nested-sequence`,
+    // `sequence-nested*`, `sequence-of-array*`), Fast DDS
+    // `recursive-optional-external` and no longer
+    // `resolve-module-named-as-type`, which this tree's front end refuses
+    // under OMG IDL 4.2 §7.5.2.
     assert_eq!(
         same + different + refused + nothing,
-        6776,
+        7084,
         "the recorded row count moved"
     );
     // Nothing is suppressed under the default — it takes the clause's
@@ -417,9 +456,16 @@ fn what_the_default_alone_reads_of_every_systems_rows() {
     // (XTypes 1.3 §7.4.1.2.1, below Table 34); 58 rows refused for a bare or
     // a flagged sentinel or marker read into the sample now, none into
     // another value.
+    // (5655, 180, 941) -> (5861, 190, 981): the re-record above. Of the 256
+    // new rows 206 read into the sample, 10 into another value (Cyclone 2,
+    // OpenDDS 8) and 40 are refused (Cyclone 26, Fast DDS 2, OpenDDS 12).
+    // Measured as totals, not broken down per case.
+    // (5861, 190, 981) -> (5911, 190, 983): the full record above, 52 rows
+    // more; 50 read into the sample, 2 more are refused (Cyclone 6 more,
+    // Fast DDS 4 fewer). Measured as totals.
     assert_eq!(
         (same, different, refused),
-        (5655, 180, 941),
+        (5911, 190, 983),
         "what the default alone makes of the eleven systems' rows, as (into the sample, another \
          value, refused)"
     );
@@ -454,8 +500,13 @@ fn what_the_default_alone_reads_of_every_systems_rows() {
             // must-understand bit on PID_EXTENDED and PID_LIST_END (XTypes
             // 1.3 §7.4.1.2.1): Fast DDS's bare `3f01`/`3f02` rows, 58 of
             // them, read into the sample; no other system moves.
-            ("cyclone", (15, 304)),
-            ("fastdds", (16, 124)),
+            // 2026-12-06: the re-record against Cyclone DDS 11.1.0 and Fast
+            // DDS 3.6.3: cyclone (15, 304) -> (17, 330), fastdds (16, 124)
+            // -> (16, 126), opendds (20, 122) -> (28, 134).
+            // Then the full record of the three: cyclone (17, 330) ->
+            // (17, 336), fastdds (16, 126) -> (16, 122).
+            ("cyclone", (17, 336)),
+            ("fastdds", (16, 122)),
             // HDDS's rows under the clause: its packed elements and
             // headerless aggregates are read as the clause frames them,
             // which is not what HDDS wrote. All 326 read back under
@@ -463,7 +514,7 @@ fn what_the_default_alone_reads_of_every_systems_rows() {
             ("hdds", (16, 151)),
             ("jacorb", (8, 12)),
             ("omniorb", (41, 14)),
-            ("opendds", (20, 122)),
+            ("opendds", (28, 134)),
             ("ros-cyclone", (0, 12)),
             ("ros-fastrtps", (8, 30)),
             ("rti", (38, 162)),
@@ -565,7 +616,43 @@ fn what_the_default_alone_reads_of_every_systems_rows() {
         // PID_LIST_END (XTypes 1.3 §7.4.1.2.1), this dialect's too; four
         // rows refused for it read into the sample. Taken from the totals,
         // not broken down per row here.
-        (5111, 161, 1414),
+        //
+        // (5111, 161, 1414) -> (5315, 167, 1460): the re-record against
+        // Cyclone DDS 11.1.0 and Fast DDS 3.6.3, 256 rows with octets more;
+        // 204 read into the sample, 6 into another value and 46 are refused
+        // under this dialect. Taken from the totals, not broken down here.
+        //
+        // (5315, 167, 1460) -> (5369, 167, 1458): the full record of the
+        // three once wireprobe-batch refuses only the case whose fill breaks
+        // a chunk, 52 rows more; 54 more read into the sample, 2 fewer are
+        // refused. Taken from the totals.
+        //
+        // (5369, 167, 1458) -> (5427, 167, 1490): `Dialect::Cyclone` is
+        // Cyclone DDS 11.1.0 and takes `UnionLabelMatch::SignExtended`
+        // (projector arc 30, #12877). The rows its former
+        // `NegativeLabelUnmatchedBelow32` left `NothingToRead`, and so out
+        // of the triple, are counted: 58 more read into the sample, 32 more
+        // are refused. Taken from the totals, not broken down per row here.
+        //
+        // (5427, 167, 1490) -> (5429, 167, 1488): `Dialect::Cyclone`'s
+        // `PlCdr1HeaderPolicy::AlwaysExtended` aligns nothing after a final
+        // `@optional` parameter, and its `@mutable` unions take
+        // `MutableUnionFraming::NextIntMembers` (projector arc 31, #12915):
+        // 2 more read into the sample, 2 fewer refused. Taken from the
+        // totals; by their cause the two are Cyclone 11.1.0's
+        // `annotation-must-understand-unannotated` plain-cdr1 le and be,
+        // which a reader aligning after the last parameter ran two octets
+        // past — not broken down per row here.
+        //
+        // (5429, 167, 1488) -> (5431, 167, 1486): `Dialect::Cyclone` reads a
+        // `@mutable` union member's XCDR1 parameter in an `@optional`
+        // member's role (`MutableUnionFraming::member_role`, projector arc
+        // 32, #12985): 2 more read into the sample, 2 fewer refused. Taken
+        // from the totals (board job 8970); by their cause the two are
+        // Cyclone 11.1.0's `evolution-union-unselected` plain-cdr1 `values`
+        // le and be, whose branch length the reader refused in a
+        // structure's member's role — not broken down per row here.
+        (5431, 167, 1486),
         "the previous default's reading reach moved; the sentence this test carries is these \
          three numbers against the three above"
     );
@@ -971,6 +1058,13 @@ const READ_INSENSITIVE: &[(&str, &str, &str)] = &[
     ),
     (
         "opendds",
+        "map-entries",
+        "the same as `fastdds/map-entries`: the entries are read in the order they arrive. \
+         OpenDDS 3.34 writes `map`s since the re-record of projector arc 30, and its rows of \
+         two or more entries move on the write side (`map-key-enum`, `map-value-struct`).",
+    ),
+    (
+        "opendds",
         "must-understand",
         "the same as `cyclone/must-understand`: the bit is in the stream.",
     ),
@@ -995,13 +1089,21 @@ const READ_INSENSITIVE: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// The one allowance is Cyclone's and nobody else's/// The one allowance is Cyclone's and nobody else's, and it is exactly
-/// the rows with a suppressed negative narrow case label in them.
+/// The one allowance is no system's: no recorded row is left without a
+/// branch to read.
+///
+/// It was Cyclone's 24 rows with a suppressed negative narrow case label
+/// while the Cyclone column was 11.0.1 and `Dialect::Cyclone` took
+/// `UnionLabelMatch::NegativeLabelUnmatchedBelow32`. Cyclone DDS 11.1.0
+/// writes the branch, and `Dialect::Cyclone` takes
+/// `UnionLabelMatch::SignExtended` since projector #12877 (`fad86474bbe`);
+/// this weekly test asserted the 24 until projector #12983. Measured on
+/// the Linux test host, board job 8968: no system.
 ///
 /// Stated as its own assertion because the allowance is the one way a
-/// row can pass this gate without being read back. A second system
-/// appearing here is a finding whatever else is green: it would mean a
-/// difference had been reclassified rather than closed.
+/// row can pass this gate without being read back. A system appearing
+/// here is a finding whatever else is green: it would mean a difference
+/// had been reclassified rather than closed.
 #[test]
 #[ignore = "builds the results from the whole corpus, 22 to 75 s in the test profile; runs in the weekly job interop-results under the cargo profile corpus"]
 fn the_unreadable_rows_are_the_suppressed_branches_and_nothing_else() {
@@ -1012,7 +1114,7 @@ fn the_unreadable_rows_are_the_suppressed_branches_and_nothing_else() {
         .collect();
     assert_eq!(
         by_system,
-        [("cyclone", 24)].into_iter().collect(),
-        "the rows no reader can return the sample from are Cyclone's 24 and no others"
+        BTreeMap::new(),
+        "a recorded row no reader can return the sample from: the allowance has a user again"
     );
 }

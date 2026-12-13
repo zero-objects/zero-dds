@@ -1,0 +1,6 @@
+{
+  "my_union": {
+    "_d": "MY_UNION_DISCRIMINATOR_B",
+    "b": 32767
+  }
+}

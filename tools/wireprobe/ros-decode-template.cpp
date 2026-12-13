@@ -9,12 +9,16 @@
 // rmw_fastrtps_shared_cpp's `TypeSupport::deserialize` runs: a
 // `FastBuffer` over the payload, a `Cdr` in `DDS_CDR` mode,
 // `read_encapsulation()`, then the type support's `cdr_deserialize`.
+// With Fast CDR 2 (ROS 2 Jazzy and later) rmw_fastrtps_shared_cpp
+// (9.4.10, Lyrical) passes no version — `read_encapsulation()` takes it
+// from the header — and so does this.
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
 
+#include <fastcdr/config.h>
 #include <fastcdr/Cdr.h>
 #include <fastcdr/FastBuffer.h>
 
@@ -99,10 +103,16 @@ int main(int argc, char **argv)
 
   try {
     eprosima::fastcdr::FastBuffer buffer(bytes.data(), bytes.size());
+#if FASTCDR_VERSION_MAJOR >= 2
+    eprosima::fastcdr::Cdr deserializer(
+      buffer,
+      eprosima::fastcdr::Cdr::DEFAULT_ENDIAN);
+#else
     eprosima::fastcdr::Cdr deserializer(
       buffer,
       eprosima::fastcdr::Cdr::DEFAULT_ENDIAN,
       eprosima::fastcdr::Cdr::DDS_CDR);
+#endif
     deserializer.read_encapsulation();
     if (!callbacks->cdr_deserialize(deserializer, &sample)) {
       std::fprintf(stderr, "wireprobe-ros: cdr_deserialize refused the bytes\n");

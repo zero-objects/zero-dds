@@ -875,12 +875,31 @@ CDR dialect of the reflective codecs: the body check and key derivation for
 the language bindings, the webdds bridge, the ROS 2 dynamic type support, and
 the default of \fBzerodds\-spy\fR and \fBzerodds\-record \-\-dialect\fR.
 The names \fBzerodds\-idlc generate \-\-dialect\fR takes:
-.BR specification ", " cyclone ", " rti ", " fastdds ", " opendds ", " omniorb ,
-.BR tao ", " jacorb ", " ros\-fastrtps ", " ros\-cyclone ", " opensplice .
+.BR specification ", " cyclone ", " cyclone\-11.0 ", " rti ", " fastdds ", " opendds ,
+.BR omniorb ", " tao ", " jacorb ", " ros\-fastrtps ", " ros\-cyclone ", " opensplice .
 Set it to the dialect the types were generated in. Default specification.
-.BR cyclone ", " fastdds " and " opendds
+\fBcyclone\fR is Cyclone DDS 11.1.0: the discriminator of a @mutable union
+carries the must-understand flag and a @key member only the flag it declares
+(DDS\-XTypes 1.3 \(sc7.2.2.4.4.4.6), and \fBzerodds\-idlc\fR numbers the
+branches of a union without @id from 1 in its TypeObjects (\(sc7.2.2.4.4.3,
+\(sc7.3.1.2.1.1). \fBcyclone\-11.0\fR is Cyclone DDS 11.0.x: no flag on the
+discriminator, the branches of a @final or @appendable union numbered from 0.
+Cyclone DDS 11.1.0 under \fBidlc \-f legacy\-union\-member\-ids\fR numbers the
+branches as cyclone\-11.0 does and writes the octets of cyclone. \fBros\-cyclone\fR
+numbers them as cyclone\-11.0 does; ROS 2 ships Cyclone DDS from its
+releases/11.0.x branch. \fBopendds\fR is OpenDDS 3.34.0, which numbers the
+branches of every union from 0, in its TypeObjects as on its wire; OpenDDS
+master is specification on these points. The numbering of the TypeObjects is
+decided where the types are generated; this setting does not change it.
+.BR cyclone ", " cyclone\-11.0 ", " fastdds " and " opendds
 also set \fBxtypes.key_must_understand\fR to implied unless that setting is
 given.
+.BR cyclone " and " cyclone\-11.0
+also select the forms of Cyclone DDS's idlc for the TypeObjects, each unless
+its setting is given: \fBxtypes.minimal_type_flags\fR kept,
+\fBxtypes.hash_id\fR argument, \fBxtypes.key_must_understand_written\fR
+declared, \fBxtypes.component_hash\fR no\-dheader and
+\fBxtypes.component_dependents\fR members.
 .RB [ ZERODDS_CODEC_DIALECT ]
 .TP
 .B wire.encapsulation_ids
@@ -949,6 +968,28 @@ any overlap, as Cyclone DDS and Fast DDS do. Default strict.
 .B wire.big_endian
 Writers encode big endian. Default false.
 .RB [ ZERODDS_WIRE_BIG_ENDIAN ]
+.TP
+.B wire.long_double_format
+The form of a FLOAT128 (\fIlong double\fR) in a user sample, written and
+read.
+.B binary128
+(default) is IEEE 754 binary128, DDS\-XTypes 1.3 \(sc7.4.1.1.1 Table 31, as
+OpenDDS master and Cyclone DDS 11.1.0 write it.
+.B x87
+is the x87 80-bit extended value in octets 0 to 9 and six zero octets, the
+sixteen reversed as a whole in a big-endian stream: what OpenDDS up to 3.34
+and Fast DDS (Fast CDR) on x86-64 write. Size and alignment are the same, so
+the stream does not show the form; the peer's CPU architecture decides it,
+and the setting is not part of \fBwire.codec_dialect\fR. A value x87 cannot
+hold is rounded and counted, not refused. Under binary128 a received value
+whose octets look like x87 raises the event
+.B sample.long_double.x87_suspected
+once per process. A TypeObject stays binary128. The setting holds for the
+whole process: the first runtime that sets x87 sets it for the Rust writers
+and readers of every runtime in that process (generated Rust code, the
+reflective codecs); the wire runtimes of the other languages under
+\fIruntime/\fR have no such setting and write binary128.
+.RB [ ZERODDS_LONG_DOUBLE_FORMAT ]
 .TP
 .B wire.accept_empty_acknack_base_zero
 Accept an ACKNACK whose readerSNState is empty (numBits 0) with bitmapBase 0.
@@ -1026,17 +1067,99 @@ from IS_KEY, for a peer whose TypeObject leaves the bit off a key member and
 whose reader announces no TypeConsistencyEnforcement, as Cyclone DDS 11.0.1
 built with its type library, Fast DDS 3.6.1 with the type support of
 fastddsgen and OpenDDS 3.35 with that of opendds_idl do. Default flagged;
-unset, implied when \fBwire.rtps_dialect\fR or \fBwire.codec_dialect\fR names
-cyclone, fastdds or opendds.
+unset, implied when \fBwire.rtps_dialect\fR names cyclone, fastdds or opendds,
+or \fBwire.codec_dialect\fR names cyclone, cyclone\-11.0, fastdds or opendds.
 .RB [ ZERODDS_KEY_MUST_UNDERSTAND ]
 .TP
+.B xtypes.minimal_type_flags
+.BR masked " or " kept :
+the type flags of the MINIMAL TypeObject of a structure or union that this
+participant announces and serves. masked applies the TypeFlagMinimalMask of
+DDS\-XTypes 1.3 Annex B, which keeps the extensibility alone; kept keeps
+IS_NESTED and IS_AUTOID_HASH as well, as Cyclone DDS's idlc writes them. The
+MINIMAL identifier of a type that is @nested, @default_nested or
+@autoid(HASH), or refers to one, differs between the two. Default masked;
+unset, kept when \fBwire.codec_dialect\fR names cyclone or cyclone\-11.0.
+DomainParticipant::set_minimal_type_flags_kept changes it for one participant.
+.RB [ ZERODDS_MINIMAL_TYPE_FLAGS ]
+.TP
+.B xtypes.hash_id
+.BR name ", " argument " or " omitted :
+what a COMPLETE TypeObject formed in the runtime's form writes in hash_id for
+a member with @hashid: the name the member id is hashed from, the argument as
+written and the empty string without one (Cyclone DDS's idlc), or nothing
+(the OMG dds\-xtypes clients of RTI Connext, CoreDX and HDDS). The TypeObjects
+of generated code take the form of \fBzerodds\-idlc generate \-\-dialect\fR
+or zerodds_build::Config::dialect; this setting is the form of the
+TypeObjects a program forms from a model at run time
+(RuntimeConfig::type_object_form). Default name; unset, argument when
+\fBwire.codec_dialect\fR names cyclone or cyclone\-11.0.
+.RB [ ZERODDS_HASH_ID ]
+.TP
+.B xtypes.key_must_understand_written
+.BR always " or " declared :
+whether a key member carries IS_MUST_UNDERSTAND in a TypeObject formed in the
+runtime's form always (DDS\-XTypes 1.3 \(sc7.2.2.4.4.4.8) or only where it is
+@must_understand itself, as Cyclone DDS's idlc writes it since 11.0.0. The
+flag is part of both identifiers of a keyed type. Generated code takes the
+form of its generation, as for \fBxtypes.hash_id\fR. Not
+\fBxtypes.key_must_understand\fR, which is how the flag is read. Default
+always; unset, declared when \fBwire.codec_dialect\fR names cyclone or
+cyclone\-11.0.
+.RB [ ZERODDS_KEY_MUST_UNDERSTAND_WRITTEN ]
+.TP
+.B xtypes.component_hash
+.BR dheader " or " no\-dheader :
+the hash of a strongly connected component (TI_STRONGLY_CONNECTED_COMPONENT,
+DDS\-XTypes 1.3 \(sc7.3.4.9.2) over the TypeObjectSeq of its members with the
+DHEADER of rule (12) of \(sc7.4.3.5.3, or without it, as Cyclone DDS 11.1.0
+takes it, in a TypeObject formed in the runtime's form. Generated code takes
+the form of its generation, as for \fBxtypes.hash_id\fR. Default dheader;
+unset, no\-dheader when \fBwire.codec_dialect\fR names cyclone or
+cyclone\-11.0.
+.RB [ ZERODDS_COMPONENT_HASH ]
+.TP
+.B xtypes.component_dependents
+.BR component " or " members :
+what the PID_TYPE_INFORMATION of an endpoint whose type is in a strongly
+connected component names as its dependencies: the component's
+SCCIdentifier (DDS\-XTypes 1.3 \(sc7.6.3.2.1), or the other members of the
+component each by its own position, as Cyclone DDS 11.1.0 names them and
+requires. Default component; unset, members when \fBwire.codec_dialect\fR
+names cyclone or cyclone\-11.0.
+.RB [ ZERODDS_COMPONENT_DEPENDENTS ]
+.TP
 .B xtypes.type_consistency_absent
-.BR disallow " or " allow :
+.BR vendor ", " disallow " or " allow :
 what a remote reader that announces no TypeConsistencyEnforcement (PID 0x0074)
-requests. disallow is the clause (XTypes 1.3 7.6.3.4.1); allow takes the
-policy's default, ALLOW_TYPE_COERCION, for a peer such as Cyclone DDS that does
-not write the PID. Default disallow.
+requests. DDS\-XTypes 1.3 \(sc7.6.3.4.1 makes it DISALLOW_TYPE_COERCION, and
+its footnote 8 asks that both sides reach the same conclusion. OpenDDS (vendor
+0x0103) and Cyclone DDS up to 11.1.0 leave the PID out for a reader at the
+default policy and read its absence as ALLOW_TYPE_COERCION.
+.B vendor
+(default) reads the absence as the vendor of the reader's participant reads
+it: ALLOW for OpenDDS, ALLOW for Eclipse Cyclone DDS (0x0110) without bit 0x40
+(DDSI_CYCLONE_FL_DISCOVERY_TCE_DISALLOW) in the flags of its PID 0x8007, the
+clause for every other participant and for one not known.
+.B disallow
+is the clause for every peer,
+.B allow
+the policy's default, ALLOW_TYPE_COERCION, for every peer.
 .RB [ ZERODDS_TYPE_CONSISTENCY_ABSENT ]
+.TP
+.B xtypes.type_consistency_kind_encoding
+.BR specification " or " opendds\-legacy :
+how the local readers number TypeConsistencyKind in the PID 0x0074 of their
+SEDP announcements.
+.B specification
+(default) is Annex D: DISALLOW_TYPE_COERCION 0, ALLOW_TYPE_COERCION 1.
+.B opendds\-legacy
+writes the kind plus one, 1 and 2, as OpenDDS before 3.35 reads it; Cyclone
+DDS refuses a kind above 1. What a peer announces is read in the numbering
+its SPDP announcement names, whatever this says: an OpenDDS participant
+without bit 0x10 in its PID 0xB005 (OpenDDS up to 3.34) in the legacy
+numbering, every other in Annex D's.
+.RB [ ZERODDS_TYPE_CONSISTENCY_KIND_ENCODING ]
 .TP
 .B xtypes.annotation_parameter_order
 .BR member\-index " or " name :

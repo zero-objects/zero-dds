@@ -115,6 +115,36 @@ def main():
     from rosidl_cmake import convert_camel_case_to_lower_case_underscore
 
     arguments_path = os.path.join(out_dir, "rosidl-arguments.json")
+
+    # Since Iron, `rosidl_generate_interfaces()` runs
+    # `rosidl_generator_type_description` first: it writes one JSON file
+    # per message with the type description and its RIHS01 hash, and the
+    # other generators take them as `type_description_tuples`
+    # (`<msg/Name.idl>:<json>`). `rosidl_generator_c`'s
+    # `__description.c` and the type supports' hash getters are expanded
+    # from that data, and the C generator fails on a template without it
+    # ("'NoneType' object is not subscriptable", measured with ROS 2
+    # Lyrical). Humble has no such generator and no such templates; there
+    # the step is absent, as it is in ament.
+    try:
+        from rosidl_generator_type_description import generate_type_hash
+    except ImportError:
+        generate_type_hash = None
+    if generate_type_hash is not None:
+        description_dir = os.path.join(out_dir, "type_description")
+        with open(arguments_path, "w", encoding="utf-8") as handle:
+            json.dump({
+                "package_name": args.package,
+                "output_dir": description_dir,
+                "idl_tuples": tuples,
+                "include_paths": [],
+            }, handle)
+        generate_type_hash(arguments_path)
+        arguments["type_description_tuples"] = [
+            "msg/%s.idl:%s" % (name, os.path.join(description_dir, "msg",
+                                                  name + ".json"))
+            for name in args.message]
+
     for module_name, entry_point, resource in GENERATORS:
         arguments["template_dir"] = os.path.join(args.prefix, "share",
                                                  resource, "resource")
@@ -141,11 +171,20 @@ def main():
             "%s/msg/detail/%s%s" % (args.package, snake(name), suffix)
             for name in args.message)
 
+    # Since Iron, `__description.c` defines the `__get_type_hash`,
+    # `__get_type_description` and `__get_type_description_sources`
+    # functions the type supports point at; it is C like `__functions.c`
+    # and compiled beside it. Humble does not generate it.
+    c_sources = paths("__functions.c")
+    if os.path.exists(os.path.join(
+            package_out, "msg", "detail", "%s__description.c" % snake(root))):
+        c_sources += " " + paths("__description.c")
+
     for name, value in [
         ("ROS_MESSAGE", root),
         ("ROS_SNAKE", snake(root)),
         ("ROS_CTYPE", "%s__msg__%s" % (args.package, root)),
-        ("ROS_C_SOURCES", paths("__functions.c")),
+        ("ROS_C_SOURCES", c_sources),
         ("ROS_MESSAGE_INCLUDES", "\n".join(
             '#include "%s/msg/detail/%s__struct.h"\n'
             '#include "%s/msg/detail/%s__functions.h"'

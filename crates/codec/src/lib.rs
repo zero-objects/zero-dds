@@ -782,6 +782,48 @@ pub mod __private {
         model_of::<T>().and_then(|model| model.component.clone())
     }
 
+    /// The identity of `T` in `form` ([`super::model::identity_in`]);
+    /// `None` where the type has no model, as [`model_of`].
+    fn identity_of<T: DdsTypeInfo>(
+        form: zerodds_types::from_ast::TypeObjectForm,
+    ) -> Option<&'static super::model::Identity> {
+        super::model::identity_in::<T>(form).ok()
+    }
+
+    /// `DdsType::type_identifier_in`.
+    #[must_use]
+    pub fn type_identifier_in<T: DdsTypeInfo>(
+        form: zerodds_types::from_ast::TypeObjectForm,
+    ) -> zerodds_types::TypeIdentifier {
+        identity_of::<T>(form).map_or(zerodds_types::TypeIdentifier::None, |identity| {
+            identity.type_identifier.clone()
+        })
+    }
+
+    /// `DdsType::type_object_in`.
+    #[must_use]
+    pub fn type_object_in<T: DdsTypeInfo>(
+        form: zerodds_types::from_ast::TypeObjectForm,
+    ) -> Option<zerodds_types::type_object::TypeObject> {
+        identity_of::<T>(form).and_then(|identity| identity.type_object.clone())
+    }
+
+    /// `DdsType::type_object_dependencies_in`.
+    #[must_use]
+    pub fn type_object_dependencies_in<T: DdsTypeInfo>(
+        form: zerodds_types::from_ast::TypeObjectForm,
+    ) -> Vec<zerodds_types::type_object::TypeObject> {
+        identity_of::<T>(form).map_or_else(Vec::new, |identity| identity.dependencies.clone())
+    }
+
+    /// `DdsType::type_component_in`.
+    #[must_use]
+    pub fn type_component_in<T: DdsTypeInfo>(
+        form: zerodds_types::from_ast::TypeObjectForm,
+    ) -> Option<zerodds_types::resolve::TypeComponent> {
+        identity_of::<T>(form).and_then(|identity| identity.component.clone())
+    }
+
     /// `DdsType::key_holder_max_size`.
     #[must_use]
     pub fn key_holder_max_size<T: DdsTypeInfo>() -> Option<usize> {

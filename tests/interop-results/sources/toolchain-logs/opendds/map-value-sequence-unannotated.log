@@ -1,1 +1,2 @@
 wireprobe-fill: zd_c23::Sample.entries: a map, which no CORBA IDL front end on the test host parses
+fill_10.inc:1:15: error: invalid types 'zd_c10::Sample::_tao_map_CORBA_Long_sequence_ {aka int}[int]' for array subscript

@@ -8,3 +8,4 @@ opendds_idl	Warning - opendds_idl: "gen.idl", line L: error in lookup of symbol:
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: bit_bound
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: key
 tao_idl	Warning - tao_idl: "gen.idl", line L: error in lookup of symbol: optional
+tao_idl	Warning - /opt/opendds/bin/opendds_idl: "gen.idl", line 289: @optional annotation isn't fully supported

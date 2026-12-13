@@ -77,7 +77,12 @@ pub(crate) fn decode_for_encap<T: DdsType>(
     } else {
         delimited_extent_for(bytes, big_endian, codec.extensibility())?
     };
-    codec.decode(body, representation, big_endian)
+    let decoded = codec.decode(body, representation, big_endian);
+    // A FLOAT128 in the body that looked like x87 extended under
+    // `wire.long_double_format: binary128` is reported once per process.
+    #[cfg(feature = "std")]
+    crate::runtime::report_long_double_suspicion();
+    decoded
 }
 
 /// The KeyHash and key holder of a sample body, read from the body
@@ -7876,6 +7881,8 @@ impl ReaderRegistration {
                 time_based_filter: qos.time_based_filter,
                 latency_budget: qos.latency_budget,
                 destination_order: qos.destination_order,
+                // `PID_HISTORY` of the subscription (GitHub #87).
+                history: qos.history,
                 liveliness: qos.liveliness,
                 ownership: qos.ownership.kind,
                 resource_limits: qos.resource_limits,

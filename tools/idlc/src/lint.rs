@@ -51,9 +51,65 @@ pub fn run(ast: &Ast) -> Vec<Diagnostic> {
         topic_missing_key(ast, id, node, &mut out);
         unbounded_collections(ast, id, node, &mut out);
         unbounded_keys(ast, id, node, &mut out);
+        enumerators_outside_the_holder(ast, id, node, &mut out);
     }
     unused_typedefs(ast, &mut out);
     out
+}
+
+/// An enumerator outside the integer its enumeration's `@bit_bound`
+/// serializes it as.
+///
+/// DDS-XTypes 1.3 §7.4.1.1.3.1, Table 32: bit bound 1–8 is an Int8 on the
+/// wire, 9–16 an Int16, 17–32 an Int32 (which the front end already holds
+/// every literal to, Table 4). `@value(200)` under `@bit_bound(8)` goes out
+/// as its low eight bits, `c8`, and a reader of the Int8 holds `-56`.
+/// Cyclone C 11.0.1 wrote exactly that and the readers of this project
+/// match it on the bit pattern (`vendor_bytes.md`, `enum_bb8_200`);
+/// Cyclone C 11.1.0 refuses such a type (-128..127 for `@bit_bound(8)`,
+/// measured in Arc 29) and RTI any bound but 32. A rule here and not a
+/// front-end diagnostic, because the corpus keeps the case for the peers
+/// that wrote it and every caller of the front end that takes any
+/// diagnostic as a refusal would refuse it.
+fn enumerators_outside_the_holder(
+    ast: &Ast,
+    id: Id<zerodds_ast::TypeNode>,
+    node: &zerodds_ast::TypeNode,
+    out: &mut Vec<Diagnostic>,
+) {
+    if !matches!(node.kind, TypeKind::Enumeration { .. }) {
+        return;
+    }
+    let Some(bound) = node.facets.xtypes.as_ref().and_then(|x| x.bit_bound) else {
+        return;
+    };
+    let (holder, low, high) = match bound {
+        1..=8 => ("Int8", i128::from(i8::MIN), i128::from(i8::MAX)),
+        9..=16 => ("Int16", i128::from(i16::MIN), i128::from(i16::MAX)),
+        _ => return,
+    };
+    for enumerator in ast.enumerators_of(id) {
+        let Some(value) = ast.effective_enumerator_value(*enumerator) else {
+            continue;
+        };
+        if (low..=high).contains(&value) {
+            continue;
+        }
+        let Ok(literal) = ast.enumerator(*enumerator) else {
+            continue;
+        };
+        out.push(warn(
+            DiagnosticCode::InvalidAnnotation,
+            span_of(&literal.facets),
+            format!(
+                "`{}::{}` is {value}, and `@bit_bound({bound})` serializes `{}` as an {holder} \
+                 ({low} to {high}): the wire carries its low bits and a reader holds another \
+                 value; Cyclone DDS 11.1.0 refuses the type",
+                node.name, literal.name, node.name
+            ),
+            "DDS-XTypes 1.3 §7.4.1.1.3.1, Table 32",
+        ));
+    }
 }
 
 /// How deep a type is followed through aliases, arrays and collections.
@@ -680,6 +736,35 @@ mod tests {
         let got = messages("module m { struct Class { long x; }; };");
         assert_eq!(got.len(), 1, "{got:?}");
         assert!(got[0].contains("keyword"), "{got:?}");
+    }
+
+    /// Table 32: the holder of `@bit_bound(1..=8)` is an Int8, of
+    /// `@bit_bound(9..=16)` an Int16; a literal outside it is reported,
+    /// one inside it or under a bound of 17 to 32 is not.
+    #[test]
+    fn xtypes_7_4_1_1_3_1_an_enumerator_outside_its_holder_is_reported() {
+        for source in [
+            "module m { @bit_bound(8) enum E { @value(3) A, @value(200) B }; };",
+            "module m { @bit_bound(8) enum E { @value(-129) A }; };",
+            "module m { @bit_bound(4) enum E { @value(128) A }; };",
+            "module m { @bit_bound(16) enum E { @value(32768) A }; };",
+        ] {
+            let got = messages(source);
+            assert_eq!(got.len(), 1, "{source}: {got:?}");
+            assert!(got[0].contains("Cyclone DDS 11.1.0"), "{source}: {got:?}");
+        }
+        for source in [
+            "module m { @bit_bound(8) enum E { @value(-128) A, @value(127) B }; };",
+            "module m { @bit_bound(16) enum E { @value(-32768) A, @value(32767) B }; };",
+            "module m { @bit_bound(17) enum E { @value(32768) A }; };",
+            "module m { enum E { @value(200) A }; };",
+        ] {
+            assert!(
+                messages(source).is_empty(),
+                "{source}: {:?}",
+                messages(source)
+            );
+        }
     }
 
     /// Every rule is a warning. `check` decides whether a file is IDL;

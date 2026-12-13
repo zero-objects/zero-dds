@@ -20,15 +20,19 @@
 //!
 //! Key derivation (§6.7.6): `P_SHA256(secret = remoteNonce, seed = localNonce)`
 //! yields `SigningKey || EncryptingKey || InitializationVector`.
+//!
+//! The RSA operations are those of `rsa` 0.10, the first release outside
+//! RUSTSEC-2023-0071 (the Marvin attack). Every operation with the private
+//! key — the OAEP decryption of an `OPN` and both signature schemes — is
+//! blinded with the caller's RNG; blinding changes neither a decrypted
+//! plaintext nor an RSA-PKCS#1-v1.5 signature.
 
 use alloc::vec::Vec;
 
 use aes::cipher::block_padding::NoPadding;
 use aes::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit};
-use hmac::{Hmac, Mac};
-use rsa::rand_core::CryptoRng;
+use hmac::{Hmac, KeyInit, Mac};
 use rsa::traits::PublicKeyParts;
-use rsa::{Oaep, Pkcs1v15Sign};
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
 
@@ -36,13 +40,14 @@ use zerodds_opcua_pubsub::{UaReader, UaWriter};
 
 use crate::connection::{ChunkType, MessageHeader, MessageType};
 
-/// Re-exports for configuring secured Client/Server endpoints (the RSA key
-/// types and the caller-supplied RNG trait).
-pub use rsa::rand_core::{CryptoRngCore, RngCore};
-pub use rsa::{RsaPrivateKey, RsaPublicKey};
-
-// Note: `RsaPrivateKey`/`RsaPublicKey` are used internally too (via the
-// re-export above).
+/// Re-exports for configuring secured Client/Server endpoints: the RSA key
+/// types of `rsa` 0.10 (there `PrivateKey`/`PublicKey`) under the names this
+/// API has always used, and the `rand_core` 0.10 RNG traits. The operations
+/// take any [`TryCryptoRng`]; a secured endpoint holds a boxed
+/// [`CryptoRng`] (an infallible one, e.g. `rand_core::UnwrapErr` around
+/// `getrandom::SysRng`).
+pub use rsa::rand_core::{CryptoRng, Rng, TryCryptoRng, TryRng};
+pub use rsa::{PrivateKey as RsaPrivateKey, PublicKey as RsaPublicKey};
 
 type HmacSha256 = Hmac<Sha256>;
 type Aes128CbcEnc = cbc::Encryptor<aes::Aes128>;
@@ -176,7 +181,7 @@ pub struct DerivedKeys {
 
 fn hmac(secret: &[u8], data: &[u8]) -> Result<[u8; 32], CryptoError> {
     let mut m =
-        <HmacSha256 as Mac>::new_from_slice(secret).map_err(|_| CryptoError::BadKeyLength)?;
+        <HmacSha256 as KeyInit>::new_from_slice(secret).map_err(|_| CryptoError::BadKeyLength)?;
     m.update(data);
     Ok(m.finalize().into_bytes().into())
 }
@@ -192,8 +197,8 @@ pub fn p_sha256(secret: &[u8], seed: &[u8], out_len: usize) -> Result<Vec<u8>, C
     let mut a = hmac(secret, seed)?;
     while out.len() < out_len {
         // output += HMAC(secret, A(i) || seed)
-        let mut m =
-            <HmacSha256 as Mac>::new_from_slice(secret).map_err(|_| CryptoError::BadKeyLength)?;
+        let mut m = <HmacSha256 as KeyInit>::new_from_slice(secret)
+            .map_err(|_| CryptoError::BadKeyLength)?;
         m.update(&a);
         m.update(seed);
         out.extend_from_slice(&m.finalize().into_bytes());
@@ -264,7 +269,8 @@ fn hmac_sign(key: &[u8], data: &[u8]) -> Result<[u8; 32], CryptoError> {
 }
 
 fn hmac_verify(key: &[u8], data: &[u8], sig: &[u8]) -> Result<(), CryptoError> {
-    let mut m = <HmacSha256 as Mac>::new_from_slice(key).map_err(|_| CryptoError::BadKeyLength)?;
+    let mut m =
+        <HmacSha256 as KeyInit>::new_from_slice(key).map_err(|_| CryptoError::BadKeyLength)?;
     m.update(data);
     m.verify_slice(sig).map_err(|_| CryptoError::BadSignature)
 }
@@ -274,8 +280,10 @@ fn hmac_verify(key: &[u8], data: &[u8], sig: &[u8]) -> Result<(), CryptoError> {
 // ---------------------------------------------------------------------------
 
 /// RSA-OAEP encrypts `plaintext` (already a multiple of the plaintext block
-/// size) to the peer's public key, block by block.
-fn rsa_oaep_encrypt<R: RngCore + CryptoRng>(
+/// size) to the peer's public key, block by block. OAEP and MGF1 use the
+/// same digest, the label is empty (Part 7, `RsaEncryption_Sha1` /
+/// `RsaEncryption_Sha256`); `rng` draws the OAEP seed.
+fn rsa_oaep_encrypt<R: TryCryptoRng + ?Sized>(
     rng: &mut R,
     pubkey: &RsaPublicKey,
     sha256: bool,
@@ -285,9 +293,9 @@ fn rsa_oaep_encrypt<R: RngCore + CryptoRng>(
     let mut out = Vec::new();
     for chunk in plaintext.chunks(plain_block) {
         let ct = if sha256 {
-            pubkey.encrypt(rng, Oaep::new::<Sha256>(), chunk)
+            pubkey.oaep_encrypt_with_rng::<Sha256, _>(rng, chunk)
         } else {
-            pubkey.encrypt(rng, Oaep::new::<Sha1>(), chunk)
+            pubkey.oaep_encrypt_with_rng::<Sha1, _>(rng, chunk)
         }
         .map_err(|_| CryptoError::Rsa)?;
         out.extend_from_slice(&ct);
@@ -296,8 +304,9 @@ fn rsa_oaep_encrypt<R: RngCore + CryptoRng>(
 }
 
 /// RSA-OAEP decrypts `ciphertext` (a multiple of the key size) with our private
-/// key, block by block.
-fn rsa_oaep_decrypt(
+/// key, block by block, each private-key operation blinded with `rng`.
+fn rsa_oaep_decrypt<R: TryCryptoRng + ?Sized>(
+    rng: &mut R,
     privkey: &RsaPrivateKey,
     sha256: bool,
     ciphertext: &[u8],
@@ -311,9 +320,9 @@ fn rsa_oaep_decrypt(
     let mut out = Vec::new();
     for block in ciphertext.chunks(key_bytes) {
         let pt = if sha256 {
-            privkey.decrypt(Oaep::new::<Sha256>(), block)
+            privkey.oaep_decrypt_with_rng::<Sha256, _>(rng, block)
         } else {
-            privkey.decrypt(Oaep::new::<Sha1>(), block)
+            privkey.oaep_decrypt_with_rng::<Sha1, _>(rng, block)
         }
         .map_err(|_| CryptoError::Rsa)?;
         out.extend_from_slice(&pt);
@@ -321,27 +330,25 @@ fn rsa_oaep_decrypt(
     Ok(out)
 }
 
-/// RSA signs `data` (RSA-PSS or RSA-PKCS#1-v1.5, both over SHA-256).
-fn rsa_sign<R: RngCore + CryptoRng>(
+/// RSA signs `data` (RSA-PSS with a 32-octet salt, or RSA-PKCS#1-v1.5, both
+/// over SHA-256). `rng` blinds the private-key operation and, for PSS, draws
+/// the salt; a PKCS#1-v1.5 signature does not depend on it.
+fn rsa_sign<R: TryCryptoRng + ?Sized>(
     rng: &mut R,
     privkey: &RsaPrivateKey,
     pss: bool,
     data: &[u8],
 ) -> Result<Vec<u8>, CryptoError> {
     if pss {
-        use rsa::pss::BlindedSigningKey;
-        use rsa::signature::{RandomizedSigner, SignatureEncoding};
-        let sk = BlindedSigningKey::<Sha256>::new(privkey.clone());
-        Ok(sk.sign_with_rng(rng, data).to_vec())
+        privkey.pss_sign_with_rng::<Sha256, _>(rng, data)
     } else {
-        let digest = Sha256::digest(data);
-        privkey
-            .sign(Pkcs1v15Sign::new::<Sha256>(), &digest)
-            .map_err(|_| CryptoError::Rsa)
+        privkey.pkcs1v15_sign_with_rng::<Sha256, _>(rng, data)
     }
+    .map_err(|_| CryptoError::Rsa)
 }
 
-/// RSA verifies a signature over `data`.
+/// RSA verifies a signature over `data` (RSA-PSS requires the 32-octet salt
+/// of [`rsa_sign`]).
 fn rsa_verify(
     pubkey: &RsaPublicKey,
     pss: bool,
@@ -349,18 +356,11 @@ fn rsa_verify(
     sig: &[u8],
 ) -> Result<(), CryptoError> {
     if pss {
-        use rsa::pss::{Signature, VerifyingKey};
-        use rsa::signature::Verifier;
-        let vk = VerifyingKey::<Sha256>::new(pubkey.clone());
-        let signature = Signature::try_from(sig).map_err(|_| CryptoError::BadSignature)?;
-        vk.verify(data, &signature)
-            .map_err(|_| CryptoError::BadSignature)
+        pubkey.pss_verify::<Sha256>(data, sig)
     } else {
-        let digest = Sha256::digest(data);
-        pubkey
-            .verify(Pkcs1v15Sign::new::<Sha256>(), &digest, sig)
-            .map_err(|_| CryptoError::BadSignature)
+        pubkey.pkcs1v15_verify::<Sha256>(data, sig)
     }
+    .map_err(|_| CryptoError::BadSignature)
 }
 
 /// Signs `data` with the AsymmetricSignatureAlgorithm of `policy`.
@@ -372,8 +372,8 @@ fn rsa_verify(
 /// sequence to pass in.
 ///
 /// # Errors
-/// [`CryptoError::Rsa`] if the RSA operation fails.
-pub fn sign_with_policy<R: RngCore + CryptoRng>(
+/// [`CryptoError::Rsa`] if the RSA operation fails, the RNG included.
+pub fn sign_with_policy<R: TryCryptoRng + ?Sized>(
     rng: &mut R,
     policy: SecurityPolicy,
     private_key: &RsaPrivateKey,
@@ -647,9 +647,11 @@ pub struct AsymmetricContext<'a> {
 /// Builds a secured asymmetric (`OPN`) chunk: header + asym security header +
 /// `RSA-encrypt(SequenceHeader || Body || Padding || RSA-Signature)`.
 ///
+/// `rng` draws the OAEP seeds and the PSS salt and blinds the signature.
+///
 /// # Errors
-/// [`CryptoError`] on an RSA failure.
-pub fn build_asymmetric_chunk<R: RngCore + CryptoRng>(
+/// [`CryptoError`] on an RSA failure, the RNG included.
+pub fn build_asymmetric_chunk<R: TryCryptoRng + ?Sized>(
     rng: &mut R,
     ctx: &AsymmetricContext<'_>,
     channel_id: u32,
@@ -659,7 +661,7 @@ pub fn build_asymmetric_chunk<R: RngCore + CryptoRng>(
 ) -> Result<Vec<u8>, CryptoError> {
     let key_bytes = ctx.receiver_public_key.size();
     let plain_block = key_bytes - ctx.policy.oaep_overhead();
-    let sig_len = ctx.sender_private_key.to_public_key().size();
+    let sig_len = ctx.sender_private_key.size();
     let extra = usize::from(key_bytes > 256); // ExtraPaddingByte for keys > 2048 bit
 
     // SecurityHeader.
@@ -734,11 +736,15 @@ pub fn build_asymmetric_chunk<R: RngCore + CryptoRng>(
 }
 
 /// Verifies and decrypts a secured asymmetric (`OPN`) chunk. We decrypt with
-/// our own private key and verify with the peer's public key.
+/// our own private key and verify with the peer's public key. `rng` blinds
+/// the decryption: the ciphertext comes from the network, and the private-key
+/// operation on it is what the Marvin attack (RUSTSEC-2023-0071) times.
 ///
 /// # Errors
-/// [`CryptoError`] on an RSA failure, bad signature, or truncation.
-pub fn open_asymmetric_chunk(
+/// [`CryptoError`] on an RSA failure (the RNG included), bad signature, or
+/// truncation.
+pub fn open_asymmetric_chunk<R: TryCryptoRng + ?Sized>(
+    rng: &mut R,
     policy: SecurityPolicy,
     our_private_key: &RsaPrivateKey,
     sender_public_key: &RsaPublicKey,
@@ -756,7 +762,7 @@ pub fn open_asymmetric_chunk(
     let sec_header_end = bytes.len() - r.remaining();
     let ciphertext = &bytes[sec_header_end..];
 
-    let plaintext = rsa_oaep_decrypt(our_private_key, policy.oaep_sha256(), ciphertext)?;
+    let plaintext = rsa_oaep_decrypt(rng, our_private_key, policy.oaep_sha256(), ciphertext)?;
     let sig_len = sender_public_key.size();
     if plaintext.len() < sig_len + 1 + 8 {
         return Err(CryptoError::Malformed("OPN plaintext too short"));
@@ -856,18 +862,19 @@ mod tests {
             }
         }
     }
-    impl RngCore for TestRng {
-        fn next_u32(&mut self) -> u32 {
+    impl TryRng for TestRng {
+        type Error = core::convert::Infallible;
+        fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
             let mut b = [0u8; 4];
-            self.fill_bytes(&mut b);
-            u32::from_le_bytes(b)
+            self.try_fill_bytes(&mut b)?;
+            Ok(u32::from_le_bytes(b))
         }
-        fn next_u64(&mut self) -> u64 {
+        fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
             let mut b = [0u8; 8];
-            self.fill_bytes(&mut b);
-            u64::from_le_bytes(b)
+            self.try_fill_bytes(&mut b)?;
+            Ok(u64::from_le_bytes(b))
         }
-        fn fill_bytes(&mut self, dest: &mut [u8]) {
+        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
             for chunk in dest.chunks_mut(32) {
                 let mut h = Sha256::new();
                 h.update(self.seed);
@@ -876,13 +883,10 @@ mod tests {
                 chunk.copy_from_slice(&d[..chunk.len()]);
                 self.ctr += 1;
             }
-        }
-        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rsa::rand_core::Error> {
-            self.fill_bytes(dest);
             Ok(())
         }
     }
-    impl CryptoRng for TestRng {}
+    impl TryCryptoRng for TestRng {}
 
     fn hex(s: &str) -> Vec<u8> {
         (0..s.len())
@@ -1104,10 +1108,12 @@ mod tests {
     /// Signature in key-sized blocks; the signature (PKCS #1 v1.5, or PSS
     /// for Aes256Sha256RsaPss, over SHA-256) covers everything before it in
     /// plaintext. Read here with the RSA operations directly, not through
-    /// `open_asymmetric_chunk`.
+    /// `open_asymmetric_chunk`, and through rsa's padding-scheme types
+    /// rather than the inherent methods the production code calls.
     #[test]
     fn uacs_6_7_2_an_open_secure_channel_chunk_is_the_layout_of_figure_13() {
         use rsa::signature::Verifier;
+        use rsa::{Oaep, Pkcs1v15Sign};
         let client_key = fixture_key(KEY_A);
         let server_key = fixture_key(KEY_B);
         let client_cert = b"client-der-cert".to_vec();
@@ -1144,9 +1150,9 @@ mod tests {
             let mut plain = Vec::new();
             for block in chunk[head.len()..].chunks(256) {
                 let pt = if policy.oaep_sha256() {
-                    server_key.decrypt(Oaep::new::<Sha256>(), block)
+                    server_key.decrypt(Oaep::<Sha256>::new(), block)
                 } else {
-                    server_key.decrypt(Oaep::new::<Sha1>(), block)
+                    server_key.decrypt(Oaep::<Sha1>::new(), block)
                 };
                 plain.extend_from_slice(&pt.expect("OAEP"));
             }
@@ -1175,8 +1181,14 @@ mod tests {
                     )
                     .expect("PKCS #1 v1.5");
             }
-            let opened =
-                open_asymmetric_chunk(policy, &server_key, &client_pub, &chunk).expect("open");
+            let opened = open_asymmetric_chunk(
+                &mut TestRng::new(3),
+                policy,
+                &server_key,
+                &client_pub,
+                &chunk,
+            )
+            .expect("open");
             assert_eq!(opened.body, body, "{policy:?}");
         }
     }
@@ -1197,7 +1209,13 @@ mod tests {
         let mut rng2 = TestRng::new(4);
         let chunk = build_asymmetric_chunk(&mut rng2, &ctx, 0, 1, 1, b"body").expect("build");
         // Verifying against the attacker's public key must fail.
-        let err = open_asymmetric_chunk(policy, &server_key, &attacker.to_public_key(), &chunk);
+        let err = open_asymmetric_chunk(
+            &mut rng2,
+            policy,
+            &server_key,
+            &attacker.to_public_key(),
+            &chunk,
+        );
         assert_eq!(err, Err(CryptoError::BadSignature));
     }
 
@@ -1236,8 +1254,14 @@ mod tests {
         let opn = build_asymmetric_chunk(&mut r, &ctx, 0, 1, 1, &client_nonce).expect("opn");
 
         // 2. Server opens OPN, recovers client_nonce.
-        let opened = open_asymmetric_chunk(policy, &server_key, &client_key.to_public_key(), &opn)
-            .expect("open opn");
+        let opened = open_asymmetric_chunk(
+            &mut r,
+            policy,
+            &server_key,
+            &client_key.to_public_key(),
+            &opn,
+        )
+        .expect("open opn");
         assert_eq!(opened.body, client_nonce);
 
         // 3. Both derive the two key sets (§6.7.6).

@@ -164,7 +164,7 @@ struct Configuration {
     map_length_with_delimiter: Option<bool>,
 }
 
-const CONFIGURATIONS: [Configuration; 12] = [
+const CONFIGURATIONS: [Configuration; 13] = [
     Configuration {
         name: "specification",
         dialect: Dialect::Specification,
@@ -312,6 +312,24 @@ const CONFIGURATIONS: [Configuration; 12] = [
     Configuration {
         name: "ros-cyclone",
         dialect: Dialect::RosCyclone,
+        length_codes: None,
+        wstring_length: None,
+        wstring_unit_order: None,
+        pid_flags: None,
+        enum_holder: None,
+        union_label: None,
+        map_entries: None,
+        enumerator_value: None,
+        union_framing: None,
+        short_pid_range: None,
+        fixed_digits: None,
+        map_length_with_delimiter: None,
+    },
+    // Cyclone DDS 11.0.x, the last of the dialects as in
+    // `zerodds_wire_probe::matrix::CONFIGURATIONS` (projector #12916).
+    Configuration {
+        name: "cyclone-11.0",
+        dialect: Dialect::Cyclone11_0,
         length_codes: None,
         wstring_length: None,
         wstring_unit_order: None,

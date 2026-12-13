@@ -403,6 +403,37 @@ impl TypeInformation {
         scc: &crate::type_identifier::StronglyConnectedComponentId,
         registry: &crate::resolve::TypeRegistry,
     ) -> Result<Self, WireError> {
+        Self::from_component_in(scc, registry, crate::from_ast::TypeObjectForm::default())
+    }
+
+    /// As [`Self::from_component`], with the dependencies in the form
+    /// `object_form` says.
+    ///
+    /// Under [`crate::from_ast::TypeObjectForm::component_dependents_as_members`]
+    /// no `SCCIdentifier` is announced: the other members of the topic
+    /// type's own component come first, each under its own `scc_index`
+    /// with the size of its own object, in `scc_index` order, and every
+    /// other component the type reaches is named the same way, member by
+    /// member. That is what Cyclone DDS 11.1.0's `idlc` writes: it lists
+    /// every type of the mapping but the topic type by its own identifier
+    /// (`generate_type_meta_ser_impl`,
+    /// `src/tools/idlc/libidl/src/descriptor_type_meta.c` at tag `11.1.0`),
+    /// measured for the components of the seven recursive corpus cases
+    /// (`TYPE_INFO_CDR_*` of the matrix columns `cyclone-11.1` and
+    /// `cyclone-11.1-legacy-ids`, `crates/types/tests/type_object_bridge.rs`).
+    /// None of those reaches a second component or a hashed type, so the
+    /// order beyond the own component is this function's and not measured.
+    /// The other fields of `object_form` are not read: the objects are
+    /// the registry's.
+    ///
+    /// # Errors
+    /// As [`Self::from_component`].
+    pub fn from_component_in(
+        scc: &crate::type_identifier::StronglyConnectedComponentId,
+        registry: &crate::resolve::TypeRegistry,
+        object_form: crate::from_ast::TypeObjectForm,
+    ) -> Result<Self, WireError> {
+        let as_members = object_form.component_dependents_as_members;
         use crate::resolve::named_identifiers;
         use crate::type_identifier::{StronglyConnectedComponentId, kinds};
         use alloc::collections::BTreeSet;
@@ -474,15 +505,40 @@ impl TypeInformation {
         };
 
         // The component's own SCCIdentifier first: it is how a receiver
-        // gets every member of the component the topic type is in.
-        let mut minimal_deps = alloc::vec![TypeIdentifierWithSize {
-            type_id: component_id(kinds::EK_MINIMAL, minimal_hash, 0),
-            typeobject_serialized_size: minimal_size(minimal_members)?,
-        }];
-        let mut complete_deps = alloc::vec![TypeIdentifierWithSize {
-            type_id: component_id(kinds::EK_COMPLETE, scc.hash, 0),
-            typeobject_serialized_size: complete_size(complete_members)?,
-        }];
+        // gets every member of the component the topic type is in. In the
+        // members form, the other members instead, each by its own index.
+        let mut minimal_deps: Vec<TypeIdentifierWithSize> = Vec::new();
+        let mut complete_deps: Vec<TypeIdentifierWithSize> = Vec::new();
+        if as_members {
+            for (at, (complete_member, minimal_member)) in
+                complete_members.iter().zip(minimal_members).enumerate()
+            {
+                if at == position {
+                    continue;
+                }
+                let index = i32::try_from(at)
+                    .ok()
+                    .and_then(|at| at.checked_add(1))
+                    .ok_or_else(|| missing("an scc_index inside the component"))?;
+                minimal_deps.push(TypeIdentifierWithSize {
+                    type_id: component_id(kinds::EK_MINIMAL, minimal_hash, index),
+                    typeobject_serialized_size: minimal_serialized_size_with(minimal_member, camp)?,
+                });
+                complete_deps.push(TypeIdentifierWithSize {
+                    type_id: component_id(kinds::EK_COMPLETE, scc.hash, index),
+                    typeobject_serialized_size: complete_serialized_size(complete_member)?,
+                });
+            }
+        } else {
+            minimal_deps.push(TypeIdentifierWithSize {
+                type_id: component_id(kinds::EK_MINIMAL, minimal_hash, 0),
+                typeobject_serialized_size: minimal_size(minimal_members)?,
+            });
+            complete_deps.push(TypeIdentifierWithSize {
+                type_id: component_id(kinds::EK_COMPLETE, scc.hash, 0),
+                typeobject_serialized_size: complete_size(complete_members)?,
+            });
+        }
 
         let mut provided = true;
         let mut queue: Vec<&CompleteTypeObject> = complete_members.iter().collect();
@@ -541,24 +597,52 @@ impl TypeInformation {
                             provided = false;
                             continue;
                         };
-                        let identifier_of = |kind: u8, hash| {
+                        let identifier_of = |kind: u8, hash, index: i32| {
                             TypeIdentifier::StronglyConnectedComponent(
                                 StronglyConnectedComponentId {
                                     equivalence_kind: kind,
                                     hash,
                                     scc_length: other.scc_length,
-                                    scc_index: 0,
+                                    scc_index: index,
                                 },
                             )
                         };
-                        complete_deps.push(TypeIdentifierWithSize {
-                            type_id: identifier_of(kinds::EK_COMPLETE, other.hash),
-                            typeobject_serialized_size: complete_size(members)?,
-                        });
-                        minimal_deps.push(TypeIdentifierWithSize {
-                            type_id: identifier_of(kinds::EK_MINIMAL, other_minimal_hash),
-                            typeobject_serialized_size: minimal_size(other_minimal)?,
-                        });
+                        if as_members {
+                            for (at, (complete_member, minimal_member)) in
+                                members.iter().zip(other_minimal).enumerate()
+                            {
+                                let index = i32::try_from(at)
+                                    .ok()
+                                    .and_then(|at| at.checked_add(1))
+                                    .ok_or_else(|| missing("an scc_index inside the component"))?;
+                                complete_deps.push(TypeIdentifierWithSize {
+                                    type_id: identifier_of(kinds::EK_COMPLETE, other.hash, index),
+                                    typeobject_serialized_size: complete_serialized_size(
+                                        complete_member,
+                                    )?,
+                                });
+                                minimal_deps.push(TypeIdentifierWithSize {
+                                    type_id: identifier_of(
+                                        kinds::EK_MINIMAL,
+                                        other_minimal_hash,
+                                        index,
+                                    ),
+                                    typeobject_serialized_size: minimal_serialized_size_with(
+                                        minimal_member,
+                                        camp,
+                                    )?,
+                                });
+                            }
+                        } else {
+                            complete_deps.push(TypeIdentifierWithSize {
+                                type_id: identifier_of(kinds::EK_COMPLETE, other.hash, 0),
+                                typeobject_serialized_size: complete_size(members)?,
+                            });
+                            minimal_deps.push(TypeIdentifierWithSize {
+                                type_id: identifier_of(kinds::EK_MINIMAL, other_minimal_hash, 0),
+                                typeobject_serialized_size: minimal_size(other_minimal)?,
+                            });
+                        }
                         queue.extend(members.iter());
                     }
                     // A primitive, a string, `TK_NONE` (no base type), or a

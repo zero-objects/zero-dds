@@ -104,6 +104,9 @@ Signing/Encrypting/IV), symmetrisch `build_symmetric_chunk`/
 SignAndEncrypt), asymmetrisch `build_asymmetric_chunk`/`open_asymmetric_chunk`
 (RSA-OAEP-SHA1/SHA256 + RSA-PKCS#1-v1.5/PSS über SHA-256, block-weise OPN-Krypto
 mit Padding/ExtraPaddingByte + Zertifikat-Thumbprint via `sha1_thumbprint`).
+Die RSA-Operationen sind die von `rsa` 0.10, außerhalb von RUSTSEC-2023-0071
+(Marvin-Angriff); jede Operation mit dem privaten Schlüssel, auch die
+Entschlüsselung einer eingehenden OPN, ist mit dem RNG des Aufrufers geblindet.
 
 **Repo (Verdrahtung):** `crates/opcua-uacp/src/securechannel.rs`
 (`SecuritySession`, `SecureChannel::install_security`/`open_incoming`,
@@ -113,14 +116,21 @@ OPN öffnen → Nonce → Key-Derivation → gesicherte OPN-Antwort + Session-In
 ISSUE wie RENEW),
 `crates/opcua-server/src/client.rs` (`ClientSecurity`, `Client::set_security`,
 `open_secure_channel_secured`). Trust-Store = übergebene Peer-Zertifikate/
--Public-Keys; RNG Caller-bereitgestellt (`Box<dyn CryptoRngCore + Send>`,
-OS-RNG unter `std`).
+-Public-Keys; RNG Caller-bereitgestellt (`Box<dyn CryptoRng + Send>`,
+`rand_core` 0.10; unter `std` der OS-RNG, `UnwrapErr(SysRng)`).
 
 **Tests:** `crates/opcua-uacp/src/crypto.rs::tests::uacs_6_7_5_p_sha256_is_the_p_hash_of_rfc_5246_5`,
 `uacs_6_7_5_the_keys_are_p_sha256_cut_into_signing_key_encrypting_key_and_iv`, `uacs_6_7_2_5_an_encrypted_chunk_is_aes_cbc_of_sequence_body_padding_and_signature`
 (alle 3 Policies), `uacs_6_7_2_a_signed_chunk_is_its_plaintext_and_the_hmac_over_it`, `uacs_6_7_symmetric_tamper_is_rejected`,
 `uacs_6_7_2_an_open_secure_channel_chunk_is_the_layout_of_figure_13`,
 `uacs_6_7_asymmetric_wrong_signer_is_rejected`, `uacs_6_7_full_secured_handshake_flow`;
+**die RSA-Seite gegen OpenSSL** (`crates/opcua-uacp/tests/openssl_vectors.rs`,
+Signaturen und RSA-OAEP-Blöcke von der OpenSSL-Kommandozeile,
+`tests/fixtures/generate_openssl_vectors.py`):
+`uacs_6_7_2_the_pkcs1v15_signature_is_the_one_openssl_writes` (Oktett für Oktett),
+`uacs_6_7_2_the_pss_signature_of_openssl_verifies`,
+`uacs_6_7_2_an_opn_chunk_of_openssl_opens` (alle 3 Policies),
+`uacs_6_7_2_an_opn_chunk_of_openssl_does_not_open_under_another_policy`;
 **gesicherter End-to-End je Betriebsart:**
 `crates/opcua-server/src/client.rs::tests::e2e_secured_loopback_sign_and_encrypt`
 (echte RSA-Keys + OS-RNG: verschlüsselter+signierter Handshake → Read/Call/Write

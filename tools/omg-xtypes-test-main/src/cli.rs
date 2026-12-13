@@ -194,12 +194,43 @@ pub struct Options {
     /// answer) is how RTI Connext, CoreDX, Cyclone DDS and HDDS write it;
     /// `masked` applies Annex B's `TypeFlagMinimalMask`.
     pub minimal_type_flags_kept: bool,
-    /// `--hash-id omitted|written`. Whether the COMPLETE `TypeObject`
-    /// leaves `AppliedBuiltinMemberAnnotations::hash_id` out for a member
-    /// with `@hashid`. `omitted` (default, the suite's answer) is how RTI
-    /// Connext, CoreDX, Cyclone DDS and HDDS write it; `written` is the
-    /// field of Annex B.
-    pub hash_id_omitted: bool,
+    /// `--hash-id omitted|written|argument`. What the COMPLETE `TypeObject`
+    /// writes in `AppliedBuiltinMemberAnnotations::hash_id` for a member
+    /// with `@hashid` (`zerodds_types::from_ast::HashIdForm`). `omitted`
+    /// (default, the suite's answer) is how the suite's clients of RTI
+    /// Connext, CoreDX, Cyclone DDS and HDDS write it; `written` is the name
+    /// the member id is hashed from, this tree's reading of Annex B;
+    /// `argument` the annotation's argument as written, `""` without one,
+    /// as Cyclone DDS's `idlc` writes it.
+    pub hash_id: zerodds_types::from_ast::HashIdForm,
+    /// `--component-hash specification|cyclone`. How the hash of a
+    /// strongly connected component (XTypes 1.3 §7.3.4.9.2) is taken:
+    /// `specification` (default) over the `TypeObjectSeq` with its
+    /// `DHEADER` (rule (12) of §7.4.3.5.3), `cyclone` without it, as
+    /// Cyclone DDS 11.1.0 takes it
+    /// (`TypeObjectForm::component_hash_without_dheader`).
+    pub component_hash_without_dheader: bool,
+    /// `--component-dependents specification|cyclone`. What the
+    /// TypeInformation of a type in a strongly connected component names
+    /// as its dependencies: `specification` (default) the component's
+    /// `SCCIdentifier` (§7.6.3.2.1), `cyclone` the other members by their
+    /// own `scc_index`, as Cyclone DDS 11.1.0 does
+    /// (`TypeObjectForm::component_dependents_as_members`). Applied to the
+    /// runtime as `RuntimeConfig::component_dependents_as_members`.
+    pub component_dependents_as_members: bool,
+    /// `--type-object-form flags|configured`. `flags` (default): the
+    /// `TypeObject`s take the form of the five flags above and the run
+    /// sets the participant to it. `configured`: they take the form the
+    /// runtime configuration names (`RuntimeConfig::type_object_form`,
+    /// that is `wire.codec_dialect` and the `xtypes.*` form settings, from
+    /// the files, the environment or `--runtime-config`), the five flags
+    /// are not read, and the run changes nothing of the configuration and
+    /// calls no setter of the participant: no `set_minimal_type_object_camp`,
+    /// no `set_minimal_type_flags_kept`, none of the suite's settings
+    /// (`--key-member-bounds`, `--strong-assignability` and the ones of
+    /// README "Where the suite expects another answer than the clause").
+    /// What a program that only sets `wire.codec_dialect` gets.
+    pub type_object_form_configured: bool,
 }
 
 impl Options {
@@ -210,8 +241,12 @@ impl Options {
         zerodds_types::from_ast::TypeObjectForm {
             minimal_member_trailing_octet: self.minimal_hash_camp,
             minimal_type_flags_kept: self.minimal_type_flags_kept,
-            hash_id_omitted: self.hash_id_omitted,
+            hash_id: self.hash_id,
+            key_must_understand_declared: false,
             union_branches_from_zero: false,
+            mutable_union_branches_from_zero: false,
+            component_hash_without_dheader: self.component_hash_without_dheader,
+            component_dependents_as_members: self.component_dependents_as_members,
         }
     }
 }
@@ -243,7 +278,11 @@ impl Default for Options {
             strong_assignability: None,
             minimal_hash_camp: false,
             minimal_type_flags_kept: true,
-            hash_id_omitted: true,
+            hash_id: zerodds_types::from_ast::HashIdForm::Omitted,
+            // The suite has no recursive type; the clause's forms.
+            component_hash_without_dheader: false,
+            component_dependents_as_members: false,
+            type_object_form_configured: false,
             runtime_config: None,
             data_representation: 2,
             print_writer_samples: false,
@@ -499,14 +538,57 @@ pub fn parse(args: &[String]) -> Result<Options, CliError> {
             }
             "--hash-id" => {
                 let v = value(args, &mut i, "--hash-id")?;
-                o.hash_id_omitted = match v.as_str() {
-                    "omitted" => true,
-                    "written" => false,
+                o.hash_id = match v.as_str() {
+                    "omitted" => zerodds_types::from_ast::HashIdForm::Omitted,
+                    "written" => zerodds_types::from_ast::HashIdForm::HashedName,
+                    "argument" => zerodds_types::from_ast::HashIdForm::Argument,
                     _ => {
                         return Err(CliError::BadValue {
                             flag: "--hash-id".to_owned(),
                             value: v.clone(),
-                            expected: "omitted or written",
+                            expected: "omitted, written or argument",
+                        });
+                    }
+                };
+            }
+            "--type-object-form" => {
+                let v = value(args, &mut i, "--type-object-form")?;
+                o.type_object_form_configured = match v.as_str() {
+                    "flags" => false,
+                    "configured" => true,
+                    _ => {
+                        return Err(CliError::BadValue {
+                            flag: "--type-object-form".to_owned(),
+                            value: v.clone(),
+                            expected: "flags or configured",
+                        });
+                    }
+                };
+            }
+            "--component-hash" => {
+                let v = value(args, &mut i, "--component-hash")?;
+                o.component_hash_without_dheader = match v.as_str() {
+                    "specification" => false,
+                    "cyclone" => true,
+                    _ => {
+                        return Err(CliError::BadValue {
+                            flag: "--component-hash".to_owned(),
+                            value: v.clone(),
+                            expected: "specification or cyclone",
+                        });
+                    }
+                };
+            }
+            "--component-dependents" => {
+                let v = value(args, &mut i, "--component-dependents")?;
+                o.component_dependents_as_members = match v.as_str() {
+                    "specification" => false,
+                    "cyclone" => true,
+                    _ => {
+                        return Err(CliError::BadValue {
+                            flag: "--component-dependents".to_owned(),
+                            value: v.clone(),
+                            expected: "specification or cyclone",
                         });
                     }
                 };
@@ -619,7 +701,10 @@ pub fn usage(prog: &str) -> String {
         "   --print-typeid",
         "   --minimal-hash-camp [cyclone|rti]",
         "   --minimal-type-flags [kept|masked]",
-        "   --hash-id [omitted|written]",
+        "   --hash-id [omitted|written|argument]",
+        "   --component-hash [specification|cyclone]",
+        "   --component-dependents [specification|cyclone]",
+        "   --type-object-form [flags|configured]",
         "   --periodic-announcement <ms>",
         "   --key-on-union-discriminator [refused|carried]",
         "   --defaulted-discriminator-member [type-default|stream-value]",
@@ -687,8 +772,9 @@ mod tests {
         let o = parse(&argv("-P -t test -y T --print-typeid")).unwrap();
         let form = o.object_form();
         assert!(form.minimal_type_flags_kept);
-        assert!(form.hash_id_omitted);
+        assert_eq!(form.hash_id, zerodds_types::from_ast::HashIdForm::Omitted);
         assert!(!form.minimal_member_trailing_octet);
+        assert!(!o.type_object_form_configured);
         let o = parse(&argv(
             "-P -t test -y T --print-typeid --minimal-type-flags masked --hash-id written \
              --minimal-hash-camp rti",
@@ -696,10 +782,63 @@ mod tests {
         .unwrap();
         let form = o.object_form();
         assert!(!form.minimal_type_flags_kept);
-        assert!(!form.hash_id_omitted);
+        assert_eq!(
+            form.hash_id,
+            zerodds_types::from_ast::HashIdForm::HashedName
+        );
         assert!(form.minimal_member_trailing_octet);
+        let form = parse(&argv("-P -t test -y T --hash-id argument"))
+            .unwrap()
+            .object_form();
+        assert_eq!(form.hash_id, zerodds_types::from_ast::HashIdForm::Argument);
         assert!(parse(&argv("-P -t test -y T --hash-id maybe")).is_err());
         assert!(parse(&argv("-P -t test -y T --minimal-type-flags some")).is_err());
+    }
+
+    /// A strongly connected component is formed as the clause forms it
+    /// unless the two flags name Cyclone DDS 11.1.0's forms (XTypes 1.3
+    /// §7.3.4.9.2, §7.6.3.2.1).
+    #[test]
+    fn the_component_forms_default_to_the_clause_and_the_flags_give_cyclones() {
+        let form = parse(&argv("-P -t test -y T")).unwrap().object_form();
+        assert!(!form.component_hash_without_dheader);
+        assert!(!form.component_dependents_as_members);
+        let form = parse(&argv(
+            "-P -t test -y T --component-hash cyclone --component-dependents cyclone",
+        ))
+        .unwrap()
+        .object_form();
+        assert!(form.component_hash_without_dheader);
+        assert!(form.component_dependents_as_members);
+        let form = parse(&argv("-P -t test -y T --component-hash cyclone"))
+            .unwrap()
+            .object_form();
+        assert!(form.component_hash_without_dheader);
+        assert!(!form.component_dependents_as_members);
+        assert!(parse(&argv("-P -t test -y T --component-hash dheader")).is_err());
+        assert!(parse(&argv("-P -t test -y T --component-dependents members")).is_err());
+    }
+
+    /// `--type-object-form configured` hands the forms to the runtime
+    /// configuration; `flags`, the default, keeps the flags'.
+    #[test]
+    fn the_type_object_form_is_the_flags_unless_it_is_configured() {
+        assert!(
+            !parse(&argv("-P -t test -y T"))
+                .unwrap()
+                .type_object_form_configured
+        );
+        assert!(
+            !parse(&argv("-P -t test -y T --type-object-form flags"))
+                .unwrap()
+                .type_object_form_configured
+        );
+        assert!(
+            parse(&argv("-P -t test -y T --type-object-form configured"))
+                .unwrap()
+                .type_object_form_configured
+        );
+        assert!(parse(&argv("-P -t test -y T --type-object-form cyclone")).is_err());
     }
 
     /// `d` is not `f`: the suite passes both and expects different

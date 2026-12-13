@@ -390,7 +390,12 @@ pub fn encode_generic_message(msg: &ParticipantGenericMessage) -> Vec<u8> {
     let body = msg.to_cdr_le();
     let mut out = Vec::with_capacity(ENCAPSULATION_HEADER_LEN + body.len());
     out.extend_from_slice(&ENCAPSULATION_CDR_LE);
-    out.extend_from_slice(&[0, 0]); // options (Spec: must be 0)
+    // Options 0. DDSI-RTPS 2.5 §10.3 has the sender set them to zero for
+    // the discovery data of the built-in endpoints only; on a CDR payload
+    // such as this one their low two bits count the padding octets
+    // appended behind the body (DDS-XTypes 1.3 §7.6.3.1.2). None are
+    // appended here, so the count is 0.
+    out.extend_from_slice(&[0, 0]);
     out.extend_from_slice(&body);
     out
 }

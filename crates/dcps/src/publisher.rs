@@ -3638,6 +3638,11 @@ impl WriterRegistration {
                 latency_budget: qos.latency_budget,
                 destination_order: qos.destination_order,
                 lifespan: qos.lifespan,
+                // `PID_HISTORY` of the publication: with
+                // DATAWRITER_QOS_USE_TOPIC_QOS the Topic's HISTORY
+                // (`copy_topic_qos_to_writer`), announced when it is not
+                // KEEP_LAST 1 (GitHub #87).
+                history: qos.history,
                 liveliness: qos.liveliness,
                 ownership: qos.ownership.kind,
                 ownership_strength: qos.ownership_strength.value,

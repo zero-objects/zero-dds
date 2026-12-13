@@ -39,7 +39,9 @@ zerodds-opcua-pubsub = { version = "1.0.0-rc.7", path = "../opcua-pubsub", defau
 zerodds-opcua-gateway = { version = "1.0.0-rc.7", path = "../opcua-gateway", default-features = false }
 
 [dev-dependencies]
-# A real OS CSPRNG for the secured-handshake end-to-end test (test only).
-rand = { version = "0.8", default-features = false, features = ["std", "std_rng", "getrandom"] }
-# Reads the RSA-2048 test keys of tests/fixtures (PKCS #8 DER).
-rsa = { version = "0.9", default-features = false }
+# A real OS CSPRNG for the secured-handshake end-to-end test (test only):
+# `rand::rngs::SysRng`, the rand_core 0.10 RNG that rsa 0.10 takes.
+rand = { version = "0.10", default-features = false, features = ["std", "sys_rng"] }
+# Reads the RSA-2048 test keys of tests/fixtures (PKCS #8 DER); the PKCS #8
+# decoder of rsa 0.10 is behind `encoding`.
+rsa = { version = "0.10", default-features = false, features = ["encoding"] }

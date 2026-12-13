@@ -13214,9 +13214,23 @@ DestinationOrderQosPolicy"; Table 9.19, S. 188 — Topic, Publication, Subscript
 **Spec:** §9.6.3.2, S. 186, Table 9.18 — "PID_HISTORY — 0x0040 — HistoryQosPolicy";
 Table 9.19, S. 188 — TopicBuiltinTopicData::history.
 
-**Repo:** `crates/qos/src/pid.rs` (`Pid::HISTORY`); `crates/rtps/src/topic_data.rs`
+**Repo:** `crates/qos/src/pid.rs` (`Pid::HISTORY`); `crates/rtps/src/topic_data.rs`.
+Über Table 9.19 hinaus auch auf Publication und Subscription
+(`PublicationBuiltinTopicData::history`, `SubscriptionBuiltinTopicData::history`;
+`write_history`, `read_history` in `crates/rtps/src/publication_data.rs`): gesendet,
+wenn nicht KEEP_LAST 1, ohne Parameter als KEEP_LAST 1 gelesen, ein Wert, der sich
+nicht dekodieren lässt, verwirft die Ankündigung. Cyclone DDS sendet ihn in den
+Ankündigungen seiner Writer und Reader (Mitschnitt `crates/discovery/tests/fixtures/vendor-discovery/cyclone.frames`)
+und nimmt ohne ihn KEEP_LAST 1 an (11.1.0 `ddsi_handle_sedp_alive_endpoint`, aus dem
+Quelltext gelesen); ohne ihn erschien ein KEEP_ALL-Writer in Cyclone DDS Insight als
+KEEP_LAST 1 (GitHub #87).
 
-**Tests:** `crates/discovery/src/sedp/stack.rs::tests::rtps_8_5_4_4_two_stacks_exchange_a_topic_its_new_qos_and_its_dispose`
+**Tests:** `crates/discovery/src/sedp/stack.rs::tests::rtps_8_5_4_4_two_stacks_exchange_a_topic_its_new_qos_and_its_dispose`,
+`crates/rtps/src/publication_data.rs::tests::issue87_history_is_announced_when_it_is_not_keep_last_1`,
+`crates/rtps/src/publication_data.rs::tests::rtps_9_4_2_11_pid_history_absent_big_endian_and_undecodable`,
+`crates/rtps/src/subscription_data.rs::tests::issue87_reader_history_is_announced_when_it_is_not_keep_last_1`,
+`crates/discovery/tests/vendor_discovery_frames.rs::rtps_9_6_3_2_cyclone_history_is_read_from_its_endpoint_announcements`,
+`crates/dcps/tests/sedp_history_announcement.rs::issue87_a_keep_all_topic_qos_reaches_the_sedp_announcements`
 
 **Status:** `done`
 
@@ -14513,7 +14527,8 @@ requires."
 Bit als Zahl der angehängten Füll-Oktette nach DDS-XTypes 1.3 §7.6.3.1.2)
 
 **Tests:** `crates/dcps/src/runtime.rs::tests::rtps_10_2_strip_user_encap_drops_the_padding_the_options_name`,
-`crates/dcps/src/runtime.rs::tests::rtps_10_2_strip_user_encap_refuses_padding_the_body_cannot_hold`
+`crates/dcps/src/runtime.rs::tests::rtps_10_2_strip_user_encap_trims_aligned_padding_and_refuses_a_count_the_body_cannot_hold`,
+`crates/dcps/src/runtime.rs::tests::xtypes_7_6_3_1_2_strip_user_encap_reads_an_unaligned_body_whose_count_exceeds_it`
 
 **Status:** `done`
 

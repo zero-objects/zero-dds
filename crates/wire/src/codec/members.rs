@@ -178,14 +178,32 @@ where
     <T::Idl as IdlType>::field_value_of(|out| value.to_wire(out))
 }
 
-/// [`DdsMember`] for a [`WireRepr`] type, as `derive(WireRepr)` writes it:
-/// `dds_member_via_wire_repr!(Dtg, CallSign);`.
+/// The description of a [`WireRepr`] type that is IDL `octet`: its `Idl`
+/// is `u8`, which describes itself as `uint8` (GitHub #88).
+/// `dds_member_via_wire_repr!(Flags => octet);` and `derive(WireRepr)` with
+/// `#[wire(idl = "octet")]` describe the type with it; a type whose `Idl`
+/// is not `u8` does not compile there.
+#[must_use]
+pub const fn octet_desc<T: WireRepr<Idl = u8>>() -> ValueDesc {
+    ValueDesc::Primitive(Primitive::Octet)
+}
+
+/// [`DdsMember`] for a [`WireRepr`] type: `dds_member_via_wire_repr!(Dtg,
+/// CallSign);`. `derive(WireRepr)` writes
+/// `dds_member_via_wire_repr!(#[automatically_derived] Dtg);`, which puts
+/// `#[automatically_derived]` on both impls.
+///
+/// The type describes itself as its `Idl` does; a type whose `Idl` is `u8`
+/// is IDL `uint8`, as `u8` is. `dds_member_via_wire_repr!(Flags => octet);`
+/// (one type, with or without `#[automatically_derived]` in front) makes it
+/// IDL `octet` ([`octet_desc`]), as `derive(WireRepr)` with
+/// `#[wire(idl = "octet")]` writes it.
 #[macro_export]
 macro_rules! dds_member_via_wire_repr {
-    ($($ty:ty),* $(,)?) => {$(
+    (@impls [$($attr:tt)*] [$($desc:tt)*] $ty:ty) => {
+        $($attr)*
         impl $crate::codec::DdsMember for $ty {
-            const DESC: $crate::codec::ValueDesc =
-                <<$ty as $crate::WireRepr>::Idl as $crate::codec::IdlType>::DESC;
+            const DESC: $crate::codec::ValueDesc = $($desc)*;
 
             fn serialize_member(
                 &self,
@@ -206,6 +224,7 @@ macro_rules! dds_member_via_wire_repr {
             }
         }
 
+        $($attr)*
         impl<'de> $crate::codec::DdsMemberRead<'de> for $ty {
             fn deserialize_member(
                 input: $crate::codec::ValueDeserializer<'_, 'de>,
@@ -213,6 +232,25 @@ macro_rules! dds_member_via_wire_repr {
                 $crate::codec::deserialize_repr(input)
             }
         }
+    };
+    (#[automatically_derived] $ty:ty => octet) => {
+        $crate::dds_member_via_wire_repr!(
+            @impls [#[automatically_derived]] [$crate::codec::octet_desc::<$ty>()] $ty
+        );
+    };
+    ($ty:ty => octet) => {
+        $crate::dds_member_via_wire_repr!(@impls [] [$crate::codec::octet_desc::<$ty>()] $ty);
+    };
+    (#[automatically_derived] $($ty:ty),* $(,)?) => {$(
+        $crate::dds_member_via_wire_repr!(
+            @impls [#[automatically_derived]]
+            [<<$ty as $crate::WireRepr>::Idl as $crate::codec::IdlType>::DESC] $ty
+        );
+    )*};
+    ($($ty:ty),* $(,)?) => {$(
+        $crate::dds_member_via_wire_repr!(
+            @impls [] [<<$ty as $crate::WireRepr>::Idl as $crate::codec::IdlType>::DESC] $ty
+        );
     )*};
 }
 
@@ -291,7 +329,8 @@ impl<'de: 'a, 'a> DdsMemberRead<'de> for &'a str {
     }
 }
 
-/// `sequence<octet>`, lent out of the received sample.
+/// `sequence<uint8>`, lent out of the received sample; `sequence<octet>`
+/// where the member says so (`#[dds(idl = "octet")]`).
 impl DdsMember for &[u8] {
     const DESC: ValueDesc = ValueDesc::Sequence {
         element: desc_of::<u8>,
@@ -338,7 +377,8 @@ impl<'de: 'a, 'a> DdsMemberRead<'de> for Cow<'a, str> {
     }
 }
 
-/// `sequence<octet>`: borrowed from the received sample when read.
+/// `sequence<uint8>`, or `sequence<octet>` where the member says so:
+/// borrowed from the received sample when read.
 impl<'a> DdsMember for Cow<'a, [u8]> {
     const DESC: ValueDesc = ValueDesc::Sequence {
         element: desc_of::<u8>,

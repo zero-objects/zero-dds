@@ -52,6 +52,7 @@ fn first_publisher_snippet() {
         latency_budget: Default::default(),
         destination_order: Default::default(),
         lifespan: LifespanQosPolicy::default(),
+        history: zerodds_qos::HistoryQosPolicy::default(),
         liveliness: LivelinessQosPolicy::default(),
         ownership: OwnershipKind::Shared,
         ownership_strength: 0,
@@ -177,6 +178,7 @@ fn qos_policies_full_writer_snippet() {
         lifespan: LifespanQosPolicy {
             duration: Duration::from_secs(5),
         },
+        history: zerodds_qos::HistoryQosPolicy::default(),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
             lease_duration: Duration::from_secs(2),

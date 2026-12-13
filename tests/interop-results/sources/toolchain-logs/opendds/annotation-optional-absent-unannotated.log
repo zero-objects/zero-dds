@@ -1,1 +1,2 @@
 genTypeSupportImpl.cpp:2598:45: error: request for member 'value' in 'value.zd_c4::Sample::b', which is of non-class type 'const CORBA::Long' {aka 'const int'}
+genTypeSupportImpl.cpp:30391:45: error: request for member 'value' in 'value.zd_c33::Sample::b', which is of non-class type 'const CORBA::Long' {aka 'const int'}

@@ -144,13 +144,17 @@ fn xtypes_7_6_3_1_2_the_padding_count_ends_the_data_where_it_can_be_padding() {
     // Only the low two bits of the second options octet are the count.
     assert_eq!(padding_present(8, 0xFF), 3);
     // A payload whose length is no multiple of four carries no padding,
-    // whatever the count says (OpenDDS 3.34: count 2 on 70 octets).
+    // whatever the count says (OpenDDS 3.34: count 2 on 70 octets; OpenDDS
+    // up to 3.34: count 3 on the five octets `00 07 00 03 AB`, a count
+    // larger than the body behind the header).
     assert_eq!(padding_present(70, 0x02), 0);
-    // A count the body cannot hold is answered as is: 5 - 3 leaves less
-    // than the header, which the runtime refuses.
-    let pad = padding_present(5, 0x03);
-    assert_eq!(pad, 3);
-    assert!(5_usize.checked_sub(pad).filter(|end| *end >= 4).is_none());
+    assert_eq!(padding_present(5, 0x03), 0);
+    // On a payload that is a multiple of four, a count the body cannot hold
+    // is answered as is: 4 - 1 leaves less than the header, which the
+    // runtime refuses.
+    let pad = padding_present(4, 0x01);
+    assert_eq!(pad, 1);
+    assert!(4_usize.checked_sub(pad).filter(|end| *end >= 4).is_none());
 }
 
 // ---------------------------------------------------------------------

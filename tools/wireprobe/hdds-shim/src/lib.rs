@@ -31,6 +31,15 @@
 //! The consequence to keep in view: this makes HDDS's **generated
 //! serialiser** measurable, not its runtime. A defect that lives in the
 //! runtime rather than in generated code is invisible to this probe.
+//!
+//! # hddsgen 2.0.0 does not need it
+//!
+//! HDDS 1.5.0 and hddsgen 2.0.0 are released together (crates.io,
+//! 2026-11-17). hddsgen 2.0.0's output opens with a guard on
+//! `hdds::codegen::CODEGEN_ABI`, which only the published `hdds` >= 1.5.0
+//! declares, and compiles against that crate as it is. This shim serves
+//! hddsgen 1.2.0's output only; `wireprobe-hdds` and the matrix's
+//! `gen-hdds.sh` build 2.0.0's output against the published crate.
 
 #![allow(dead_code)]
 

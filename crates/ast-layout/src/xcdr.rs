@@ -20,8 +20,8 @@ use crate::key::{
     UnionLabelMatch, WcharPosition,
 };
 use crate::plan::{
-    Extent, LayoutError, LengthCode, MAX_DEPTH, MemberHeader, MemberPlan, Offset, TypeLayout,
-    align_to,
+    Extent, LayoutError, LengthCode, MAX_DEPTH, MemberHeader, MemberPlan, Offset, PidRole,
+    TypeLayout, align_to,
 };
 use alloc::vec::Vec;
 use zerodds_ast::{Ast, CharWidth, Extensibility, PrimitiveKind, TypeKind, TypeNode};
@@ -1089,9 +1089,10 @@ fn plan_at_inner(
             // cannot collide with an implicitly numbered branch; RTI and
             // Fast DDS both write `00000020` for the discriminator and
             // `01000020` for the first case member — `vendor_bytes.md`
-            // §8 — and Cyclone has no opinion, its `idlc` refusing a
-            // mutable union outright. OpenDDS numbers the branches from
-            // 0, which is `MutableUnionFraming::BranchesFromZero`.
+            // §8 — and Cyclone DDS 11.1.0 numbers the same way, where
+            // 11.0.x's `idlc` refused a mutable union outright. OpenDDS
+            // numbers the branches from 0, which is
+            // `MutableUnionFraming::BranchesFromZero`.
             let mut next_id = key.union_framing.first_branch_id();
             for case in cases {
                 let Ok(case_node) = ast.case(*case) else {
@@ -1157,7 +1158,7 @@ fn plan_at_inner(
                     plans.push(MemberPlan {
                         member: member.node_id,
                         member_id,
-                        header: header?,
+                        header: union_member_header(header?, key),
                         // A union writes one branch and the branch is
                         // chosen at runtime, so no case has a fixed
                         // offset even when every one of them is sized.
@@ -1188,16 +1189,19 @@ fn plan_at_inner(
                 // `00000400` likewise; their dialects keep the clear bit
                 // because it is what they were measured writing, and the
                 // departure is a named setting rather than the default.
-                Some(member_header(
-                    ast,
-                    disc,
-                    0,
-                    disc_layout.extent,
-                    key.must_understand.discriminator_is_understood(),
+                Some(union_member_header(
+                    member_header(
+                        ast,
+                        disc,
+                        0,
+                        disc_layout.extent,
+                        key.must_understand.discriminator_is_understood(),
+                        key,
+                        deps,
+                        depth,
+                    )?,
                     key,
-                    deps,
-                    depth,
-                )?)
+                ))
             } else {
                 None
             };
@@ -2062,6 +2066,9 @@ fn member_header(
                 key.short_pid_range,
             ) || extended_as_constructed(ast, member_type, key)?,
             must_understand: must_understand && key.member_pid_carries_must_understand(),
+            // A structure's member. `union_member_header` gives a
+            // union's members the role their framing asks for.
+            role: PidRole::Member,
         }
     } else {
         MemberHeader::EmHeader {
@@ -2069,6 +2076,42 @@ fn member_header(
             must_understand: must_understand && key.must_understand.writes_flag(),
         }
     })
+}
+
+/// The header of a `@mutable` union's discriminator or branch, given the
+/// one a structure's member of the same type takes.
+///
+/// Rules (27) and (28) frame a union's members as rules (21) to (25)
+/// frame a structure's, and [`member_header`] answers for both. One
+/// implementation parts from that in both encoding versions, and
+/// `MutableUnionFraming::NextIntMembers` carries the source and the rows:
+/// Cyclone DDS 11.1.0 writes both of a union's members with LC4 and a
+/// NEXTINT whatever their type under XCDR2, and closes each member's
+/// parameter as it closes an `@optional` member's under XCDR1. So the
+/// length code and the parameter's role are replaced here and only here.
+/// The must-understand flag, the id and the header form are left as they
+/// are.
+fn union_member_header(header: MemberHeader, key: LayoutKey) -> MemberHeader {
+    match header {
+        MemberHeader::EmHeader {
+            must_understand, ..
+        } if key.union_framing.members_take_nextint() => MemberHeader::EmHeader {
+            lc: LengthCode::Lc4,
+            must_understand,
+        },
+        MemberHeader::PidCdr1 {
+            pid,
+            extended,
+            must_understand,
+            role,
+        } => MemberHeader::PidCdr1 {
+            pid,
+            extended,
+            must_understand,
+            role: key.union_framing.member_role().unwrap_or(role),
+        },
+        other => other,
+    }
 }
 
 /// Whether a member takes the extended header for what its type is:

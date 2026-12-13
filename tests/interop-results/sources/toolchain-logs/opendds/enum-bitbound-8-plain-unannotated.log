@@ -1,0 +1,1 @@
+genC.cpp:2604:18: error: redefinition of 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c43::Sample::_tao_map_CORBA_Long_CORBA_Long__4&)'

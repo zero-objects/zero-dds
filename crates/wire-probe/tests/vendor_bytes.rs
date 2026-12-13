@@ -1070,10 +1070,25 @@ fn xtypes_7_4_3_5_3_a_reader_that_is_told_the_padding_count_stops_at_the_data() 
     .expect("the sample reads back");
     assert_eq!(value, json!({ "a": 171 }));
 
-    // A count longer than what follows the header is a malformed
-    // stream, not a shorter sample.
-    let error = zerodds_wire_probe::decode::decode(&ast, &request, &[0x00, 0x01, 0x00, 0x03, 0xAB])
-        .expect_err("four padding bytes cannot fit in one");
+    // A count on a payload whose octets behind the header are no multiple
+    // of four names padding the writer did not write: OpenDDS up to 3.34
+    // sets the count without appending the octets. The octet behind the
+    // header is the sample (OpenDDS master #5306 and Fast CDR read it the
+    // same way).
+    let value = zerodds_wire_probe::decode::decode(&ast, &request, &[0x00, 0x01, 0x00, 0x03, 0xAB])
+        .expect("the count names no octets that are there");
+    assert_eq!(value, json!({ "a": 171 }));
+    let request2 = ProbeRequest::new("One", Encoding::PlainCdr2, Endianness::Little)
+        .emitting(Emit::PayloadWithEncapsulation);
+    let value =
+        zerodds_wire_probe::decode::decode(&ast, &request2, &[0x00, 0x07, 0x00, 0x03, 0xAB])
+            .expect("OpenDDS 3.34's `@final struct { octet x; }`");
+    assert_eq!(value, json!({ "a": 171 }));
+
+    // On a payload that is a multiple of four, a count longer than what
+    // follows the header is a malformed stream, not a shorter sample.
+    let error = zerodds_wire_probe::decode::decode(&ast, &request, &[0x00, 0x01, 0x00, 0x03])
+        .expect_err("three padding bytes cannot fit in none");
     assert!(format!("{error}").contains("padding"), "{error}");
 
     // The padding is zero (§7.4.1.1). A non-zero byte there is either a

@@ -1,0 +1,1 @@
+genTypeSupportImpl.cpp:44869:19: error: invalid conversion from 'CORBA::Octet' {aka 'unsigned char'} to 'zd_c7::Colour' [-fpermissive]

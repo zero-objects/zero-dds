@@ -174,14 +174,14 @@ annotation-external-optional-present	rti	xcdr1	be	unwritten	the write direction 
 annotation-external-optional-present	rti	xcdr1	le	unwritten	the write direction produced nothing
 annotation-external-optional-present	rti	xcdr2	be	unwritten	the write direction produced nothing
 annotation-external-optional-present	rti	xcdr2	le	unwritten	the write direction produced nothing
-annotation-external-primitive	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-annotation-external-primitive	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-annotation-external-primitive	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-annotation-external-primitive	cyclone	xcdr2	le	unwritten	the write direction produced nothing
-annotation-external-primitive	fastdds	xcdr1	be	unwritten	the write direction produced nothing
-annotation-external-primitive	fastdds	xcdr1	le	unwritten	the write direction produced nothing
-annotation-external-primitive	fastdds	xcdr2	be	unwritten	the write direction produced nothing
-annotation-external-primitive	fastdds	xcdr2	le	unwritten	the write direction produced nothing
+annotation-external-primitive	cyclone	xcdr1	be	same	
+annotation-external-primitive	cyclone	xcdr1	le	same	
+annotation-external-primitive	cyclone	xcdr2	be	same	
+annotation-external-primitive	cyclone	xcdr2	le	same	
+annotation-external-primitive	fastdds	xcdr1	be	same	
+annotation-external-primitive	fastdds	xcdr1	le	same	
+annotation-external-primitive	fastdds	xcdr2	be	same	
+annotation-external-primitive	fastdds	xcdr2	le	same	
 annotation-external-primitive	hdds	xcdr1	be	unwritten	the write direction produced nothing
 annotation-external-primitive	hdds	xcdr1	le	unwritten	the write direction produced nothing
 annotation-external-primitive	hdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -206,14 +206,14 @@ annotation-external-primitive	rti	xcdr1	le	unwritten	the write direction produce
 annotation-external-primitive	rti	xcdr2	be	unwritten	the write direction produced nothing
 annotation-external-primitive	rti	xcdr2	le	unwritten	the write direction produced nothing
 annotation-external-primitive	tao	xcdr1	le	same	
-annotation-external-primitive-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-annotation-external-primitive-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-annotation-external-primitive-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-annotation-external-primitive-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
-annotation-external-primitive-unannotated	fastdds	xcdr1	be	unwritten	the write direction produced nothing
-annotation-external-primitive-unannotated	fastdds	xcdr1	le	unwritten	the write direction produced nothing
-annotation-external-primitive-unannotated	fastdds	xcdr2	be	unwritten	the write direction produced nothing
-annotation-external-primitive-unannotated	fastdds	xcdr2	le	unwritten	the write direction produced nothing
+annotation-external-primitive-unannotated	cyclone	xcdr1	be	same	
+annotation-external-primitive-unannotated	cyclone	xcdr1	le	same	
+annotation-external-primitive-unannotated	cyclone	xcdr2	be	same	
+annotation-external-primitive-unannotated	cyclone	xcdr2	le	same	
+annotation-external-primitive-unannotated	fastdds	xcdr1	be	same	
+annotation-external-primitive-unannotated	fastdds	xcdr1	le	same	
+annotation-external-primitive-unannotated	fastdds	xcdr2	be	same	
+annotation-external-primitive-unannotated	fastdds	xcdr2	le	same	
 annotation-external-primitive-unannotated	hdds	xcdr1	be	unwritten	the write direction produced nothing
 annotation-external-primitive-unannotated	hdds	xcdr1	le	unwritten	the write direction produced nothing
 annotation-external-primitive-unannotated	hdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -238,14 +238,14 @@ annotation-external-primitive-unannotated	rti	xcdr1	le	unwritten	the write direc
 annotation-external-primitive-unannotated	rti	xcdr2	be	unwritten	the write direction produced nothing
 annotation-external-primitive-unannotated	rti	xcdr2	le	unwritten	the write direction produced nothing
 annotation-external-primitive-unannotated	tao	xcdr1	le	same	
-annotation-external-sequence	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-annotation-external-sequence	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-annotation-external-sequence	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-annotation-external-sequence	cyclone	xcdr2	le	unwritten	the write direction produced nothing
-annotation-external-sequence	fastdds	xcdr1	be	unwritten	the write direction produced nothing
-annotation-external-sequence	fastdds	xcdr1	le	unwritten	the write direction produced nothing
-annotation-external-sequence	fastdds	xcdr2	be	unwritten	the write direction produced nothing
-annotation-external-sequence	fastdds	xcdr2	le	unwritten	the write direction produced nothing
+annotation-external-sequence	cyclone	xcdr1	be	same	
+annotation-external-sequence	cyclone	xcdr1	le	same	
+annotation-external-sequence	cyclone	xcdr2	be	same	
+annotation-external-sequence	cyclone	xcdr2	le	same	
+annotation-external-sequence	fastdds	xcdr1	be	same	
+annotation-external-sequence	fastdds	xcdr1	le	same	
+annotation-external-sequence	fastdds	xcdr2	be	same	
+annotation-external-sequence	fastdds	xcdr2	le	same	
 annotation-external-sequence	hdds	xcdr1	be	unwritten	the write direction produced nothing
 annotation-external-sequence	hdds	xcdr1	le	unwritten	the write direction produced nothing
 annotation-external-sequence	hdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -270,14 +270,14 @@ annotation-external-sequence	rti	xcdr1	le	unwritten	the write direction produced
 annotation-external-sequence	rti	xcdr2	be	unwritten	the write direction produced nothing
 annotation-external-sequence	rti	xcdr2	le	unwritten	the write direction produced nothing
 annotation-external-sequence	tao	xcdr1	le	same	
-annotation-external-struct	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-annotation-external-struct	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-annotation-external-struct	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-annotation-external-struct	cyclone	xcdr2	le	unwritten	the write direction produced nothing
-annotation-external-struct	fastdds	xcdr1	be	unwritten	the write direction produced nothing
-annotation-external-struct	fastdds	xcdr1	le	unwritten	the write direction produced nothing
-annotation-external-struct	fastdds	xcdr2	be	unwritten	the write direction produced nothing
-annotation-external-struct	fastdds	xcdr2	le	unwritten	the write direction produced nothing
+annotation-external-struct	cyclone	xcdr1	be	refused	cyclone refused the payload: it is not a valid sample of this type
+annotation-external-struct	cyclone	xcdr1	le	refused	cyclone refused the payload: it is not a valid sample of this type
+annotation-external-struct	cyclone	xcdr2	be	same	
+annotation-external-struct	cyclone	xcdr2	le	same	
+annotation-external-struct	fastdds	xcdr1	be	same	
+annotation-external-struct	fastdds	xcdr1	le	same	
+annotation-external-struct	fastdds	xcdr2	be	same	
+annotation-external-struct	fastdds	xcdr2	le	same	
 annotation-external-struct	hdds	xcdr1	be	unwritten	the write direction produced nothing
 annotation-external-struct	hdds	xcdr1	le	unwritten	the write direction produced nothing
 annotation-external-struct	hdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -302,14 +302,14 @@ annotation-external-struct	rti	xcdr1	le	unwritten	the write direction produced n
 annotation-external-struct	rti	xcdr2	be	unwritten	the write direction produced nothing
 annotation-external-struct	rti	xcdr2	le	unwritten	the write direction produced nothing
 annotation-external-struct	tao	xcdr1	le	same	
-annotation-external-struct-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-annotation-external-struct-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-annotation-external-struct-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-annotation-external-struct-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
-annotation-external-struct-unannotated	fastdds	xcdr1	be	unwritten	the write direction produced nothing
-annotation-external-struct-unannotated	fastdds	xcdr1	le	unwritten	the write direction produced nothing
-annotation-external-struct-unannotated	fastdds	xcdr2	be	unwritten	the write direction produced nothing
-annotation-external-struct-unannotated	fastdds	xcdr2	le	unwritten	the write direction produced nothing
+annotation-external-struct-unannotated	cyclone	xcdr1	be	same	
+annotation-external-struct-unannotated	cyclone	xcdr1	le	same	
+annotation-external-struct-unannotated	cyclone	xcdr2	be	same	
+annotation-external-struct-unannotated	cyclone	xcdr2	le	same	
+annotation-external-struct-unannotated	fastdds	xcdr1	be	same	
+annotation-external-struct-unannotated	fastdds	xcdr1	le	same	
+annotation-external-struct-unannotated	fastdds	xcdr2	be	same	
+annotation-external-struct-unannotated	fastdds	xcdr2	le	same	
 annotation-external-struct-unannotated	hdds	xcdr1	be	unwritten	the write direction produced nothing
 annotation-external-struct-unannotated	hdds	xcdr1	le	unwritten	the write direction produced nothing
 annotation-external-struct-unannotated	hdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -926,14 +926,14 @@ annotation-key-whole-struct-unannotated	rti	xcdr1	le	same
 annotation-key-whole-struct-unannotated	rti	xcdr2	be	same	
 annotation-key-whole-struct-unannotated	rti	xcdr2	le	same	
 annotation-key-whole-struct-unannotated	tao	xcdr1	le	same	
-annotation-must-understand	cyclone	xcdr1	be	refused	wireprobe-cyclone: the decode probe did not compile
-annotation-must-understand	cyclone	xcdr1	le	refused	wireprobe-cyclone: the decode probe did not compile
-annotation-must-understand	cyclone	xcdr2	be	refused	wireprobe-cyclone: the decode probe did not compile
-annotation-must-understand	cyclone	xcdr2	le	refused	wireprobe-cyclone: the decode probe did not compile
-annotation-must-understand	fastdds	xcdr1	be	unwritten	the write direction produced nothing
-annotation-must-understand	fastdds	xcdr1	le	unwritten	the write direction produced nothing
-annotation-must-understand	fastdds	xcdr2	be	unwritten	the write direction produced nothing
-annotation-must-understand	fastdds	xcdr2	le	unwritten	the write direction produced nothing
+annotation-must-understand	cyclone	xcdr1	be	same	
+annotation-must-understand	cyclone	xcdr1	le	same	
+annotation-must-understand	cyclone	xcdr2	be	same	
+annotation-must-understand	cyclone	xcdr2	le	same	
+annotation-must-understand	fastdds	xcdr1	be	same	
+annotation-must-understand	fastdds	xcdr1	le	same	
+annotation-must-understand	fastdds	xcdr2	be	same	
+annotation-must-understand	fastdds	xcdr2	le	same	
 annotation-must-understand	hdds	xcdr1	be	unwritten	the write direction produced nothing
 annotation-must-understand	hdds	xcdr1	le	unwritten	the write direction produced nothing
 annotation-must-understand	hdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -954,14 +954,14 @@ annotation-must-understand	rti	xcdr1	be	refused	wireprobe-rti: the decode probe 
 annotation-must-understand	rti	xcdr1	le	refused	wireprobe-rti: the decode probe did not compile
 annotation-must-understand	rti	xcdr2	be	refused	wireprobe-rti: the decode probe did not compile
 annotation-must-understand	rti	xcdr2	le	refused	wireprobe-rti: the decode probe did not compile
-annotation-must-understand-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-annotation-must-understand-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-annotation-must-understand-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-annotation-must-understand-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
-annotation-must-understand-unannotated	fastdds	xcdr1	be	unwritten	the write direction produced nothing
-annotation-must-understand-unannotated	fastdds	xcdr1	le	unwritten	the write direction produced nothing
-annotation-must-understand-unannotated	fastdds	xcdr2	be	unwritten	the write direction produced nothing
-annotation-must-understand-unannotated	fastdds	xcdr2	le	unwritten	the write direction produced nothing
+annotation-must-understand-unannotated	cyclone	xcdr1	be	same	
+annotation-must-understand-unannotated	cyclone	xcdr1	le	same	
+annotation-must-understand-unannotated	cyclone	xcdr2	be	same	
+annotation-must-understand-unannotated	cyclone	xcdr2	le	same	
+annotation-must-understand-unannotated	fastdds	xcdr1	be	same	
+annotation-must-understand-unannotated	fastdds	xcdr1	le	same	
+annotation-must-understand-unannotated	fastdds	xcdr2	be	same	
+annotation-must-understand-unannotated	fastdds	xcdr2	le	same	
 annotation-must-understand-unannotated	hdds	xcdr1	be	unwritten	the write direction produced nothing
 annotation-must-understand-unannotated	hdds	xcdr1	le	harness-gap	wireprobe-hdds: hddsgen generates decode_xcdr1_ledecode_xcdr2_le and this probe drives neither; a JSON dump over hddsgen's generated types is not written
 annotation-must-understand-unannotated	hdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -1070,14 +1070,14 @@ annotation-optional-absent-unannotated	rti	xcdr1	be	same
 annotation-optional-absent-unannotated	rti	xcdr1	le	same	
 annotation-optional-absent-unannotated	rti	xcdr2	be	same	
 annotation-optional-absent-unannotated	rti	xcdr2	le	same	
-annotation-optional-mixed	cyclone	xcdr1	be	refused	wireprobe-cyclone: the decode probe did not compile
-annotation-optional-mixed	cyclone	xcdr1	le	refused	wireprobe-cyclone: the decode probe did not compile
-annotation-optional-mixed	cyclone	xcdr2	be	refused	wireprobe-cyclone: the decode probe did not compile
-annotation-optional-mixed	cyclone	xcdr2	le	refused	wireprobe-cyclone: the decode probe did not compile
-annotation-optional-mixed	fastdds	xcdr1	be	unwritten	the write direction produced nothing
-annotation-optional-mixed	fastdds	xcdr1	le	unwritten	the write direction produced nothing
-annotation-optional-mixed	fastdds	xcdr2	be	unwritten	the write direction produced nothing
-annotation-optional-mixed	fastdds	xcdr2	le	unwritten	the write direction produced nothing
+annotation-optional-mixed	cyclone	xcdr1	be	same	
+annotation-optional-mixed	cyclone	xcdr1	le	same	
+annotation-optional-mixed	cyclone	xcdr2	be	same	
+annotation-optional-mixed	cyclone	xcdr2	le	same	
+annotation-optional-mixed	fastdds	xcdr1	be	same	
+annotation-optional-mixed	fastdds	xcdr1	le	same	
+annotation-optional-mixed	fastdds	xcdr2	be	same	
+annotation-optional-mixed	fastdds	xcdr2	le	same	
 annotation-optional-mixed	hdds	xcdr1	be	unwritten	the write direction produced nothing
 annotation-optional-mixed	hdds	xcdr1	le	unwritten	the write direction produced nothing
 annotation-optional-mixed	hdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -1098,14 +1098,14 @@ annotation-optional-mixed	rti	xcdr1	be	refused	wireprobe-rti: the decode probe d
 annotation-optional-mixed	rti	xcdr1	le	refused	wireprobe-rti: the decode probe did not compile
 annotation-optional-mixed	rti	xcdr2	be	refused	wireprobe-rti: the decode probe did not compile
 annotation-optional-mixed	rti	xcdr2	le	refused	wireprobe-rti: the decode probe did not compile
-annotation-optional-mixed-unannotated	cyclone	xcdr1	be	refused	wireprobe-cyclone: the decode probe did not compile
-annotation-optional-mixed-unannotated	cyclone	xcdr1	le	refused	wireprobe-cyclone: the decode probe did not compile
-annotation-optional-mixed-unannotated	cyclone	xcdr2	be	refused	wireprobe-cyclone: the decode probe did not compile
-annotation-optional-mixed-unannotated	cyclone	xcdr2	le	refused	wireprobe-cyclone: the decode probe did not compile
-annotation-optional-mixed-unannotated	fastdds	xcdr1	be	unwritten	the write direction produced nothing
-annotation-optional-mixed-unannotated	fastdds	xcdr1	le	unwritten	the write direction produced nothing
-annotation-optional-mixed-unannotated	fastdds	xcdr2	be	unwritten	the write direction produced nothing
-annotation-optional-mixed-unannotated	fastdds	xcdr2	le	unwritten	the write direction produced nothing
+annotation-optional-mixed-unannotated	cyclone	xcdr1	be	same	
+annotation-optional-mixed-unannotated	cyclone	xcdr1	le	same	
+annotation-optional-mixed-unannotated	cyclone	xcdr2	be	same	
+annotation-optional-mixed-unannotated	cyclone	xcdr2	le	same	
+annotation-optional-mixed-unannotated	fastdds	xcdr1	be	same	
+annotation-optional-mixed-unannotated	fastdds	xcdr1	le	same	
+annotation-optional-mixed-unannotated	fastdds	xcdr2	be	same	
+annotation-optional-mixed-unannotated	fastdds	xcdr2	le	same	
 annotation-optional-mixed-unannotated	hdds	xcdr1	be	unwritten	the write direction produced nothing
 annotation-optional-mixed-unannotated	hdds	xcdr1	le	harness-gap	wireprobe-hdds: hddsgen generates decode_xcdr1_ledecode_xcdr2_le and this probe drives neither; a JSON dump over hddsgen's generated types is not written
 annotation-optional-mixed-unannotated	hdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -1126,10 +1126,10 @@ annotation-optional-mixed-unannotated	rti	xcdr1	be	refused	wireprobe-rti: the de
 annotation-optional-mixed-unannotated	rti	xcdr1	le	refused	wireprobe-rti: the decode probe did not compile
 annotation-optional-mixed-unannotated	rti	xcdr2	be	refused	wireprobe-rti: the decode probe did not compile
 annotation-optional-mixed-unannotated	rti	xcdr2	le	refused	wireprobe-rti: the decode probe did not compile
-annotation-optional-present	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-annotation-optional-present	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-annotation-optional-present	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-annotation-optional-present	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+annotation-optional-present	cyclone	xcdr1	be	same	
+annotation-optional-present	cyclone	xcdr1	le	same	
+annotation-optional-present	cyclone	xcdr2	be	same	
+annotation-optional-present	cyclone	xcdr2	le	same	
 annotation-optional-present	fastdds	xcdr1	be	same	
 annotation-optional-present	fastdds	xcdr1	le	same	
 annotation-optional-present	fastdds	xcdr2	be	same	
@@ -1154,10 +1154,10 @@ annotation-optional-present	rti	xcdr1	be	unwritten	the write direction produced 
 annotation-optional-present	rti	xcdr1	le	unwritten	the write direction produced nothing
 annotation-optional-present	rti	xcdr2	be	unwritten	the write direction produced nothing
 annotation-optional-present	rti	xcdr2	le	unwritten	the write direction produced nothing
-annotation-optional-present-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-annotation-optional-present-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-annotation-optional-present-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-annotation-optional-present-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+annotation-optional-present-unannotated	cyclone	xcdr1	be	same	
+annotation-optional-present-unannotated	cyclone	xcdr1	le	same	
+annotation-optional-present-unannotated	cyclone	xcdr2	be	same	
+annotation-optional-present-unannotated	cyclone	xcdr2	le	same	
 annotation-optional-present-unannotated	fastdds	xcdr1	be	same	
 annotation-optional-present-unannotated	fastdds	xcdr1	le	same	
 annotation-optional-present-unannotated	fastdds	xcdr2	be	same	
@@ -1214,14 +1214,14 @@ annotation-scoped-name	rti	xcdr1	le	unwritten	the write direction produced nothi
 annotation-scoped-name	rti	xcdr2	be	unwritten	the write direction produced nothing
 annotation-scoped-name	rti	xcdr2	le	unwritten	the write direction produced nothing
 annotation-scoped-name	tao	xcdr1	le	same	
-annotation-try-construct	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-annotation-try-construct	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-annotation-try-construct	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-annotation-try-construct	cyclone	xcdr2	le	unwritten	the write direction produced nothing
-annotation-try-construct	fastdds	xcdr1	be	unwritten	the write direction produced nothing
-annotation-try-construct	fastdds	xcdr1	le	unwritten	the write direction produced nothing
-annotation-try-construct	fastdds	xcdr2	be	unwritten	the write direction produced nothing
-annotation-try-construct	fastdds	xcdr2	le	unwritten	the write direction produced nothing
+annotation-try-construct	cyclone	xcdr1	be	same	
+annotation-try-construct	cyclone	xcdr1	le	same	
+annotation-try-construct	cyclone	xcdr2	be	same	
+annotation-try-construct	cyclone	xcdr2	le	same	
+annotation-try-construct	fastdds	xcdr1	be	same	
+annotation-try-construct	fastdds	xcdr1	le	same	
+annotation-try-construct	fastdds	xcdr2	be	same	
+annotation-try-construct	fastdds	xcdr2	le	same	
 annotation-try-construct	hdds	xcdr1	be	unwritten	the write direction produced nothing
 annotation-try-construct	hdds	xcdr1	le	unwritten	the write direction produced nothing
 annotation-try-construct	hdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -1492,10 +1492,10 @@ array-1d-map	hdds	xcdr1	be	unwritten	the write direction produced nothing
 array-1d-map	hdds	xcdr1	le	unwritten	the write direction produced nothing
 array-1d-map	hdds	xcdr2	be	unwritten	the write direction produced nothing
 array-1d-map	hdds	xcdr2	le	unwritten	the write direction produced nothing
-array-1d-map	opendds	xcdr1	be	unwritten	the write direction produced nothing
-array-1d-map	opendds	xcdr1	le	unwritten	the write direction produced nothing
-array-1d-map	opendds	xcdr2	be	unwritten	the write direction produced nothing
-array-1d-map	opendds	xcdr2	le	unwritten	the write direction produced nothing
+array-1d-map	opendds	xcdr1	be	same	
+array-1d-map	opendds	xcdr1	le	same	
+array-1d-map	opendds	xcdr2	be	same	
+array-1d-map	opendds	xcdr2	le	same	
 array-1d-map	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 array-1d-map	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 array-1d-map	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -1520,10 +1520,10 @@ array-1d-map-unannotated	hdds	xcdr1	be	unwritten	the write direction produced no
 array-1d-map-unannotated	hdds	xcdr1	le	unwritten	the write direction produced nothing
 array-1d-map-unannotated	hdds	xcdr2	be	unwritten	the write direction produced nothing
 array-1d-map-unannotated	hdds	xcdr2	le	unwritten	the write direction produced nothing
-array-1d-map-unannotated	opendds	xcdr1	be	unwritten	the write direction produced nothing
-array-1d-map-unannotated	opendds	xcdr1	le	unwritten	the write direction produced nothing
-array-1d-map-unannotated	opendds	xcdr2	be	unwritten	the write direction produced nothing
-array-1d-map-unannotated	opendds	xcdr2	le	unwritten	the write direction produced nothing
+array-1d-map-unannotated	opendds	xcdr1	be	same	
+array-1d-map-unannotated	opendds	xcdr1	le	same	
+array-1d-map-unannotated	opendds	xcdr2	be	same	
+array-1d-map-unannotated	opendds	xcdr2	le	same	
 array-1d-map-unannotated	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 array-1d-map-unannotated	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 array-1d-map-unannotated	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -2431,10 +2431,10 @@ array-in-union-branch	hdds	xcdr1	le	unwritten	the write direction produced nothi
 array-in-union-branch	hdds	xcdr2	be	unwritten	the write direction produced nothing
 array-in-union-branch	hdds	xcdr2	le	unwritten	the write direction produced nothing
 array-in-union-branch	jacorb	xcdr1	be	same	
-array-in-union-branch	opendds	xcdr1	be	unwritten	the write direction produced nothing
-array-in-union-branch	opendds	xcdr1	le	unwritten	the write direction produced nothing
-array-in-union-branch	opendds	xcdr2	be	unwritten	the write direction produced nothing
-array-in-union-branch	opendds	xcdr2	le	unwritten	the write direction produced nothing
+array-in-union-branch	opendds	xcdr1	be	same	
+array-in-union-branch	opendds	xcdr1	le	same	
+array-in-union-branch	opendds	xcdr2	be	same	
+array-in-union-branch	opendds	xcdr2	le	same	
 array-in-union-branch	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 array-in-union-branch	opensplice	xcdr1	le	same	
 array-in-union-branch	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -3219,10 +3219,10 @@ char-and-wchar	rti	xcdr1	le	same
 char-and-wchar	rti	xcdr2	be	same	
 char-and-wchar	rti	xcdr2	le	same	
 char-and-wchar	tao	xcdr1	le	same	
-combined-everything	cyclone	xcdr1	be	refused	wireprobe-cyclone: the decode probe did not compile
-combined-everything	cyclone	xcdr1	le	refused	wireprobe-cyclone: the decode probe did not compile
-combined-everything	cyclone	xcdr2	be	refused	wireprobe-cyclone: the decode probe did not compile
-combined-everything	cyclone	xcdr2	le	refused	wireprobe-cyclone: the decode probe did not compile
+combined-everything	cyclone	xcdr1	be	same	
+combined-everything	cyclone	xcdr1	le	same	
+combined-everything	cyclone	xcdr2	be	same	
+combined-everything	cyclone	xcdr2	le	same	
 combined-everything	fastdds	xcdr1	be	same	
 combined-everything	fastdds	xcdr1	le	same	
 combined-everything	fastdds	xcdr2	be	same	
@@ -3247,10 +3247,10 @@ combined-everything	rti	xcdr1	be	unwritten	the write direction produced nothing
 combined-everything	rti	xcdr1	le	unwritten	the write direction produced nothing
 combined-everything	rti	xcdr2	be	unwritten	the write direction produced nothing
 combined-everything	rti	xcdr2	le	unwritten	the write direction produced nothing
-combined-everything-unannotated	cyclone	xcdr1	be	refused	wireprobe-cyclone: the decode probe did not compile
-combined-everything-unannotated	cyclone	xcdr1	le	refused	wireprobe-cyclone: the decode probe did not compile
-combined-everything-unannotated	cyclone	xcdr2	be	refused	wireprobe-cyclone: the decode probe did not compile
-combined-everything-unannotated	cyclone	xcdr2	le	refused	wireprobe-cyclone: the decode probe did not compile
+combined-everything-unannotated	cyclone	xcdr1	be	same	
+combined-everything-unannotated	cyclone	xcdr1	le	same	
+combined-everything-unannotated	cyclone	xcdr2	be	same	
+combined-everything-unannotated	cyclone	xcdr2	le	same	
 combined-everything-unannotated	fastdds	xcdr1	be	same	
 combined-everything-unannotated	fastdds	xcdr1	le	same	
 combined-everything-unannotated	fastdds	xcdr2	be	same	
@@ -3275,10 +3275,10 @@ combined-everything-unannotated	rti	xcdr1	be	unwritten	the write direction produ
 combined-everything-unannotated	rti	xcdr1	le	unwritten	the write direction produced nothing
 combined-everything-unannotated	rti	xcdr2	be	unwritten	the write direction produced nothing
 combined-everything-unannotated	rti	xcdr2	le	unwritten	the write direction produced nothing
-combined-keyed-topic	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-combined-keyed-topic	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-combined-keyed-topic	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-combined-keyed-topic	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+combined-keyed-topic	cyclone	xcdr1	be	same	
+combined-keyed-topic	cyclone	xcdr1	le	same	
+combined-keyed-topic	cyclone	xcdr2	be	same	
+combined-keyed-topic	cyclone	xcdr2	le	same	
 combined-keyed-topic	fastdds	xcdr1	be	same	
 combined-keyed-topic	fastdds	xcdr1	le	same	
 combined-keyed-topic	fastdds	xcdr2	be	same	
@@ -3303,10 +3303,10 @@ combined-keyed-topic	rti	xcdr1	be	unwritten	the write direction produced nothing
 combined-keyed-topic	rti	xcdr1	le	unwritten	the write direction produced nothing
 combined-keyed-topic	rti	xcdr2	be	unwritten	the write direction produced nothing
 combined-keyed-topic	rti	xcdr2	le	unwritten	the write direction produced nothing
-combined-keyed-topic-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-combined-keyed-topic-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-combined-keyed-topic-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-combined-keyed-topic-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+combined-keyed-topic-unannotated	cyclone	xcdr1	be	same	
+combined-keyed-topic-unannotated	cyclone	xcdr1	le	same	
+combined-keyed-topic-unannotated	cyclone	xcdr2	be	same	
+combined-keyed-topic-unannotated	cyclone	xcdr2	le	same	
 combined-keyed-topic-unannotated	fastdds	xcdr1	be	same	
 combined-keyed-topic-unannotated	fastdds	xcdr1	le	same	
 combined-keyed-topic-unannotated	fastdds	xcdr2	be	same	
@@ -3335,10 +3335,10 @@ const-expression-operators	cyclone	xcdr1	be	same
 const-expression-operators	cyclone	xcdr1	le	same	
 const-expression-operators	cyclone	xcdr2	be	same	
 const-expression-operators	cyclone	xcdr2	le	same	
-const-expression-operators	fastdds	xcdr1	be	unwritten	the write direction produced nothing
-const-expression-operators	fastdds	xcdr1	le	unwritten	the write direction produced nothing
-const-expression-operators	fastdds	xcdr2	be	unwritten	the write direction produced nothing
-const-expression-operators	fastdds	xcdr2	le	unwritten	the write direction produced nothing
+const-expression-operators	fastdds	xcdr1	be	same	
+const-expression-operators	fastdds	xcdr1	le	same	
+const-expression-operators	fastdds	xcdr2	be	same	
+const-expression-operators	fastdds	xcdr2	le	same	
 const-expression-operators	hdds	xcdr1	be	unwritten	the write direction produced nothing
 const-expression-operators	hdds	xcdr1	le	harness-gap	wireprobe-hdds: hddsgen generates decode_xcdr1_ledecode_xcdr2_le and this probe drives neither; a JSON dump over hddsgen's generated types is not written
 const-expression-operators	hdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -3767,10 +3767,10 @@ enum-bitbound-8-plain-unannotated	rti	xcdr1	be	unwritten	the write direction pro
 enum-bitbound-8-plain-unannotated	rti	xcdr1	le	unwritten	the write direction produced nothing
 enum-bitbound-8-plain-unannotated	rti	xcdr2	be	unwritten	the write direction produced nothing
 enum-bitbound-8-plain-unannotated	rti	xcdr2	le	unwritten	the write direction produced nothing
-enum-bitbound-8-value	cyclone	xcdr1	be	same	
-enum-bitbound-8-value	cyclone	xcdr1	le	same	
-enum-bitbound-8-value	cyclone	xcdr2	be	same	
-enum-bitbound-8-value	cyclone	xcdr2	le	same	
+enum-bitbound-8-value	cyclone	xcdr1	be	unwritten	the write direction produced nothing
+enum-bitbound-8-value	cyclone	xcdr1	le	unwritten	the write direction produced nothing
+enum-bitbound-8-value	cyclone	xcdr2	be	unwritten	the write direction produced nothing
+enum-bitbound-8-value	cyclone	xcdr2	le	unwritten	the write direction produced nothing
 enum-bitbound-8-value	fastdds	xcdr1	be	same	
 enum-bitbound-8-value	fastdds	xcdr1	le	same	
 enum-bitbound-8-value	fastdds	xcdr2	be	same	
@@ -3795,10 +3795,10 @@ enum-bitbound-8-value	rti	xcdr1	be	unwritten	the write direction produced nothin
 enum-bitbound-8-value	rti	xcdr1	le	unwritten	the write direction produced nothing
 enum-bitbound-8-value	rti	xcdr2	be	unwritten	the write direction produced nothing
 enum-bitbound-8-value	rti	xcdr2	le	unwritten	the write direction produced nothing
-enum-bitbound-8-value-unannotated	cyclone	xcdr1	be	same	
-enum-bitbound-8-value-unannotated	cyclone	xcdr1	le	same	
-enum-bitbound-8-value-unannotated	cyclone	xcdr2	be	same	
-enum-bitbound-8-value-unannotated	cyclone	xcdr2	le	same	
+enum-bitbound-8-value-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
+enum-bitbound-8-value-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
+enum-bitbound-8-value-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
+enum-bitbound-8-value-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
 enum-bitbound-8-value-unannotated	fastdds	xcdr1	be	same	
 enum-bitbound-8-value-unannotated	fastdds	xcdr1	le	same	
 enum-bitbound-8-value-unannotated	fastdds	xcdr2	be	same	
@@ -3947,10 +3947,10 @@ enum-default-literal	rti	xcdr1	le	same
 enum-default-literal	rti	xcdr2	be	same	
 enum-default-literal	rti	xcdr2	le	same	
 enum-default-literal	tao	xcdr1	le	same	
-enum-negative-value	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-enum-negative-value	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-enum-negative-value	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-enum-negative-value	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+enum-negative-value	cyclone	xcdr1	be	same	
+enum-negative-value	cyclone	xcdr1	le	same	
+enum-negative-value	cyclone	xcdr2	be	same	
+enum-negative-value	cyclone	xcdr2	le	same	
 enum-negative-value	fastdds	xcdr1	be	same	
 enum-negative-value	fastdds	xcdr1	le	same	
 enum-negative-value	fastdds	xcdr2	be	same	
@@ -3975,10 +3975,10 @@ enum-negative-value	rti	xcdr1	be	same
 enum-negative-value	rti	xcdr1	le	same	
 enum-negative-value	rti	xcdr2	be	same	
 enum-negative-value	rti	xcdr2	le	same	
-enum-negative-value-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-enum-negative-value-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-enum-negative-value-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-enum-negative-value-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+enum-negative-value-unannotated	cyclone	xcdr1	be	same	
+enum-negative-value-unannotated	cyclone	xcdr1	le	same	
+enum-negative-value-unannotated	cyclone	xcdr2	be	same	
+enum-negative-value-unannotated	cyclone	xcdr2	le	same	
 enum-negative-value-unannotated	fastdds	xcdr1	be	same	
 enum-negative-value-unannotated	fastdds	xcdr1	le	same	
 enum-negative-value-unannotated	fastdds	xcdr2	be	same	
@@ -4059,10 +4059,10 @@ enum-sparse-values-unannotated	rti	xcdr1	be	same
 enum-sparse-values-unannotated	rti	xcdr1	le	same	
 enum-sparse-values-unannotated	rti	xcdr2	be	same	
 enum-sparse-values-unannotated	rti	xcdr2	le	same	
-enum-value-gaps	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-enum-value-gaps	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-enum-value-gaps	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-enum-value-gaps	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+enum-value-gaps	cyclone	xcdr1	be	same	
+enum-value-gaps	cyclone	xcdr1	le	same	
+enum-value-gaps	cyclone	xcdr2	be	same	
+enum-value-gaps	cyclone	xcdr2	le	same	
 enum-value-gaps	fastdds	xcdr1	be	same	
 enum-value-gaps	fastdds	xcdr1	le	same	
 enum-value-gaps	fastdds	xcdr2	be	same	
@@ -4311,10 +4311,10 @@ evolution-mutable-map	hdds	xcdr1	be	unwritten	the write direction produced nothi
 evolution-mutable-map	hdds	xcdr1	le	unwritten	the write direction produced nothing
 evolution-mutable-map	hdds	xcdr2	be	unwritten	the write direction produced nothing
 evolution-mutable-map	hdds	xcdr2	le	unwritten	the write direction produced nothing
-evolution-mutable-map	opendds	xcdr1	be	unwritten	the write direction produced nothing
-evolution-mutable-map	opendds	xcdr1	le	unwritten	the write direction produced nothing
-evolution-mutable-map	opendds	xcdr2	be	unwritten	the write direction produced nothing
-evolution-mutable-map	opendds	xcdr2	le	unwritten	the write direction produced nothing
+evolution-mutable-map	opendds	xcdr1	be	same	
+evolution-mutable-map	opendds	xcdr1	le	same	
+evolution-mutable-map	opendds	xcdr2	be	same	
+evolution-mutable-map	opendds	xcdr2	le	same	
 evolution-mutable-map	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 evolution-mutable-map	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 evolution-mutable-map	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -4383,10 +4383,10 @@ evolution-mutable-mustunderstand	rti	xcdr1	be	same
 evolution-mutable-mustunderstand	rti	xcdr1	le	same	
 evolution-mutable-mustunderstand	rti	xcdr2	be	same	
 evolution-mutable-mustunderstand	rti	xcdr2	le	same	
-evolution-mutable-optional	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-evolution-mutable-optional	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-evolution-mutable-optional	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-evolution-mutable-optional	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+evolution-mutable-optional	cyclone	xcdr1	be	same	
+evolution-mutable-optional	cyclone	xcdr1	le	same	
+evolution-mutable-optional	cyclone	xcdr2	be	same	
+evolution-mutable-optional	cyclone	xcdr2	le	same	
 evolution-mutable-optional	fastdds	xcdr1	be	same	
 evolution-mutable-optional	fastdds	xcdr1	le	same	
 evolution-mutable-optional	fastdds	xcdr2	be	same	
@@ -4495,10 +4495,10 @@ evolution-mutable-union	rti	xcdr1	be	same
 evolution-mutable-union	rti	xcdr1	le	same	
 evolution-mutable-union	rti	xcdr2	be	same	
 evolution-mutable-union	rti	xcdr2	le	same	
-evolution-union-unselected	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-evolution-union-unselected	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-evolution-union-unselected	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-evolution-union-unselected	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+evolution-union-unselected	cyclone	xcdr1	be	same	
+evolution-union-unselected	cyclone	xcdr1	le	same	
+evolution-union-unselected	cyclone	xcdr2	be	same	
+evolution-union-unselected	cyclone	xcdr2	le	same	
 evolution-union-unselected	fastdds	xcdr1	be	same	
 evolution-union-unselected	fastdds	xcdr1	le	same	
 evolution-union-unselected	fastdds	xcdr2	be	same	
@@ -4753,10 +4753,10 @@ identifier-escaped-keyword	hdds	xcdr1	be	unwritten	the write direction produced 
 identifier-escaped-keyword	hdds	xcdr1	le	unwritten	the write direction produced nothing
 identifier-escaped-keyword	hdds	xcdr2	be	unwritten	the write direction produced nothing
 identifier-escaped-keyword	hdds	xcdr2	le	unwritten	the write direction produced nothing
-identifier-escaped-keyword	opendds	xcdr1	be	unwritten	the write direction produced nothing
-identifier-escaped-keyword	opendds	xcdr1	le	unwritten	the write direction produced nothing
-identifier-escaped-keyword	opendds	xcdr2	be	unwritten	the write direction produced nothing
-identifier-escaped-keyword	opendds	xcdr2	le	unwritten	the write direction produced nothing
+identifier-escaped-keyword	opendds	xcdr1	be	same	
+identifier-escaped-keyword	opendds	xcdr1	le	same	
+identifier-escaped-keyword	opendds	xcdr2	be	same	
+identifier-escaped-keyword	opendds	xcdr2	le	same	
 identifier-escaped-keyword	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 identifier-escaped-keyword	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 identifier-escaped-keyword	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -5075,10 +5075,10 @@ identifier-target-keywords-unannotated	rti	xcdr1	le	unwritten	the write directio
 identifier-target-keywords-unannotated	rti	xcdr2	be	unwritten	the write direction produced nothing
 identifier-target-keywords-unannotated	rti	xcdr2	le	unwritten	the write direction produced nothing
 identifier-target-keywords-unannotated	tao	xcdr1	le	same	
-inherit-two-levels	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-inherit-two-levels	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-inherit-two-levels	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-inherit-two-levels	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+inherit-two-levels	cyclone	xcdr1	be	same	
+inherit-two-levels	cyclone	xcdr1	le	same	
+inherit-two-levels	cyclone	xcdr2	be	same	
+inherit-two-levels	cyclone	xcdr2	le	same	
 inherit-two-levels	fastdds	xcdr1	be	same	
 inherit-two-levels	fastdds	xcdr1	le	same	
 inherit-two-levels	fastdds	xcdr2	be	same	
@@ -5195,10 +5195,10 @@ key-on-nested-struct	rti	xcdr1	le	same
 key-on-nested-struct	rti	xcdr2	be	same	
 key-on-nested-struct	rti	xcdr2	le	same	
 key-on-nested-struct	tao	xcdr1	le	same	
-key-on-union-discriminator	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-key-on-union-discriminator	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-key-on-union-discriminator	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-key-on-union-discriminator	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+key-on-union-discriminator	cyclone	xcdr1	be	same	
+key-on-union-discriminator	cyclone	xcdr1	le	same	
+key-on-union-discriminator	cyclone	xcdr2	be	same	
+key-on-union-discriminator	cyclone	xcdr2	le	same	
 key-on-union-discriminator	fastdds	xcdr1	be	unwritten	the write direction produced nothing
 key-on-union-discriminator	fastdds	xcdr1	le	unwritten	the write direction produced nothing
 key-on-union-discriminator	fastdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -5259,10 +5259,10 @@ map-bounded	hdds	xcdr1	be	unwritten	the write direction produced nothing
 map-bounded	hdds	xcdr1	le	unwritten	the write direction produced nothing
 map-bounded	hdds	xcdr2	be	unwritten	the write direction produced nothing
 map-bounded	hdds	xcdr2	le	unwritten	the write direction produced nothing
-map-bounded	opendds	xcdr1	be	unwritten	the write direction produced nothing
-map-bounded	opendds	xcdr1	le	unwritten	the write direction produced nothing
-map-bounded	opendds	xcdr2	be	unwritten	the write direction produced nothing
-map-bounded	opendds	xcdr2	le	unwritten	the write direction produced nothing
+map-bounded	opendds	xcdr1	be	same	
+map-bounded	opendds	xcdr1	le	same	
+map-bounded	opendds	xcdr2	be	same	
+map-bounded	opendds	xcdr2	le	same	
 map-bounded	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 map-bounded	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 map-bounded	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -5287,10 +5287,10 @@ map-bounded-unannotated	hdds	xcdr1	be	unwritten	the write direction produced not
 map-bounded-unannotated	hdds	xcdr1	le	unwritten	the write direction produced nothing
 map-bounded-unannotated	hdds	xcdr2	be	unwritten	the write direction produced nothing
 map-bounded-unannotated	hdds	xcdr2	le	unwritten	the write direction produced nothing
-map-bounded-unannotated	opendds	xcdr1	be	unwritten	the write direction produced nothing
-map-bounded-unannotated	opendds	xcdr1	le	unwritten	the write direction produced nothing
-map-bounded-unannotated	opendds	xcdr2	be	unwritten	the write direction produced nothing
-map-bounded-unannotated	opendds	xcdr2	le	unwritten	the write direction produced nothing
+map-bounded-unannotated	opendds	xcdr1	be	same	
+map-bounded-unannotated	opendds	xcdr1	le	same	
+map-bounded-unannotated	opendds	xcdr2	be	same	
+map-bounded-unannotated	opendds	xcdr2	le	same	
 map-bounded-unannotated	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 map-bounded-unannotated	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 map-bounded-unannotated	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -5483,10 +5483,10 @@ map-key-enum	hdds	xcdr1	be	unwritten	the write direction produced nothing
 map-key-enum	hdds	xcdr1	le	unwritten	the write direction produced nothing
 map-key-enum	hdds	xcdr2	be	unwritten	the write direction produced nothing
 map-key-enum	hdds	xcdr2	le	unwritten	the write direction produced nothing
-map-key-enum	opendds	xcdr1	be	unwritten	the write direction produced nothing
-map-key-enum	opendds	xcdr1	le	unwritten	the write direction produced nothing
-map-key-enum	opendds	xcdr2	be	unwritten	the write direction produced nothing
-map-key-enum	opendds	xcdr2	le	unwritten	the write direction produced nothing
+map-key-enum	opendds	xcdr1	be	same	
+map-key-enum	opendds	xcdr1	le	same	
+map-key-enum	opendds	xcdr2	be	same	
+map-key-enum	opendds	xcdr2	le	same	
 map-key-enum	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 map-key-enum	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 map-key-enum	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -5511,10 +5511,10 @@ map-key-enum-unannotated	hdds	xcdr1	be	unwritten	the write direction produced no
 map-key-enum-unannotated	hdds	xcdr1	le	unwritten	the write direction produced nothing
 map-key-enum-unannotated	hdds	xcdr2	be	unwritten	the write direction produced nothing
 map-key-enum-unannotated	hdds	xcdr2	le	unwritten	the write direction produced nothing
-map-key-enum-unannotated	opendds	xcdr1	be	unwritten	the write direction produced nothing
-map-key-enum-unannotated	opendds	xcdr1	le	unwritten	the write direction produced nothing
-map-key-enum-unannotated	opendds	xcdr2	be	unwritten	the write direction produced nothing
-map-key-enum-unannotated	opendds	xcdr2	le	unwritten	the write direction produced nothing
+map-key-enum-unannotated	opendds	xcdr1	be	same	
+map-key-enum-unannotated	opendds	xcdr1	le	same	
+map-key-enum-unannotated	opendds	xcdr2	be	same	
+map-key-enum-unannotated	opendds	xcdr2	le	same	
 map-key-enum-unannotated	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 map-key-enum-unannotated	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 map-key-enum-unannotated	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -5539,10 +5539,10 @@ map-key-long	hdds	xcdr1	be	unwritten	the write direction produced nothing
 map-key-long	hdds	xcdr1	le	unwritten	the write direction produced nothing
 map-key-long	hdds	xcdr2	be	unwritten	the write direction produced nothing
 map-key-long	hdds	xcdr2	le	unwritten	the write direction produced nothing
-map-key-long	opendds	xcdr1	be	unwritten	the write direction produced nothing
-map-key-long	opendds	xcdr1	le	unwritten	the write direction produced nothing
-map-key-long	opendds	xcdr2	be	unwritten	the write direction produced nothing
-map-key-long	opendds	xcdr2	le	unwritten	the write direction produced nothing
+map-key-long	opendds	xcdr1	be	same	
+map-key-long	opendds	xcdr1	le	same	
+map-key-long	opendds	xcdr2	be	same	
+map-key-long	opendds	xcdr2	le	same	
 map-key-long	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 map-key-long	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 map-key-long	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -5567,10 +5567,10 @@ map-key-long-unannotated	hdds	xcdr1	be	unwritten	the write direction produced no
 map-key-long-unannotated	hdds	xcdr1	le	unwritten	the write direction produced nothing
 map-key-long-unannotated	hdds	xcdr2	be	unwritten	the write direction produced nothing
 map-key-long-unannotated	hdds	xcdr2	le	unwritten	the write direction produced nothing
-map-key-long-unannotated	opendds	xcdr1	be	unwritten	the write direction produced nothing
-map-key-long-unannotated	opendds	xcdr1	le	unwritten	the write direction produced nothing
-map-key-long-unannotated	opendds	xcdr2	be	unwritten	the write direction produced nothing
-map-key-long-unannotated	opendds	xcdr2	le	unwritten	the write direction produced nothing
+map-key-long-unannotated	opendds	xcdr1	be	same	
+map-key-long-unannotated	opendds	xcdr1	le	same	
+map-key-long-unannotated	opendds	xcdr2	be	same	
+map-key-long-unannotated	opendds	xcdr2	le	same	
 map-key-long-unannotated	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 map-key-long-unannotated	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 map-key-long-unannotated	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -5651,10 +5651,10 @@ map-key-ulonglong	hdds	xcdr1	be	unwritten	the write direction produced nothing
 map-key-ulonglong	hdds	xcdr1	le	unwritten	the write direction produced nothing
 map-key-ulonglong	hdds	xcdr2	be	unwritten	the write direction produced nothing
 map-key-ulonglong	hdds	xcdr2	le	unwritten	the write direction produced nothing
-map-key-ulonglong	opendds	xcdr1	be	unwritten	the write direction produced nothing
-map-key-ulonglong	opendds	xcdr1	le	unwritten	the write direction produced nothing
-map-key-ulonglong	opendds	xcdr2	be	unwritten	the write direction produced nothing
-map-key-ulonglong	opendds	xcdr2	le	unwritten	the write direction produced nothing
+map-key-ulonglong	opendds	xcdr1	be	same	
+map-key-ulonglong	opendds	xcdr1	le	same	
+map-key-ulonglong	opendds	xcdr2	be	same	
+map-key-ulonglong	opendds	xcdr2	le	same	
 map-key-ulonglong	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 map-key-ulonglong	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 map-key-ulonglong	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -5679,10 +5679,10 @@ map-key-ulonglong-unannotated	hdds	xcdr1	be	unwritten	the write direction produc
 map-key-ulonglong-unannotated	hdds	xcdr1	le	unwritten	the write direction produced nothing
 map-key-ulonglong-unannotated	hdds	xcdr2	be	unwritten	the write direction produced nothing
 map-key-ulonglong-unannotated	hdds	xcdr2	le	unwritten	the write direction produced nothing
-map-key-ulonglong-unannotated	opendds	xcdr1	be	unwritten	the write direction produced nothing
-map-key-ulonglong-unannotated	opendds	xcdr1	le	unwritten	the write direction produced nothing
-map-key-ulonglong-unannotated	opendds	xcdr2	be	unwritten	the write direction produced nothing
-map-key-ulonglong-unannotated	opendds	xcdr2	le	unwritten	the write direction produced nothing
+map-key-ulonglong-unannotated	opendds	xcdr1	be	same	
+map-key-ulonglong-unannotated	opendds	xcdr1	le	same	
+map-key-ulonglong-unannotated	opendds	xcdr2	be	same	
+map-key-ulonglong-unannotated	opendds	xcdr2	le	same	
 map-key-ulonglong-unannotated	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 map-key-ulonglong-unannotated	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 map-key-ulonglong-unannotated	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -5791,10 +5791,10 @@ map-struct-value	hdds	xcdr1	be	unwritten	the write direction produced nothing
 map-struct-value	hdds	xcdr1	le	unwritten	the write direction produced nothing
 map-struct-value	hdds	xcdr2	be	unwritten	the write direction produced nothing
 map-struct-value	hdds	xcdr2	le	unwritten	the write direction produced nothing
-map-struct-value	opendds	xcdr1	be	unwritten	the write direction produced nothing
-map-struct-value	opendds	xcdr1	le	unwritten	the write direction produced nothing
-map-struct-value	opendds	xcdr2	be	unwritten	the write direction produced nothing
-map-struct-value	opendds	xcdr2	le	unwritten	the write direction produced nothing
+map-struct-value	opendds	xcdr1	be	same	
+map-struct-value	opendds	xcdr1	le	same	
+map-struct-value	opendds	xcdr2	be	same	
+map-struct-value	opendds	xcdr2	le	same	
 map-struct-value	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 map-struct-value	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 map-struct-value	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -5931,10 +5931,10 @@ map-value-struct	hdds	xcdr1	be	unwritten	the write direction produced nothing
 map-value-struct	hdds	xcdr1	le	unwritten	the write direction produced nothing
 map-value-struct	hdds	xcdr2	be	unwritten	the write direction produced nothing
 map-value-struct	hdds	xcdr2	le	unwritten	the write direction produced nothing
-map-value-struct	opendds	xcdr1	be	unwritten	the write direction produced nothing
-map-value-struct	opendds	xcdr1	le	unwritten	the write direction produced nothing
-map-value-struct	opendds	xcdr2	be	unwritten	the write direction produced nothing
-map-value-struct	opendds	xcdr2	le	unwritten	the write direction produced nothing
+map-value-struct	opendds	xcdr1	be	same	
+map-value-struct	opendds	xcdr1	le	same	
+map-value-struct	opendds	xcdr2	be	same	
+map-value-struct	opendds	xcdr2	le	same	
 map-value-struct	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 map-value-struct	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 map-value-struct	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -5959,10 +5959,10 @@ map-value-struct-unannotated	hdds	xcdr1	be	unwritten	the write direction produce
 map-value-struct-unannotated	hdds	xcdr1	le	unwritten	the write direction produced nothing
 map-value-struct-unannotated	hdds	xcdr2	be	unwritten	the write direction produced nothing
 map-value-struct-unannotated	hdds	xcdr2	le	unwritten	the write direction produced nothing
-map-value-struct-unannotated	opendds	xcdr1	be	unwritten	the write direction produced nothing
-map-value-struct-unannotated	opendds	xcdr1	le	unwritten	the write direction produced nothing
-map-value-struct-unannotated	opendds	xcdr2	be	unwritten	the write direction produced nothing
-map-value-struct-unannotated	opendds	xcdr2	le	unwritten	the write direction produced nothing
+map-value-struct-unannotated	opendds	xcdr1	be	same	
+map-value-struct-unannotated	opendds	xcdr1	le	same	
+map-value-struct-unannotated	opendds	xcdr2	be	same	
+map-value-struct-unannotated	opendds	xcdr2	le	same	
 map-value-struct-unannotated	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 map-value-struct-unannotated	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 map-value-struct-unannotated	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -7639,22 +7639,22 @@ recursive-array	rti	xcdr1	be	unwritten	the write direction produced nothing
 recursive-array	rti	xcdr1	le	unwritten	the write direction produced nothing
 recursive-array	rti	xcdr2	be	unwritten	the write direction produced nothing
 recursive-array	rti	xcdr2	le	unwritten	the write direction produced nothing
-recursive-mutual	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-recursive-mutual	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-recursive-mutual	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-recursive-mutual	cyclone	xcdr2	le	unwritten	the write direction produced nothing
-recursive-mutual	fastdds	xcdr1	be	refused	
-recursive-mutual	fastdds	xcdr1	le	refused	
-recursive-mutual	fastdds	xcdr2	be	refused	
-recursive-mutual	fastdds	xcdr2	le	refused	
+recursive-mutual	cyclone	xcdr1	be	refused	cyclone refused the payload: it is not a valid sample of this type
+recursive-mutual	cyclone	xcdr1	le	refused	cyclone refused the payload: it is not a valid sample of this type
+recursive-mutual	cyclone	xcdr2	be	same	
+recursive-mutual	cyclone	xcdr2	le	same	
+recursive-mutual	fastdds	xcdr1	be	same	
+recursive-mutual	fastdds	xcdr1	le	same	
+recursive-mutual	fastdds	xcdr2	be	same	
+recursive-mutual	fastdds	xcdr2	le	same	
 recursive-mutual	hdds	xcdr1	be	unwritten	the write direction produced nothing
 recursive-mutual	hdds	xcdr1	le	harness-gap	wireprobe-hdds: hddsgen generates decode_xcdr1_ledecode_xcdr2_le and this probe drives neither; a JSON dump over hddsgen's generated types is not written
 recursive-mutual	hdds	xcdr2	be	unwritten	the write direction produced nothing
 recursive-mutual	hdds	xcdr2	le	harness-gap	wireprobe-hdds: hddsgen generates decode_xcdr1_ledecode_xcdr2_le and this probe drives neither; a JSON dump over hddsgen's generated types is not written
-recursive-mutual	opendds	xcdr1	be	refused	
-recursive-mutual	opendds	xcdr1	le	refused	
-recursive-mutual	opendds	xcdr2	be	refused	
-recursive-mutual	opendds	xcdr2	le	refused	
+recursive-mutual	opendds	xcdr1	be	same	
+recursive-mutual	opendds	xcdr1	le	same	
+recursive-mutual	opendds	xcdr2	be	same	
+recursive-mutual	opendds	xcdr2	le	same	
 recursive-mutual	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 recursive-mutual	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 recursive-mutual	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -7691,10 +7691,10 @@ recursive-mutual-optional	rti	xcdr1	be	same
 recursive-mutual-optional	rti	xcdr1	le	same	
 recursive-mutual-optional	rti	xcdr2	be	same	
 recursive-mutual-optional	rti	xcdr2	le	same	
-recursive-optional	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-recursive-optional	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-recursive-optional	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-recursive-optional	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+recursive-optional	cyclone	xcdr1	be	same	
+recursive-optional	cyclone	xcdr1	le	same	
+recursive-optional	cyclone	xcdr2	be	same	
+recursive-optional	cyclone	xcdr2	le	same	
 recursive-optional	fastdds	xcdr1	be	unwritten	the write direction produced nothing
 recursive-optional	fastdds	xcdr1	le	unwritten	the write direction produced nothing
 recursive-optional	fastdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -7715,14 +7715,14 @@ recursive-optional	rti	xcdr1	be	same
 recursive-optional	rti	xcdr1	le	same	
 recursive-optional	rti	xcdr2	be	same	
 recursive-optional	rti	xcdr2	le	same	
-recursive-optional-external	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-recursive-optional-external	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-recursive-optional-external	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-recursive-optional-external	cyclone	xcdr2	le	unwritten	the write direction produced nothing
-recursive-optional-external	fastdds	xcdr1	be	unwritten	the write direction produced nothing
-recursive-optional-external	fastdds	xcdr1	le	unwritten	the write direction produced nothing
-recursive-optional-external	fastdds	xcdr2	be	unwritten	the write direction produced nothing
-recursive-optional-external	fastdds	xcdr2	le	unwritten	the write direction produced nothing
+recursive-optional-external	cyclone	xcdr1	be	same	
+recursive-optional-external	cyclone	xcdr1	le	same	
+recursive-optional-external	cyclone	xcdr2	be	same	
+recursive-optional-external	cyclone	xcdr2	le	same	
+recursive-optional-external	fastdds	xcdr1	be	same	
+recursive-optional-external	fastdds	xcdr1	le	same	
+recursive-optional-external	fastdds	xcdr2	be	same	
+recursive-optional-external	fastdds	xcdr2	le	same	
 recursive-optional-external	hdds	xcdr1	be	unwritten	the write direction produced nothing
 recursive-optional-external	hdds	xcdr1	le	unwritten	the write direction produced nothing
 recursive-optional-external	hdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -7743,10 +7743,10 @@ recursive-optional-external	rti	xcdr1	be	unwritten	the write direction produced 
 recursive-optional-external	rti	xcdr1	le	unwritten	the write direction produced nothing
 recursive-optional-external	rti	xcdr2	be	unwritten	the write direction produced nothing
 recursive-optional-external	rti	xcdr2	le	unwritten	the write direction produced nothing
-recursive-self-sequence	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-recursive-self-sequence	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-recursive-self-sequence	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-recursive-self-sequence	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+recursive-self-sequence	cyclone	xcdr1	be	refused	cyclone refused the payload: it is not a valid sample of this type
+recursive-self-sequence	cyclone	xcdr1	le	refused	cyclone refused the payload: it is not a valid sample of this type
+recursive-self-sequence	cyclone	xcdr2	be	same	
+recursive-self-sequence	cyclone	xcdr2	le	same	
 recursive-self-sequence	fastdds	xcdr1	be	unwritten	the write direction produced nothing
 recursive-self-sequence	fastdds	xcdr1	le	unwritten	the write direction produced nothing
 recursive-self-sequence	fastdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -7755,10 +7755,10 @@ recursive-self-sequence	hdds	xcdr1	be	unwritten	the write direction produced not
 recursive-self-sequence	hdds	xcdr1	le	harness-gap	wireprobe-hdds: hddsgen generates decode_xcdr1_ledecode_xcdr2_le and this probe drives neither; a JSON dump over hddsgen's generated types is not written
 recursive-self-sequence	hdds	xcdr2	be	unwritten	the write direction produced nothing
 recursive-self-sequence	hdds	xcdr2	le	harness-gap	wireprobe-hdds: hddsgen generates decode_xcdr1_ledecode_xcdr2_le and this probe drives neither; a JSON dump over hddsgen's generated types is not written
-recursive-self-sequence	opendds	xcdr1	be	refused	
-recursive-self-sequence	opendds	xcdr1	le	refused	
-recursive-self-sequence	opendds	xcdr2	be	refused	
-recursive-self-sequence	opendds	xcdr2	le	refused	
+recursive-self-sequence	opendds	xcdr1	be	same	
+recursive-self-sequence	opendds	xcdr1	le	same	
+recursive-self-sequence	opendds	xcdr2	be	same	
+recursive-self-sequence	opendds	xcdr2	le	same	
 recursive-self-sequence	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 recursive-self-sequence	opensplice	xcdr1	le	same	
 recursive-self-sequence	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -7783,10 +7783,10 @@ recursive-through-map	hdds	xcdr1	be	unwritten	the write direction produced nothi
 recursive-through-map	hdds	xcdr1	le	unwritten	the write direction produced nothing
 recursive-through-map	hdds	xcdr2	be	unwritten	the write direction produced nothing
 recursive-through-map	hdds	xcdr2	le	unwritten	the write direction produced nothing
-recursive-through-map	opendds	xcdr1	be	unwritten	the write direction produced nothing
-recursive-through-map	opendds	xcdr1	le	unwritten	the write direction produced nothing
-recursive-through-map	opendds	xcdr2	be	unwritten	the write direction produced nothing
-recursive-through-map	opendds	xcdr2	le	unwritten	the write direction produced nothing
+recursive-through-map	opendds	xcdr1	be	same	
+recursive-through-map	opendds	xcdr1	le	same	
+recursive-through-map	opendds	xcdr2	be	same	
+recursive-through-map	opendds	xcdr2	le	same	
 recursive-through-map	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 recursive-through-map	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 recursive-through-map	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -7799,10 +7799,10 @@ recursive-through-map	rti	xcdr1	be	unwritten	the write direction produced nothin
 recursive-through-map	rti	xcdr1	le	unwritten	the write direction produced nothing
 recursive-through-map	rti	xcdr2	be	unwritten	the write direction produced nothing
 recursive-through-map	rti	xcdr2	le	unwritten	the write direction produced nothing
-recursive-typedef-sequence	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-recursive-typedef-sequence	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-recursive-typedef-sequence	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-recursive-typedef-sequence	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+recursive-typedef-sequence	cyclone	xcdr1	be	refused	cyclone refused the payload: it is not a valid sample of this type
+recursive-typedef-sequence	cyclone	xcdr1	le	refused	cyclone refused the payload: it is not a valid sample of this type
+recursive-typedef-sequence	cyclone	xcdr2	be	same	
+recursive-typedef-sequence	cyclone	xcdr2	le	same	
 recursive-typedef-sequence	fastdds	xcdr1	be	same	
 recursive-typedef-sequence	fastdds	xcdr1	le	same	
 recursive-typedef-sequence	fastdds	xcdr2	be	same	
@@ -7827,22 +7827,22 @@ recursive-typedef-sequence	rti	xcdr1	be	unwritten	the write direction produced n
 recursive-typedef-sequence	rti	xcdr1	le	unwritten	the write direction produced nothing
 recursive-typedef-sequence	rti	xcdr2	be	unwritten	the write direction produced nothing
 recursive-typedef-sequence	rti	xcdr2	le	unwritten	the write direction produced nothing
-recursive-union-branch	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-recursive-union-branch	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-recursive-union-branch	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-recursive-union-branch	cyclone	xcdr2	le	unwritten	the write direction produced nothing
-recursive-union-branch	fastdds	xcdr1	be	refused	
-recursive-union-branch	fastdds	xcdr1	le	refused	
-recursive-union-branch	fastdds	xcdr2	be	refused	
-recursive-union-branch	fastdds	xcdr2	le	refused	
+recursive-union-branch	cyclone	xcdr1	be	refused	cyclone refused the payload: it is not a valid sample of this type
+recursive-union-branch	cyclone	xcdr1	le	refused	cyclone refused the payload: it is not a valid sample of this type
+recursive-union-branch	cyclone	xcdr2	be	same	
+recursive-union-branch	cyclone	xcdr2	le	same	
+recursive-union-branch	fastdds	xcdr1	be	same	
+recursive-union-branch	fastdds	xcdr1	le	same	
+recursive-union-branch	fastdds	xcdr2	be	same	
+recursive-union-branch	fastdds	xcdr2	le	same	
 recursive-union-branch	hdds	xcdr1	be	unwritten	the write direction produced nothing
 recursive-union-branch	hdds	xcdr1	le	unwritten	the write direction produced nothing
 recursive-union-branch	hdds	xcdr2	be	unwritten	the write direction produced nothing
 recursive-union-branch	hdds	xcdr2	le	unwritten	the write direction produced nothing
-recursive-union-branch	opendds	xcdr1	be	refused	
-recursive-union-branch	opendds	xcdr1	le	refused	
-recursive-union-branch	opendds	xcdr2	be	refused	
-recursive-union-branch	opendds	xcdr2	le	refused	
+recursive-union-branch	opendds	xcdr1	be	same	
+recursive-union-branch	opendds	xcdr1	le	same	
+recursive-union-branch	opendds	xcdr2	be	same	
+recursive-union-branch	opendds	xcdr2	le	same	
 recursive-union-branch	opensplice	xcdr1	be	unwritten	the write direction produced nothing
 recursive-union-branch	opensplice	xcdr1	le	unwritten	the write direction produced nothing
 recursive-union-branch	opensplice	xcdr2	be	unwritten	the write direction produced nothing
@@ -7855,10 +7855,10 @@ recursive-union-branch	rti	xcdr1	be	unwritten	the write direction produced nothi
 recursive-union-branch	rti	xcdr1	le	unwritten	the write direction produced nothing
 recursive-union-branch	rti	xcdr2	be	unwritten	the write direction produced nothing
 recursive-union-branch	rti	xcdr2	le	unwritten	the write direction produced nothing
-resolve-anonymous-nested-sequence	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-resolve-anonymous-nested-sequence	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-resolve-anonymous-nested-sequence	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-resolve-anonymous-nested-sequence	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+resolve-anonymous-nested-sequence	cyclone	xcdr1	be	same	
+resolve-anonymous-nested-sequence	cyclone	xcdr1	le	same	
+resolve-anonymous-nested-sequence	cyclone	xcdr2	be	same	
+resolve-anonymous-nested-sequence	cyclone	xcdr2	le	same	
 resolve-anonymous-nested-sequence	fastdds	xcdr1	be	same	
 resolve-anonymous-nested-sequence	fastdds	xcdr1	le	same	
 resolve-anonymous-nested-sequence	fastdds	xcdr2	be	same	
@@ -7986,10 +7986,10 @@ resolve-module-named-as-type	cyclone	xcdr1	be	unwritten	the write direction prod
 resolve-module-named-as-type	cyclone	xcdr1	le	unwritten	the write direction produced nothing
 resolve-module-named-as-type	cyclone	xcdr2	be	unwritten	the write direction produced nothing
 resolve-module-named-as-type	cyclone	xcdr2	le	unwritten	the write direction produced nothing
-resolve-module-named-as-type	fastdds	xcdr1	be	same	
-resolve-module-named-as-type	fastdds	xcdr1	le	same	
-resolve-module-named-as-type	fastdds	xcdr2	be	same	
-resolve-module-named-as-type	fastdds	xcdr2	le	same	
+resolve-module-named-as-type	fastdds	xcdr1	be	unwritten	the write direction produced nothing
+resolve-module-named-as-type	fastdds	xcdr1	le	unwritten	the write direction produced nothing
+resolve-module-named-as-type	fastdds	xcdr2	be	unwritten	the write direction produced nothing
+resolve-module-named-as-type	fastdds	xcdr2	le	unwritten	the write direction produced nothing
 resolve-module-named-as-type	hdds	xcdr1	be	unwritten	the write direction produced nothing
 resolve-module-named-as-type	hdds	xcdr1	le	harness-gap	wireprobe-hdds: hddsgen generates decode_xcdr1_ledecode_xcdr2_le and this probe drives neither; a JSON dump over hddsgen's generated types is not written
 resolve-module-named-as-type	hdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -8584,10 +8584,10 @@ sequence-map-unannotated	rti	xcdr1	be	unwritten	the write direction produced not
 sequence-map-unannotated	rti	xcdr1	le	unwritten	the write direction produced nothing
 sequence-map-unannotated	rti	xcdr2	be	unwritten	the write direction produced nothing
 sequence-map-unannotated	rti	xcdr2	le	unwritten	the write direction produced nothing
-sequence-nested	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-sequence-nested	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-sequence-nested	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-sequence-nested	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+sequence-nested	cyclone	xcdr1	be	same	
+sequence-nested	cyclone	xcdr1	le	same	
+sequence-nested	cyclone	xcdr2	be	same	
+sequence-nested	cyclone	xcdr2	le	same	
 sequence-nested	fastdds	xcdr1	be	same	
 sequence-nested	fastdds	xcdr1	le	same	
 sequence-nested	fastdds	xcdr2	be	same	
@@ -8616,10 +8616,10 @@ sequence-nested	rti	xcdr1	le	unwritten	the write direction produced nothing
 sequence-nested	rti	xcdr2	be	unwritten	the write direction produced nothing
 sequence-nested	rti	xcdr2	le	unwritten	the write direction produced nothing
 sequence-nested	tao	xcdr1	le	same	
-sequence-nested-struct	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-sequence-nested-struct	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-sequence-nested-struct	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-sequence-nested-struct	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+sequence-nested-struct	cyclone	xcdr1	be	refused	cyclone refused the payload: it is not a valid sample of this type
+sequence-nested-struct	cyclone	xcdr1	le	refused	cyclone refused the payload: it is not a valid sample of this type
+sequence-nested-struct	cyclone	xcdr2	be	same	
+sequence-nested-struct	cyclone	xcdr2	le	same	
 sequence-nested-struct	fastdds	xcdr1	be	same	
 sequence-nested-struct	fastdds	xcdr1	le	same	
 sequence-nested-struct	fastdds	xcdr2	be	same	
@@ -8648,10 +8648,10 @@ sequence-nested-struct	rti	xcdr1	le	unwritten	the write direction produced nothi
 sequence-nested-struct	rti	xcdr2	be	unwritten	the write direction produced nothing
 sequence-nested-struct	rti	xcdr2	le	unwritten	the write direction produced nothing
 sequence-nested-struct	tao	xcdr1	le	same	
-sequence-nested-struct-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-sequence-nested-struct-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-sequence-nested-struct-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-sequence-nested-struct-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+sequence-nested-struct-unannotated	cyclone	xcdr1	be	same	
+sequence-nested-struct-unannotated	cyclone	xcdr1	le	same	
+sequence-nested-struct-unannotated	cyclone	xcdr2	be	same	
+sequence-nested-struct-unannotated	cyclone	xcdr2	le	same	
 sequence-nested-struct-unannotated	fastdds	xcdr1	be	same	
 sequence-nested-struct-unannotated	fastdds	xcdr1	le	same	
 sequence-nested-struct-unannotated	fastdds	xcdr2	be	same	
@@ -8680,10 +8680,10 @@ sequence-nested-struct-unannotated	rti	xcdr1	le	unwritten	the write direction pr
 sequence-nested-struct-unannotated	rti	xcdr2	be	unwritten	the write direction produced nothing
 sequence-nested-struct-unannotated	rti	xcdr2	le	unwritten	the write direction produced nothing
 sequence-nested-struct-unannotated	tao	xcdr1	le	same	
-sequence-nested-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-sequence-nested-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-sequence-nested-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-sequence-nested-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+sequence-nested-unannotated	cyclone	xcdr1	be	same	
+sequence-nested-unannotated	cyclone	xcdr1	le	same	
+sequence-nested-unannotated	cyclone	xcdr2	be	same	
+sequence-nested-unannotated	cyclone	xcdr2	le	same	
 sequence-nested-unannotated	fastdds	xcdr1	be	same	
 sequence-nested-unannotated	fastdds	xcdr1	le	same	
 sequence-nested-unannotated	fastdds	xcdr2	be	same	
@@ -8712,10 +8712,10 @@ sequence-nested-unannotated	rti	xcdr1	le	unwritten	the write direction produced 
 sequence-nested-unannotated	rti	xcdr2	be	unwritten	the write direction produced nothing
 sequence-nested-unannotated	rti	xcdr2	le	unwritten	the write direction produced nothing
 sequence-nested-unannotated	tao	xcdr1	le	same	
-sequence-of-array	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-sequence-of-array	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-sequence-of-array	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-sequence-of-array	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+sequence-of-array	cyclone	xcdr1	be	same	
+sequence-of-array	cyclone	xcdr1	le	same	
+sequence-of-array	cyclone	xcdr2	be	same	
+sequence-of-array	cyclone	xcdr2	le	same	
 sequence-of-array	fastdds	xcdr1	be	same	
 sequence-of-array	fastdds	xcdr1	le	same	
 sequence-of-array	fastdds	xcdr2	be	same	
@@ -8744,10 +8744,10 @@ sequence-of-array	rti	xcdr1	le	unwritten	the write direction produced nothing
 sequence-of-array	rti	xcdr2	be	unwritten	the write direction produced nothing
 sequence-of-array	rti	xcdr2	le	unwritten	the write direction produced nothing
 sequence-of-array	tao	xcdr1	le	same	
-sequence-of-array-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-sequence-of-array-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-sequence-of-array-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-sequence-of-array-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+sequence-of-array-unannotated	cyclone	xcdr1	be	same	
+sequence-of-array-unannotated	cyclone	xcdr1	le	same	
+sequence-of-array-unannotated	cyclone	xcdr2	be	same	
+sequence-of-array-unannotated	cyclone	xcdr2	le	same	
 sequence-of-array-unannotated	fastdds	xcdr1	be	same	
 sequence-of-array-unannotated	fastdds	xcdr1	le	same	
 sequence-of-array-unannotated	fastdds	xcdr2	be	same	
@@ -9410,10 +9410,10 @@ sequence-wstring-unannotated	rti	xcdr1	le	same
 sequence-wstring-unannotated	rti	xcdr2	be	same	
 sequence-wstring-unannotated	rti	xcdr2	le	same	
 sequence-wstring-unannotated	tao	xcdr1	le	same	
-string-adjacent-widths	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-string-adjacent-widths	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-string-adjacent-widths	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-string-adjacent-widths	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+string-adjacent-widths	cyclone	xcdr1	be	different	differs Sample.wide: wrote "été", read "琀"
+string-adjacent-widths	cyclone	xcdr1	le	same	
+string-adjacent-widths	cyclone	xcdr2	be	different	differs Sample.wide: wrote "été", read "琀"
+string-adjacent-widths	cyclone	xcdr2	le	same	
 string-adjacent-widths	fastdds	xcdr1	be	same	
 string-adjacent-widths	fastdds	xcdr1	le	same	
 string-adjacent-widths	fastdds	xcdr2	be	same	
@@ -9442,10 +9442,10 @@ string-adjacent-widths	rti	xcdr1	le	same
 string-adjacent-widths	rti	xcdr2	be	same	
 string-adjacent-widths	rti	xcdr2	le	same	
 string-adjacent-widths	tao	xcdr1	le	same	
-string-adjacent-widths-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-string-adjacent-widths-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-string-adjacent-widths-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-string-adjacent-widths-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+string-adjacent-widths-unannotated	cyclone	xcdr1	be	different	differs Sample.wide: wrote "été", read "琀"
+string-adjacent-widths-unannotated	cyclone	xcdr1	le	same	
+string-adjacent-widths-unannotated	cyclone	xcdr2	be	different	differs Sample.wide: wrote "été", read "琀"
+string-adjacent-widths-unannotated	cyclone	xcdr2	le	same	
 string-adjacent-widths-unannotated	fastdds	xcdr1	be	same	
 string-adjacent-widths-unannotated	fastdds	xcdr1	le	same	
 string-adjacent-widths-unannotated	fastdds	xcdr2	be	same	
@@ -9474,10 +9474,10 @@ string-adjacent-widths-unannotated	rti	xcdr1	le	same
 string-adjacent-widths-unannotated	rti	xcdr2	be	same	
 string-adjacent-widths-unannotated	rti	xcdr2	le	same	
 string-adjacent-widths-unannotated	tao	xcdr1	le	same	
-string-bound-from-const	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-string-bound-from-const	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-string-bound-from-const	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-string-bound-from-const	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+string-bound-from-const	cyclone	xcdr1	be	same	
+string-bound-from-const	cyclone	xcdr1	le	same	
+string-bound-from-const	cyclone	xcdr2	be	same	
+string-bound-from-const	cyclone	xcdr2	le	same	
 string-bound-from-const	fastdds	xcdr1	be	same	
 string-bound-from-const	fastdds	xcdr1	le	same	
 string-bound-from-const	fastdds	xcdr2	be	same	
@@ -9506,10 +9506,10 @@ string-bound-from-const	rti	xcdr1	le	same
 string-bound-from-const	rti	xcdr2	be	same	
 string-bound-from-const	rti	xcdr2	le	same	
 string-bound-from-const	tao	xcdr1	le	same	
-string-bound-one	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-string-bound-one	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-string-bound-one	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-string-bound-one	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+string-bound-one	cyclone	xcdr1	be	refused	cyclone refused the payload: it is not a valid sample of this type
+string-bound-one	cyclone	xcdr1	le	same	
+string-bound-one	cyclone	xcdr2	be	refused	cyclone refused the payload: it is not a valid sample of this type
+string-bound-one	cyclone	xcdr2	le	same	
 string-bound-one	fastdds	xcdr1	be	same	
 string-bound-one	fastdds	xcdr1	le	same	
 string-bound-one	fastdds	xcdr2	be	same	
@@ -9538,10 +9538,10 @@ string-bound-one	rti	xcdr1	le	same
 string-bound-one	rti	xcdr2	be	same	
 string-bound-one	rti	xcdr2	le	same	
 string-bound-one	tao	xcdr1	le	same	
-string-bounded-empty	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-string-bounded-empty	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-string-bounded-empty	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-string-bounded-empty	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+string-bounded-empty	cyclone	xcdr1	be	same	
+string-bounded-empty	cyclone	xcdr1	le	same	
+string-bounded-empty	cyclone	xcdr2	be	same	
+string-bounded-empty	cyclone	xcdr2	le	same	
 string-bounded-empty	fastdds	xcdr1	be	same	
 string-bounded-empty	fastdds	xcdr1	le	same	
 string-bounded-empty	fastdds	xcdr2	be	same	
@@ -9570,10 +9570,10 @@ string-bounded-empty	rti	xcdr1	le	same
 string-bounded-empty	rti	xcdr2	be	same	
 string-bounded-empty	rti	xcdr2	le	same	
 string-bounded-empty	tao	xcdr1	le	same	
-string-bounded-empty-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-string-bounded-empty-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-string-bounded-empty-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-string-bounded-empty-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+string-bounded-empty-unannotated	cyclone	xcdr1	be	same	
+string-bounded-empty-unannotated	cyclone	xcdr1	le	same	
+string-bounded-empty-unannotated	cyclone	xcdr2	be	same	
+string-bounded-empty-unannotated	cyclone	xcdr2	le	same	
 string-bounded-empty-unannotated	fastdds	xcdr1	be	same	
 string-bounded-empty-unannotated	fastdds	xcdr1	le	same	
 string-bounded-empty-unannotated	fastdds	xcdr2	be	same	
@@ -9602,10 +9602,10 @@ string-bounded-empty-unannotated	rti	xcdr1	le	same
 string-bounded-empty-unannotated	rti	xcdr2	be	same	
 string-bounded-empty-unannotated	rti	xcdr2	le	same	
 string-bounded-empty-unannotated	tao	xcdr1	le	same	
-string-bounded-overrun	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-string-bounded-overrun	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-string-bounded-overrun	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-string-bounded-overrun	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+string-bounded-overrun	cyclone	xcdr1	be	same	
+string-bounded-overrun	cyclone	xcdr1	le	same	
+string-bounded-overrun	cyclone	xcdr2	be	same	
+string-bounded-overrun	cyclone	xcdr2	le	same	
 string-bounded-overrun	fastdds	xcdr1	be	same	
 string-bounded-overrun	fastdds	xcdr1	le	same	
 string-bounded-overrun	fastdds	xcdr2	be	same	
@@ -9634,10 +9634,10 @@ string-bounded-overrun	rti	xcdr1	le	same
 string-bounded-overrun	rti	xcdr2	be	same	
 string-bounded-overrun	rti	xcdr2	le	same	
 string-bounded-overrun	tao	xcdr1	le	same	
-string-bounded-utf8	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-string-bounded-utf8	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-string-bounded-utf8	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-string-bounded-utf8	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+string-bounded-utf8	cyclone	xcdr1	be	same	
+string-bounded-utf8	cyclone	xcdr1	le	same	
+string-bounded-utf8	cyclone	xcdr2	be	same	
+string-bounded-utf8	cyclone	xcdr2	le	same	
 string-bounded-utf8	fastdds	xcdr1	be	same	
 string-bounded-utf8	fastdds	xcdr1	le	same	
 string-bounded-utf8	fastdds	xcdr2	be	same	
@@ -9666,10 +9666,10 @@ string-bounded-utf8	rti	xcdr1	le	same
 string-bounded-utf8	rti	xcdr2	be	same	
 string-bounded-utf8	rti	xcdr2	le	same	
 string-bounded-utf8	tao	xcdr1	le	same	
-string-bounded-utf8-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-string-bounded-utf8-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-string-bounded-utf8-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-string-bounded-utf8-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+string-bounded-utf8-unannotated	cyclone	xcdr1	be	same	
+string-bounded-utf8-unannotated	cyclone	xcdr1	le	same	
+string-bounded-utf8-unannotated	cyclone	xcdr2	be	same	
+string-bounded-utf8-unannotated	cyclone	xcdr2	le	same	
 string-bounded-utf8-unannotated	fastdds	xcdr1	be	same	
 string-bounded-utf8-unannotated	fastdds	xcdr1	le	same	
 string-bounded-utf8-unannotated	fastdds	xcdr2	be	same	
@@ -10074,10 +10074,10 @@ struct-final-in-mutable	rti	xcdr1	be	same
 struct-final-in-mutable	rti	xcdr1	le	same	
 struct-final-in-mutable	rti	xcdr2	be	same	
 struct-final-in-mutable	rti	xcdr2	le	same	
-struct-inheritance-appendable	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-struct-inheritance-appendable	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-struct-inheritance-appendable	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-struct-inheritance-appendable	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+struct-inheritance-appendable	cyclone	xcdr1	be	same	
+struct-inheritance-appendable	cyclone	xcdr1	le	same	
+struct-inheritance-appendable	cyclone	xcdr2	be	same	
+struct-inheritance-appendable	cyclone	xcdr2	le	same	
 struct-inheritance-appendable	fastdds	xcdr1	be	same	
 struct-inheritance-appendable	fastdds	xcdr1	le	same	
 struct-inheritance-appendable	fastdds	xcdr2	be	same	
@@ -10102,10 +10102,10 @@ struct-inheritance-appendable	rti	xcdr1	be	unwritten	the write direction produce
 struct-inheritance-appendable	rti	xcdr1	le	unwritten	the write direction produced nothing
 struct-inheritance-appendable	rti	xcdr2	be	unwritten	the write direction produced nothing
 struct-inheritance-appendable	rti	xcdr2	le	unwritten	the write direction produced nothing
-struct-inheritance-final	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-struct-inheritance-final	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-struct-inheritance-final	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-struct-inheritance-final	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+struct-inheritance-final	cyclone	xcdr1	be	same	
+struct-inheritance-final	cyclone	xcdr1	le	same	
+struct-inheritance-final	cyclone	xcdr2	be	same	
+struct-inheritance-final	cyclone	xcdr2	le	same	
 struct-inheritance-final	fastdds	xcdr1	be	same	
 struct-inheritance-final	fastdds	xcdr1	le	same	
 struct-inheritance-final	fastdds	xcdr2	be	same	
@@ -10130,10 +10130,10 @@ struct-inheritance-final	rti	xcdr1	be	unwritten	the write direction produced not
 struct-inheritance-final	rti	xcdr1	le	unwritten	the write direction produced nothing
 struct-inheritance-final	rti	xcdr2	be	unwritten	the write direction produced nothing
 struct-inheritance-final	rti	xcdr2	le	unwritten	the write direction produced nothing
-struct-inheritance-final-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-struct-inheritance-final-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-struct-inheritance-final-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-struct-inheritance-final-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+struct-inheritance-final-unannotated	cyclone	xcdr1	be	same	
+struct-inheritance-final-unannotated	cyclone	xcdr1	le	same	
+struct-inheritance-final-unannotated	cyclone	xcdr2	be	same	
+struct-inheritance-final-unannotated	cyclone	xcdr2	le	same	
 struct-inheritance-final-unannotated	fastdds	xcdr1	be	same	
 struct-inheritance-final-unannotated	fastdds	xcdr1	le	same	
 struct-inheritance-final-unannotated	fastdds	xcdr2	be	same	
@@ -10158,10 +10158,10 @@ struct-inheritance-final-unannotated	rti	xcdr1	be	unwritten	the write direction 
 struct-inheritance-final-unannotated	rti	xcdr1	le	unwritten	the write direction produced nothing
 struct-inheritance-final-unannotated	rti	xcdr2	be	unwritten	the write direction produced nothing
 struct-inheritance-final-unannotated	rti	xcdr2	le	unwritten	the write direction produced nothing
-struct-inheritance-mutable	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-struct-inheritance-mutable	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-struct-inheritance-mutable	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-struct-inheritance-mutable	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+struct-inheritance-mutable	cyclone	xcdr1	be	same	
+struct-inheritance-mutable	cyclone	xcdr1	le	same	
+struct-inheritance-mutable	cyclone	xcdr2	be	same	
+struct-inheritance-mutable	cyclone	xcdr2	le	same	
 struct-inheritance-mutable	fastdds	xcdr1	be	same	
 struct-inheritance-mutable	fastdds	xcdr1	le	same	
 struct-inheritance-mutable	fastdds	xcdr2	be	same	
@@ -10930,10 +10930,10 @@ typedef-of-sequence-unannotated	rti	xcdr1	le	same
 typedef-of-sequence-unannotated	rti	xcdr2	be	same	
 typedef-of-sequence-unannotated	rti	xcdr2	le	same	
 typedef-of-sequence-unannotated	tao	xcdr1	le	same	
-typedef-of-string	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-typedef-of-string	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-typedef-of-string	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-typedef-of-string	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+typedef-of-string	cyclone	xcdr1	be	same	
+typedef-of-string	cyclone	xcdr1	le	same	
+typedef-of-string	cyclone	xcdr2	be	same	
+typedef-of-string	cyclone	xcdr2	le	same	
 typedef-of-string	fastdds	xcdr1	be	same	
 typedef-of-string	fastdds	xcdr1	le	same	
 typedef-of-string	fastdds	xcdr2	be	same	
@@ -10962,10 +10962,10 @@ typedef-of-string	rti	xcdr1	le	same
 typedef-of-string	rti	xcdr2	be	same	
 typedef-of-string	rti	xcdr2	le	same	
 typedef-of-string	tao	xcdr1	le	same	
-typedef-of-string-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-typedef-of-string-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-typedef-of-string-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-typedef-of-string-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+typedef-of-string-unannotated	cyclone	xcdr1	be	same	
+typedef-of-string-unannotated	cyclone	xcdr1	le	same	
+typedef-of-string-unannotated	cyclone	xcdr2	be	same	
+typedef-of-string-unannotated	cyclone	xcdr2	le	same	
 typedef-of-string-unannotated	fastdds	xcdr1	be	same	
 typedef-of-string-unannotated	fastdds	xcdr1	le	same	
 typedef-of-string-unannotated	fastdds	xcdr2	be	same	
@@ -11438,10 +11438,10 @@ union-discriminator-enum-unannotated	rti	xcdr1	le	same
 union-discriminator-enum-unannotated	rti	xcdr2	be	same	
 union-discriminator-enum-unannotated	rti	xcdr2	le	same	
 union-discriminator-enum-unannotated	tao	xcdr1	le	same	
-union-discriminator-int8	cyclone	xcdr1	be	different	differs Sample.picked.whole: wrote -1234567, read 0
-union-discriminator-int8	cyclone	xcdr1	le	different	differs Sample.picked.whole: wrote -1234567, read 0
-union-discriminator-int8	cyclone	xcdr2	be	different	differs Sample.picked.whole: wrote -1234567, read 0
-union-discriminator-int8	cyclone	xcdr2	le	different	differs Sample.picked.whole: wrote -1234567, read 0
+union-discriminator-int8	cyclone	xcdr1	be	same	
+union-discriminator-int8	cyclone	xcdr1	le	same	
+union-discriminator-int8	cyclone	xcdr2	be	same	
+union-discriminator-int8	cyclone	xcdr2	le	same	
 union-discriminator-int8	fastdds	xcdr1	be	same	
 union-discriminator-int8	fastdds	xcdr1	le	same	
 union-discriminator-int8	fastdds	xcdr2	be	same	
@@ -11466,10 +11466,10 @@ union-discriminator-int8	rti	xcdr1	be	same
 union-discriminator-int8	rti	xcdr1	le	same	
 union-discriminator-int8	rti	xcdr2	be	same	
 union-discriminator-int8	rti	xcdr2	le	same	
-union-discriminator-int8-unannotated	cyclone	xcdr1	be	different	differs Sample.picked.whole: wrote -1234567, read 0
-union-discriminator-int8-unannotated	cyclone	xcdr1	le	different	differs Sample.picked.whole: wrote -1234567, read 0
-union-discriminator-int8-unannotated	cyclone	xcdr2	be	different	differs Sample.picked.whole: wrote -1234567, read 0
-union-discriminator-int8-unannotated	cyclone	xcdr2	le	different	differs Sample.picked.whole: wrote -1234567, read 0
+union-discriminator-int8-unannotated	cyclone	xcdr1	be	same	
+union-discriminator-int8-unannotated	cyclone	xcdr1	le	same	
+union-discriminator-int8-unannotated	cyclone	xcdr2	be	same	
+union-discriminator-int8-unannotated	cyclone	xcdr2	le	same	
 union-discriminator-int8-unannotated	fastdds	xcdr1	be	same	
 union-discriminator-int8-unannotated	fastdds	xcdr1	le	same	
 union-discriminator-int8-unannotated	fastdds	xcdr2	be	same	
@@ -11676,10 +11676,10 @@ union-discriminator-octet-unannotated	rti	xcdr1	be	same
 union-discriminator-octet-unannotated	rti	xcdr1	le	same	
 union-discriminator-octet-unannotated	rti	xcdr2	be	same	
 union-discriminator-octet-unannotated	rti	xcdr2	le	same	
-union-discriminator-short	cyclone	xcdr1	be	different	differs Sample.picked.whole: wrote -1234567, read 0
-union-discriminator-short	cyclone	xcdr1	le	different	differs Sample.picked.whole: wrote -1234567, read 0
-union-discriminator-short	cyclone	xcdr2	be	different	differs Sample.picked.whole: wrote -1234567, read 0
-union-discriminator-short	cyclone	xcdr2	le	different	differs Sample.picked.whole: wrote -1234567, read 0
+union-discriminator-short	cyclone	xcdr1	be	same	
+union-discriminator-short	cyclone	xcdr1	le	same	
+union-discriminator-short	cyclone	xcdr2	be	same	
+union-discriminator-short	cyclone	xcdr2	le	same	
 union-discriminator-short	fastdds	xcdr1	be	same	
 union-discriminator-short	fastdds	xcdr1	le	same	
 union-discriminator-short	fastdds	xcdr2	be	same	
@@ -11708,10 +11708,10 @@ union-discriminator-short	rti	xcdr1	le	same
 union-discriminator-short	rti	xcdr2	be	same	
 union-discriminator-short	rti	xcdr2	le	same	
 union-discriminator-short	tao	xcdr1	le	same	
-union-discriminator-short-unannotated	cyclone	xcdr1	be	different	differs Sample.picked.whole: wrote -1234567, read 0
-union-discriminator-short-unannotated	cyclone	xcdr1	le	different	differs Sample.picked.whole: wrote -1234567, read 0
-union-discriminator-short-unannotated	cyclone	xcdr2	be	different	differs Sample.picked.whole: wrote -1234567, read 0
-union-discriminator-short-unannotated	cyclone	xcdr2	le	different	differs Sample.picked.whole: wrote -1234567, read 0
+union-discriminator-short-unannotated	cyclone	xcdr1	be	same	
+union-discriminator-short-unannotated	cyclone	xcdr1	le	same	
+union-discriminator-short-unannotated	cyclone	xcdr2	be	same	
+union-discriminator-short-unannotated	cyclone	xcdr2	le	same	
 union-discriminator-short-unannotated	fastdds	xcdr1	be	same	
 union-discriminator-short-unannotated	fastdds	xcdr1	le	same	
 union-discriminator-short-unannotated	fastdds	xcdr2	be	same	
@@ -12166,10 +12166,10 @@ union-final-unannotated	rti	xcdr1	le	same
 union-final-unannotated	rti	xcdr2	be	same	
 union-final-unannotated	rti	xcdr2	le	same	
 union-final-unannotated	tao	xcdr1	le	same	
-union-member-sequence	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-union-member-sequence	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-union-member-sequence	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-union-member-sequence	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+union-member-sequence	cyclone	xcdr1	be	same	
+union-member-sequence	cyclone	xcdr1	le	same	
+union-member-sequence	cyclone	xcdr2	be	same	
+union-member-sequence	cyclone	xcdr2	le	same	
 union-member-sequence	fastdds	xcdr1	be	same	
 union-member-sequence	fastdds	xcdr1	le	same	
 union-member-sequence	fastdds	xcdr2	be	same	
@@ -12198,10 +12198,10 @@ union-member-sequence	rti	xcdr1	le	same
 union-member-sequence	rti	xcdr2	be	same	
 union-member-sequence	rti	xcdr2	le	same	
 union-member-sequence	tao	xcdr1	le	same	
-union-member-sequence-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-union-member-sequence-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-union-member-sequence-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-union-member-sequence-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+union-member-sequence-unannotated	cyclone	xcdr1	be	same	
+union-member-sequence-unannotated	cyclone	xcdr1	le	same	
+union-member-sequence-unannotated	cyclone	xcdr2	be	same	
+union-member-sequence-unannotated	cyclone	xcdr2	le	same	
 union-member-sequence-unannotated	fastdds	xcdr1	be	same	
 union-member-sequence-unannotated	fastdds	xcdr1	le	same	
 union-member-sequence-unannotated	fastdds	xcdr2	be	same	
@@ -12358,10 +12358,10 @@ union-multiple-labels-unannotated	rti	xcdr1	le	same
 union-multiple-labels-unannotated	rti	xcdr2	be	same	
 union-multiple-labels-unannotated	rti	xcdr2	le	same	
 union-multiple-labels-unannotated	tao	xcdr1	le	same	
-union-mutable	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-union-mutable	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-union-mutable	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-union-mutable	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+union-mutable	cyclone	xcdr1	be	same	
+union-mutable	cyclone	xcdr1	le	same	
+union-mutable	cyclone	xcdr2	be	same	
+union-mutable	cyclone	xcdr2	le	same	
 union-mutable	fastdds	xcdr1	be	unwritten	the write direction produced nothing
 union-mutable	fastdds	xcdr1	le	unwritten	the write direction produced nothing
 union-mutable	fastdds	xcdr2	be	unwritten	the write direction produced nothing
@@ -12544,10 +12544,10 @@ union-without-default-unannotated	rti	xcdr1	le	same
 union-without-default-unannotated	rti	xcdr2	be	same	
 union-without-default-unannotated	rti	xcdr2	le	same	
 union-without-default-unannotated	tao	xcdr1	le	same	
-wstring-bounded-utf8	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-wstring-bounded-utf8	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-wstring-bounded-utf8	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-wstring-bounded-utf8	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+wstring-bounded-utf8	cyclone	xcdr1	be	different	differs Sample.text: wrote "ሴäZ", read "㐒娀"
+wstring-bounded-utf8	cyclone	xcdr1	le	same	
+wstring-bounded-utf8	cyclone	xcdr2	be	different	differs Sample.text: wrote "ሴäZ", read "㐒娀"
+wstring-bounded-utf8	cyclone	xcdr2	le	same	
 wstring-bounded-utf8	fastdds	xcdr1	be	same	
 wstring-bounded-utf8	fastdds	xcdr1	le	same	
 wstring-bounded-utf8	fastdds	xcdr2	be	same	
@@ -12576,10 +12576,10 @@ wstring-bounded-utf8	rti	xcdr1	le	same
 wstring-bounded-utf8	rti	xcdr2	be	same	
 wstring-bounded-utf8	rti	xcdr2	le	same	
 wstring-bounded-utf8	tao	xcdr1	le	same	
-wstring-bounded-utf8-unannotated	cyclone	xcdr1	be	unwritten	the write direction produced nothing
-wstring-bounded-utf8-unannotated	cyclone	xcdr1	le	unwritten	the write direction produced nothing
-wstring-bounded-utf8-unannotated	cyclone	xcdr2	be	unwritten	the write direction produced nothing
-wstring-bounded-utf8-unannotated	cyclone	xcdr2	le	unwritten	the write direction produced nothing
+wstring-bounded-utf8-unannotated	cyclone	xcdr1	be	different	differs Sample.text: wrote "ሴäZ", read "㐒娀"
+wstring-bounded-utf8-unannotated	cyclone	xcdr1	le	same	
+wstring-bounded-utf8-unannotated	cyclone	xcdr2	be	different	differs Sample.text: wrote "ሴäZ", read "㐒娀"
+wstring-bounded-utf8-unannotated	cyclone	xcdr2	le	same	
 wstring-bounded-utf8-unannotated	fastdds	xcdr1	be	same	
 wstring-bounded-utf8-unannotated	fastdds	xcdr1	le	same	
 wstring-bounded-utf8-unannotated	fastdds	xcdr2	be	same	

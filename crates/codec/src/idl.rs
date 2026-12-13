@@ -268,7 +268,7 @@ fn declaration(name: &str, desc: &TypeDesc) -> Result<String, IdlError> {
                 return Err(refused(name, "as many case descriptions as branch types"));
             }
             let discriminator = discriminator();
-            let (switch, _) = spelled(name, discriminator, None, false)?;
+            let (switch, _) = spelled(name, discriminator, None, false, None)?;
             // DDS-XTypes 1.3 §7.2.2.4.4.4.8's own example:
             // `union MyCommand switch (@key CommandKind)`.
             let switch = if key {
@@ -373,7 +373,8 @@ fn member_declaration(
         }
         other => other,
     };
-    let (type_, dims) = spelled(owner, value, member.bound, true)?;
+    let u8_as = u8_spelling(owner, value, member.u8_idl)?;
+    let (type_, dims) = spelled(owner, value, member.bound, true, u8_as)?;
     let mut out = annotated(annotations, &type_);
     let _ = write!(out, "{type_} {}", escape(member.name));
     for dim in dims {
@@ -412,7 +413,8 @@ fn case_declaration(
     }
     let mut annotations = Vec::new();
     id_annotations(&mut annotations, case.id, case.hash_id);
-    let (type_, dims) = spelled(owner, value, case.bound, true)?;
+    let u8_as = u8_spelling(owner, value, case.u8_idl)?;
+    let (type_, dims) = spelled(owner, value, case.bound, true, u8_as)?;
     out.push_str(&annotated(annotations, &type_));
     let _ = write!(out, "{type_} {}", escape(case.name));
     for dim in dims {
@@ -484,10 +486,62 @@ fn enumerator_of(enumerators: &[EnumeratorDesc], value: i128) -> Option<&Enumera
     None
 }
 
+/// The primitive the `u8`s of a member or branch are written as where it
+/// says so: `octet` (`#[dds(idl = "octet")]`, `MemberDesc::octet`) or
+/// `uint8` (`#[dds(idl = "uint8")]`, `MemberDesc::uint8`). Unsaid (`None`),
+/// each is written as its description names it: a `u8` as `uint8` (GitHub
+/// #88), a `WireRepr` type of `#[wire(idl = "octet")]` as `octet`. A `u8`
+/// stands for both IDL types, and DDS-XTypes 1.3 keeps them apart
+/// (`TK_UINT8`, `TK_BYTE`), so a peer's `octet a;` is another type than
+/// `uint8 a;`. A member that says either and holds no `u8` is refused
+/// rather than written as if it had not said so.
+fn u8_spelling(
+    owner: &str,
+    value: ValueDesc,
+    said: Option<Primitive>,
+) -> Result<Option<Primitive>, IdlError> {
+    let Some(said) = said else {
+        return Ok(None);
+    };
+    if holds_u8(value, 0) {
+        Ok(Some(said))
+    } else {
+        Err(refused(
+            owner,
+            &format!(
+                "`idl = \"{}\"` on a member that holds no u8 (a `uint8` or an `octet`, or a \
+                 sequence or array of them)",
+                said.idl()
+            ),
+        ))
+    }
+}
+
+/// Whether `value` is a `u8` (`uint8` or `octet`), or a sequence or array
+/// whose elements are.
+///
+/// zerodds-lint: recursion-depth 64 (one level per collection, counted)
+fn holds_u8(value: ValueDesc, depth: usize) -> bool {
+    if depth > 64 {
+        return false;
+    }
+    match value {
+        ValueDesc::Primitive(Primitive::UInt8 | Primitive::Octet) => true,
+        ValueDesc::Sequence { element, .. } | ValueDesc::Array { element, .. } => {
+            holds_u8(element(), depth + 1)
+        }
+        _ => false,
+    }
+}
+
 /// The IDL type of a value, and the array dimensions its declarator takes.
 ///
 /// `bound` is the member's own, for its `string` or outermost `sequence`;
 /// `declarator` says the value sits where an array declarator may follow.
+///
+/// `u8_as` is the primitive a `uint8` or `octet` of the description is
+/// written as, where the member or branch says so ([`u8_spelling`]);
+/// `None` writes each as the description names it.
 ///
 /// zerodds-lint: recursion-depth 64 (one level per collection; the walk
 /// above refused deeper descriptions)
@@ -496,8 +550,12 @@ fn spelled(
     value: ValueDesc,
     bound: Option<u32>,
     declarator: bool,
+    u8_as: Option<Primitive>,
 ) -> Result<(String, Vec<u32>), IdlError> {
     Ok(match value {
+        ValueDesc::Primitive(primitive @ (Primitive::UInt8 | Primitive::Octet)) => {
+            (u8_as.unwrap_or(primitive).idl().to_string(), Vec::new())
+        }
         ValueDesc::Primitive(primitive) => (primitive.idl().to_string(), Vec::new()),
         ValueDesc::String { bound: own } => (
             match bound.or(own) {
@@ -521,7 +579,7 @@ fn spelled(
                      typedef this version does not write",
                 ));
             }
-            let (element, _) = spelled(owner, element, None, false)?;
+            let (element, _) = spelled(owner, element, None, false, u8_as)?;
             (
                 match bound.or(own) {
                     Some(bound) => format!("sequence<{element}, {bound}>"),
@@ -537,7 +595,7 @@ fn spelled(
                     "an array inside a sequence, which IDL declares only through a typedef",
                 ));
             }
-            let (type_, inner) = spelled(owner, element(), bound, true)?;
+            let (type_, inner) = spelled(owner, element(), bound, true, u8_as)?;
             let mut dims = vec![len];
             dims.extend(inner);
             (type_, dims)

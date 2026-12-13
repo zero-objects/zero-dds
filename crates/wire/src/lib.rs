@@ -59,6 +59,7 @@ pub mod codec;
 pub mod digest;
 pub mod endianness;
 pub mod error;
+pub mod long_double;
 pub mod map_entries;
 pub mod reader;
 pub mod repr;
@@ -68,6 +69,10 @@ pub mod writer;
 pub use digest::md5;
 pub use endianness::Endianness;
 pub use error::WireError;
+pub use long_double::{
+    LongDoubleFormat, long_double_format, long_double_inexact_writes, long_double_x87_suspected,
+    set_long_double_format,
+};
 pub use map_entries::{AscendingKey, MapEntry, WireMap};
 pub use reader::Reader;
 pub use repr::{DisplayFromStr, IdlOut, IdlPrimitive, WireRepr, WireReprWith, Written};

@@ -86,6 +86,10 @@ pub mod topic_data;
 /// `TypeIdV1` and `TypeObjectV1` in the built-in topic data (XTypes 1.3 Annex D).
 #[cfg(feature = "alloc")]
 pub mod type_v1;
+/// The vendor-specific SPDP flags that decide how a peer's
+/// `TypeConsistencyEnforcement` is read (OpenDDS 0xB005, Cyclone DDS 0x8007).
+#[cfg(feature = "alloc")]
+pub mod vendor_participant_flags;
 pub mod wire_types;
 #[cfg(feature = "alloc")]
 pub mod writer;

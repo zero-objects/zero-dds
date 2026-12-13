@@ -4,6 +4,11 @@
 # published runtime is a dependency under an alias and is re-exported —
 # this crate adds the four items 1.2.0's output needs and 1.1.2 does not
 # have. See src/lib.rs.
+#
+# Pinned with `=`: "1.1.2" alone is a caret requirement, and since
+# hdds 1.5.0 (crates.io, 2026-11-17) it resolves to 1.5.0, which this
+# shim is not written against. hddsgen 2.0.0's output is built against
+# the published hdds 1.5.0 without the shim (tools/wireprobe/wireprobe-hdds).
 [package]
 name = "hdds"
 version = "0.0.0"
@@ -14,6 +19,6 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
-hdds_upstream = { package = "hdds", version = "1.1.2" }
+hdds_upstream = { package = "hdds", version = "=1.1.2" }
 
 [workspace]

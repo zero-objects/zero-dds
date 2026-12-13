@@ -38,6 +38,7 @@
 #![forbid(unsafe_code)]
 
 pub mod assemble;
+pub mod axis_table;
 pub mod dialect_fit;
 pub mod ledger;
 pub mod page;

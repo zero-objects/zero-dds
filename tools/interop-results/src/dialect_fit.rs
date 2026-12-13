@@ -180,11 +180,20 @@ impl Assignment {
             short_pid_range: key.short_pid_range,
             fixed_digits: key.fixed_digits,
             default_extensibility: key.default_extensibility,
-            // No dialect has an opinion about a map's entry count —
-            // `ProbeRequest::in_dialect` leaves this at its own
-            // default for the same reason, and the fit is what asks
-            // whether a peer's octets have one.
-            map_length: MapLengthPolicy::default(),
+            // The dialect's, as `ProbeRequest::in_dialect` takes it:
+            // `Dialect::OpenDds` omits the entry count of a delimited
+            // map (`Dialect::map_count_omitted_when_delimited`). This
+            // took `MapLengthPolicy::default()` for every dialect after
+            // the request had begun to follow the dialect, so
+            // `--dialect opendds` wrote the count and missed the twelve
+            // OpenDDS 3.34 rows of a delimited map under XCDR2 that its
+            // matrix column, configured with `--map-length
+            // rule-15-omits`, reproduced (projector #12983).
+            map_length: if dialect.map_count_omitted_when_delimited() {
+                MapLengthPolicy::Rule15Omits
+            } else {
+                MapLengthPolicy::SequenceEquivalent
+            },
             hashed_id_advances: dialect.hashed_id_advances_the_counter(),
             admits_the_name_of_the_enclosing_scope: dialect
                 .admits_the_name_of_the_enclosing_scope(),
@@ -421,6 +430,7 @@ pub const AXES: &[Axis] = &[
             |a| a.must_understand = MustUnderstandPolicy::Omitted,
             |a| a.must_understand = MustUnderstandPolicy::DeclaredAndKey,
             |a| a.must_understand = MustUnderstandPolicy::DeclaredKeyAndDiscriminator,
+            |a| a.must_understand = MustUnderstandPolicy::DeclaredAndDiscriminator,
         ],
         show: |a| a.must_understand.as_str().to_string(),
     },
@@ -469,6 +479,7 @@ pub const AXES: &[Axis] = &[
         values: &[
             |a| a.union_framing = MutableUnionFraming::Specification,
             |a| a.union_framing = MutableUnionFraming::BranchesFromZero,
+            |a| a.union_framing = MutableUnionFraming::NextIntMembers,
         ],
         show: |a| a.union_framing.as_str().to_string(),
     },
@@ -919,6 +930,14 @@ fn unhex(hex: &str) -> Result<Vec<u8>, ()> {
 pub struct Fit {
     /// The assignment that reproduces the most rows.
     pub point: Assignment,
+    /// The position in `seeds` of the start point [`Self::point`] was
+    /// reached from. The search stops at the first seed whose ascent
+    /// reproduces every row and moves an axis, alone or in a pair, only
+    /// to a value that scores higher, so an axis no row pins keeps that
+    /// seed's value unless a pair move took it along: a value in
+    /// parentheses in `docs/wire-axis-flags.md` is in general the seed's
+    /// answer, not the system's.
+    pub seed: usize,
     /// Its verdicts, row for row.
     pub answers: Answers,
     /// How many rows there were.
@@ -951,34 +970,35 @@ pub struct Fit {
 #[must_use]
 pub fn fit(system: &System, cases: &[Case], rows: &[Row], seeds: &[Assignment]) -> Fit {
     let models = Models::new(cases);
-    let mut best: Option<(Assignment, Answers)> = None;
-    for seed in seeds {
+    let mut best: Option<(usize, Assignment, Answers)> = None;
+    for (index, seed) in seeds.iter().enumerate() {
         let (point, answers) = ascend(cases, &models, rows, *seed);
         let better = best
             .as_ref()
-            .is_none_or(|(_, current)| answers.score() > current.score());
+            .is_none_or(|(_, _, current)| answers.score() > current.score());
         if better {
-            best = Some((point, answers));
+            best = Some((index, point, answers));
         }
         if best
             .as_ref()
-            .is_some_and(|(_, a)| a.same() + a.padding_only() == rows.len())
+            .is_some_and(|(_, _, a)| a.same() + a.padding_only() == rows.len())
         {
             break;
         }
     }
-    let (point, answers) = best.unwrap_or_else(|| {
+    let (seed, point, answers) = best.unwrap_or_else(|| {
         let point = seeds
             .first()
             .copied()
             .unwrap_or(Assignment::of(Dialect::Specification, Encoding::PlainCdr1));
         let answers = answer(cases, &models, rows, &point);
-        (point, answers)
+        (0, point, answers)
     });
     let (pinned, indifferent) = pins(cases, &models, rows, &point, &answers);
     let _ = system;
     Fit {
         rows: rows.len(),
+        seed,
         point,
         answers,
         pinned,

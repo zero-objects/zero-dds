@@ -1122,8 +1122,8 @@ impl<'r, 'de> ValueDeserializer<'r, 'de> {
         self.idl_str(Ok)
     }
 
-    /// A `sequence<octet>` lent out of the received bytes, as a
-    /// `&'de [u8]` member holds it. One over its bound discards the sample
+    /// A `sequence<uint8>` or `sequence<octet>` lent out of the received
+    /// bytes, as a `&'de [u8]` member holds it. One over its bound discards the sample
     /// (XTypes 1.3 §7.2.2.7, Table 17).
     ///
     /// # Errors

@@ -155,6 +155,24 @@ metrics:
 ./target/release/zerodds-zenoh-bridged --config zenoh-bridged.yaml
 ```
 
+### Two zenoh settings that use an RSA private key
+
+zenoh 1.10, which this bridge links, is built on `rsa` 0.9, which is open
+to the Marvin attack (RUSTSEC-2023-0071, GHSA-c38w-74pg-36hr): a timing side
+channel on operations with the RSA private key. zenoh does such operations
+only when the zenoh configuration (`zenoh.config_file`) turns on one of two
+things, both off in zenoh's defaults:
+
+- `transport/auth/pubkey` (public-key authentication of peers), or
+- `transport/unicast/max_links` above 1 (several links per peer).
+
+The bridge starts from `zenoh::Config::default()` and does not refuse these
+settings. With either of them, a peer that can time the bridge's responses
+may recover its RSA private key. Leave both off until zenoh moves to `rsa`
+0.10 (no zenoh release has as of 2026-12-09: zenoh-transport 1.10.2 and zenoh
+`main` require `rsa ^0.9.9`; upstream eclipse-zenoh/zenoh#2589). The reason
+`deny.toml` carries the advisory for this path is written beside its entry.
+
 ### Against `zenohd` + `z_sub` / `z_put`
 
 Run on one Linux host (or three terminals on one host). `zenohd` and the

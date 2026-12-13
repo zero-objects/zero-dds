@@ -1275,12 +1275,24 @@ type-specific union members."
 **Spec:** §7.2.2.4.4.3, p. 57 — "The discriminator member is always considered
 to be the first member of a union."
 
-**Repo:** `crates/types/src/from_ast.rs::union` (l. 2178, branches numbered from 1)
+**Repo:** `crates/types/src/from_ast.rs::union` (l. 2834, branches numbered from 1);
+`crates/types/src/from_ast.rs::TypeObjectForm::union_branch_id` (l. 205);
+`crates/ast-layout/src/key.rs::Dialect::union_branches_from_zero` (l. 5730),
+`crates/ast-layout/src/key.rs::Dialect::mutable_union_branches_from_zero` (l. 5772)
 
-**Tests:** `crates/types/src/builder.rs::tests::xtypes_7_2_2_4_4_1_union_builder_minimal_with_two_cases_and_default`
+**Tests:** `crates/types/src/builder.rs::tests::xtypes_7_2_2_4_4_1_union_builder_minimal_with_two_cases_and_default`,
+`crates/types/tests/union_branch_ids.rs::the_specifications_numbering_gives_the_first_branch_member_id_1`,
+`crates/types/tests/union_branch_ids.rs::every_dialect_numbers_the_branches_as_its_peer_does`
 
 **Status:** done — the branches get the member IDs from 1 on, the discriminator
-counts as member 0.
+counts as member 0. Where a peer numbers otherwise, a dialect forms the
+TypeObjects of `zerodds-idlc generate --dialect` and `zerodds-build` with
+the branches without `@id` from 0: `cyclone-11.0` (Cyclone DDS 11.0.x,
+measured on 11.0.1) and `ros-cyclone` for a `@final` or `@appendable`
+union, `opendds` (OpenDDS 3.34.0) for every union
+(`TypeObjectForm::union_branches_from_zero`,
+`mutable_union_branches_from_zero`). `cyclone` (Cyclone DDS 11.1.0, read
+from its source at tag `11.1.0`) and every other dialect number from 1.
 
 ### §7.2.2.4.4.3 Union: no label for two members
 
@@ -1474,13 +1486,14 @@ shall always have the 'must understand' attribute set to true."
 
 **Repo:** `crates/types/src/from_ast.rs::union`,
 `crates/ast-layout/src/xcdr.rs::plan_at (Diskriminator)`,
-`crates/ast-layout/src/key.rs::MustUnderstandPolicy::DeclaredKeyAndDiscriminator`
+`crates/ast-layout/src/key.rs::MustUnderstandPolicy::DeclaredKeyAndDiscriminator`,
+`crates/ast-layout/src/key.rs::MustUnderstandPolicy::DeclaredAndDiscriminator`
 
 **Tests:** `crates/types/tests/type_system_rules.rs::xtypes_7_2_2_4_4_4_6_the_discriminator_of_a_union_is_must_understand_in_both_forms`,
 `crates/wire-probe/tests/xtypes_enc_items.rs::xtypes_7_2_2_4_4_4_6_the_discriminator_of_a_mutable_union_is_must_understand`,
 `crates/ast-layout/tests/vendor_gate.rs::each_dialect_holds_what_its_implementation_was_measured_writing`
 
-**Status:** `done` — the TypeObject sets `IS_MUST_UNDERSTAND` on the discriminator (minimal and complete). On the wire `Dialect::Specification` (`MustUnderstandPolicy::DeclaredKeyAndDiscriminator`) sets `M_FLAG` (XCDR2) and `FLAG_MUST_UNDERSTAND` (XCDR1) on the member header of the discriminator of a `@mutable` union. The dialects `Rti` and `OpenDds` leave the bit clear, as measured (`union-mutable`, `vendor-corpus.tsv`); the reader takes both forms. Cyclone 11.0.1 writes the bit clear in its TypeObjects, so the identifiers of a type with a union or a key member differ (`crates/types/tests/type_object_bridge.rs::xtypes_7_3_4_6_the_type_identifiers_of_the_corpus_types_are_cyclones`). The two match anyway: the OMG `dds-xtypes` cases against Cyclone 11.0.1 in both directions passed (pipeline 9021 on `6c018d1662a`, jobs 230116 to 230121, 649 cases), among them every `union_*` and `struct_key_*` case the suite runs and `ext_autoid_1` (`@autoid`, `@hashid`); Cyclone resolves the other identifier through TypeLookup and accepts the TypeObject. The clause's value stays the default; no dialect option.
+**Status:** `done` — the TypeObject sets `IS_MUST_UNDERSTAND` on the discriminator (minimal and complete). On the wire `Dialect::Specification` (`MustUnderstandPolicy::DeclaredKeyAndDiscriminator`) sets `M_FLAG` (XCDR2) and `FLAG_MUST_UNDERSTAND` (XCDR1) on the member header of the discriminator of a `@mutable` union. The dialects `Rti` and `OpenDds` leave the bit clear, as measured (`union-mutable`, `vendor-corpus.tsv`); `Cyclone` (Cyclone DDS 11.1.0) sets it and leaves an undeclared `@key` member clear (`MustUnderstandPolicy::DeclaredAndDiscriminator`, read from `dds_stream_write_mutable_uniBO` at tag `11.1.0`, not measured); `Cyclone11_0` leaves it clear, and Cyclone DDS 11.0.x refuses a `@mutable` union. The reader takes both forms. Cyclone 11.0.1 writes the bit clear in its TypeObjects, so the identifiers of a type with a union or a key member differ (`crates/types/tests/type_object_bridge.rs::xtypes_7_3_4_6_the_type_identifiers_of_the_corpus_types_are_cyclones`). The two match anyway: the OMG `dds-xtypes` cases against Cyclone 11.0.1 in both directions passed (pipeline 9021 on `6c018d1662a`, jobs 230116 to 230121, 649 cases), among them every `union_*` and `struct_key_*` case the suite runs and `ext_autoid_1` (`@autoid`, `@hashid`); Cyclone resolves the other identifier through TypeLookup and accepts the TypeObject. The clause's value stays the default; no dialect option.
 
 ### §7.2.2.4.4.4.6 Must understand: no test of the discriminator bit
 
@@ -1801,9 +1814,10 @@ understand' attribute set to true."
 `crates/types/tests/key_must_understand_cyclone.rs::xtypes_7_2_2_4_4_4_8_cyclone_writes_the_key_member_without_must_understand`,
 `crates/types/tests/key_must_understand_cyclone.rs::xtypes_7_6_3_4_2_disallow_refuses_cyclone_unless_the_key_implies_must_understand`,
 `crates/types/tests/key_must_understand_cyclone.rs::xtypes_7_3_4_7_the_reading_rewrites_the_types_a_type_names`,
-`crates/dcps/src/runtime.rs::tests::a_vendor_dialect_brings_its_key_must_understand_reading_and_the_setting_wins`
+`crates/dcps/src/runtime.rs::tests::a_vendor_dialect_brings_its_key_must_understand_reading_and_the_setting_wins`,
+`crates/types/tests/typeobject_vendor_forms.rs::xtypes_7_2_2_4_4_4_8_a_key_member_is_must_understand_unless_the_form_is_cyclones`
 
-**Status:** `done` — the test asks for `IS_KEY` and `IS_MUST_UNDERSTAND` on key and non-key members in the minimal and complete TypeObject. Cyclone 11.0.1 writes the bit clear in its TypeObjects, so the identifiers of a type with a union or a key member differ (`crates/types/tests/type_object_bridge.rs::xtypes_7_3_4_6_the_type_identifiers_of_the_corpus_types_are_cyclones`). The two match anyway: the OMG `dds-xtypes` cases against Cyclone 11.0.1 in both directions passed (pipeline 9021 on `6c018d1662a`, jobs 230116 to 230121, 649 cases), among them every `union_*` and `struct_key_*` case the suite runs and `ext_autoid_1` (`@autoid`, `@hashid`); Cyclone resolves the other identifier through TypeLookup and accepts the TypeObject. DDS-XTypes 1.4 Beta 1 §7.3.3.4 (resolution of DDSXTY14-64) encodes the attribute in the bit. A Cyclone reader that announces no PID 0x0074 (the `dds-rtps` `shape_main` of Cyclone `master` with its type library) is held to DISALLOW_TYPE_COERCION (§7.6.3.4.1), and the clause refuses the pair: the minimal identifiers differ in that bit alone. The clause's value stays the default; the setting `xtypes.key_must_understand: implied` compares with `IS_KEY` implying the bit and matches the pair (`rtps-vendor-1` against `master`, 15 of 15 passed). The readers of Fast DDS 3.6.1 and OpenDDS 3.35 with the type support of fastddsgen and opendds_idl leave the bit off as well and announce no PID 0x0074 (measured with `KeyedPointA`, refused with the default, matched with `implied`); the dialects `cyclone`, `fastdds` and `opendds` select `implied` where the setting is not given.
+**Status:** `done` — the test asks for `IS_KEY` and `IS_MUST_UNDERSTAND` on key and non-key members in the minimal and complete TypeObject. Cyclone 11.0.1 writes the bit clear in its TypeObjects, so the identifiers of a type with a union or a key member differ (`crates/types/tests/type_object_bridge.rs::xtypes_7_3_4_6_the_type_identifiers_of_the_corpus_types_are_cyclones`). The two match anyway: the OMG `dds-xtypes` cases against Cyclone 11.0.1 in both directions passed (pipeline 9021 on `6c018d1662a`, jobs 230116 to 230121, 649 cases), among them every `union_*` and `struct_key_*` case the suite runs and `ext_autoid_1` (`@autoid`, `@hashid`); Cyclone resolves the other identifier through TypeLookup and accepts the TypeObject. DDS-XTypes 1.4 Beta 1 §7.3.3.4 (resolution of DDSXTY14-64) encodes the attribute in the bit. A Cyclone reader that announces no PID 0x0074 (the `dds-rtps` `shape_main` of Cyclone `master` with its type library) is held to DISALLOW_TYPE_COERCION (§7.6.3.4.1), and the clause refuses the pair: the minimal identifiers differ in that bit alone. The clause's value stays the default; the setting `xtypes.key_must_understand: implied` compares with `IS_KEY` implying the bit and matches the pair (`rtps-vendor-1` against `master`, 15 of 15 passed). The readers of Fast DDS 3.6.1 and OpenDDS 3.35 with the type support of fastddsgen and opendds_idl leave the bit off as well and announce no PID 0x0074 (measured with `KeyedPointA`, refused with the default, matched with `implied`); the dialects `cyclone`, `fastdds` and `opendds` select `implied` where the setting is not given. Written as Cyclone's `idlc` writes it (11.0.1, 11.1.0: the bit only for `@must_understand`, `@key long` at `0x21`) under the dialects `cyclone` and `cyclone-11.0` (`zerodds-idlc generate --dialect`, `zerodds_build::Config::dialect`; `TypeObjectForm::key_must_understand_declared`) and, for TypeObjects formed at run time, under `xtypes.key_must_understand_written: declared`; the clause's value stays the default. Measured against Cyclone DDS 11.1.0 with the `@key string` type of GitHub #79 (`tools/interop-live-peers`, section `gh79`, projector #13870): in Cyclone's form both identifiers are Cyclone's; with only this bit in the clause's form Cyclone matches after a TypeLookup.
 
 ### §7.2.2.4.4.4.8 Key members: permitted types, no map
 
@@ -3865,12 +3879,20 @@ previous member of the same Aggregated Type plus one [...] In the case of the
 first member of Aggregated Type that does not have any base type the member ID
 shall be set to zero."
 
-**Repo:** `crates/idl-lower/src/complete.rs::next_id` (l. 1144)
+**Repo:** `crates/idl-lower/src/complete.rs::next_id` (l. 1144);
+`crates/types/src/from_ast.rs::TypeObjectForm::union_branch_id` (l. 205)
 
 **Tests:** `crates/idl-lower/tests/completion.rs::members_without_annotations_number_from_zero_upwards`,
-`crates/idl-lower/tests/completion.rs::a_declared_id_shifts_the_numbering_of_what_follows`
+`crates/idl-lower/tests/completion.rs::a_declared_id_shifts_the_numbering_of_what_follows`,
+`crates/types/tests/union_branch_ids.rs::xtypes_7_3_1_2_1_1_the_type_objects_of_the_cyclone_and_opendds_dialects`,
+`crates/types/tests/union_branch_ids.rs::xtypes_7_3_1_2_1_1_a_mutable_unions_type_object_and_frame_agree`
 
-**Status:** done
+**Status:** done — a union counts its discriminator as member 0
+(§7.2.2.4.4.3), so its branches without `@id` run from 1. The dialects
+`cyclone-11.0`, `ros-cyclone` and `opendds` number them from 0 as their
+peers do (see §7.2.2.4.4.3). The TypeObject of a `@mutable` union takes the
+numbering of its frame (`MutableUnionFraming::first_branch_id`), so the ids
+it describes are the ids its samples carry.
 
 ### §7.3.1.2.1.1 Sequential: a derived type continues after the last base member
 
@@ -5954,8 +5976,21 @@ option: `TypeObjectForm::minimal_type_flags_kept` (`from_ast`),
 `TypeRegistry::set_minimal_type_flags_kept` and
 `DomainParticipant::set_minimal_type_flags_kept` (the projection the runtime
 announces and serves); the OMG dds-xtypes client selects it
-(`--minimal-type-flags kept`). Test:
-`crates/types/tests/typeobject_vendor_forms.rs::xtypes_annex_b_the_kept_minimal_type_flags_give_the_vendors_hashes`.
+(`--minimal-type-flags kept`). The dialects `cyclone` and `cyclone-11.0`
+select it at generation (`Dialect::minimal_type_flags_kept`) and, through
+`wire.codec_dialect`, for the projection of the runtime; the setting
+`xtypes.minimal_type_flags` (`masked`, `kept`) selects it without a call.
+Under the dialect the identifiers of the corpus cases with `@nested`,
+`@default_nested` and `@autoid(HASH)` are Cyclone's (`idlc` 11.1.0,
+`type_object_bridge.rs`). Measured against Cyclone DDS 11.1.0 with the type
+of GitHub #79, two `@final @nested` member types (`tools/interop-live-peers`,
+section `gh79`, projector #13870): with the flags kept the identifiers are
+Cyclone's and the pair carries samples in both directions; with the mask
+and the key flag in the clause's form Cyclone matches in neither direction,
+with the flags kept and the key flag in the clause's form in both after a
+TypeLookup. Tests:
+`crates/types/tests/typeobject_vendor_forms.rs::xtypes_annex_b_the_kept_minimal_type_flags_give_the_vendors_hashes`,
+`crates/dcps/src/runtime.rs::tests::xtypes_annex_b_the_started_runtime_projects_in_the_configured_minimal_form`.
 
 ### §7.3.4.6.6 Complete Hash TypeIdentifiers
 
@@ -6067,10 +6102,15 @@ Identify the Strongly Connected Components of the ReducedDependencyDG(T)."
 `crates/types/src/from_ast.rs::reachable` (l. 189)
 
 **Tests:** `crates/types/tests/strongly_connected_components.rs::xtypes_7_2_2_4_a_mutually_recursive_pair_is_one_component_of_two`,
-`crates/types/tests/strongly_connected_components.rs::xtypes_7_3_4_9_2_a_type_that_holds_a_component_member_from_outside_builds`
+`crates/types/tests/strongly_connected_components.rs::xtypes_7_3_4_9_2_a_type_that_holds_a_component_member_from_outside_builds`,
+`crates/types/tests/strongly_connected_components.rs::xtypes_7_3_4_9_2_a_cycle_through_a_union_branch_is_one_component`
 
 **Status:** done — the component is the set of types that reach `T` and are
-reached by `T`; plain collections are no members.
+reached by `T`; plain collections are no members. The edges of the graph are
+an element, the aliased type, a base, a discriminator, the types of the
+members and the types of a union's branches (`direct_references`); the
+branches were missing until arc 31, and a cycle through a branch was no
+component (`recursive-union-branch`).
 
 ### §7.3.4.9.2 Step 4a: component with one type
 
@@ -6095,7 +6135,7 @@ algorithm.
 `crates/types/tests/strongly_connected_components.rs::xtypes_7_3_4_9_1_a_component_members_type_object_builds`,
 `crates/types/tests/strongly_connected_components.rs::xtypes_7_3_4_9_2_the_component_hash_is_the_md5_of_the_xcdr2_sequence_of_its_objects`
 
-**Status:** done — Step 4a: a component of one type uses the ordinary algorithm. A type that reaches itself has no hash that way, because its TypeObject would hold the identifier it yields; it is treated as a component of one type by steps 4b to 4f (`TI_STRONGLY_CONNECTED_COMPONENT` with `scc_length = 1`, `scc_index = 1`). The specification names no other way for this case (contradiction in the findings file). A comparison with the identifier of another vendor is not possible: none in the matrix computes an SCC identifier.
+**Status:** done — Step 4a: a component of one type uses the ordinary algorithm. A type that reaches itself has no hash that way, because its TypeObject would hold the identifier it yields; it is treated as a component of one type by steps 4b to 4f (`TI_STRONGLY_CONNECTED_COMPONENT` with `scc_length = 1`, `scc_index = 1`). The specification names no other way for this case (contradiction in the findings file). Cyclone DDS 11.1.0 (`idlc`) does the same: for `recursive-self-sequence`, `recursive-optional`, `recursive-optional-external` and `recursive-array` it writes `scc_length = 1`, `scc_index = 1` (matrix 5a5aeaaadd1, `tests/interop-corpus/cyclone*-type-objects.tsv`; compared in `crates/types/tests/type_object_bridge.rs`).
 
 ### §7.3.4.9.2 Step 4b: sorting by fully qualified name, index from 1
 
@@ -6150,7 +6190,7 @@ first 14 bytes."
 
 **Tests:** `crates/types/tests/strongly_connected_components.rs::xtypes_7_3_4_9_2_the_component_hash_is_the_md5_of_the_xcdr2_sequence_of_its_objects`
 
-**Status:** done — The stream is the `sequence<TypeObject>` under XCDR2 little endian with a DHEADER and alignment to four; the hash is MD5, the first 14 octets count (steps 4c to 4e).
+**Status:** done — The stream is the `sequence<TypeObject>` under XCDR2 little endian with a DHEADER and alignment to four; the hash is MD5, the first 14 octets count (steps 4c to 4e). Cyclone DDS 11.1.0 (`idlc`, `get_scc_type_hash` in `descriptor_type_meta.c`) writes no DHEADER before the count, so its component hash is another one; `TypeObjectForm::component_hash_without_dheader`, which the dialects `cyclone` and `cyclone-11.0` select, forms Cyclone's (see the next item).
 
 ### §7.3.4.9.2 Hash input of the component with DHEADER and alignment
 
@@ -6158,9 +6198,10 @@ first 14 bytes."
 
 **Repo:** —
 
-**Tests:** `crates/types/tests/strongly_connected_components.rs::xtypes_7_3_4_9_2_the_component_hash_is_the_md5_of_the_xcdr2_sequence_of_its_objects`
+**Tests:** `crates/types/tests/strongly_connected_components.rs::xtypes_7_3_4_9_2_the_component_hash_is_the_md5_of_the_xcdr2_sequence_of_its_objects`,
+`crates/types/tests/type_object_bridge.rs::xtypes_7_3_4_9_2_the_recursive_corpus_types_are_cyclones_components`
 
-**Status:** done — `component_hash` writes the DHEADER and the alignment of the sequence. A comparison with the SCC hash of another vendor is not possible.
+**Status:** done — `component_hash` writes the DHEADER and the alignment of the sequence, rule (12) of §7.4.3.5.3 for a sequence of a non-primitive element. Compared with Cyclone DDS 11.1.0 (`idlc`) over the seven recursive cases of the interop corpus (`crates/types/tests/type_object_bridge.rs::xtypes_7_3_4_9_2_the_recursive_corpus_types_are_cyclones_components`): the members, their order, `scc_length`, `scc_index` and the members' TypeObjects are the same; the hash differs, because `idlc` leaves out the DHEADER before the count. Under the dialects `cyclone` and `cyclone-11.0` (`Dialect::component_hash_without_dheader`, `TypeObjectForm::component_hash_without_dheader`) the hash is taken without it, and the identifiers and objects of the seven cases are Cyclone's octet for octet; the default stays rule (12) and differs from Cyclone's in the hash alone (projector #13722). Cyclone DDS 11.1.0's `libddsc` recomputes the hash of a component it receives and refuses one that differs (`type_scc_verify_component_hash`, read at tag `11.1.0`).
 
 ### §7.3.4.9.2 Step 4f: final identifier per type
 
@@ -6415,16 +6456,34 @@ normalized single-precision floating-point numbers".
 normalized quadruple-precision floating-point numbers".
 
 **Repo:** `crates/ast-layout/src/xcdr.rs::primitive_layout` (l. 456);
-`crates/wire/src/writer.rs::write_f128` (l. 1864);
-`crates/wire/src/reader.rs::read_f128` (l. 766)
+`crates/wire/src/writer.rs::write_f128` (l. 1960);
+`crates/wire/src/reader.rs::read_f128` (l. 868);
+`crates/wire/src/long_double.rs::LongDoubleFormat` (l. 33)
 
 **Tests:** `crates/ast-layout/tests/layout.rs::long_double_is_sixteen_bytes`,
 `crates/float128/tests/binary128.rs::one_and_a_half_is_the_pattern_the_vendors_write`,
-`crates/wire-probe/tests/interop_corpus.rs::xtypes_7_3_1_2_2_every_case_produces_the_bytes_its_readme_records_in_all_four_modes`
+`crates/wire-probe/tests/interop_corpus.rs::xtypes_7_3_1_2_2_every_case_produces_the_bytes_its_readme_records_in_all_four_modes`,
+`crates/wire/tests/long_double.rs::binary128_is_unchanged_by_default`,
+`crates/wire/tests/long_double.rs::x87_puts_the_extended_value_in_octets_0_to_9_and_zeros_behind_it`,
+`crates/wire/tests/long_double.rs::a_value_x87_cannot_hold_is_rounded_and_counted`,
+`crates/wire/tests/long_double.rs::x87_octets_read_as_binary128_are_suspected_and_binary128_octets_are_not`,
+`crates/wire/tests/long_double_process.rs::writers_and_readers_without_a_form_follow_the_process`,
+`crates/dcps/tests/long_double_format.rs::binary128_is_the_default`,
+`crates/dcps/tests/long_double_format.rs::a_codec_dialect_does_not_choose_the_form`,
+`crates/wire-codec/tests/float128_json_hex.rs::the_suite_s_float128_hex_is_the_binary128_payload`
 
 **Status:** done — the corpus case `primitive-longdouble` runs through
 `write_f128` in both versions and both byte orders; the octets are the ones
-recorded in the repository, not a measurement of another vendor.
+recorded in the repository, not a measurement of another vendor. The OMG
+dds-xtypes suite's `float128` hex is the binary128 payload in both byte
+orders and both encoding versions. Binary128 is the default of the setting
+`wire.long_double_format`; `x87` writes and reads the x87 80-bit extended
+value in octets 0 to 9 and six zero octets, the form OpenDDS up to 3.34
+and Fast CDR on x86-64 write in the same sixteen octets (per the module
+comment), for the whole process. A value x87 cannot hold is rounded and
+counted. Under binary128 a received value whose octets look like x87 raises
+the event `sample.long_double.x87_suspected` once per process. A TypeObject
+stays binary128 (`write_f128_as`).
 
 ### §7.4.1.1.2 Char8 as Byte
 
@@ -8311,7 +8370,7 @@ O.element_type) }*".
 `crates/wire-probe/tests/spec_constructs.rs::xtypes_7_4_3_5_3_the_two_readings_of_a_delimited_maps_length_differ_by_four_bytes`,
 `crates/wire-probe/tests/spec_constructs.rs::xtypes_7_4_3_5_3_each_reading_of_a_delimited_maps_length_is_the_bytes_of_one_implementation`
 
-**Status:** `done` — the default is the reading of the recorded vendor rows: under XCDR2 a delimited map writes the entry count after the DHEADER (Fast DDS, `vendor-corpus.tsv`, 24 `map-*` rows; equivalence with `sequence<MapEntry>` of §7.4.1.1.4 with rule (12)). For OpenDDS, which omits the count, the corpus has no row (measured in `unspecified_constructs.md`). Rule (15) literally (DHEADER, pairs, no count) is the named setting `MapLengthPolicy::Rule15Omits` (`--map-length rule-15-omits`, `Dialect::OpenDds`). The reading chosen is in the findings file under DDSXTY14-72.
+**Status:** `done` — the default is the reading of the recorded vendor rows: under XCDR2 a delimited map writes the entry count after the DHEADER (Fast DDS, `vendor-corpus.tsv`, 24 `map-*` rows; equivalence with `sequence<MapEntry>` of §7.4.1.1.4 with rule (12)). OpenDDS 3.34 omits the count; since the record of projector arc 30 its twelve XCDR2 rows show it: `map-key-enum` and `map-value-struct` with their unannotated twins, `map-struct-value` and `recursive-through-map`, two byte orders each (`vendor-corpus.tsv`), and `--dialect opendds` writes and reads them back (projector #12983). Rule (15) literally (DHEADER, pairs, no count) is the named setting `MapLengthPolicy::Rule15Omits` (`--map-length rule-15-omits`, `Dialect::OpenDds`). The reading chosen is in the findings file under DDSXTY14-72.
 
 ### §7.4.3.5.3 Rule (16) — MAP_TYPE under version 1: length and pairs
 
@@ -13065,15 +13124,20 @@ serialized payload in order to reach the next 4-byte aligned offset. [...] These
 bits in the options field shall be interpreted by the receiver to determine
 where the serialized data exactly ended."
 
-**Repo:** `crates/dcps/src/runtime.rs::user_encap_body` (l. 20061);
-`crates/wire-codec/src/decode.rs::padding_present` (l. 281);
+**Repo:** `crates/dcps/src/runtime.rs::user_encap_body` (l. 28996);
+`crates/wire-codec/src/decode.rs::padding_present` (l. 302);
 `crates/wire-codec/src/value.rs::encapsulation_header` (l. 527)
 
 **Tests:** `crates/dcps/src/runtime.rs::tests::xtypes_7_6_3_1_2_a_user_payload_names_its_padding_in_the_options`,
 `crates/dcps/src/runtime.rs::tests::rtps_10_2_strip_user_encap_drops_the_padding_the_options_name`,
-`crates/dcps/src/runtime.rs::tests::xtypes_7_6_3_1_2_strip_user_encap_keeps_a_body_whose_counted_padding_is_absent`
+`crates/dcps/src/runtime.rs::tests::xtypes_7_6_3_1_2_strip_user_encap_keeps_a_body_whose_counted_padding_is_absent`,
+`crates/dcps/src/runtime.rs::tests::xtypes_7_6_3_1_2_strip_user_encap_reads_an_unaligned_body_whose_count_exceeds_it`,
+`crates/dcps/src/runtime.rs::tests::rtps_10_2_strip_user_encap_trims_aligned_padding_and_refuses_a_count_the_body_cannot_hold`,
+`crates/wire-codec/src/decode.rs::padding_tests::padding_is_counted_only_where_it_can_be_present`,
+`crates/dcps/tests/contract_wire_codec.rs::xtypes_7_6_3_1_2_the_padding_count_ends_the_data_where_it_can_be_padding`,
+`crates/wire-probe/tests/vendor_bytes.rs::xtypes_7_4_3_5_3_a_reader_that_is_told_the_padding_count_stops_at_the_data`
 
-**Status:** done — The DataWriter pads the payload with zeros to a multiple of four and writes the count into `options`; the receiver evaluates the bits.
+**Status:** done — The DataWriter pads the payload with zeros to a multiple of four and writes the count into `options`. The receiver takes the count off only where the payload is a multiple of four octets and reads 0 otherwise (`padding_present`): OpenDDS up to 3.34 sets the count without writing the octets, a 70-octet payload with a count of two and a `@final struct { octet x; }` as `00 07 00 03 AB`; OpenDDS master (#5306) and Fast CDR read it the same way (per the code comment). On a payload that is a multiple of four, a count the body cannot hold (a header and nothing behind it) is refused.
 
 ### §7.6.3.1.2 The DataWriter sets the padding bits
 
@@ -13204,9 +13268,11 @@ Strongly-Connected Component".
 **Tests:** `crates/dcps/src/runtime.rs::tests::xtypes_7_6_3_2_1_issue42_an_unregistered_hash_announces_no_type_information`,
 `crates/dcps/src/runtime.rs::tests::xtypes_7_6_3_2_1_a_recursive_topic_type_announces_the_type_information_of_its_component`,
 `crates/types/tests/scc_type_information.rs::xtypes_7_6_3_2_1_a_component_member_announces_both_forms`,
-`crates/types/tests/scc_type_information.rs::xtypes_7_6_3_2_1_what_the_component_reaches_is_listed_once_each`
+`crates/types/tests/scc_type_information.rs::xtypes_7_6_3_2_1_what_the_component_reaches_is_listed_once_each`,
+`crates/types/tests/scc_type_information.rs::xtypes_7_6_3_2_1_the_members_form_names_the_other_members_by_their_position`,
+`crates/types/tests/type_object_bridge.rs::xtypes_7_6_3_2_1_the_type_information_of_a_recursive_corpus_type_is_cyclones`
 
-**Status:** done — Direct hash identifiers are announced. A type in an SCC names itself with the identifier of the component and its position, the `SCCIdentifier` (`scc_index = 0`) of its own and of every reached component are among the dependencies, individual identifiers of types of a component are not (`TypeInformation::from_component`, `DcpsRuntime::register_type_component`).
+**Status:** done — Direct hash identifiers are announced. A type in an SCC names itself with the identifier of the component and its position, the `SCCIdentifier` (`scc_index = 0`) of its own and of every reached component are among the dependencies, individual identifiers of types of a component are not (`TypeInformation::from_component`, `DcpsRuntime::register_type_component`). Cyclone DDS 11.1.0's `idlc` names the other members of the component instead, each by its own `scc_index`, and its `libddsc` marks a type invalid whose TypeInformation names a component with `scc_index` 0 (`type_add_deps`, read at tag `11.1.0`); `TypeInformation::from_component_in` under `TypeObjectForm::component_dependents_as_members` writes Cyclone's form, which `wire.codec_dialect` `cyclone` and `cyclone-11.0` select (`RuntimeConfig::component_dependents_as_members`), and `crates/types/tests/type_object_bridge.rs::xtypes_7_6_3_2_1_the_type_information_of_a_recursive_corpus_type_is_cyclones` holds it to Cyclone's octets of the seven recursive corpus cases (projector #13722).
 
 ### §7.6.3.2.1 Fetch unknown identifiers through TypeLookup
 
@@ -13568,18 +13634,31 @@ hexadecimal digits."
 
 **Repo:** `crates/types/src/type_lookup.rs::service_instance_name` (l. 838);
 `crates/discovery/src/type_lookup/endpoints.rs::format_service_instance_name` (l. 31);
-`crates/dcps/src/runtime.rs::request_names_this_service`
+`crates/dcps/src/runtime.rs::type_lookup_request_addressee`,
+`crates/dcps/src/runtime.rs::type_lookup_request_is_answered`;
+`crates/discovery/src/type_lookup/server.rs::knows_any` (l. 91)
 
 **Tests:** `crates/types/src/type_lookup.rs::tests::xtypes_7_6_3_3_4_the_service_instance_name_is_the_prefix_and_lowercase_hex`,
 `crates/discovery/tests/type_lookup_service.rs::xtypes_7_6_3_3_4_service_instance_name_format_matches_spec`,
-`crates/dcps/src/runtime.rs::tests::a_type_lookup_request_naming_this_service_no_service_or_its_sender_is_answered`
+`crates/dcps/src/runtime.rs::tests::xtypes_7_6_3_3_4_a_request_naming_this_prefix_or_its_sender_is_for_this_service`,
+`crates/dcps/src/runtime.rs::tests::xtypes_7_6_3_3_4_a_request_naming_the_null_guid_is_answered_only_for_a_known_type`,
+`crates/dcps/src/runtime.rs::tests::xtypes_7_6_3_3_4_a_type_lookup_request_naming_a_foreign_prefix_is_refused`,
+`crates/dcps/tests/type_lookup_e2e.rs::xtypes_7_6_3_3_4_a_request_naming_the_null_guid_is_answered_only_for_a_known_type`,
+`crates/discovery/src/type_lookup/server.rs::tests::knows_any_holds_for_a_hash_the_registry_holds_in_the_kind_asked`
 
 **Status:** done — 32 hex digits: the GUID has 16 octets. The specification says
 16 characters, its example has 15 and the prefix a space before the dot (listed
-in the findings file). Whose GUID it is the sentence does not say: a request of
-ZeroDDS names the server; ZeroDDS reads a request as its own when it names this
-participant, none (all zeros) or its sender. Dust DDS 0.16.0 names the sender
-(measured, OMG dds-xtypes); projector #10338 B10.
+in the findings file). Whose GUID it is the sentence does not say, nor which
+entity id (OMG issue DDSXTY14-53): a request of ZeroDDS names the server's
+participant GUID (`…000001c1`). ZeroDDS reads a request as its own when the
+first 24 hex digits, in either case, are this participant's or the sender's
+GUID prefix, whatever follows them: Fast DDS names the entity id of the SEDP
+writer that announced the endpoint (`…000003c2`, `…000004c2`, per the code
+comment), Dust DDS 0.16.0 names the sender (measured, OMG dds-xtypes;
+projector #10338 B10), OpenDDS master (#5319) compares the same 24 digits.
+A prefix of 24 zeros names no participant: such a request is answered only
+where the server knows one of the types asked for and passed over otherwise
+(event `typelookup.request.ignored`); another prefix is refused.
 
 ### §7.6.3.3.4 Reply to every announced TypeIdentifier
 
@@ -13789,12 +13868,20 @@ TypeConsistencyEnforcementQosPolicy value is provided [...] it shall assume a
 kind of DISALLOW_TYPE_COERCION".
 
 **Repo:** `crates/rtps/src/subscription_data.rs::SubscriptionBuiltinTopicData`,
-`crates/types/src/qos.rs::TypeConsistencyEnforcement`
+`crates/types/src/qos.rs::TypeConsistencyEnforcement`;
+`crates/dcps/src/runtime.rs::AbsentTypeConsistency`;
+`crates/rtps/src/vendor_participant_flags.rs::VendorParticipantFlags`
 
 **Tests:** `crates/rtps/src/subscription_data.rs::tests::a_reader_announcing_no_type_consistency_is_read_as_disallow`,
-`crates/dcps/tests/runtime_config_layering.rs::xtypes_7_6_3_4_1_the_xtypes_defaults_are_the_clauses_and_each_has_a_named_way_back`
+`crates/dcps/tests/runtime_config_layering.rs::xtypes_7_6_3_4_1_the_xtypes_defaults_and_each_has_a_named_way_back`,
+`crates/dcps/tests/type_consistency_absent_per_vendor.rs::xtypes_7_6_3_4_1_the_default_reads_an_absent_policy_as_the_peers_vendor_does`,
+`crates/dcps/tests/type_consistency_absent_per_vendor.rs::xtypes_7_6_3_4_1_an_explicit_setting_decides_for_every_peer`,
+`crates/rtps/src/vendor_participant_flags.rs::tests::xtypes_7_6_3_4_1_an_absent_policy_per_vendor`,
+`crates/discovery/tests/type_consistency_vendor_flags.rs::xtypes_7_6_3_4_1_cyclone_11_0_1_reads_an_absent_policy_as_allow`,
+`crates/discovery/tests/type_consistency_vendor_flags.rs::xtypes_7_6_3_4_1_cyclone_with_the_tce_disallow_flag_reads_it_as_the_clause`,
+`crates/discovery/tests/type_consistency_vendor_flags.rs::xtypes_7_6_3_4_1_fast_dds_and_rti_are_held_to_the_clause`
 
-**Status:** done — An endpoint without PID `0x0074` is taken as `DISALLOW_TYPE_COERCION` (`TypeConsistencyEnforcement::not_announced`); `SubscriptionBuiltinTopicData::type_consistency_announced` tells that from an announced DISALLOW. The old behaviour is reachable with `xtypes.type_consistency_absent: allow` (environment `ZERODDS_TYPE_CONSISTENCY_ABSENT`).
+**Status:** done — An endpoint without PID `0x0074` is decoded as `DISALLOW_TYPE_COERCION` (`TypeConsistencyEnforcement::not_announced`); `SubscriptionBuiltinTopicData::type_consistency_announced` tells that from an announced DISALLOW. The policy a writer holds such a reader to is the setting `xtypes.type_consistency_absent` (environment `ZERODDS_TYPE_CONSISTENCY_ABSENT`). Its default `vendor` follows footnote 8 (both sides reach the same conclusion) where the peer departs from the clause: OpenDDS and Cyclone DDS up to 11.1.0 leave the PID out for a reader at the default policy and read the absence as ALLOW_TYPE_COERCION, so a reader of an OpenDDS participant, or of a Cyclone participant without bit 0x40 (`DDSI_CYCLONE_FL_DISCOVERY_TCE_DISALLOW`) in the flags of its PID 0x8007, is held to ALLOW_TYPE_COERCION; a reader of every other participant, and of one not known, to the clause's DISALLOW. By default the clause is therefore not applied to OpenDDS and Cyclone readers; `disallow` applies it to every peer, `allow` takes ALLOW for every peer.
 
 ### §7.6.3.4.1 Widening of a type
 
@@ -13976,11 +14063,27 @@ indicate the type consistency requirements of the corresponding reader:
 @id(0x0074) DDS::TypeConsistencyEnforcementQosPolicy type_compatibility;"
 
 **Repo:** `crates/rtps/src/parameter_list.rs` (`TYPE_CONSISTENCY_ENFORCEMENT` l. 198);
-`crates/rtps/src/subscription_data.rs::SubscriptionBuiltinTopicData` (l. 37, field `type_consistency` l. 111)
+`crates/rtps/src/subscription_data.rs::SubscriptionBuiltinTopicData` (l. 37, field `type_consistency` l. 111);
+`crates/rtps/src/subscription_data.rs::to_pl_cdr_le_with`, `crates/rtps/src/subscription_data.rs::from_pl_cdr_le_with`;
+`crates/types/src/qos.rs::TypeConsistencyKindEncoding`;
+`crates/rtps/src/vendor_participant_flags.rs::VendorParticipantFlags`
 
-**Tests:** `crates/dcps/tests/xtypes_aware_match.rs::xtypes_7_6_3_4_1_a_readers_type_consistency_policy_survives_its_announcement`
+**Tests:** `crates/dcps/tests/xtypes_aware_match.rs::xtypes_7_6_3_4_1_a_readers_type_consistency_policy_survives_its_announcement`,
+`crates/dcps/tests/runtime_config_layering.rs::xtypes_7_6_3_4_3_the_type_consistency_kind_encoding_is_a_setting`,
+`crates/discovery/src/sedp/stack.rs::tests::xtypes_7_6_3_4_3_the_kind_of_an_opendds_participant_without_bit_0x10_is_read_as_before_3_35`,
+`crates/discovery/src/sedp/stack.rs::tests::a_lost_participant_takes_its_kind_numbering_with_it`,
+`crates/rtps/src/subscription_data.rs::tests::opendds_legacy_kind_numbering_is_written_and_read`,
+`crates/rtps/src/subscription_data.rs::tests::xtypes_1_4_beta_1_a_twelve_octet_policy_parameter_is_read`,
+`crates/discovery/tests/type_consistency_vendor_flags.rs::xtypes_7_6_3_4_1_opendds_3_34_announces_flags_without_bit_0x10`
 
-**Status:** done — always written, with `kind` as `unsigned short`.
+**Status:** done — always written, with `kind` as `unsigned short` numbered as
+Annex D does; the setting `xtypes.type_consistency_kind_encoding:
+opendds-legacy` writes the kind plus one, as OpenDDS before 3.35 reads it.
+A peer's PID is read in the numbering its SPDP announcement names: an
+OpenDDS participant without bit 0x10 (`PFLAGS_XTYPES_TYPE_CONSISTENCY_KIND`)
+in PID 0xB005 with DISALLOW 1 and ALLOW 2 (OpenDDS 3.34.0 announces 3,
+captured), every other as Annex D does. A twelve-octet value (DDS-XTypes 1.4
+Beta 1 appends five members) is read up to `force_type_validation`.
 
 ---
 
@@ -14430,9 +14533,11 @@ ascending order of their memberId values."
 
 **Tests:** `crates/ast-layout/tests/wire_vectors.rs::key_members_come_back_in_member_id_order_not_declaration_order`,
 `crates/ast-layout/tests/wire_vectors.rs::a_type_with_no_key_member_has_no_key_members_and_a_whole_type_holder`,
-`crates/wire-probe/tests/vendor_bytes.rs::xtypes_7_6_8_a_key_holders_member_order_is_the_one_each_vendor_hashes`
+`crates/wire-probe/tests/vendor_bytes.rs::xtypes_7_6_8_a_key_holders_member_order_is_the_one_each_vendor_hashes`,
+`crates/wire-codec/tests/keyhash_xtypes_7_6_8_examples.rs::xtypes_7_6_8_struct_elements_of_a_key_sequence_are_in_member_id_order`
 
-**Status:** done
+**Status:** done — the members of a structure element of a `@key` sequence
+whose type declares no key are in the holder in member-id order as well.
 
 ### §7.6.8 Steps 2 and 3: take over the values, recursively for nested aggregates
 
@@ -14445,9 +14550,12 @@ of FooKeyHolder if they are themselves AggregatedTypes."
 
 **Tests:** `crates/ast-layout/tests/wire_vectors.rs::nested_keyed_members_contribute_their_own_keys`,
 `crates/wire-probe/tests/silent_drop.rs::xtypes_7_6_8_a_key_member_behind_a_typedef_keeps_its_nested_keys`,
-`crates/zerodds-build/tests/dds_type.rs::xtypes_7_6_8_a_nested_key_member_is_its_own_final_key_holder`
+`crates/zerodds-build/tests/dds_type.rs::xtypes_7_6_8_a_nested_key_member_is_its_own_final_key_holder`,
+`crates/wire-codec/tests/keyhash_xtypes_7_6_8_examples.rs::xtypes_7_6_8_an_unkeyed_union_in_a_key_contributes_discriminator_and_selected_branch`
 
-**Status:** done — Also in the Rust code of `zerodds-build` and in `derive(DdsType)`: an aggregate inside the key holder is its own holder, `@final`, with only its key members when it has any (`encode_key_holder`/`decode_key_holder`, `zerodds_lang_rules::encode::KEY_HOLDER_SUFFIX`; `HolderPlan` in `zerodds-codec`); a union with a key discriminator with the discriminator alone.
+**Status:** done — A `@key` member of a union type without a key
+discriminator contributes its discriminator and the selected branch (Step 1
+keeps every member where there is no key member). Also in the Rust code of `zerodds-build` and in `derive(DdsType)`: an aggregate inside the key holder is its own holder, `@final`, with only its key members when it has any (`encode_key_holder`/`decode_key_holder`, `zerodds_lang_rules::encode::KEY_HOLDER_SUFFIX`; `HolderPlan` in `zerodds-codec`); a union with a key discriminator with the discriminator alone.
 
 ### §7.6.8 Step 4: PLAIN_CDR2 big endian, alignment 4, zero padding
 
@@ -14460,10 +14568,15 @@ zero."
 **Repo:** `crates/wire-codec/src/encode.rs::key_holder` (l. 617)
 
 **Tests:** `crates/wire-conformance/tests/bytes.rs::the_key_hash_is_big_endian_whatever_the_sample_is`,
-`crates/ast-layout/tests/wire_vectors.rs::v8_keyed_sensor_plans_a_four_byte_zero_padded_key_holder`
+`crates/ast-layout/tests/wire_vectors.rs::v8_keyed_sensor_plans_a_four_byte_zero_padded_key_holder`,
+`crates/wire-probe/tests/key_holder_alignment.rs::the_specification_aligns_the_xcdr1_holder_as_plain_cdr2`
 
-**Status:** done — the default `KeyHolderAlignment::Aligned` caps at 4; other
-values are dialects.
+**Status:** done — the default `KeyHolderAlignment::Aligned` caps at 4, under
+XCDR1 data too; other values are dialects. `cyclone`, `cyclone-11.0` and
+`rti` take `DataEncoding` under XCDR1, the eight-aligned holder of Cyclone C
+up to 11.1.0, cyclonedds-cxx master (PR #592) and RTI; Cyclone C PR #2517
+(open) computes the clause's holder for XCDR1 samples too (per the comment
+of `KeyHolderAlignment::DataEncoding`).
 
 ### §7.6.8 Step 5.1: at most 16 octets, padded to 16 with zeros
 
@@ -14501,9 +14614,13 @@ maximum alignment of 4."
 
 **Repo:** `crates/wire-codec/src/encode.rs::key_holder` (l. 617)
 
-**Tests:** `crates/ast-layout/tests/wire_vectors.rs::v8_keyed_sensor_plans_a_four_byte_zero_padded_key_holder`
+**Tests:** `crates/ast-layout/tests/wire_vectors.rs::v8_keyed_sensor_plans_a_four_byte_zero_padded_key_holder`,
+`crates/wire-codec/tests/keyhash_xtypes_7_6_8_examples.rs::xtypes_7_6_8_an_xcdr1_mutable_key_that_fits_sixteen_octets_is_padded_not_hashed`
 
-**Status:** done
+**Status:** done — the PL_CDR1 parameter headers of an XCDR1 `@mutable`
+sample are not part of the holder, so a nine-octet holder is padded and not
+hashed. Cyclone C up to 11.1.0 counts them for its maximum size and hashes
+it with MD5 (Cyclone issue #2498; per the test's comment); not reproduced.
 
 ### §7.6.8 Example 1: @key long id
 
@@ -15682,9 +15799,15 @@ Cyclone 11.0.1 and HDDS 1.4.8 leave `ann_builtin` out for the member
 hash is reproduced by serializing the object without it, this tree's with
 `hash_id = "x1"` (official workflow in the ZeroDDS fork, runs 42504601421
 and 42504609519). The member id is `hash("x1")` in all five. The field
-stays written; `TypeObjectForm::hash_id_omitted` leaves it out, which the OMG
-dds-xtypes client selects (`--hash-id omitted`). Test:
-`crates/types/tests/typeobject_vendor_forms.rs::xtypes_annex_b_the_omitted_hash_id_gives_the_vendors_complete_hash`.
+stays written; `TypeObjectForm::hash_id` (`HashIdForm::Omitted`) leaves it out,
+which the OMG dds-xtypes client selects (`--hash-id omitted`). Cyclone's
+`idlc` (11.0.1 and 11.1.0) writes the argument as it is written and `""` for
+`@hashid` without one (`annotation-hashid-named` of
+`tests/interop-corpus/cyclone*-type-objects.tsv`: `"alpha"` and `""`), which is
+`HashIdForm::Argument`, selected by the dialects `cyclone` and `cyclone-11.0`
+and by `xtypes.hash_id: argument`. Tests:
+`crates/types/tests/typeobject_vendor_forms.rs::xtypes_annex_b_the_omitted_hash_id_gives_the_vendors_complete_hash`,
+`crates/types/tests/typeobject_vendor_forms.rs::xtypes_annex_b_hash_id_is_the_name_the_argument_or_nothing`.
 
 ### Annex B CommonStructMember, CompleteMemberDetail, MinimalMemberDetail, Complete/MinimalStructMember
 

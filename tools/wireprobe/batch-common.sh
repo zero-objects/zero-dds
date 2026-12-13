@@ -74,6 +74,32 @@ batch_scoped_type() {
     printf '%s::%s' "$module" "$type_name"
 }
 
+# batch_fill_alone <fill> <fill vendor> <corpus dir> <case> <work dir>
+#
+# The fill for one case on an IDL of that case alone, wrapped as a batch
+# wraps it (`module zd_c1 { … }`). Succeeds when `wireprobe-fill` has a
+# form for the case; otherwise fails with the fill's own text in
+# `<work dir>/fill.err`.
+#
+# `wireprobe-fill` plans the layout of the whole file it is given, so
+# inside a chunk a case another module cannot be planned for is refused
+# by every case of the chunk: `recursive-array` (a cycle nothing ends,
+# IDL0014) and `resolve-module-named-as-type` (IDL 4.2 §7.5.2, IDL0008)
+# took 34 Cyclone and 48 Fast DDS cases with them in one sweep (projector
+# #12408). Asked alone, the case answers for itself.
+batch_fill_alone() {
+    local fill=$1 vendor=$2 corpus=$3 case_name=$4 dir=$5 scoped
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    printf '%s\n' "$case_name" > "$dir/cases"
+    batch_wrap_idl "$corpus" "$dir/cases" "$dir/gen.idl" "$dir/map.tsv"
+    scoped="$(batch_scoped_type "$corpus" "$case_name" zd_c1)"
+    [ -n "$("$fill" --vendor "$vendor" --idl "$dir/gen.idl" --type "$scoped" \
+        --print-c-name 2> "$dir/fill.err")" ] || return 1
+    "$fill" --vendor "$vendor" --idl "$dir/gen.idl" --type "$scoped" \
+        --values "$corpus/$case_name/values.json" --out "$dir/fill.inc" 2> "$dir/fill.err"
+}
+
 # batch_blame <map> <line>
 #
 # Which case owns a line of `gen.idl`.

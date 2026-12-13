@@ -10,6 +10,142 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Added
 
+- **The TypeObjects of `derive(DdsType)` and of the built-in types follow
+  the participant's form; `#[dds(idl = …)]`** (GitHub #88; projector
+  arc 32, K9 #14179, #14182). A participant takes a topic type's identity in
+  its own form (`DomainParticipant::type_object_form`, i.e.
+  `RuntimeConfig::type_object_form`: `wire.codec_dialect` and the `xtypes.*`
+  form settings) when the topic is created; new provided methods of
+  `zerodds_dcps::DdsType`: `type_identifier_in`, `type_object_in`,
+  `type_object_dependencies_in`, `type_component_in`, whose defaults forward
+  to the methods without a form, so generated code keeps the form of its
+  generation. `derive(DdsType)` (`zerodds_codec::model::identity_in`, one
+  composition of the type's IDL per form) and `DDS::String`,
+  `DDS::KeyedString`, `DDS::Bytes`, `DDS::KeyedBytes` answer them: under
+  `wire.codec_dialect: cyclone` and nothing else their TypeObjects are those
+  of Cyclone DDS's `idlc` (a `@key` member at `0x21`, `hash_id` as written,
+  `IS_NESTED` kept), as `zerodds-idlc generate --dialect cyclone` forms the
+  same IDL. `DdsType::type_identifier()` and the other methods without a form
+  stay in the specification's form. On a field or a union branch
+  `#[dds(idl = "octet")]` or `#[dds(idl = "uint8")]` names the IDL type of
+  its `u8`, or of the elements of a `Vec` or array of `u8`; a member that
+  says either and holds no `u8` has no model (`MemberDesc::u8_idl`,
+  `CaseDesc::u8_idl` in `zerodds-wire`). A `u8` unsaid is `uint8` (see
+  Changed: it was `octet`). The cause of #88, derived from `idlc` 11.1.0's
+  TypeObjects and measured live against Cyclone DDS 11.1.0 (projector arc 32,
+  #14573): the issue's Rust
+  types declared `octet a;` where its IDL declares `uint8 a;`, so both
+  identifiers of the union and of the topic type differed from Cyclone's and
+  the types were not assignable; the rest of the type is formed as `idlc`
+  forms it, and its one form difference, `IS_NESTED` in the MINIMAL object,
+  was kept by `set_minimal_type_flags_kept(true)`. Tests: `crates/codec/tests/gh88_type_objects.rs`
+  (the issue's IDL and types, a union with two structure branches, and the
+  corpus cases `annotation-key-single` and `annotation-hashid-named` written
+  with `derive(DdsType)`, against `idlc` 11.1.0's octets in
+  `tools/interop-live-peers/cases/gh88-*/idlc-11.1.0-type-objects.tsv`,
+  written by the new `tools/expected-bytes/idlc_type_objects.py`; on Linux
+  also the TypeInformation a participant under `cyclone` announces in SEDP).
+  Live: `tools/interop-live-peers`, section `gh88` with the new peer
+  `crates/codec/examples/gh88_peer.rs` (the issue's program, configured by
+  `ZERODDS_CODEC_DIALECT` alone); its nine runs went as the rows of
+  `expected.tsv` say (projector #14573): with the issue's types and IDL
+  under `cyclone` both identifiers are Cyclone's and samples flow in both
+  directions. Not changed: the C API
+  (`zerodds_dyntype_*`) and `SerializedTypeSupport::create_type_support`
+  still form their TypeObjects in the specification's form (#14222).
+  `packaging/linux/configs/zerodds.yaml.example` no longer sets
+  `xtypes.key_must_understand: flagged`, so that it follows the dialects as
+  unset (#13877). Wireshark, measured with tshark 4.6.5: it reads the
+  `PID_TYPE_INFORMATION` of Cyclone DDS 11.1.0 and of ZeroDDS alike as
+  malformed (no `DHEADER` expected before `TypeIdentifierWithSize`; 5.0.0
+  reads it), and both 4.6.5 and 5.0.0 (from the source) read the
+  `complete_to_minimal` pairs of a getTypes reply with four octets too many;
+  the TypeObjects of a union with two structure branches dissect without
+  error (`docs/doc-map/interop-and-dialects.md`).
+- **`derive(DdsType)` and `derive(WireRepr)`: every trait impl carries
+  `#[automatically_derived]`** (GitHub #84; projector arc 32, #14183;
+  `zerodds-derive`, `zerodds-wire` `dds_member_via_wire_repr!`). Marked:
+  `DdsTypeInfo`, `DdsUnionInfo`, `DdsSerialize`, `DdsDeserialize`,
+  `DdsMember`, `DdsMemberRead` and `zerodds_dcps::DdsType` of a struct or
+  union, `DdsMember`, `DdsMemberRead` and `Discriminator` of a field-less
+  enum, `WireRepr` and the `DdsMember` and `DdsMemberRead` impls of
+  `derive(WireRepr)`, which `dds_member_via_wire_repr!(#[automatically_derived]
+  T)` writes; called without the attribute, the macro writes the impls as
+  before. The inherent impl that holds `T::idl()` stays unmarked: rustc
+  1.97.1 warns on `#[automatically_derived]` there ("cannot be used on
+  inherent impl blocks", to become a hard error; measured with
+  `cargo check`). Tests: `every_trait_impl_of_a_struct_is_automatically_derived`,
+  `every_trait_impl_of_a_union_and_an_enum_is_automatically_derived`,
+  `every_trait_impl_of_wire_repr_is_automatically_derived` in
+  `crates/derive/src/lib.rs`.
+- **The dialects `cyclone` and `cyclone-11.0` write Cyclone DDS's
+  TypeObjects, and each form has a setting** (projector arc 32, #13858;
+  GitHub #79). Cyclone DDS Insight worked with ZeroDDS only after
+  `DomainParticipant::set_minimal_type_flags_kept(true)`, which no setting
+  reached. Cyclone's `idlc` (11.0.1 and 11.1.0) keeps `IS_NESTED` and
+  `IS_AUTOID_HASH` in its MINIMAL objects, writes a `@key` member without
+  `IS_MUST_UNDERSTAND` (`0x21`) and writes the argument of `@hashid` in
+  `hash_id` as written, `""` without one (measured in
+  `tests/interop-corpus/cyclone*-type-objects.tsv`). `zerodds-idlc generate
+  --dialect cyclone` and `zerodds_build::Config::dialect(Dialect::Cyclone)`
+  now form all of them so, together with the component forms; the runtime
+  takes the MINIMAL type flags and the TypeInformation of a component from
+  `wire.codec_dialect`. New settings, each unset following
+  `wire.codec_dialect`: `xtypes.minimal_type_flags` (`masked` | `kept`,
+  `ZERODDS_MINIMAL_TYPE_FLAGS`), `xtypes.hash_id` (`name` | `argument` |
+  `omitted`, `ZERODDS_HASH_ID`), `xtypes.key_must_understand_written`
+  (`always` | `declared`, `ZERODDS_KEY_MUST_UNDERSTAND_WRITTEN`),
+  `xtypes.component_hash` (`dheader` | `no-dheader`, `ZERODDS_COMPONENT_HASH`),
+  `xtypes.component_dependents` (`component` | `members`,
+  `ZERODDS_COMPONENT_DEPENDENTS`). The default stays the specification's.
+  `type_object_bridge.rs` holds every corpus identifier and every COMPLETE
+  object of a case's mapping to `idlc`'s under the dialect of the corpus
+  file. Measured live against Cyclone DDS 11.1.0 with the type of #79 (a
+  `@key string` and two `@final @nested` member types; `tools/interop-live-peers`,
+  section `gh79`, projector #13870), ZeroDDS set by `wire.codec_dialect`
+  alone: under `cyclone` the MINIMAL and COMPLETE identifiers of both sides
+  are the same and samples flow in both directions; under `specification`
+  no sample arrives in either direction.
+
+- **A recursive type in Cyclone DDS 11.1.0's form under the dialects
+  `cyclone` and `cyclone-11.0`** (projector arc 32, #13722). Cyclone DDS
+  11.1.0 takes the hash of a strongly connected component (DDS-XTypes 1.3
+  §7.3.4.9.2) over the member count and the members' TypeObjects without the
+  `DHEADER` that rule (12) of §7.4.3.5.3 puts before the `TypeObjectSeq`,
+  and names the other members of the component in the TypeInformation of a
+  recursive type, each by its own `scc_index`, instead of the
+  `SCCIdentifier` of §7.6.3.2.1; its `libddsc` refuses a component whose
+  hash it does not compute itself and marks a type invalid whose
+  TypeInformation names a component with `scc_index` 0 (read at tag
+  `11.1.0`). `TypeObjectForm::component_hash_without_dheader` and
+  `TypeObjectForm::component_dependents_as_members` form it,
+  `Dialect::component_hash_without_dheader` and
+  `Dialect::component_dependents_as_members` answer them (`cyclone` and
+  `cyclone-11.0`; `idlc` 11.0.1 compiles no recursive type), `zerodds-build`
+  and `zerodds-idlc generate --dialect` take the hash, and the runtime
+  announces the TypeInformation in that form under
+  `RuntimeConfig::component_dependents_as_members`, which
+  `wire.codec_dialect` `cyclone` and `cyclone-11.0` set. The default stays
+  the specification's. `crates/types/tests/type_object_bridge.rs` holds the
+  components and the TypeInformation of the seven recursive corpus cases to
+  `idlc` 11.1.0's for equality, and rebuilds the types from Cyclone's
+  components (`TypeRegistry::insert_component`) to write Cyclone's octets;
+  `tests/interop-corpus/cyclone*-type-objects.tsv` carry `idlc`'s
+  TypeInformation of the recursive cases (`tools/expected-bytes/type_objects.py`,
+  matrix 5a5aeaaadd1). `zerodds_test_main` takes `--component-hash` and
+  `--component-dependents`; `tools/interop-live-peers` has a Cyclone peer
+  built from `idlc`'s type support of a corpus case (`cyclone-idl.sh`) and
+  the section `scc`. Measured live against Cyclone DDS 11.1.0 with
+  `recursive-mutual`, `recursive-self-sequence` and `recursive-union-branch`
+  (projector #13766): in Cyclone's form match and samples in both directions,
+  in the specification's form no data in either direction.
+- **`zerodds-idlc lint`: an enumerator outside the holder of its
+  `@bit_bound`** (DDS-XTypes 1.3 §7.4.1.1.3.1, Table 32: 1–8 an Int8,
+  9–16 an Int16). `@value(200)` under `@bit_bound(8)` goes out as `c8`;
+  Cyclone DDS 11.0.1 wrote that, 11.1.0 refuses the type. A warning of
+  `lint`, not a front-end diagnostic: the interop corpus keeps the case.
+  Test: `tools/idlc/src/lint.rs`
+  `xtypes_7_4_1_1_3_1_an_enumerator_outside_its_holder_is_reported`.
 - **`xtypes.beta`: the writer default of DDS-XTypes 1.4 Beta 1** (env
   `ZERODDS_XTYPES_BETA`, default `false`; GitHub #76). DDS-XTypes 1.4 Beta 1
   (ptc/2026-02-06) §7.6.3.1.1 has writers of XTYPES 1.2 and later "default
@@ -1278,6 +1414,106 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Fixed
 
+- **A DataWriter and a DataReader announce their HISTORY in SEDP**
+  (GitHub #87; projector arc 32, #14182). A reliable writer at KEEP_ALL —
+  set on the Topic and taken with `DATAWRITER_QOS_USE_TOPIC_QOS`, which
+  `writer.qos()` showed — appeared in Cyclone DDS Insight as KEEP_LAST 1.
+  DDS 1.4 §2.2.5's `PublicationBuiltinTopicData` and
+  `SubscriptionBuiltinTopicData` have no HISTORY member and DDSI-RTPS 2.5
+  Table 9.19 maps `PID_HISTORY` (0x0040) to the topic alone, so the
+  publication and the subscription carried none; Cyclone DDS 11.1.0 reads
+  the parameter on an endpoint announcement and takes KEEP_LAST 1 where it
+  is absent (`ddsi_handle_sedp_alive_endpoint` merges
+  `ddsi_default_qos_writer` / `ddsi_default_qos_reader`; read from the
+  source). Measured live against Cyclone DDS 11.1.0
+  (`tools/interop-live-peers/forms-check.sh run gh87`, projector #14578):
+  Cyclone's DCPSPublication and DCPSSubscription hold KEEP_ALL for the
+  writer and the reader of a KEEP_ALL Topic; Cyclone DDS Insight itself was
+  not measured. `zerodds_rtps`'s `PublicationBuiltinTopicData`
+  and `SubscriptionBuiltinTopicData` carry `history`, written as
+  `PID_HISTORY` when it is not KEEP_LAST 1 and read as KEEP_LAST 1 when
+  absent; a `PID_HISTORY` that does not decode refuses the announcement, as
+  Cyclone does. `UserWriterConfig` and `UserReaderConfig` carry `history`,
+  which `create_datawriter` / `create_datareader` and the C API's endpoint
+  paths fill (the DCPS entry points of the C API announce a KEEP_LAST depth
+  below 1 as 1, the depth they keep). Cyclone DDS 11.0.1's own
+  `PID_HISTORY` (KEEP_ALL, depth 1, in `ddsperf`'s capture) is read and
+  written back with its octets (`vendor_discovery_frames.rs`). Read from
+  the source, not measured: Dust DDS 0.15.0, 0.17.0 and the revision of
+  the OMG `dds-rtps` suite read no `PID_HISTORY` on an endpoint
+  announcement; Fast DDS reads it into its optional QoS. Tests:
+  `crates/dcps/tests/sedp_history_announcement.rs`,
+  `publication_data.rs::tests::issue87_history_is_announced_when_it_is_not_keep_last_1`,
+  `subscription_data.rs::tests::issue87_reader_history_is_announced_when_it_is_not_keep_last_1`,
+  `vendor_discovery_frames.rs::rtps_9_6_3_2_cyclone_history_is_read_from_its_endpoint_announcements`.
+- **C# codec under the dialect `hdds`: the generated code compiles.** The
+  generated codec holds the origin `BeginPackedElement` displaces in a local
+  of `Scalar::Size`, which is `long` in C#, and hands it back to
+  `FinishPackedElement`; `runtime/csharp` took and returned `int`, so every
+  type under `ElementPadding::Packed` failed with CS1503 (measured in the
+  matrix column `zerodds-csharp`, all four option sets of `hdds`, projector
+  arc 32, #13725). `Writer.BeginPackedElement` / `FinishPackedElement` and
+  `Reader.ReaderBeginPackedElement` / `ReaderFinishPackedElement` take and
+  return `long` now, as `ReaderSkipTo` takes its target.
+- **`interop-results`: the dialect fit takes a `map`'s entry count from the
+  dialect.** `dialect_fit::Assignment::of` set `MapLengthPolicy::default()`
+  for every dialect, although `ProbeRequest::in_dialect` takes
+  `Dialect::map_count_omitted_when_delimited`, so `--dialect opendds`
+  alone wrote a count after the DHEADER of a delimited `map` and missed
+  the twelve XCDR2 rows of OpenDDS 3.34 that omit it (`map-key-enum` and
+  `map-value-struct` with their unannotated twins, `map-struct-value`,
+  `recursive-through-map`, both byte orders; `map-value-struct`, little
+  endian: `1e000000 01000000 06000000 …`, the DHEADER and no count). They
+  are written and read back now (`interop-results --dialects`: opendds
+  XCDR2 618 of 618, `map-length` pinned `rule-15-omits`). The five weekly
+  ignored tests of `zerodds-interop-results` follow the record of
+  projector arc 30, which they had not: the counts per system (Cyclone
+  1344, Fast DDS 1456, OpenDDS 1236 rows written and read back), the
+  recorded slot count 1636, no row left without a branch to read since
+  `Dialect::Cyclone` takes `UnionLabelMatch::SignExtended`,
+  `SELECTED_BY_NO_DIALECT` without `map-length = rule-15-omits` (OpenDDS
+  selects it), `READ_INSENSITIVE` with `opendds/map-entries` (projector
+  arc 32, #12983).
+- **Documentation: `cyclone-11.0` is Cyclone DDS 11.0.x; a peer on Cyclone
+  DDS 11.1.0 under `idlc -f legacy-union-member-ids` writes the octets of
+  `cyclone`.** The documentation had the dialect stand for both. Measured
+  against the matrix column `cyclone-11.1-legacy-ids` (`zerodds-matrix`
+  `5a5aeaaadd1`): all 1380 of its cells are the octets of the column
+  `cyclone-11.1`, `--dialect cyclone` writes all 1380 and `--dialect
+  cyclone-11.0` 1344. The 36 others are 24 rows of a negative case label
+  on a signed discriminator narrower than 32 bits, where 11.1.0 writes the
+  branch, and 12 rows of `@mutable` unions (LC4 with a NEXTINT, the union
+  member's own length, the must-understand flag on the discriminator).
+  The option changes the member ids of a `@final` or `@appendable` union's
+  branches in the TypeObjects, which are `cyclone-11.0`'s; no dialect
+  gives both. `Dialect::Cyclone`, `Dialect::Cyclone11_0`, the
+  `interop-results` configuration descriptions, `zerodds.yaml(5)`,
+  `tools/idlc/README.md`, `docs/doc-map/interop-and-dialects` and
+  `docs/wire-axis-flags.md` say so (projector arc 32, #12951).
+- **A recursive type whose cycle runs through a union's branch gets its
+  component identifier** (DDS-XTypes 1.3 §7.3.4.9.2). The walk that finds
+  strongly connected components followed a structure's members and a
+  kind's references, not a union's branches, so `struct Node { Branch
+  link; }` with `default: sequence<Node> nodes;` in `union Branch` was in
+  no component (measured, `type_component` answered none), and the walk
+  that builds its TypeObject meets the cycle and answers
+  `FromAstError::Recursive` (read from the code). `m::Branch` and
+  `m::Node` are now one component, numbered 1 and 2 as Cyclone DDS 11.1.0's
+  `idlc` numbers them. Found by the comparison with `idlc` 11.1.0
+  (`recursive-union-branch`). Test:
+  `crates/types/tests/strongly_connected_components.rs`
+  `xtypes_7_3_4_9_2_a_cycle_through_a_union_branch_is_one_component`.
+- **A sample whose encapsulation announces padding it does not carry is
+  read** (DDS-XTypes 1.3 §7.6.3.1.2): the option count is taken off the
+  payload only where the payload length is a multiple of 4. OpenDDS up to
+  3.34 sets the count without writing the padding; a `@final` struct of
+  one octet arrived as 5 octets with count 3 and was dropped.
+- **TypeLookup requests are answered for the instanceName forms of Fast DDS
+  and OpenDDS** (DDS-XTypes 1.3 §7.6.3.3.4, OMG issue DDSXTY14-53): the
+  first 24 hex digits are compared with the participant's GUID prefix
+  without regard to case, as OpenDDS master (#5319) does; Fast DDS sends
+  the prefix with the entity id of a SEDP writer. A request naming the null
+  GUID is answered only when a requested type is known.
 - **Daemons on port 0 name the port they bound; tests no longer pick a
   port by closing a probe socket.** `zerodds-grpc-bridged` names the
   address its listener bound in the `listening` line and as the catalog's
@@ -2310,6 +2546,258 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Changed
 
+- **BREAKING (`zerodds-derive`, `zerodds-codec`, `zerodds-wire`): a `u8` of
+  `derive(DdsType)` and `derive(WireRepr)` is IDL `uint8` (`TK_UINT8`,
+  `0x0d`), no longer `octet` (`TK_BYTE`, `0x02`)** (GitHub #88; projector
+  arc 32, decision #14231 on #14223). It holds wherever derive maps a `u8`:
+  a field, a union branch, a union discriminator (`switch (uint8)`), the
+  element of `Vec<u8>`, `[u8; N]`, `&[u8]` and `Cow<[u8]>`, the value of
+  `Option<u8>`, `core::num::NonZero<u8>`, a generic argument (`Pair<u8>` is
+  named `Pair_uint8`, was `Pair_octet`), and a hand-written `WireRepr` type
+  whose `Idl` is `u8`. Why: Rust's `u8` is the unsigned 8-bit integer that
+  IDL 4 names `uint8`; the issue's Rust types (`A(u8)`) were meant as its
+  IDL's `uint8 a;` and declared `octet a;`, so both identifiers differed
+  from Cyclone DDS's and the types were not assignable (DDS-XTypes 1.3
+  §7.3.4.6.1, Table 15). What changes: the `TypeObject`s, the
+  `TypeIdentifier`s and the IDL `T::idl()` prints of every derived type
+  that holds a `u8`, and of every type that contains one; the octets on
+  the wire do not change, and a `u8` still reads and writes an `octet` or
+  `uint8` plan. A program built with this version and one built with an
+  earlier one announce different identifiers for the same derived type
+  where it holds a `u8`, and the two types are not assignable (Table 15);
+  how a reader of either treats the other's writer was not measured. Not
+  affected: the built-in types (`DDS::Bytes`,
+  `DDS::KeyedBytes` stay `sequence<octet>`), code `zerodds-idlc` and
+  `zerodds-build` generate (it follows its IDL), and `i8`, which was and is
+  `int8` (`TK_INT8`). Migration: where the peer's IDL says `octet` or
+  `sequence<octet>` (a byte buffer in many IDL files), write
+  `#[dds(idl = "octet")]` on the field or the union branch; it reaches the
+  elements of a `Vec`, an array, a `&[u8]`, a `Cow<[u8]>` and the value of
+  an `Option`. `#[dds(idl = "uint8")]` stays valid and says the default;
+  either is refused on a field that holds no `u8`, and on an enumerator.
+  `derive(WireRepr)` with `#[wire(idl = "octet")]` describes the type as
+  `octet` (before, `"octet"` and `"uint8"` both described it as `octet`);
+  a hand-written one says so with `dds_member_via_wire_repr!(T => octet)`
+  (`zerodds_wire::codec::octet_desc`). No attribute selects `octet` for a
+  `u8` discriminator. `MemberDesc::uint8` and `CaseDesc::uint8` (field
+  `uint8: bool`, added in this release) are now the field `u8_idl:
+  Option<Primitive>` with the builders `octet()` and `uint8()`. In this
+  repository: `crates/zerodds-build/tests/dds_type.rs` (`UnionKeys.tag`
+  and `Borrowed.blob` say `octet`, the IDL of `Prims.o` and `Borrowed.data`
+  is `uint8`), `crates/codec/examples/gh88_peer.rs`; the example
+  `zerodds_perf_loan`'s `&[u8]` payload is now `sequence<uint8>`, as
+  `shape.idl` declares it. Tests (written, not run here):
+  `crates/codec/tests/gh88_type_objects.rs`
+  (`gh88_the_issues_rust_types_are_its_idl_and_octet_is_said`,
+  `gh88_a_u8_is_uint8_and_idl_octet_says_octet`),
+  `crates/codec/tests/derive_union_generic_borrowed.rs`,
+  `crates/codec/tests/derive_behaviour.rs`, and in
+  `crates/derive/src/lib.rs` `idl_names_octet_or_uint8_on_a_field_or_a_branch`,
+  `every_trait_impl_of_wire_repr_is_automatically_derived` and the
+  duplicate test for `idl` on a field and a variant.
+- **BREAKING (`zerodds-derive`): a meta item given twice on one place is a
+  compile error** (GitHub #83; projector arc 32, #14183). Before, the parse
+  of `#[dds(…)]` kept the last value of an item given twice, and a flag
+  twice counted once: `#[dds(name = "hello", name = "world")]` named the
+  type `world`. Now each item is given once per place, in one `#[dds(…)]`
+  or across several on the same type, field or variant, and the error
+  stands at the second occurrence: "duplicate `name` in the `#[dds(…)]` of
+  this type: each is given once". It covers every item the macro knows: on
+  a type `name`, `extensibility`, `autoid`, `nested`, `codec`, `bit_bound`,
+  `discriminator`, `key`; on a field `key`, `id`, `hashid`, `bound`,
+  `name`, `optional`, `with`, `idl`; on a variant `name`, `value`, `case`,
+  `default`, `no_member`, `id`, `hashid`, `bound`, `idl`; and `idl` of
+  `#[wire(…)]`. Two `case` items name `case = [a, b]` for several labels.
+  No `#[dds(…)]` or `#[wire(…)]` in the repository gives an item twice (280
+  attributes in 26 files, examples, tests and documentation included).
+  Migration: keep the value that was in effect, the last one. Test:
+  `a_meta_item_given_twice_on_one_place_is_refused_at_the_second` in
+  `crates/derive/src/lib.rs`, each item in one attribute and across two,
+  with the message and the line and column of the span.
+
+- **CI: the crate-tier jobs of `zerodds-dcps` run in a package chain**
+  (projector arc 32, K12 #14277, #14278). After a change below
+  `zerodds-dcps`, `merge-rust-dcps` and `-features-security-1` and `-2`
+  built for the whole of their 263 s and ran no test (pipelines 10241,
+  10244, #14272): the default and the security build ran at the same time,
+  one in each slot directory, and the security feature set was built in
+  both. A package that names `prebuild-jobs` in its
+  `[package.metadata.crate-tier]` (`zerodds-dcps`: 3) now runs its jobs one
+  after another in `/zerodds-cache/target-chain-<name>` under the resource
+  group `merge-package-chain-<name>`, after that many jobs
+  `merge-prebuild-<name>-<k>` that build each feature set of the chain with
+  the arguments its jobs pass (`cargo nextest run --no-run`,
+  `ci/run_merge_prebuild.py`), each within the 5-minute budget
+  (`ci/merge_budget.py` unchanged): a prebuild job stops its build 30 s
+  before the budget's end and passes, the next job continues it, and the
+  lane, which runs the same build, gives the verdict. Each job of the chain
+  first gives the tracked files of its checkout the modification times the
+  directory was built against (`ci/chain_source_times.py`), since the
+  checkouts of the two slots were written at different times and cargo
+  judges freshness by them. The jobs and their tests are the same as
+  before; the weekly crate tier runs the feature runs
+  of `zerodds-dcps` in the same chain (`ci/merge_lane.py`,
+  `ci/weekly_crate_tier.py`, `ci/merge-jobs.yml`, `ci/dependency-graph.md`).
+  The tests of the CI scripts run in two jobs, `merge-ci` and `merge-ci-2`,
+  with the same suites: in one job they took 198 to 231 s, and 305 s beside
+  the prebuild, where the 5-minute timeout cut off the last suite (job
+  242668).
+
+- **`--dialect cyclone` closes a `@mutable` union member's XCDR1
+  parameter with the value's own length.** Cyclone DDS 11.1.0 does:
+  `dds_stream_write_mutable_uniBO` (`dds_cdrstream_write.part.h` at tag
+  `11.1.0`, line 643) closes each parameter of a `@mutable` union with
+  `dds_stream_write_xcdr1_paramheader_closeBO`, the call that closes an
+  `@optional` member of a type that is not `@mutable` (line 876), where a
+  structure's member is aligned to four first (line 919).
+  `evolution-union-unselected`, sample `values`, XCDR1 little endian, the
+  branch `short b = -3`: Cyclone `017f0800 02000000 02000000 fdff0000`,
+  the dialect declared `04000000` (`tests/interop-corpus/expected-bytes.tsv`,
+  matrix `5a5aeaaadd1`). `MutableUnionFraming::NextIntMembers`
+  (`--union-framing nextint-members`, the value of `cyclone`) now closes
+  a union's discriminator and branch in the role of an `@optional`
+  member's parameter (`MutableUnionFraming::member_role`). The role is
+  carried in the plan — `MemberHeader::PidCdr1` has a field `role`, new
+  type `zerodds_ast_layout::PidRole` — and every writer and reader takes
+  it from there: `zerodds-codec`, `zerodds-wire-codec`, the Rust code
+  `zerodds-lang-rules` generates, and the code of every other language
+  column, which passes the runtime's optional role to `write_pid` and
+  `read_pid_as`. No runtime changed; each answers both roles. Who sees
+  other octets: code generated or probed with `--dialect cyclone` or
+  `--union-framing nextint-members` and a runtime under
+  `wire.codec_dialect: cyclone`, for a `@mutable` union under XCDR1 whose
+  discriminator or branch value does not end on a multiple of four: the
+  declared length is the value's own, and the reader checks that length.
+  Every other dialect keeps the role of a structure's member and writes
+  what it wrote. `interop-results --dialects`: cyclone XCDR1 reaches every
+  recorded row of Cyclone DDS 11.1.0. The gap entries of #12915 in the
+  three `expected_bytes_gaps.tsv`, `CYCLONE_11_1_UNREPRODUCED`,
+  `DIALECT_GAPS` and `READ_GAPS` are gone (projector arc 32, #12985).
+  Tests: `crates/wire-probe/tests/cyclone_11_1_union_and_optional_framing.rs`,
+  `crates/lang-rules/tests/codec.rs` and `c_end_to_end.rs`
+  `xtypes_7_4_1_2_a_mutable_union_takes_its_parameter_role_from_the_plan`.
+- **`--dialect cyclone` frames a `@mutable` union's members with LC4 and
+  a NEXTINT under XCDR2, and the Cyclone dialects end a PL_CDR1 sample on
+  a final `@optional` parameter's value.** Cyclone DDS 11.1.0 writes both
+  (`tests/interop-corpus/expected-bytes.tsv`, matrix `5a5aeaaadd1`:
+  `union-mutable`, XCDR2 big endian, `00000018 c0000000 00000004
+  00000001 40000001 00000004 ffed2979`; `annotation-must-understand-unannotated`,
+  XCDR1, 30 octets ending `06000000 c3bc6265 7200`), and its source says
+  why (`dds_stream_write_xcdr2_mutable_union_memberBO` and
+  `dds_stream_write_adrBO` at tag `11.1.0`; the second is the same at
+  `11.0.1`). New value `nextint-members` of `MutableUnionFraming`
+  (`--union-framing nextint-members`), which `Dialect::Cyclone` takes;
+  `PlCdr1HeaderPolicy::AlwaysExtended` (`--pl-cdr1-headers
+  always-extended`, the policy of `cyclone` and `cyclone-11.0`) writes no
+  padding after a parameter's value. Who sees other octets: code
+  generated or probed with `--dialect cyclone` (`zerodds-idlc generate`,
+  `zerodds-build` `Config::dialect`, `wireprobe-zerodds* --dialect
+  cyclone`) and a runtime under `wire.codec_dialect: cyclone`, for every
+  `@mutable` union under XCDR2: four octets more per member written, the
+  DHEADER with them; `cyclone-11.0` keeps the compact codes, and its
+  `idlc` writes no `@mutable` union. Under `cyclone`, `cyclone-11.0` or
+  `always-extended`, under XCDR1: a non-`@mutable` type whose `@optional`
+  member's value ends short of four and is the last thing in the sample,
+  or is followed by a member aligned below four, loses the fill octets
+  after it, and the reader no longer expects them; between two
+  parameters and before a sentinel nothing moves. One Cyclone 11.1.0
+  departure stayed: under XCDR1 it declares a `@mutable` union member's
+  own length where the dialect rounded it to four
+  (`evolution-union-unselected`, projector #12915); the entry above
+  closes it (#12985).
+- **`--dialect cyclone` writes the branch a negative case label of a
+  narrow signed discriminator selects.** Cyclone DDS 11.1.0 does
+  (`union-discriminator-short`, XCDR1 little endian:
+  `c7cf0000 7929edff ffffffff`, as RTI, Fast DDS and OpenDDS write it;
+  recorded in `tests/interop-results/sources/vendor-corpus.tsv` since
+  `747342bb067`), so `Dialect::Cyclone` takes
+  `UnionLabelMatch::SignExtended`, the clause, and
+  `UnionLabelMatch::NegativeLabelUnmatchedBelow32` stays with
+  `cyclone-11.0` (Cyclone DDS 11.0.x, which drops the branch:
+  `c7cf0000 ffffffff`). Who sees other octets: code generated or probed
+  with `--dialect cyclone` (`zerodds-idlc generate`, `zerodds-build`
+  `Config::dialect`, `wireprobe-zerodds* --dialect cyclone`) and a runtime
+  under `wire.codec_dialect: cyclone`, for a union over `int8` or
+  `short` with a negative case label: it writes the selected branch where
+  it wrote none, and with a `default:` it writes the selected member where
+  it wrote the union's storage read through the `default:` member
+  (`combined-everything`); its reader reads such a branch back. A peer on
+  Cyclone DDS 11.0.x needs `--dialect cyclone-11.0` or
+  `--union-labels negative-unmatched-below-32`. Unions over wider or
+  unsigned discriminators, and every other construct, write what they
+  wrote. Cyclone 11.0.1's rows of those unions are kept in
+  `crates/wire-probe/tests/fixtures/cyclone-11.0.1-union-labels.tsv`,
+  and `crates/wire-probe/tests/union_label_match.rs` holds each record to
+  its dialect.
+- **The `ci-interop` image and the recorded vendor bytes on Cyclone DDS
+  11.1.0, Fast DDS 3.6.3, Fast CDR 2.3.8 and Fast-DDS-Gen 4.3.1.**
+  `ci/Dockerfile.interop` pins the cyclonedds 11.1.0 wheel by SHA-256 and
+  the C SDK and the eProsima sources by commit; OpenDDS stays 3.34.0,
+  because 3.35.0 has no tag yet. The rows of the byte gate
+  (`crates/ast-layout/tests/fixtures/vendor_bytes.rows.tsv`) are
+  re-recorded on the Linux test host with the same releases and RTI
+  Connext 7.7.0: twelve Cyclone rows moved and no other. Cyclone 11.1.0
+  writes `enum_negative` (11.0.1 refused `@value(-1)`), refuses
+  `enum_bb8_200` (`@value(200)` outside -128..127 under `@bit_bound(8)`;
+  11.0.1 wrote `c8`) and writes `mut_union` (11.0.1: "Mutable unions are
+  not supported yet"), with the discriminator as member 0 with
+  must-understand and the case as member 1. `vendor_bytes.md` gives the
+  bytes. The jobs `interop-vendor-bytes-*` and `vendor-live-*` take the
+  image by its new digest.
+- **BREAKING (`wire.codec_dialect`): `cyclone` follows Cyclone DDS 11.1.0;
+  the former behaviour is `cyclone-11.0`.** Cyclone 11.1.0 numbers union
+  cases from 1 and sets must-understand on the discriminator (DDS-XTypes
+  1.3 §7.3.1.2.1.1, §7.2.2.4.4.3, §7.2.2.4.4.4.6), as `specification`
+  does; `cyclone` now writes and announces that (new must-understand
+  policy `declared-and-discriminator`). `cyclone-11.0` keeps the
+  numbering from 0 for final and appendable unions; `ros-cyclone` stays
+  on it, because ROS 2 ships Cyclone from releases/11.0.x. `opendds`
+  (3.34.0) numbers the cases of its TypeObjects from 0 as on its wire;
+  OpenDDS master (#5300) is `specification` on these axes. API of
+  `zerodds-ast-layout`: `Dialect::ALL` has 13 entries,
+  `MustUnderstandPolicy` a fifth value, `TypeObjectForm` a new field.
+- **TypeConsistencyEnforcement absent from a reader is read per vendor**
+  (DDS-XTypes 1.3 §7.6.3.4.1): `xtypes.type_consistency_absent` has the new
+  default `vendor`. OpenDDS (all versions) and Cyclone up to 11.1.0 leave
+  PID 0x0074 out when the reader keeps the default ALLOW, and mean ALLOW;
+  an Eclipse participant that sets bit 0x40 in its PID 0x8007 flags
+  (Cyclone after PR #2517), Fast DDS, RTI and every other vendor follow the
+  specification (DISALLOW). `disallow` and `allow` still override. The
+  kind of an OpenDDS participant without bit 0x10 in PID 0xB005 (OpenDDS
+  up to 3.34) is read with its numbering (1 DISALLOW, 2 ALLOW); new
+  setting `xtypes.type_consistency_kind_encoding` (`specification` |
+  `opendds-legacy`) for deployments that talk to such OpenDDS alone.
+- **`wire.long_double_format`** (`binary128` | `x87`): ZeroDDS writes and
+  reads `long double` as IEEE binary128 (DDS-XTypes 1.3 §7.4.1.1.1),
+  as OpenDDS master (#5311) and Cyclone 11.1.0 do; OpenDDS up to 3.34 and
+  Fast DDS on x86-64 put the x87 extended value in the 16 octets. `x87`
+  writes and reads that form; under `binary128` a received value that
+  looks like x87 is reported once (`sample.long_double.x87_suspected`).
+  The six filler octets after the x87 value need not be zero: OpenDDS
+  3.34 and Fast DDS 3.6.3 and 3.6.1 copy them from the writer's stack
+  (measured, arc 30), and the event fires for them when the binary128
+  exponent in the last two octets is zero. Every octet pattern the event
+  fires for is a binary128 subnormal as well, so a genuine subnormal whose
+  octets 0 to 9 read as a normal x87 value fires it too; no condition on
+  the octets tells it from the peers' patterns, which are such subnormals
+  themselves. Kept: only the event, the value read is the binary128 one.
+  Test: `crates/wire/src/long_double.rs`
+  `a_binary128_subnormal_shaped_like_x87_is_suspected_as_the_peers_are`.
+- **The component identifiers of recursive types, compared with Cyclone
+  DDS 11.1.0** (XTypes 1.3 §7.3.4.9.2). `idlc` 11.1.0 identifies the seven
+  recursive cases of the interop corpus by `TI_STRONGLY_CONNECTED_COMPONENT`;
+  `tools/expected-bytes/type_objects.py` now writes those rows
+  (`component` column, `<scc_index>/<scc_length>`, every member's object)
+  into `tests/interop-corpus/cyclone*-type-objects.tsv`, and
+  `crates/types/tests/type_object_bridge.rs` holds ZeroDDS to them. The
+  members, their order, `scc_length`, `scc_index` and the members'
+  TypeObjects are Cyclone's. The component hash is not: `idlc` takes the
+  MD5 over the member count and the objects without the `DHEADER` that
+  rule (12) of §7.4.3.5.3 puts before a sequence of `TypeObject`; ZeroDDS
+  writes it. A type in a component therefore has another identifier in
+  ZeroDDS than in Cyclone DDS 11.1.0; ZeroDDS keeps the specification's
+  stream. `FromAstError::Recursive` no longer says component identifiers
+  are not implemented.
 - **The QoS argument of create_datawriter / create_datareader means the
   same in every interface** (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5; GitHub
   #75). A QoS value is taken as it is; `*_QOS_DEFAULT`, or no QoS, is the
@@ -3144,6 +3632,51 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Security
 
+- **The OPC-UA crates move to `rsa` 0.10.0, outside RUSTSEC-2023-0071**
+  (GHSA-c38w-74pg-36hr, the Marvin attack: a timing side channel on
+  operations with the RSA private key; projector arc 32, #13861).
+  `zerodds-opcua-uacp` decrypts the RSA-OAEP of every incoming `OPN` and
+  signs with RSA-PKCS#1-v1.5 and RSA-PSS; under `rsa` 0.9.10 that ran on
+  the non-constant-time arithmetic the advisory names. `zerodds-opcua-uacp`,
+  `-opcua-server` and `-opcua-bridge` take `rsa` 0.10 with its RustCrypto
+  line (`sha1`/`sha2` 0.11, `hmac` 0.13, `rand_core`/`rand` 0.10), and every
+  operation with the private key — the OAEP decryption, both signatures —
+  is now blinded with the caller's RNG (`oaep_decrypt_with_rng`,
+  `pkcs1v15_sign_with_rng`, `pss_sign_with_rng`). The SecurityPolicies
+  `Basic256Sha256`, `Aes128_Sha256_RsaOaep` and `Aes256_Sha256_RsaPss`
+  compute what they computed: the same algorithms and parameters (OAEP with
+  SHA-1 or SHA-256 for hash and MGF1 and an empty label, PSS with
+  MGF1-SHA-256 and a 32-octet salt), the same deterministic octets (the
+  PKCS#1-v1.5 signature does not depend on the blinding; HMAC-SHA256 and
+  P_SHA256, now from `hmac` 0.13 and `sha2` 0.11, are held to RFC 4231 and
+  RFC 5246 by the unit tests of `crypto.rs`), and the OAEP and PSS outputs
+  stay randomized. New test
+  `crates/opcua-uacp/tests/openssl_vectors.rs` holds the RSA side to the
+  OpenSSL command line (`tests/fixtures/generate_openssl_vectors.py`):
+  this crate's PKCS#1-v1.5 signature is OpenSSL's to the octet, OpenSSL's
+  PSS signature verifies, and an `OPN` chunk OpenSSL signed and encrypted
+  opens under each of the three policies. API, `zerodds-opcua-uacp::crypto`:
+  `open_asymmetric_chunk` takes the RNG as its first argument; the
+  operations take `R: TryCryptoRng + ?Sized`; the re-exports are
+  `CryptoRng`, `Rng`, `TryCryptoRng`, `TryRng` (`rand_core` 0.10) in place
+  of `CryptoRngCore`, `RngCore`, and `RsaPrivateKey`/`RsaPublicKey` name
+  `rsa` 0.10's `PrivateKey`/`PublicKey`. `ServerSecurity::rng` and
+  `ClientSecurity::rng` (`zerodds-opcua-server`) are `Box<dyn CryptoRng +
+  Send>`; the OS RNG is `rand_core::UnwrapErr(rand::rngs::SysRng)`.
+  `rsa` 0.9.10 stays in `Cargo.lock` under `cms` 0.2.3 (its `builder`, used
+  by `tools/secure-permissions`, which signs with ECDSA) and
+  `zenoh-transport` 1.10 (a private key only with `transport/auth/pubkey`
+  or `transport/unicast/max_links` above 1 in an operator's zenoh
+  configuration); no stable `cms` or `zenoh` is on `rsa` 0.10. `deny.toml`
+  states both paths at RUSTSEC-2023-0071 and skips the 0.9/0.10 pairs of
+  `rsa`, `pkcs1`, `pkcs8`, `spki`, `der`, `pem-rfc7468`, `signature` and
+  `sha1` in `[bans]`. `rsa` 0.10 requires `crypto-bigint` 0.7.11, so the
+  lock moves the `crypto-bigint` of `zerodds-security-crypto` (RSA-PSS) and
+  `zerodds-security-keyexchange` (`DhModp2048_256`) from 0.7.9 to 0.7.12
+  (0.7.11: constant-time fixes on Thumb-1; 0.7.12: no branch on the modulus
+  in `BoxedMontyParams::new`); `zerodds-security-keyexchange` requires
+  0.7.11 and counts bits with `bit_width_vartime`, the name 0.7.11 gives
+  `bits_vartime`.
 - **`url` 2.5.9 closes RUSTSEC-2026-0592**, a stack overflow in
   `Url::origin()` on nested `blob:` URLs; `url` comes in through
   `zenoh-link-ws` under `zerodds-zenoh-bridge`. `form_urlencoded` 1.2.3 with

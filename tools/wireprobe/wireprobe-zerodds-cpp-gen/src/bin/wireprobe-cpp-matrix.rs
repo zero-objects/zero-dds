@@ -7,8 +7,8 @@
 //! generator, compiles `runtime/cpp`'s four translation units and the
 //! probe, and throws all of it away.
 //! `crates/wire-probe/tests/reference_columns.rs` wants this column over
-//! the **whole** matrix — twelve configurations, five encodings, both byte
-//! orders, four emit forms, 420 slots per case — and a per-case process
+//! the **whole** matrix — thirteen configurations, five encodings, both byte
+//! orders, four emit forms, 455 slots per case — and a per-case process
 //! costs more than the measurement.
 //!
 //! This does the same work with five costs removed:

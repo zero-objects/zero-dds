@@ -6,12 +6,12 @@
 # script — it runs on the pinned `ci-interop` image (ci/Dockerfile.interop).
 # This helper only reproduces the CycloneDDS side locally.
 #
-# Canonical CycloneDDS: cyclonedds==11.0.1 — a self-contained manylinux wheel
-# that bundles libddsc 11.0.1 (no separate C-library build). This matches the
+# Canonical CycloneDDS: cyclonedds==11.1.0 — a self-contained manylinux wheel
+# that bundles libddsc 11.1.0 (no separate C-library build). This matches the
 # version verified on our Linux CI host and baked into the ci-interop image.
 set -euo pipefail
 
-CYCLONEDDS_VERSION="${CYCLONEDDS_VERSION:-11.0.1}"
+CYCLONEDDS_VERSION="${CYCLONEDDS_VERSION:-11.1.0}"
 VENV="${CYCLONEDDS_VENV:-$HOME/cyclonedds-venv}"
 
 echo "=== install_cyclone (legacy dev helper): cyclonedds==${CYCLONEDDS_VERSION} wheel ==="

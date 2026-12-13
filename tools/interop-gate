@@ -250,6 +250,10 @@ run_vendor_roundtrip() {
 # ---- 5. the recorded vendor runs, re-recorded ------------------------
 need_results_record() { missing_vendors cyclone fastdds opendds; }
 run_results_record() {
+    # The sweep calls wireprobe-fill and wireprobe-dump from
+    # target/debug (`WIREPROBE_TARGET`); without them it stops before
+    # the first case (Arc 29). Built here as vendor-roundtrip builds them.
+    cargo build -q -p zerodds-wire-probe --bins || return 1
     bash tools/interop-results/verify-record.sh cyclone,fastdds,opendds
 }
 

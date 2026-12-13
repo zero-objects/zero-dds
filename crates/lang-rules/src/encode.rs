@@ -21,7 +21,7 @@ use zerodds_ast_layout::key::{
     WstringUnitOrder, WstringUnitWidth,
 };
 use zerodds_ast_layout::plan::{
-    Extent, LayoutError, MemberHeader, MemberPlan, ScalarWrite, TypeLayout,
+    Extent, LayoutError, MemberHeader, MemberPlan, PidRole, ScalarWrite, TypeLayout,
 };
 use zerodds_ast_layout::xcdr::DepCollector;
 use zerodds_lang_cst::common::{Doc, Ident, Literal, Path, Visibility};
@@ -1919,12 +1919,33 @@ fn read_sentinel() -> Vec<rust::Statement> {
 
 /// A member header's read, before the value, for a member read where
 /// the stream puts it — the decoder's half of [`open_header`].
+///
+/// A parameter is read in the role the plan gave it, because the reader
+/// checks the declared length against that role's convention: a union
+/// member Cyclone DDS 11.1.0 closed as an `@optional` member's, read as a
+/// structure's member, is refused for a length the peer declared
+/// correctly. The structure's member keeps the bare `read_pid`, which is
+/// that role.
 fn read_header(plan: &MemberPlan) -> Vec<rust::Statement> {
     match plan.header {
         MemberHeader::NoHeader | MemberHeader::OptionalFlag => Vec::new(),
-        MemberHeader::PidCdr1 { .. } | MemberHeader::OptionalCdr1 { .. } => vec![let_statement(
+        MemberHeader::PidCdr1 {
+            role: PidRole::Member,
+            ..
+        } => vec![let_statement(
             "pid",
             rust::Expr::Try(Box::new(call("read_pid", Vec::new()))),
+        )],
+        MemberHeader::PidCdr1 {
+            role: PidRole::Optional,
+            ..
+        }
+        | MemberHeader::OptionalCdr1 { .. } => vec![let_statement(
+            "pid",
+            rust::Expr::Try(Box::new(call(
+                "read_pid_as",
+                vec![parameter_role("Optional")],
+            ))),
         )],
         MemberHeader::EmHeader { .. } => vec![let_statement(
             "_emheader",
@@ -2659,15 +2680,19 @@ fn encode_entry(
 fn open_header(plan: &zerodds_ast_layout::plan::MemberPlan, chosen: bool) -> Vec<rust::Statement> {
     match plan.header {
         MemberHeader::NoHeader => Vec::new(),
+        // The role is the plan's: a structure's member is `Member`, and a
+        // `@mutable` union's members take what `MutableUnionFraming`
+        // gives them — `Optional` under Cyclone DDS 11.1.0's framing.
         MemberHeader::PidCdr1 {
             pid,
             extended,
             must_understand,
+            role,
         } => vec![bind_pid_header(
             chosen,
             (pid, plan.member_id),
             extended,
-            "Member",
+            role_name(role),
             must_understand,
         )],
         // Rule (19) and §7.4.1.2. The `Optional` role is what makes
@@ -6784,6 +6809,14 @@ fn try_call_statement(method: &str, args: Vec<rust::Expr>) -> rust::Statement {
 /// `ParameterRole::Member` or `ParameterRole::Optional`, as a path.
 fn parameter_role(role: &str) -> rust::Expr {
     rust::Expr::Path(Path::new(&["ParameterRole", role]))
+}
+
+/// The variant of `ParameterRole` a plan's role is spelled with.
+const fn role_name(role: PidRole) -> &'static str {
+    match role {
+        PidRole::Member => "Member",
+        PidRole::Optional => "Optional",
+    }
 }
 
 /// One `@optional` member's read, into the `Option<T>` field.

@@ -1,1 +1,2 @@
 wireprobe-fill: zd_c6::Sample.entries: a map, which no CORBA IDL front end on the test host parses
+genC.cpp:2820:18: note: 'CORBA::Boolean operator<<(TAO_OutputCDR&, const zd_c47::Sample::_tao_map_CORBA_Boolean_CORBA_Long_&)' previously defined here

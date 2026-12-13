@@ -1,1 +1,2 @@
 Error - /opt/opendds/bin/tao_idl: gen.idl:16: illegal use of incomplete type,  - ::zd_c1::m::B
+Error - /opt/opendds/bin/tao_idl: gen.idl:66: illegal use of incomplete type,  - ::zd_c8::m::B

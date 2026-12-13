@@ -1,1 +1,2 @@
 Error - /opt/opendds/bin/tao_idl: gen.idl:89: illegal recursive use of type:  - ::zd_c6::m::Node
+Error - /opt/opendds/bin/tao_idl: gen.idl:56: illegal recursive use of type:  - ::zd_c7::m::Node

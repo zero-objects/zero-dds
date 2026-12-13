@@ -669,7 +669,13 @@ impl AnnotationParameterValue {
             Self::UInt64(v) => w.write_u64(*v),
             Self::Float32Bits(bits) => w.write_f32(f32::from_bits(*bits)),
             Self::Float64Bits(bits) => w.write_f64(f64::from_bits(*bits)),
-            Self::Float128Bits(bits) => w.write_f128(Float128::from_bits(*bits)),
+            // Binary128 whatever `wire.long_double_format` says: the form of
+            // a FLOAT128 in a TypeObject is the specification's (DDS-XTypes
+            // 1.3 §7.4.1.1.1 Table 31), and the TypeObject is hashed.
+            Self::Float128Bits(bits) => w.write_f128_as(
+                Float128::from_bits(*bits),
+                zerodds_wire::LongDoubleFormat::Binary128,
+            ),
             Self::Char8(v) => w.write_char(*v)?,
             Self::Char16(v) => w.write_wchar(*v, WcharPosition::Member)?,
             Self::String8(v) => write_bounded_string(
@@ -751,7 +757,10 @@ impl AnnotationParameterValue {
             tk::TK_UINT64 => Self::UInt64(r.read_u64()?),
             tk::TK_FLOAT32 => Self::Float32Bits(r.read_f32()?.to_bits()),
             tk::TK_FLOAT64 => Self::Float64Bits(r.read_f64()?.to_bits()),
-            tk::TK_FLOAT128 => Self::Float128Bits(r.read_f128()?.to_bits()),
+            tk::TK_FLOAT128 => Self::Float128Bits(
+                r.read_f128_as(zerodds_wire::LongDoubleFormat::Binary128)?
+                    .to_bits(),
+            ),
             tk::TK_CHAR8 => Self::Char8(r.read_char()?),
             tk::TK_CHAR16 => Self::Char16(r.read_wchar(WcharPosition::Member)?),
             super::kinds::TK_ENUM => Self::Enum(r.read_i32()?),

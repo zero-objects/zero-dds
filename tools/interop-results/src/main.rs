@@ -4,9 +4,13 @@
 //!
 //! ```text
 //! interop-results --regenerate    write the tree, the ledger and the tables
-//! interop-results --verify        rebuild and compare; the CI job's command
+//! interop-results --verify        rebuild and compare, docs/wire-axis-flags.md too
+//! interop-results --verify-tree   the same without docs/wire-axis-flags.md
+//! interop-results --verify-axis-table   docs/wire-axis-flags.md alone
 //! interop-results --tally         one line per system, what it reached
 //! interop-results --dialects      derive each system's dialect from its octets
+//! interop-results --axis-table    the table of docs/wire-axis-flags.md, from the same search
+//! interop-results --write-axis-table   write that table into the document
 //! ```
 //!
 //! `--verify` is what proves the claim: the bytes committed are what a
@@ -33,8 +37,17 @@ interop-results — the interop result tree, the two tables and the page
 
     --regenerate    write tests/interop-results/ from the sources and a
                     fresh run of this project's own columns
-    --verify        rebuild and compare against what is committed; the
-                    command both CI jobs run
+    --verify        rebuild and compare against what is committed, and
+                    the table of docs/wire-axis-flags.md against the
+                    search (--verify-tree and --verify-axis-table
+                    together)
+    --verify-tree   --verify without docs/wire-axis-flags.md: the tree,
+                    the ledger, the tables, the documents and the page,
+                    in seconds
+    --verify-axis-table
+                    docs/wire-axis-flags.md alone: the fourteen searches
+                    of --axis-table, minutes; the weekly run has a job
+                    for each half, each in its five minutes
     --tally         one line per system: how much of the matrix it
                     reached, and what the rest of its rows say instead
     --page          write tests/interop-results/matrix.html and nothing
@@ -51,6 +64,12 @@ interop-results — the interop result tree, the two tables and the page
                     the assignment misses. The gate over the same
                     derivation is
                     tools/interop-results/tests/dialect_completeness.rs
+    --axis-table    the same search, one column per system and encoding
+                    of docs/wire-axis-flags.md: its sentence of totals
+                    and its table, as the document holds them
+    --write-axis-table
+                    write those two into docs/wire-axis-flags.md;
+                    --verify names the document when it is stale
     --sources <dir> where the recorded foreign runs are
                     (default: tests/interop-results/sources)
     --base-url <u>  prefix every link on the page with this, for the day
@@ -65,8 +84,17 @@ fn main() {
     let mut arguments = std::env::args().skip(1);
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
-            "--regenerate" | "--verify" | "--tally" | "--import-columns" | "--page"
-            | "--dialects" | "--normalise" => {
+            "--regenerate"
+            | "--verify"
+            | "--verify-tree"
+            | "--verify-axis-table"
+            | "--tally"
+            | "--import-columns"
+            | "--page"
+            | "--dialects"
+            | "--normalise"
+            | "--axis-table"
+            | "--write-axis-table" => {
                 mode = Some(argument);
             }
             "--sources" => sources = arguments.next(),
@@ -83,8 +111,9 @@ fn main() {
     }
     let Some(mode) = mode else {
         eprintln!(
-            "interop-results: one of --regenerate, --verify, --tally, --page, --normalise or \
-             --dialects\n\n{USAGE}"
+            "interop-results: one of --regenerate, --verify, --verify-tree, \
+             --verify-axis-table, --tally, --page, --normalise, --dialects, --axis-table or \
+             --write-axis-table\n\n{USAGE}"
         );
         std::process::exit(2);
     };
@@ -113,6 +142,72 @@ fn run(mode: &str, sources: Option<&str>, base: &str) -> Result<(), String> {
         let cases = results::corpus(&root)?;
         let inputs = Inputs::read(&sources_directory)?;
         print!("{}", derive_dialects(&cases, &inputs));
+        return Ok(());
+    }
+
+    if mode == "--axis-table" || mode == "--write-axis-table" {
+        use zerodds_interop_results::axis_table;
+        let cases = results::corpus(&root)?;
+        let inputs = Inputs::read(&sources_directory)?;
+        let columns = axis_table::derive(&cases, &inputs)?;
+        if mode == "--axis-table" {
+            println!("{}\n", axis_table::totals(&columns));
+            print!("{}", axis_table::table(&columns));
+            // Where each column's search started (`Fit::seed`): an
+            // unpinned value is that dialect's.
+            let seeds: Vec<String> = columns
+                .iter()
+                .map(|column| {
+                    format!(
+                        "{} {}",
+                        column.label,
+                        zerodds_ast_layout::Dialect::ALL
+                            .get(column.fit.seed)
+                            .map_or("?", |dialect| dialect.as_str())
+                    )
+                })
+                .collect();
+            println!("\nsearched from: {}", seeds.join(", "));
+            return Ok(());
+        }
+        let path = root.join(axis_table::DOCUMENT);
+        let committed = std::fs::read_to_string(&path)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let fresh = axis_table::rewrite(&committed, &columns)?;
+        std::fs::write(&path, &fresh).map_err(|error| format!("{}: {error}", path.display()))?;
+        println!(
+            "{}: {} in {:.1}s",
+            axis_table::DOCUMENT,
+            if fresh == committed {
+                "unchanged"
+            } else {
+                "written"
+            },
+            started.elapsed().as_secs_f64()
+        );
+        return Ok(());
+    }
+
+    // The half of --verify that takes minutes: the fourteen searches of
+    // the table of docs/wire-axis-flags.md, 171 to 218 s on the Linux
+    // test host against 4.4 s for the rest (projector #13044). The weekly
+    // job ran into its five minutes with both; each half has a job now.
+    if mode == "--verify-axis-table" {
+        let cases = results::corpus(&root)?;
+        let inputs = Inputs::read(&sources_directory)?;
+        if axis_table_is_stale(&root, &cases, &inputs)? {
+            println!("  {} is not what a fresh run writes", axis_table_document());
+            return Err(format!(
+                "{} differs from the search over the committed sources; \
+                 run --write-axis-table",
+                axis_table_document()
+            ));
+        }
+        println!(
+            "{}: the table and the sentence of totals are the search's, in {:.1}s",
+            axis_table_document(),
+            started.elapsed().as_secs_f64()
+        );
         return Ok(());
     }
 
@@ -228,7 +323,7 @@ fn run(mode: &str, sources: Option<&str>, base: &str) -> Result<(), String> {
             report_unreachable(&built.ledger);
             Ok(())
         }
-        "--verify" => {
+        "--verify" | "--verify-tree" => {
             let differences = tree::verify(&results_root, &built.ledger)?;
             let mut ids = read_ids(&results_root)?;
             let before = ids.by_key.len();
@@ -275,6 +370,12 @@ fn run(mode: &str, sources: Option<&str>, base: &str) -> Result<(), String> {
                 if committed != fresh {
                     stale.push(name.to_string());
                 }
+            }
+            // The table of docs/wire-axis-flags.md is the search of
+            // `--dialects` over the same sources (`--write-axis-table`);
+            // --verify-tree leaves it to --verify-axis-table.
+            if mode == "--verify" && axis_table_is_stale(&root, &cases, &inputs)? {
+                stale.push(axis_table_document().to_string());
             }
             if ids.by_key.len() != before {
                 stale.push(format!(
@@ -546,6 +647,26 @@ fn read_ids(results_root: &Path) -> Result<RowIds, String> {
     RowIds::read(&text)
 }
 
+/// `docs/wire-axis-flags.md`, from the repository root.
+fn axis_table_document() -> &'static str {
+    zerodds_interop_results::axis_table::DOCUMENT
+}
+
+/// Whether the committed `docs/wire-axis-flags.md` differs from what
+/// `--write-axis-table` would write over `cases` and `inputs`: the one
+/// comparison of `--verify` and `--verify-axis-table`.
+fn axis_table_is_stale(
+    root: &Path,
+    cases: &[results::Case],
+    inputs: &Inputs,
+) -> Result<bool, String> {
+    use zerodds_interop_results::axis_table;
+    let path = root.join(axis_table::DOCUMENT);
+    let committed = std::fs::read_to_string(&path).unwrap_or_default();
+    let columns = axis_table::derive(cases, inputs)?;
+    Ok(axis_table::rewrite(&committed, &columns)? != committed)
+}
+
 /// What this run did not reach, by name and with its row count.
 ///
 /// The per-axis derivation, one block per measured system.
@@ -577,7 +698,7 @@ fn derive_dialects(cases: &[results::Case], inputs: &Inputs) -> String {
             let seeds = dialect_fit::dialect_seeds(encoding);
             let fit = dialect_fit::fit(system, cases, &rows, &seeds);
             out.push_str(&format!(
-                "\n## {} {} — {} rows, {} reproduced, {} padding-only, {} missed\n\n",
+                "\n## {} {} — {} rows, {} reproduced, {} padding-only, {} missed, searched from {}\n\n",
                 system.id,
                 if encoding == zerodds_ast_layout::Encoding::PlainCdr1 {
                     "xcdr1"
@@ -587,7 +708,12 @@ fn derive_dialects(cases: &[results::Case], inputs: &Inputs) -> String {
                 fit.rows,
                 fit.answers.same(),
                 fit.answers.padding_only(),
-                fit.answers.missed()
+                fit.answers.missed(),
+                // `dialect_seeds` is `Dialect::ALL` in its order: an
+                // unpinned value below is this dialect's.
+                zerodds_ast_layout::Dialect::ALL
+                    .get(fit.seed)
+                    .map_or("?", |dialect| dialect.as_str())
             ));
             out.push_str(&block(&fit, cases, &rows));
         }
