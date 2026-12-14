@@ -19,46 +19,15 @@
 //! The variants with the bit set are the captured datagrams with the one
 //! flags word changed.
 
-use std::fs;
-use std::path::PathBuf;
+#[path = "support/vendor_frames.rs"]
+mod vendor_frames;
 
-use zerodds_discovery::spdp::{DiscoveredParticipant, SpdpReader, SpdpSample};
+use vendor_frames::{datagrams, participant_of};
 use zerodds_rtps::vendor_participant_flags::{
     CYCLONE_DISCOVERY_TCE_DISALLOW, OPENDDS_XTYPES_TYPE_CONSISTENCY_KIND,
 };
 use zerodds_rtps::wire_types::VendorId;
 use zerodds_types::qos::{TypeConsistencyKind, TypeConsistencyKindEncoding};
-
-fn datagrams(vendor: &str) -> Vec<Vec<u8>> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/vendor-discovery")
-        .join(format!("{vendor}.frames"));
-    fs::read_to_string(path)
-        .expect("the fixture")
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .map(|l| {
-            (0..l.len() / 2)
-                .map(|i| u8::from_str_radix(&l[2 * i..2 * i + 2], 16).unwrap())
-                .collect()
-        })
-        .collect()
-}
-
-/// The first participant a datagram of `datagrams` announces.
-fn participant_of(datagrams: &[Vec<u8>]) -> DiscoveredParticipant {
-    let reader = SpdpReader::new();
-    datagrams
-        .iter()
-        .filter_map(|d| reader.samples(d).ok())
-        .flatten()
-        .find_map(|s| match s {
-            SpdpSample::Announced(p) => Some(*p),
-            _ => None,
-        })
-        .expect("an SPDP announcement")
-}
 
 /// `datagrams` with the first occurrence of `from` replaced by `to` in
 /// each.

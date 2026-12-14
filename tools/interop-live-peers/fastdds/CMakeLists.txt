@@ -31,6 +31,7 @@ endif()
 message(STATUS "fastddsgen: ${GEN_OUT}")
 
 add_executable(fdds_peer fdds_peer.cpp "${GEN_DIR}/livePubSubTypes.cxx" "${GEN_DIR}/liveTypeObjectSupport.cxx")
-target_include_directories(fdds_peer PRIVATE "${GEN_DIR}")
+# ../common: hex16.hpp, shared with the OpenDDS peer.
+target_include_directories(fdds_peer PRIVATE "${GEN_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../common")
 target_link_libraries(fdds_peer fastdds fastcdr)
 target_compile_definitions(fdds_peer PRIVATE FDDS_PEER_FASTDDS_VERSION="${fastdds_VERSION}")

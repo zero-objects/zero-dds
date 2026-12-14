@@ -770,56 +770,26 @@ const _: Option<String> = None;
 mod tests {
     use super::*;
     use zerodds_rtps::participant_data::Duration as DdsDuration;
-    use zerodds_rtps::publication_data::{DurabilityKind, ReliabilityKind, ReliabilityQos};
+    use zerodds_rtps::publication_data::{ReliabilityKind, ReliabilityQos};
     use zerodds_rtps::submessages::DataSubmessage;
     use zerodds_rtps::wire_types::{Locator, SequenceNumber};
 
     fn sample_pub() -> PublicationBuiltinTopicData {
         PublicationBuiltinTopicData {
             vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-            key: Guid::new(
-                GuidPrefix::from_bytes([2; 12]),
-                EntityId::user_writer_with_key([0xAA, 0xBB, 0xCC]),
-            ),
-            participant_key: Guid::new(GuidPrefix::from_bytes([2; 12]), EntityId::PARTICIPANT),
-            topic_name: "ChatterTopic".into(),
-            type_name: "std_msgs::String".into(),
-            durability: DurabilityKind::Volatile,
-            durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
             reliability: ReliabilityQos {
                 kind: ReliabilityKind::Reliable,
                 max_blocking_time: DdsDuration::from_secs(10),
             },
-            ownership: zerodds_qos::OwnershipKind::Shared,
-            ownership_strength: 0,
-            liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-            deadline: zerodds_qos::DeadlineQosPolicy::default(),
-            latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-            destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-            history: zerodds_qos::HistoryQosPolicy::default(),
-            lifespan: zerodds_qos::LifespanQosPolicy::default(),
-            presentation: zerodds_qos::PresentationQosPolicy::default(),
-            partition: alloc::vec::Vec::new(),
-            user_data: alloc::vec::Vec::new(),
-            topic_data: alloc::vec::Vec::new(),
-            group_data: alloc::vec::Vec::new(),
-            type_information: None,
-            type_id_v1: None,
-            type_object_v1: None,
-            data_representation: alloc::vec::Vec::new(),
-            security_info: None,
-            sym_cipher_algo_info: None,
-            data_tags: Default::default(),
-            properties: Default::default(),
-            service_instance_name: None,
-            related_entity_guid: None,
-            topic_aliases: None,
-            type_identifier: zerodds_types::TypeIdentifier::None,
-            unicast_locators: alloc::vec::Vec::new(),
-            multicast_locators: alloc::vec::Vec::new(),
-            group_guid: None,
-            data_max_size_serialized: None,
-            entity_name: None,
+            ..PublicationBuiltinTopicData::new(
+                Guid::new(
+                    GuidPrefix::from_bytes([2; 12]),
+                    EntityId::user_writer_with_key([0xAA, 0xBB, 0xCC]),
+                ),
+                Guid::new(GuidPrefix::from_bytes([2; 12]), EntityId::PARTICIPANT),
+                "ChatterTopic",
+                "std_msgs::String",
+            )
         }
     }
 

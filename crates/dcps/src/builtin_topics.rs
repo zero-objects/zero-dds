@@ -1282,55 +1282,31 @@ mod tests {
         assert!(dcps.user_data.is_empty());
     }
 
+    /// The announcement of the writer `mk_guid(1)` of `mk_guid(2)` on
+    /// `MyT`/`MyType` with the data policies and durations set away from
+    /// their defaults.
+    fn wire_pub_with_policies() -> wire_pub::PublicationBuiltinTopicData {
+        wire_pub::PublicationBuiltinTopicData {
+            vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
+            durability: zerodds_qos::DurabilityKind::TransientLocal,
+            deadline: zerodds_qos::DeadlineQosPolicy { period: ms(1_250) },
+            latency_budget: zerodds_qos::LatencyBudgetQosPolicy { duration: ms(5) },
+            lifespan: zerodds_qos::LifespanQosPolicy { duration: ms(500) },
+            partition: alloc::vec!["P".to_string()],
+            user_data: alloc::vec![1],
+            topic_data: alloc::vec![2],
+            group_data: alloc::vec![3],
+            ..wire_pub::PublicationBuiltinTopicData::new(mk_guid(1), mk_guid(2), "MyT", "MyType")
+        }
+    }
+
     /// The sample carries what the announcement carried: the data
     /// policies and the durations to the fraction, not whole seconds.
     #[test]
     fn dcps_2_2_5_publication_from_wire_carries_every_policy() {
         let g_w = mk_guid(1);
         let g_p = mk_guid(2);
-        let w = wire_pub::PublicationBuiltinTopicData {
-            vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-            key: g_w,
-            participant_key: g_p,
-            topic_name: "MyT".to_string(),
-            type_name: "MyType".to_string(),
-            durability: zerodds_qos::DurabilityKind::TransientLocal,
-            durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
-            reliability: zerodds_qos::ReliabilityQosPolicy {
-                kind: zerodds_qos::ReliabilityKind::Reliable,
-                max_blocking_time: zerodds_qos::Duration::from_millis(100),
-            },
-            ownership: zerodds_qos::OwnershipKind::Shared,
-            ownership_strength: 0,
-            liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-            deadline: zerodds_qos::DeadlineQosPolicy { period: ms(1_250) },
-            latency_budget: zerodds_qos::LatencyBudgetQosPolicy { duration: ms(5) },
-            destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-            history: zerodds_qos::HistoryQosPolicy::default(),
-            lifespan: zerodds_qos::LifespanQosPolicy { duration: ms(500) },
-            presentation: zerodds_qos::PresentationQosPolicy::default(),
-            partition: alloc::vec!["P".to_string()],
-            user_data: alloc::vec![1],
-            topic_data: alloc::vec![2],
-            group_data: alloc::vec![3],
-            type_information: None,
-            type_id_v1: None,
-            type_object_v1: None,
-            data_representation: alloc::vec![],
-            security_info: None,
-            sym_cipher_algo_info: None,
-            data_tags: Default::default(),
-            properties: Default::default(),
-            service_instance_name: None,
-            related_entity_guid: None,
-            topic_aliases: None,
-            type_identifier: zerodds_types::TypeIdentifier::None,
-            unicast_locators: Vec::new(),
-            multicast_locators: Vec::new(),
-            group_guid: None,
-            data_max_size_serialized: None,
-            entity_name: None,
-        };
+        let w = wire_pub_with_policies();
         let d = PublicationBuiltinTopicData::from_wire(&w);
         assert_eq!(d.key, g_w);
         assert_eq!(d.participant_key, g_p);
@@ -1356,43 +1332,9 @@ mod tests {
     ) -> wire_pub::PublicationBuiltinTopicData {
         wire_pub::PublicationBuiltinTopicData {
             vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-            key,
-            participant_key: mk_guid(22),
-            topic_name: "T".to_string(),
-            type_name: "Ty".to_string(),
-            durability: zerodds_qos::DurabilityKind::Volatile,
-            durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
             reliability: zerodds_qos::ReliabilityQosPolicy::default(),
-            ownership: zerodds_qos::OwnershipKind::Shared,
-            ownership_strength: 0,
-            liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-            deadline: zerodds_qos::DeadlineQosPolicy::default(),
-            latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-            destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-            history: zerodds_qos::HistoryQosPolicy::default(),
-            lifespan: zerodds_qos::LifespanQosPolicy::default(),
-            presentation: zerodds_qos::PresentationQosPolicy::default(),
-            partition: alloc::vec![],
-            user_data: alloc::vec![],
-            topic_data: alloc::vec![],
-            group_data: alloc::vec![],
-            type_information: None,
-            data_representation: alloc::vec![],
-            security_info: None,
-            sym_cipher_algo_info: None,
             data_tags: tags,
-            properties: Default::default(),
-            service_instance_name: None,
-            related_entity_guid: None,
-            topic_aliases: None,
-            type_identifier: zerodds_types::TypeIdentifier::None,
-            unicast_locators: Vec::new(),
-            multicast_locators: Vec::new(),
-            group_guid: None,
-            data_max_size_serialized: None,
-            entity_name: None,
-            type_id_v1: None,
-            type_object_v1: None,
+            ..wire_pub::PublicationBuiltinTopicData::new(key, mk_guid(22), "T", "Ty")
         }
     }
 
@@ -1401,46 +1343,11 @@ mod tests {
         tags: zerodds_rtps::property_list::WireDataTags,
     ) -> wire_sub::SubscriptionBuiltinTopicData {
         wire_sub::SubscriptionBuiltinTopicData {
-            content_filter_unreadable: false,
             vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-            key,
-            participant_key: mk_guid(24),
-            topic_name: "T".to_string(),
-            type_name: "Ty".to_string(),
-            durability: zerodds_qos::DurabilityKind::Volatile,
-            reliability: zerodds_qos::ReliabilityQosPolicy::default(),
-            ownership: zerodds_qos::OwnershipKind::Shared,
-            liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-            deadline: zerodds_qos::DeadlineQosPolicy::default(),
-            time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
-            latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-            destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-            history: zerodds_qos::HistoryQosPolicy::default(),
-            presentation: zerodds_qos::PresentationQosPolicy::default(),
-            partition: alloc::vec![],
-            user_data: alloc::vec![],
-            topic_data: alloc::vec![],
-            group_data: alloc::vec![],
             type_consistency: zerodds_types::qos::TypeConsistencyEnforcement::default(),
-            type_information: None,
-            data_representation: alloc::vec![],
-            content_filter: None,
-            security_info: None,
-            sym_cipher_algo_info: None,
             data_tags: tags,
-            properties: Default::default(),
-            service_instance_name: None,
-            related_entity_guid: None,
-            topic_aliases: None,
-            type_identifier: zerodds_types::TypeIdentifier::None,
-            unicast_locators: Vec::new(),
-            multicast_locators: Vec::new(),
-            expects_inline_qos: false,
-            group_guid: None,
             type_consistency_announced: true,
-            entity_name: None,
-            type_id_v1: None,
-            type_object_v1: None,
+            ..wire_sub::SubscriptionBuiltinTopicData::new(key, mk_guid(24), "T", "Ty")
         }
     }
 
@@ -1492,48 +1399,16 @@ mod tests {
         let g_r = mk_guid(3);
         let g_p = mk_guid(4);
         let w = wire_sub::SubscriptionBuiltinTopicData {
-            content_filter_unreadable: false,
             vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-            key: g_r,
-            participant_key: g_p,
-            topic_name: "S".to_string(),
-            type_name: "St".to_string(),
-            durability: zerodds_qos::DurabilityKind::Volatile,
-            reliability: zerodds_qos::ReliabilityQosPolicy::default(),
             ownership: zerodds_qos::OwnershipKind::Exclusive,
-            liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-            deadline: zerodds_qos::DeadlineQosPolicy::default(),
             time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy {
                 minimum_separation: ms(250),
             },
-            latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-            destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-            history: zerodds_qos::HistoryQosPolicy::default(),
-            presentation: zerodds_qos::PresentationQosPolicy::default(),
             partition: alloc::vec!["A".to_string()],
             user_data: alloc::vec![4],
-            topic_data: alloc::vec![],
-            group_data: alloc::vec![],
             type_consistency: zerodds_types::qos::TypeConsistencyEnforcement::default(),
-            type_information: None,
-            type_id_v1: None,
-            type_object_v1: None,
-            data_representation: alloc::vec![],
-            content_filter: None,
-            security_info: None,
-            sym_cipher_algo_info: None,
-            data_tags: Default::default(),
-            properties: Default::default(),
-            service_instance_name: None,
-            related_entity_guid: None,
-            topic_aliases: None,
-            type_identifier: zerodds_types::TypeIdentifier::None,
-            unicast_locators: Vec::new(),
-            multicast_locators: Vec::new(),
-            expects_inline_qos: false,
-            group_guid: None,
             type_consistency_announced: true,
-            entity_name: None,
+            ..wire_sub::SubscriptionBuiltinTopicData::new(g_r, g_p, "S", "St")
         };
         let d = SubscriptionBuiltinTopicData::from_wire(&w);
         assert_eq!(d.key, g_r);
@@ -1605,10 +1480,6 @@ mod tests {
     fn dcps_2_2_5_publication_sample_carries_ownership_liveliness_and_presentation() {
         let w = wire_pub::PublicationBuiltinTopicData {
             vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-            key: mk_guid(0x20),
-            participant_key: mk_guid(0x21),
-            topic_name: "T".to_string(),
-            type_name: "Tt".to_string(),
             durability: zerodds_qos::DurabilityKind::Persistent,
             durability_service: zerodds_qos::DurabilityServiceQosPolicy {
                 history_depth: 9,
@@ -1621,39 +1492,15 @@ mod tests {
                 kind: zerodds_qos::LivelinessKind::ManualByParticipant,
                 lease_duration: ms(2_500),
             },
-            deadline: zerodds_qos::DeadlineQosPolicy::default(),
-            latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy {
                 kind: zerodds_qos::DestinationOrderKind::BySourceTimestamp,
             },
-            history: zerodds_qos::HistoryQosPolicy::default(),
-            lifespan: zerodds_qos::LifespanQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy {
                 access_scope: zerodds_qos::PresentationAccessScope::Group,
                 coherent_access: true,
                 ordered_access: true,
             },
-            partition: alloc::vec![],
-            user_data: alloc::vec![],
-            topic_data: alloc::vec![],
-            group_data: alloc::vec![],
-            type_information: None,
-            type_id_v1: None,
-            type_object_v1: None,
-            data_representation: alloc::vec![],
-            security_info: None,
-            service_instance_name: None,
-            related_entity_guid: None,
-            topic_aliases: None,
-            type_identifier: zerodds_types::TypeIdentifier::None,
-            unicast_locators: Vec::new(),
-            multicast_locators: Vec::new(),
-            group_guid: None,
-            data_max_size_serialized: None,
-            entity_name: None,
-            data_tags: Default::default(),
-            properties: Default::default(),
-            sym_cipher_algo_info: None,
+            ..wire_pub::PublicationBuiltinTopicData::new(mk_guid(0x20), mk_guid(0x21), "T", "Tt")
         };
         let d = PublicationBuiltinTopicData::from_wire(&w);
         assert_eq!(d.durability_service.history_depth, 9);
@@ -1668,12 +1515,7 @@ mod tests {
     #[test]
     fn dcps_2_2_5_subscription_sample_carries_every_member() {
         let w = wire_sub::SubscriptionBuiltinTopicData {
-            content_filter_unreadable: false,
             vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-            key: mk_guid(0x30),
-            participant_key: mk_guid(0x31),
-            topic_name: "SubTopic".to_string(),
-            type_name: "Sub::Type".to_string(),
             durability: zerodds_qos::DurabilityKind::TransientLocal,
             reliability: zerodds_qos::ReliabilityQosPolicy {
                 kind: zerodds_qos::ReliabilityKind::Reliable,
@@ -1685,41 +1527,25 @@ mod tests {
                 lease_duration: ms(7_500),
             },
             deadline: zerodds_qos::DeadlineQosPolicy { period: ms(900) },
-            time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy { duration: ms(12) },
             destination_order: zerodds_qos::DestinationOrderQosPolicy {
                 kind: zerodds_qos::DestinationOrderKind::BySourceTimestamp,
             },
-            history: zerodds_qos::HistoryQosPolicy::default(),
             presentation: zerodds_qos::PresentationQosPolicy {
                 access_scope: zerodds_qos::PresentationAccessScope::Group,
                 coherent_access: true,
                 ordered_access: false,
             },
-            partition: alloc::vec![],
-            user_data: alloc::vec![],
             topic_data: alloc::vec![5, 6],
             group_data: alloc::vec![7],
             type_consistency: zerodds_types::qos::TypeConsistencyEnforcement::default(),
-            type_information: None,
-            type_id_v1: None,
-            type_object_v1: None,
-            data_representation: alloc::vec![],
-            content_filter: None,
-            security_info: None,
-            service_instance_name: None,
-            related_entity_guid: None,
-            topic_aliases: None,
-            type_identifier: zerodds_types::TypeIdentifier::None,
-            unicast_locators: Vec::new(),
-            multicast_locators: Vec::new(),
-            expects_inline_qos: false,
-            group_guid: None,
             type_consistency_announced: true,
-            entity_name: None,
-            data_tags: Default::default(),
-            properties: Default::default(),
-            sym_cipher_algo_info: None,
+            ..wire_sub::SubscriptionBuiltinTopicData::new(
+                mk_guid(0x30),
+                mk_guid(0x31),
+                "SubTopic",
+                "Sub::Type",
+            )
         };
         let d = SubscriptionBuiltinTopicData::from_wire(&w);
         assert_eq!(d.topic_name, "SubTopic");
@@ -1781,43 +1607,8 @@ mod tests {
         let g_p = mk_guid(6);
         let w = wire_pub::PublicationBuiltinTopicData {
             vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-            key: g_w,
-            participant_key: g_p,
-            topic_name: "Same".to_string(),
-            type_name: "T".to_string(),
-            durability: zerodds_qos::DurabilityKind::Volatile,
-            durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
             reliability: zerodds_qos::ReliabilityQosPolicy::default(),
-            ownership: zerodds_qos::OwnershipKind::Shared,
-            ownership_strength: 0,
-            liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-            deadline: zerodds_qos::DeadlineQosPolicy::default(),
-            latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-            destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-            history: zerodds_qos::HistoryQosPolicy::default(),
-            lifespan: zerodds_qos::LifespanQosPolicy::default(),
-            presentation: zerodds_qos::PresentationQosPolicy::default(),
-            partition: alloc::vec![],
-            user_data: alloc::vec![],
-            topic_data: alloc::vec![],
-            group_data: alloc::vec![],
-            type_information: None,
-            type_id_v1: None,
-            type_object_v1: None,
-            data_representation: alloc::vec![],
-            security_info: None,
-            sym_cipher_algo_info: None,
-            data_tags: Default::default(),
-            properties: Default::default(),
-            service_instance_name: None,
-            related_entity_guid: None,
-            topic_aliases: None,
-            type_identifier: zerodds_types::TypeIdentifier::None,
-            unicast_locators: Vec::new(),
-            multicast_locators: Vec::new(),
-            group_guid: None,
-            data_max_size_serialized: None,
-            entity_name: None,
+            ..wire_pub::PublicationBuiltinTopicData::new(g_w, g_p, "Same", "T")
         };
         let t = TopicBuiltinTopicData::from_publication(&w);
         let expected_key =
@@ -1993,49 +1784,7 @@ mod tests {
     #[test]
     fn security_7_5_1_7_the_secure_types_are_made_from_the_wire_data() {
         use zerodds_rtps::property_list::{WireDataTags, WireProperty};
-        let mut wire = wire_pub::PublicationBuiltinTopicData {
-            vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-            key: mk_guid(1),
-            participant_key: mk_guid(2),
-            topic_name: "MyT".to_string(),
-            type_name: "MyType".to_string(),
-            durability: zerodds_qos::DurabilityKind::TransientLocal,
-            durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
-            reliability: zerodds_qos::ReliabilityQosPolicy {
-                kind: zerodds_qos::ReliabilityKind::Reliable,
-                max_blocking_time: zerodds_qos::Duration::from_millis(100),
-            },
-            ownership: zerodds_qos::OwnershipKind::Shared,
-            ownership_strength: 0,
-            liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-            deadline: zerodds_qos::DeadlineQosPolicy { period: ms(1_250) },
-            latency_budget: zerodds_qos::LatencyBudgetQosPolicy { duration: ms(5) },
-            destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-            history: zerodds_qos::HistoryQosPolicy::default(),
-            lifespan: zerodds_qos::LifespanQosPolicy { duration: ms(500) },
-            presentation: zerodds_qos::PresentationQosPolicy::default(),
-            partition: alloc::vec!["P".to_string()],
-            user_data: alloc::vec![1],
-            topic_data: alloc::vec![2],
-            group_data: alloc::vec![3],
-            type_information: None,
-            data_representation: alloc::vec![],
-            security_info: None,
-            sym_cipher_algo_info: None,
-            data_tags: Default::default(),
-            properties: Default::default(),
-            service_instance_name: None,
-            related_entity_guid: None,
-            topic_aliases: None,
-            type_identifier: zerodds_types::TypeIdentifier::None,
-            unicast_locators: Vec::new(),
-            multicast_locators: Vec::new(),
-            group_guid: None,
-            data_max_size_serialized: None,
-            entity_name: None,
-            type_id_v1: None,
-            type_object_v1: None,
-        };
+        let mut wire = wire_pub_with_policies();
         wire.data_tags = WireDataTags {
             tags: alloc::vec![WireProperty::new("level", "secret")],
         };

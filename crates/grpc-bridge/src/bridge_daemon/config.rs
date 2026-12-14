@@ -1135,14 +1135,21 @@ grpc:
 
     /// The YAML example of spec §3, cut out of the specification.
     /// The `idl_file` of the example is read at the start (§5.2): it is
-    /// pointed at a file of the test with the same name.
+    /// pointed at a file of the test with the same name, one file per call.
+    /// The tests run on threads of one process; with one file per process,
+    /// one test truncated it for its write while another read it, and read
+    /// "" (GitHub scheduled run 49357006071, x86_64).
     fn spec_example() -> String {
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let spec = include_str!("../../../../docs/specs/zerodds-grpc-bridge-1.0.md");
         let section = &spec[spec.find("## §3 Config file format").expect("§3")..];
         let start = section.find("```yaml\n").expect("the example") + "```yaml\n".len();
         let text = &section[start..start + section[start..].find("```").expect("its end")];
-        let idl =
-            std::env::temp_dir().join(format!("zd-grpc-spec-{}-chat.idl", std::process::id()));
+        let idl = std::env::temp_dir().join(format!(
+            "zd-grpc-spec-{}-{call}-chat.idl",
+            std::process::id()
+        ));
         std::fs::write(&idl, SPEC_EXAMPLE_IDL).expect("the IDL of the example");
         text.replace(
             "/etc/zerodds/idl/chat.idl",

@@ -4,7 +4,9 @@
 //! The ZeroDDS side of the live measurement of GitHub #88: the types of the
 //! issue, defined with `derive(DdsType)`, between a ZeroDDS participant and
 //! a Cyclone DDS 11.1.0 peer built against `idlc`'s type support for the
-//! same IDL (`tools/interop-live-peers`, section `gh88`).
+//! same IDL (`tools/interop-live-peers`, section `gh88`). The types are the
+//! ones the test `gh88_type_objects.rs` holds to `idlc`'s TypeObjects, from
+//! one file both include (`tests/support/gh88_types.rs`).
 //!
 //! ```text
 //! gh88_peer pub|sub [-d <domain>] [-t <topic>] [-x 1|2] [--secs <n>]
@@ -48,7 +50,6 @@
 use std::fmt::Debug;
 use std::time::{Duration, Instant};
 
-use zerodds_codec::DdsType;
 use zerodds_dcps::qos::{ReliabilityKind, ReliabilityQosPolicy};
 use zerodds_dcps::runtime::RuntimeConfig;
 use zerodds_dcps::{
@@ -56,135 +57,12 @@ use zerodds_dcps::{
     DomainParticipantQos, PUBLISHER_QOS_DEFAULT, SUBSCRIBER_QOS_DEFAULT, TopicQos,
 };
 
-/// The discriminator of #88.
-#[derive(DdsType, Debug, Clone, Copy, PartialEq, Eq)]
-#[dds(
-    name = "interoperability::test::MyUnionDiscriminator",
-    extensibility = "final"
-)]
-enum MyUnionDiscriminator {
-    #[dds(name = "MY_UNION_DISCRIMINATOR_A")]
-    A = 0,
-    #[dds(name = "MY_UNION_DISCRIMINATOR_B")]
-    B = 1,
-    #[dds(name = "MY_UNION_DISCRIMINATOR_C")]
-    C = 2,
-}
+#[path = "../tests/support/gh88_types.rs"]
+mod gh88_types;
 
-/// The union of #88 as the issue's Rust code declares it: `A(u8)` is
-/// `uint8 a;`, as its IDL has it.
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(
-    name = "interoperability::test::MyUnion",
-    extensibility = "final",
-    nested,
-    discriminator = "MyUnionDiscriminator"
-)]
-enum MyUnion {
-    #[dds(case = MyUnionDiscriminator::A, name = "a")]
-    A(u8),
-    #[dds(case = MyUnionDiscriminator::B, name = "b")]
-    B(u16),
-    #[dds(case = MyUnionDiscriminator::C, name = "c")]
-    C(u32),
-}
-
-/// The topic type of #88.
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(name = "interoperability::test::MyStruct", extensibility = "final")]
-struct MyStruct {
-    my_union: MyUnion,
-}
-
-/// The union with `octet a;`: `A(u8)` with `#[dds(idl = "octet")]`.
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(
-    name = "interoperability::test::MyUnion",
-    extensibility = "final",
-    nested,
-    discriminator = "MyUnionDiscriminator"
-)]
-enum MyUnionOctet {
-    #[dds(case = MyUnionDiscriminator::A, name = "a", idl = "octet")]
-    A(u8),
-    #[dds(case = MyUnionDiscriminator::B, name = "b")]
-    B(u16),
-    #[dds(case = MyUnionDiscriminator::C, name = "c")]
-    C(u32),
-}
-
-/// The topic type of #88 over [`MyUnionOctet`].
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(name = "interoperability::test::MyStruct", extensibility = "final")]
-struct MyStructOctet {
-    my_union: MyUnionOctet,
-}
-
-/// The discriminator of the union with two structure branches.
-#[derive(DdsType, Debug, Clone, Copy, PartialEq, Eq)]
-#[dds(name = "interoperability::test::BranchKind", extensibility = "final")]
-enum BranchKind {
-    #[dds(name = "BRANCH_KIND_A")]
-    A,
-    #[dds(name = "BRANCH_KIND_B")]
-    B,
-}
-
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(
-    name = "interoperability::test::BranchA",
-    extensibility = "final",
-    nested
-)]
-struct BranchA {
-    count: i32,
-    ratio: f64,
-}
-
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(
-    name = "interoperability::test::BranchB",
-    extensibility = "final",
-    nested
-)]
-struct BranchB {
-    name: String,
-    flag: bool,
-}
-
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(
-    name = "interoperability::test::Header",
-    extensibility = "final",
-    nested
-)]
-struct Header {
-    serial: u32,
-    stamp: i64,
-}
-
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(
-    name = "interoperability::test::TwoStructs",
-    extensibility = "final",
-    nested,
-    discriminator = "BranchKind"
-)]
-enum TwoStructs {
-    #[dds(case = BranchKind::A, name = "a")]
-    A(BranchA),
-    #[dds(case = BranchKind::B, name = "b")]
-    B(BranchB),
-}
-
-/// The topic type whose last member is the union with two structure
-/// branches.
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(name = "interoperability::test::WithUnion", extensibility = "final")]
-struct WithUnion {
-    header: Header,
-    body: TwoStructs,
-}
+use gh88_types::{
+    BranchB, Header, MyStruct, MyStructOctet, MyUnion, MyUnionOctet, TwoStructs, WithUnion,
+};
 
 struct Options {
     publish: bool,

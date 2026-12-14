@@ -33,57 +33,22 @@
     missing_docs
 )]
 
-use zerodds_rtps::publication_data::{
-    self, DurabilityKind, PublicationBuiltinTopicData, ReliabilityKind, ReliabilityQos,
-};
+use zerodds_rtps::publication_data::{self, PublicationBuiltinTopicData};
 use zerodds_rtps::wire_types::{EntityId, Guid, GuidPrefix};
 
 fn make_pub_data(data_rep: Vec<i16>) -> PublicationBuiltinTopicData {
     PublicationBuiltinTopicData {
         vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-        key: Guid::new(
-            GuidPrefix::from_bytes([1; 12]),
-            EntityId::user_writer_with_key([0, 0, 1]),
-        ),
-        participant_key: Guid::new(GuidPrefix::from_bytes([1; 12]), EntityId::PARTICIPANT),
-        topic_name: "Circle".into(),
-        type_name: "ShapeType".into(),
-        durability: DurabilityKind::Volatile,
-        durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
-        reliability: ReliabilityQos {
-            kind: ReliabilityKind::Reliable,
-            max_blocking_time: zerodds_qos::Duration::from_millis(100_i32),
-        },
-        ownership: zerodds_qos::OwnershipKind::Shared,
-        ownership_strength: 0,
-        liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-        deadline: zerodds_qos::DeadlineQosPolicy::default(),
-        latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-        destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-        history: zerodds_qos::HistoryQosPolicy::default(),
-        lifespan: zerodds_qos::LifespanQosPolicy::default(),
-        presentation: zerodds_qos::PresentationQosPolicy::default(),
-        partition: Vec::new(),
-        user_data: Vec::new(),
-        topic_data: Vec::new(),
-        group_data: Vec::new(),
-        type_information: None,
-        type_id_v1: None,
-        type_object_v1: None,
         data_representation: data_rep,
-        security_info: None,
-        sym_cipher_algo_info: None,
-        data_tags: Default::default(),
-        properties: Default::default(),
-        service_instance_name: None,
-        related_entity_guid: None,
-        topic_aliases: None,
-        type_identifier: zerodds_types::TypeIdentifier::None,
-        unicast_locators: Vec::new(),
-        multicast_locators: Vec::new(),
-        group_guid: None,
-        data_max_size_serialized: None,
-        entity_name: None,
+        ..PublicationBuiltinTopicData::new(
+            Guid::new(
+                GuidPrefix::from_bytes([1; 12]),
+                EntityId::user_writer_with_key([0, 0, 1]),
+            ),
+            Guid::new(GuidPrefix::from_bytes([1; 12]), EntityId::PARTICIPANT),
+            "Circle",
+            "ShapeType",
+        )
     }
 }
 

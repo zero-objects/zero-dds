@@ -44,45 +44,12 @@ use zerodds_types::hash::{
 use zerodds_types::resolve::TypeRegistry;
 use zerodds_types::{CompleteTypeObject, TypeIdentifier, TypeInformation, TypeObject};
 
-// --- the issue's types --------------------------------------------------
+// --- the types of #88, which the example gh88_peer includes as well -------
 
-#[derive(DdsType, Debug, Clone, Copy, PartialEq, Eq)]
-#[dds(
-    name = "interoperability::test::MyUnionDiscriminator",
-    extensibility = "final"
-)]
-enum MyUnionDiscriminator {
-    #[dds(name = "MY_UNION_DISCRIMINATOR_A")]
-    A = 0,
-    #[dds(name = "MY_UNION_DISCRIMINATOR_B")]
-    B = 1,
-    #[dds(name = "MY_UNION_DISCRIMINATOR_C")]
-    C = 2,
-}
+#[path = "support/gh88_types.rs"]
+mod gh88_types;
 
-/// The union as the issue's Rust code declares it: `A(u8)` is `uint8 a;`,
-/// as the IDL of the issue declares it.
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(
-    name = "interoperability::test::MyUnion",
-    extensibility = "final",
-    nested,
-    discriminator = "MyUnionDiscriminator"
-)]
-enum MyUnion {
-    #[dds(case = MyUnionDiscriminator::A, name = "a")]
-    A(u8),
-    #[dds(case = MyUnionDiscriminator::B, name = "b")]
-    B(u16),
-    #[dds(case = MyUnionDiscriminator::C, name = "c")]
-    C(u32),
-}
-
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(name = "interoperability::test::MyStruct", extensibility = "final")]
-struct MyStruct {
-    my_union: MyUnion,
-}
+use gh88_types::{MyStruct, MyStructOctet, MyUnion, MyUnionDiscriminator, MyUnionOctet, WithUnion};
 
 /// The union with `idl = "uint8"` written on the branch: what `A(u8)` is
 /// unsaid.
@@ -106,95 +73,6 @@ enum MyUnionSaid {
 #[dds(name = "interoperability::test::MyStruct", extensibility = "final")]
 struct MyStructSaid {
     my_union: MyUnionSaid,
-}
-
-/// The union with `octet a;`: `A(u8)` with `#[dds(idl = "octet")]`, what
-/// the issue's `A(u8)` was before projector #14231.
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(
-    name = "interoperability::test::MyUnion",
-    extensibility = "final",
-    nested,
-    discriminator = "MyUnionDiscriminator"
-)]
-enum MyUnionOctet {
-    #[dds(case = MyUnionDiscriminator::A, name = "a", idl = "octet")]
-    A(u8),
-    #[dds(case = MyUnionDiscriminator::B, name = "b")]
-    B(u16),
-    #[dds(case = MyUnionDiscriminator::C, name = "c")]
-    C(u32),
-}
-
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(name = "interoperability::test::MyStruct", extensibility = "final")]
-struct MyStructOctet {
-    my_union: MyUnionOctet,
-}
-
-// --- a union with two structure branches ---------------------------------
-
-#[derive(DdsType, Debug, Clone, Copy, PartialEq, Eq)]
-#[dds(name = "interoperability::test::BranchKind", extensibility = "final")]
-enum BranchKind {
-    #[dds(name = "BRANCH_KIND_A")]
-    A,
-    #[dds(name = "BRANCH_KIND_B")]
-    B,
-}
-
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(
-    name = "interoperability::test::BranchA",
-    extensibility = "final",
-    nested
-)]
-struct BranchA {
-    count: i32,
-    ratio: f64,
-}
-
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(
-    name = "interoperability::test::BranchB",
-    extensibility = "final",
-    nested
-)]
-struct BranchB {
-    name: String,
-    flag: bool,
-}
-
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(
-    name = "interoperability::test::Header",
-    extensibility = "final",
-    nested
-)]
-struct Header {
-    serial: u32,
-    stamp: i64,
-}
-
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(
-    name = "interoperability::test::TwoStructs",
-    extensibility = "final",
-    nested,
-    discriminator = "BranchKind"
-)]
-enum TwoStructs {
-    #[dds(case = BranchKind::A, name = "a")]
-    A(BranchA),
-    #[dds(case = BranchKind::B, name = "b")]
-    B(BranchB),
-}
-
-#[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(name = "interoperability::test::WithUnion", extensibility = "final")]
-struct WithUnion {
-    header: Header,
-    body: TwoStructs,
 }
 
 // --- two corpus cases whose identifiers depend on the form -----------------

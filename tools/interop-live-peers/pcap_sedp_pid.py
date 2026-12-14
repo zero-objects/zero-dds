@@ -19,7 +19,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pcap_rtps import VENDORS, cdr_string, packets, plist  # noqa: E402
+from pcap_rtps import VENDORS, cdr_string, packets, plist, submessages  # noqa: E402
 
 LITTLE = (b"\x00\x01", b"\x00\x03", b"\x00\x07", b"\x00\x09", b"\x00\x0b")
 
@@ -37,13 +37,7 @@ def main():
             continue
         vendor = VENDORS.get(struct.unpack_from(">H", udp, 6)[0], "?")
         prefix = udp[8:20].hex()
-        i = 20
-        while i + 4 <= len(udp):
-            sid, flags = udp[i], udp[i + 1]
-            le = flags & 1
-            ln = struct.unpack_from("<H" if le else ">H", udp, i + 2)[0]
-            body = udp[i + 4:i + 4 + ln] if ln else udp[i + 4:]
-            i += 4 + (ln if ln else len(udp))
+        for sid, flags, le, body in submessages(udp):
             if sid != 0x15 or len(body) < 20 or not flags & 4:
                 continue
             wid = body[8:12].hex()

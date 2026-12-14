@@ -243,34 +243,8 @@ impl RpcEndpointBuilder {
         };
         PublicationBuiltinTopicData {
             vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-            key: my_guid,
-            participant_key: Guid::new(self.participant_prefix, EntityId::PARTICIPANT),
-            topic_name,
-            type_name,
-            durability: zerodds_rtps::publication_data::DurabilityKind::default(),
-            durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
+            // BEST_EFFORT; `new` gives a writer RELIABLE.
             reliability: zerodds_rtps::publication_data::ReliabilityQos::default(),
-            ownership: zerodds_qos::OwnershipKind::Shared,
-            ownership_strength: 0,
-            liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-            deadline: zerodds_qos::DeadlineQosPolicy::default(),
-            latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-            destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-            history: zerodds_qos::HistoryQosPolicy::default(),
-            lifespan: zerodds_qos::LifespanQosPolicy::default(),
-            presentation: zerodds_qos::PresentationQosPolicy::default(),
-            partition: Vec::new(),
-            user_data: Vec::new(),
-            topic_data: Vec::new(),
-            group_data: Vec::new(),
-            type_information: None,
-            type_id_v1: None,
-            type_object_v1: None,
-            data_representation: Vec::new(),
-            security_info: None,
-            sym_cipher_algo_info: None,
-            data_tags: Default::default(),
-            properties: Default::default(),
             service_instance_name: if service_side {
                 self.instance_name.clone()
             } else {
@@ -278,12 +252,12 @@ impl RpcEndpointBuilder {
             },
             related_entity_guid: Some(related),
             topic_aliases: self.aliases(topics, request_side),
-            type_identifier: zerodds_types::TypeIdentifier::None,
-            unicast_locators: Vec::new(),
-            multicast_locators: Vec::new(),
-            group_guid: None,
-            data_max_size_serialized: None,
-            entity_name: None,
+            ..PublicationBuiltinTopicData::new(
+                my_guid,
+                Guid::new(self.participant_prefix, EntityId::PARTICIPANT),
+                topic_name,
+                type_name,
+            )
         }
     }
 
@@ -330,36 +304,9 @@ impl RpcEndpointBuilder {
             (topics.reply.clone(), self.type_name_reply.clone())
         };
         SubscriptionBuiltinTopicData {
-            content_filter_unreadable: false,
             vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-            key: my_guid,
-            participant_key: Guid::new(self.participant_prefix, EntityId::PARTICIPANT),
-            topic_name,
-            type_name,
-            durability: zerodds_rtps::publication_data::DurabilityKind::default(),
-            reliability: zerodds_rtps::publication_data::ReliabilityQos::default(),
-            ownership: zerodds_qos::OwnershipKind::Shared,
-            liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-            deadline: zerodds_qos::DeadlineQosPolicy::default(),
-            time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
-            latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-            destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-            history: zerodds_qos::HistoryQosPolicy::default(),
-            presentation: zerodds_qos::PresentationQosPolicy::default(),
-            partition: Vec::new(),
-            user_data: Vec::new(),
-            topic_data: Vec::new(),
-            group_data: Vec::new(),
             type_consistency: zerodds_types::qos::TypeConsistencyEnforcement::default(),
-            type_information: None,
-            type_id_v1: None,
-            type_object_v1: None,
-            data_representation: Vec::new(),
-            content_filter: None,
-            security_info: None,
-            sym_cipher_algo_info: None,
-            data_tags: Default::default(),
-            properties: Default::default(),
+            type_consistency_announced: true,
             service_instance_name: if service_side {
                 self.instance_name.clone()
             } else {
@@ -367,13 +314,12 @@ impl RpcEndpointBuilder {
             },
             related_entity_guid: Some(related),
             topic_aliases: self.aliases(topics, request_side),
-            type_identifier: zerodds_types::TypeIdentifier::None,
-            unicast_locators: Vec::new(),
-            multicast_locators: Vec::new(),
-            expects_inline_qos: false,
-            group_guid: None,
-            type_consistency_announced: true,
-            entity_name: None,
+            ..SubscriptionBuiltinTopicData::new(
+                my_guid,
+                Guid::new(self.participant_prefix, EntityId::PARTICIPANT),
+                topic_name,
+                type_name,
+            )
         }
     }
 }

@@ -394,6 +394,66 @@ pub fn collect_locator_params(
 }
 
 impl PublicationBuiltinTopicData {
+    /// The announcement of a writer that names only its GUID, its
+    /// participant, its topic and its type: every other field is what
+    /// [`Self::from_pl_cdr_le`] gives when its parameter is absent
+    /// (DDSI-RTPS 2.5 §9.6.3.1, a policy absent from an announcement is that
+    /// policy at its default). RELIABILITY is the writer's default,
+    /// RELIABLE with a `max_blocking_time` of 100 ms (DDS 1.4 §2.2.3,
+    /// Table 12). Callers set the fields they announce with struct update
+    /// syntax, `PublicationBuiltinTopicData { durability, ..Self::new(..) }`.
+    #[must_use]
+    pub fn new(
+        key: Guid,
+        participant_key: Guid,
+        topic_name: impl Into<String>,
+        type_name: impl Into<String>,
+    ) -> Self {
+        Self {
+            key,
+            participant_key,
+            group_guid: None,
+            topic_name: topic_name.into(),
+            type_name: type_name.into(),
+            durability: DurabilityKind::default(),
+            durability_service: DurabilityServiceQosPolicy::default(),
+            reliability: ReliabilityQos {
+                kind: ReliabilityKind::Reliable,
+                max_blocking_time: Duration::from_millis(100),
+            },
+            ownership: zerodds_qos::OwnershipKind::default(),
+            ownership_strength: 0,
+            liveliness: zerodds_qos::LivelinessQosPolicy::default(),
+            deadline: zerodds_qos::DeadlineQosPolicy::default(),
+            latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
+            destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
+            lifespan: zerodds_qos::LifespanQosPolicy::default(),
+            history: zerodds_qos::HistoryQosPolicy::default(),
+            presentation: PresentationQosPolicy::default(),
+            partition: Vec::new(),
+            user_data: Vec::new(),
+            topic_data: Vec::new(),
+            group_data: Vec::new(),
+            type_information: None,
+            type_id_v1: None,
+            type_object_v1: None,
+            data_max_size_serialized: None,
+            entity_name: None,
+            data_representation: Vec::new(),
+            security_info: None,
+            sym_cipher_algo_info: None,
+            properties: crate::property_list::WirePropertyList::default(),
+            data_tags: crate::property_list::WireDataTags::default(),
+            service_instance_name: None,
+            related_entity_guid: None,
+            topic_aliases: None,
+            vendor_id: None,
+            type_identifier: zerodds_types::TypeIdentifier::None,
+            unicast_locators: Vec::new(),
+            multicast_locators: Vec::new(),
+        }
+    }
+
     /// Encodes to PL_CDR_LE bytes (with a 4-byte encapsulation header).
     /// The output is directly usable as the `serialized_payload` of a DATA
     /// submessage.
@@ -1661,10 +1721,59 @@ pub(crate) fn decode_cdr_string(value: &[u8], little_endian: bool) -> Result<Str
     })
 }
 
+/// A PL_CDR_LE announcement with nothing but ENDPOINT_GUID,
+/// PARTICIPANT_GUID, TOPIC_NAME and TYPE_NAME; what the decoders make of it
+/// is what `PublicationBuiltinTopicData::new` and
+/// `SubscriptionBuiltinTopicData::new` return.
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used)]
+pub(crate) fn guids_topic_and_type_only(
+    key: Guid,
+    participant: Guid,
+    topic: &str,
+    ty: &str,
+) -> Vec<u8> {
+    let mut pl = ParameterList::new();
+    pl.push(Parameter::new(pid::ENDPOINT_GUID, key.to_bytes().to_vec()));
+    pl.push(Parameter::new(
+        pid::PARTICIPANT_GUID,
+        participant.to_bytes().to_vec(),
+    ));
+    pl.push(Parameter::new(
+        pid::TOPIC_NAME,
+        encode_cdr_string_le(topic).unwrap(),
+    ));
+    pl.push(Parameter::new(
+        pid::TYPE_NAME,
+        encode_cdr_string_le(ty).unwrap(),
+    ));
+    let mut out = ENCAPSULATION_PL_CDR_LE.to_vec();
+    out.extend_from_slice(&[0, 0]);
+    out.extend_from_slice(&pl.to_bytes(true));
+    out
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    /// `new` is the decoder's reading of an announcement that names only
+    /// the GUIDs, the topic and the type (DDSI-RTPS 2.5 §9.6.3.1).
+    #[test]
+    fn new_is_the_decoded_announcement_of_guids_topic_and_type() {
+        use crate::wire_types::{EntityId, GuidPrefix};
+        let key = Guid::new(
+            GuidPrefix::from_bytes([7; 12]),
+            EntityId::user_writer_with_key([0, 0, 1]),
+        );
+        let participant = Guid::new(GuidPrefix::from_bytes([7; 12]), EntityId::PARTICIPANT);
+        let bytes = guids_topic_and_type_only(key, participant, "T", "X");
+        assert_eq!(
+            PublicationBuiltinTopicData::from_pl_cdr_le(&bytes).unwrap(),
+            PublicationBuiltinTopicData::new(key, participant, "T", "X")
+        );
+    }
 
     /// DDSI-RTPS 2.5 §9.4.2.11: a locator parameter of a PL_CDR_BE
     /// announcement is big-endian, and is read, not dropped.
@@ -1796,49 +1905,19 @@ mod tests {
     fn sample_data() -> PublicationBuiltinTopicData {
         PublicationBuiltinTopicData {
             vendor_id: Some(crate::wire_types::VendorId::ZERODDS),
-            key: Guid::new(
-                GuidPrefix::from_bytes([1; 12]),
-                EntityId::user_writer_with_key([0x10, 0x20, 0x30]),
-            ),
-            participant_key: Guid::new(GuidPrefix::from_bytes([1; 12]), EntityId::PARTICIPANT),
-            topic_name: "ChatterTopic".into(),
-            type_name: "std_msgs::String".into(),
-            durability: DurabilityKind::Volatile,
-            durability_service: DurabilityServiceQosPolicy::default(),
             reliability: ReliabilityQos {
                 kind: ReliabilityKind::Reliable,
                 max_blocking_time: Duration::from_secs(10),
             },
-            ownership: zerodds_qos::OwnershipKind::Shared,
-            ownership_strength: 0,
-            liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-            deadline: zerodds_qos::DeadlineQosPolicy::default(),
-            latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-            destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-            lifespan: zerodds_qos::LifespanQosPolicy::default(),
-            history: zerodds_qos::HistoryQosPolicy::default(),
-            presentation: PresentationQosPolicy::default(),
-            partition: alloc::vec::Vec::new(),
-            user_data: alloc::vec::Vec::new(),
-            topic_data: alloc::vec::Vec::new(),
-            group_data: alloc::vec::Vec::new(),
-            type_information: None,
-            type_id_v1: None,
-            type_object_v1: None,
-            data_representation: alloc::vec::Vec::new(),
-            security_info: None,
-            sym_cipher_algo_info: None,
-            data_tags: Default::default(),
-            properties: Default::default(),
-            service_instance_name: None,
-            related_entity_guid: None,
-            topic_aliases: None,
-            type_identifier: zerodds_types::TypeIdentifier::None,
-            unicast_locators: alloc::vec::Vec::new(),
-            multicast_locators: alloc::vec::Vec::new(),
-            group_guid: None,
-            data_max_size_serialized: None,
-            entity_name: None,
+            ..PublicationBuiltinTopicData::new(
+                Guid::new(
+                    GuidPrefix::from_bytes([1; 12]),
+                    EntityId::user_writer_with_key([0x10, 0x20, 0x30]),
+                ),
+                Guid::new(GuidPrefix::from_bytes([1; 12]), EntityId::PARTICIPANT),
+                "ChatterTopic",
+                "std_msgs::String",
+            )
         }
     }
 

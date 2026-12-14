@@ -228,8 +228,9 @@ impl TypeLookupServer {
                 }
             }
         }
-        // The closure, beside the objects asked for. §7.6.3.3.4.2 lets a
-        // getTypes reply carry more than was requested, and a requester
+        // The closure, beside the objects asked for. §7.6.3.3.4.2 names the
+        // objects a getTypes reply has to carry, those of the identifiers
+        // asked for, and says nothing about further ones; a requester
         // that converts an object as it arrives needs the types the
         // object names by hash to be there already: RTI Connext 7.7.0
         // fails the whole reply ("failure creating TypeCode from
@@ -312,10 +313,11 @@ impl TypeLookupServer {
         // TypeObjectV2 from library"), with nothing left to request because
         // the complete closure is already present. Measured 2026-09-13 on
         // the OMG dds-xtypes suite, every ZeroDDS type with an enumerated,
-        // nested or union member against an RTI reader. §7.6.3.3.4.2 lets
-        // the reply carry more than was asked, so the counterpart form of
-        // each type rides along; a requester that needs only one ignores
-        // the other.
+        // nested or union member against an RTI reader. §7.6.3.3.4.2 does
+        // not exclude objects beyond those asked for, so the counterpart
+        // form of each type rides along; a requester that needs only one
+        // ignores the other (Cyclone DDS 11.1.0 and its Python binding
+        // build the type from such a reply, GitHub #89, projector #14650).
         let counterparts: Vec<TypeIdentifierTypeObjectPair> = types
             .iter()
             .filter_map(|t| match &t.type_identifier {

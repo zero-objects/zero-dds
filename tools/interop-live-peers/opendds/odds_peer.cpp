@@ -19,6 +19,8 @@
 
 #include "liveTypeSupportImpl.h"
 
+#include "hex16.hpp"  // ../common
+
 #include <dds/DCPS/Marked_Default_Qos.h>
 #include <dds/DCPS/RTPS/RtpsDiscovery.h>
 #include <dds/DCPS/Service_Participant.h>
@@ -45,16 +47,6 @@ struct Opts {
   std::string value = "1";
   int secs = 15;
 };
-
-std::string hex16(const void* p)
-{
-  const unsigned char* b = static_cast<const unsigned char*>(p);
-  char out[64];
-  for (int i = 0; i < 16; ++i) {
-    std::snprintf(out + 2 * i, 3, "%02x", b[i]);
-  }
-  return std::string(out, 32);
-}
 
 void fill(Test::struct_a1& s, const std::string& v) { s.x1 = std::atoi(v.c_str()); }
 void fill(Test::struct_a2& s, const std::string& v)
@@ -88,7 +80,7 @@ std::string show(const Test::struct_primitive_float128& s)
   const long double v = s.x1;
   char buf[96];
   std::snprintf(buf, sizeof buf, "x1=%.21Lg", v);
-  return std::string(buf) + " octets(memory)=" + hex16(&s.x1);
+  return std::string(buf) + " octets(memory)=" + live_peer::hex16(&s.x1);
 }
 std::string show(const Test::struct_primitive_char8& s)
 {

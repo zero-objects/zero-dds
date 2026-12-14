@@ -418,9 +418,9 @@ function livelinessFromC(p: DecodedQos): LivelinessPolicy {
   return { kind: Number(p.kind) as LivelinessKind, leaseDuration: durationFromC(p.lease_duration) };
 }
 
-/// The policies of a decoded `ZeroDdsDataWriterQos` that {@link DataWriterQos}
-/// carries (DDS 1.4 §2.2.2.1.1.2 get_qos, §2.2.2.4.1.16).
-export function dataWriterQosFromC(c: DecodedQos): DataWriterQos {
+/// The policies a decoded `ZeroDdsDataWriterQos` and `ZeroDdsDataReaderQos`
+/// share under the same C field names: all of {@link DataReaderQos}.
+function endpointQosFromC(c: DecodedQos): DataReaderQos {
   return {
     reliability: reliabilityFromC(c.reliability),
     durability: { kind: Number(c.durability.kind) as DurabilityKind },
@@ -428,6 +428,14 @@ export function dataWriterQosFromC(c: DecodedQos): DataWriterQos {
     deadline: { period: durationFromC(c.deadline.period) },
     liveliness: livelinessFromC(c.liveliness),
     ownership: { kind: Number(c.ownership.kind) as OwnershipKind },
+  };
+}
+
+/// The policies of a decoded `ZeroDdsDataWriterQos` that {@link DataWriterQos}
+/// carries (DDS 1.4 §2.2.2.1.1.2 get_qos, §2.2.2.4.1.16).
+export function dataWriterQosFromC(c: DecodedQos): DataWriterQos {
+  return {
+    ...endpointQosFromC(c),
     ownershipStrength: { value: Number(c.ownership_strength.value) },
   };
 }
@@ -435,14 +443,7 @@ export function dataWriterQosFromC(c: DecodedQos): DataWriterQos {
 /// The policies of a decoded `ZeroDdsDataReaderQos` that {@link DataReaderQos}
 /// carries (DDS 1.4 §2.2.2.1.1.2 get_qos, §2.2.2.5.2.16).
 export function dataReaderQosFromC(c: DecodedQos): DataReaderQos {
-  return {
-    reliability: reliabilityFromC(c.reliability),
-    durability: { kind: Number(c.durability.kind) as DurabilityKind },
-    history: { kind: Number(c.history.kind) as HistoryKind, depth: Number(c.history.depth) },
-    deadline: { period: durationFromC(c.deadline.period) },
-    liveliness: livelinessFromC(c.liveliness),
-    ownership: { kind: Number(c.ownership.kind) as OwnershipKind },
-  };
+  return endpointQosFromC(c);
 }
 
 /// Runs a C API QoS getter on a zeroed buffer of `struct` and decodes what

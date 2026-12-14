@@ -25,6 +25,13 @@ SemVer per [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `PublicationBuiltinTopicData::new(key, participant_key, topic_name, type_name)`
+  and `SubscriptionBuiltinTopicData::new(..)`: the announcement of an endpoint
+  that names only its GUIDs, topic and type, every other field as
+  `from_pl_cdr_le` reads it when its parameter is absent (DDSI-RTPS 2.5
+  §9.6.3.1; RELIABILITY RELIABLE/100 ms for a writer, the reader default for
+  a reader). A struct literal sets what it announces and takes the rest with
+  `..new(..)`; the tests of the workspace do (projector arc 35).
 - `vendor_participant_flags` (feature `alloc`): `VendorParticipantFlags`
   with `opendds` (`PID_OPENDDS_PARTICIPANT_FLAGS`, 0xB005) and `eclipse` (the
   `flags` word of `PID_ADLINK_PARTICIPANT_VERSION_INFO`, 0x8007), each read

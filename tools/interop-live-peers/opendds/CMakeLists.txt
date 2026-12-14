@@ -11,6 +11,8 @@ set(CMAKE_CXX_STANDARD 17)
 find_package(OpenDDS REQUIRED)
 add_executable(odds_peer odds_peer.cpp)
 opendds_target_sources(odds_peer live.idl)
+# ../common: hex16.hpp, shared with the Fast DDS peer.
+target_include_directories(odds_peer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../common")
 target_link_libraries(odds_peer OpenDDS::Rtps_Udp)
 option(ODDS_HAS_LEGACY_TCK "RtpsDiscovery::use_legacy_type_consistency_kind exists" OFF)
 if(ODDS_HAS_LEGACY_TCK)

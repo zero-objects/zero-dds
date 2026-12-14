@@ -50,6 +50,19 @@ def packets(path):
         sport, dport = struct.unpack_from(">HH", ip, ihl)
         yield ts + tus / 1e6, sport, dport, ip[ihl + 8:]
 
+def submessages(udp):
+    """The submessages of the RTPS message `udp` after its 20-octet header:
+    submessageId, flags, the E flag (little endian) and the body. A length
+    of 0 is the rest of the message. pcap_sedp_pid.py imports it."""
+    i = 20
+    while i + 4 <= len(udp):
+        sid, flags = udp[i], udp[i + 1]
+        le = flags & 1
+        ln = struct.unpack_from("<H" if le else ">H", udp, i + 2)[0]
+        body = udp[i + 4:i + 4 + ln] if ln else udp[i + 4:]
+        i += 4 + (ln if ln else len(udp))
+        yield sid, flags, le, body
+
 def plist(buf, le):
     e = "<" if le else ">"
     out = []
@@ -136,13 +149,7 @@ def main(path):
         vendor = struct.unpack_from(">H", udp, 6)[0]
         prefix = udp[8:20].hex()
         vendor_of[prefix] = VENDORS.get(vendor, hex(vendor))
-        i = 20
-        while i + 4 <= len(udp):
-            sid, flags = udp[i], udp[i + 1]
-            le = flags & 1
-            ln = struct.unpack_from("<H" if le else ">H", udp, i + 2)[0]
-            body = udp[i + 4:i + 4 + ln] if ln else udp[i + 4:]
-            i += 4 + (ln if ln else len(udp))
+        for sid, flags, le, body in submessages(udp):
             if sid == 0x16:
                 wid = body[8:12].hex()
                 frags[(prefix, wid)] += 1

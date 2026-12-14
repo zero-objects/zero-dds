@@ -16,6 +16,8 @@
 
 #include "livePubSubTypes.hpp"
 
+#include "hex16.hpp"  // ../common
+
 // The version of the Fast DDS CMake package the peer was built against
 // (CMakeLists.txt), printed in the first line.
 #ifndef FDDS_PEER_FASTDDS_VERSION
@@ -68,16 +70,6 @@ struct Opts {
   int secs = 15;
 };
 
-std::string hex16(const void* p)
-{
-  const unsigned char* b = static_cast<const unsigned char*>(p);
-  char out[64];
-  for (int i = 0; i < 16; ++i) {
-    std::snprintf(out + 2 * i, 3, "%02x", b[i]);
-  }
-  return std::string(out, 32);
-}
-
 void fill(Test::struct_a1& s, const std::string& v) { s.x1(std::atoi(v.c_str())); }
 void fill(Test::struct_a2& s, const std::string& v)
 {
@@ -107,7 +99,7 @@ std::string show(const Test::struct_primitive_float128& s)
   std::snprintf(buf, sizeof buf, "x1=%.21Lg", s.x1());
   // The member as Fast CDR left it (16 octets copied from the wire).
   return std::string(buf) + " octets(memory)=" +
-         hex16(&const_cast<Test::struct_primitive_float128&>(s).x1());
+         live_peer::hex16(&const_cast<Test::struct_primitive_float128&>(s).x1());
 }
 std::string show(const Test::struct_primitive_char8& s)
 {

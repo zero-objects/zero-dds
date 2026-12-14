@@ -41,8 +41,9 @@ and are kept here so the measurements can be repeated; the sections `scc`
 | `cyclone-idl/peer.c`, `cyclone-idl.sh` | the Cyclone DDS peer of one corpus case, or of one case of `cases/`, with `idlc`'s type support (`build <case>`, `run <case>`, `path <case>`) |
 | `cases/gh79-nested-key/` | `type.idl`, `type`, `values.json` of the type of GitHub #79, in the layout of a corpus case |
 | `cases/gh88-union-enum/`, `cases/gh88-union-enum-octet/`, `cases/gh88-union-struct-branches/` | the types of GitHub #88 in the same layout, each with `idlc-11.1.0-type-objects.tsv`: the TypeObjects and the TypeInformation `idlc` 11.1.0 writes for its `type.idl` (`tools/expected-bytes/idlc_type_objects.py`), which `crates/codec/tests/gh88_type_objects.rs` holds the derived and the IDL types to |
-| `zerodds.sh build-gh88` | the ZeroDDS peer of section `gh88`, `crates/codec/examples/gh88_peer.rs`: the types of #88 with `derive(DdsType)`, a participant from `RuntimeConfig::from_standard_paths()` with nothing set on it afterwards |
+| `zerodds.sh build-gh88` | the ZeroDDS peer of section `gh88`, `crates/codec/examples/gh88_peer.rs`: the types of #88 with `derive(DdsType)` (`crates/codec/tests/support/gh88_types.rs`, which `crates/codec/tests/gh88_type_objects.rs` includes as well), a participant from `RuntimeConfig::from_standard_paths()` with nothing set on it afterwards |
 | `common.sh` | the locations, read from the environment |
+| `common/hex16.hpp` | `hex16` of the OpenDDS and the Fast DDS peer (the octets of a `long double` member); on the include path of both CMake builds |
 | `pair.sh` | one pair with `tcpdump -i any` |
 | `pcap_rtps.py` | SPDP, SEDP (with the identifiers of `PID_TYPE_INFORMATION`), TypeLookup and user-data fields of a capture |
 | `matrix.sh` | the runs of each measurement (`build`, `run`, `table`, `check`) |

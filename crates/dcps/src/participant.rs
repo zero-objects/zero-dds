@@ -4763,6 +4763,63 @@ mod tests {
         assert!(matches!(err, DdsError::BadParameter { .. }));
     }
 
+    /// RELIABLE with a `max_blocking_time` of 1 s, as the endpoints that
+    /// [`sedp_writer`] and [`sedp_reader`] announce.
+    #[cfg(feature = "std")]
+    fn reliable_for_one_second() -> zerodds_rtps::publication_data::ReliabilityQos {
+        zerodds_rtps::publication_data::ReliabilityQos {
+            kind: zerodds_rtps::publication_data::ReliabilityKind::Reliable,
+            max_blocking_time: zerodds_rtps::participant_data::Duration::from_secs(1),
+        }
+    }
+
+    /// The SEDP announcement of the ZeroDDS writer `[1, 2, 3]` of the
+    /// participant `prefix` on `topic_name`/`type_name`.
+    #[cfg(feature = "std")]
+    fn sedp_writer(
+        prefix: zerodds_rtps::wire_types::GuidPrefix,
+        topic_name: impl Into<String>,
+        type_name: impl Into<String>,
+    ) -> zerodds_rtps::publication_data::PublicationBuiltinTopicData {
+        use zerodds_rtps::publication_data::PublicationBuiltinTopicData;
+        use zerodds_rtps::wire_types::{EntityId, Guid, VendorId};
+        PublicationBuiltinTopicData {
+            vendor_id: Some(VendorId::ZERODDS),
+            reliability: reliable_for_one_second(),
+            ..PublicationBuiltinTopicData::new(
+                Guid::new(prefix, EntityId::user_writer_with_key([1, 2, 3])),
+                Guid::new(prefix, EntityId::PARTICIPANT),
+                topic_name,
+                type_name,
+            )
+        }
+    }
+
+    /// The SEDP announcement of the ZeroDDS reader `[4, 5, 6]` of the
+    /// participant `prefix` on `topic_name`/`type_name`; it announces
+    /// TYPE_CONSISTENCY_ENFORCEMENT at the policy's default.
+    #[cfg(feature = "std")]
+    fn sedp_reader(
+        prefix: zerodds_rtps::wire_types::GuidPrefix,
+        topic_name: &str,
+        type_name: &str,
+    ) -> zerodds_rtps::subscription_data::SubscriptionBuiltinTopicData {
+        use zerodds_rtps::subscription_data::SubscriptionBuiltinTopicData;
+        use zerodds_rtps::wire_types::{EntityId, Guid, VendorId};
+        SubscriptionBuiltinTopicData {
+            vendor_id: Some(VendorId::ZERODDS),
+            reliability: reliable_for_one_second(),
+            type_consistency: zerodds_types::qos::TypeConsistencyEnforcement::default(),
+            type_consistency_announced: true,
+            ..SubscriptionBuiltinTopicData::new(
+                Guid::new(prefix, EntityId::user_reader_with_key([4, 5, 6])),
+                Guid::new(prefix, EntityId::PARTICIPANT),
+                topic_name,
+                type_name,
+            )
+        }
+    }
+
     #[cfg(feature = "std")]
     #[test]
     fn dcps_2_2_2_2_1_11_find_topic_resolves_via_sedp_subscription() {
@@ -4771,9 +4828,7 @@ mod tests {
         // find_topic must find both.
         use crate::factory::DomainParticipantFactory;
         use core::time::Duration as CoreDur;
-        use zerodds_rtps::publication_data::{DurabilityKind, ReliabilityKind, ReliabilityQos};
-        use zerodds_rtps::subscription_data::SubscriptionBuiltinTopicData;
-        use zerodds_rtps::wire_types::{EntityId, Guid, GuidPrefix};
+        use zerodds_rtps::wire_types::GuidPrefix;
 
         let lease = zerodds_test_domains::lease_domain();
         let p = DomainParticipantFactory::instance()
@@ -4789,51 +4844,7 @@ mod tests {
             && let Ok(mut sedp) = rt.sedp.lock()
         {
             let prefix = GuidPrefix::from_bytes([0xCD; 12]);
-            let subdata = SubscriptionBuiltinTopicData {
-                content_filter_unreadable: false,
-                vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-                key: Guid::new(prefix, EntityId::user_reader_with_key([4, 5, 6])),
-                participant_key: Guid::new(prefix, EntityId::PARTICIPANT),
-                topic_name: target_topic.into(),
-                type_name: "test::SubT".into(),
-                durability: DurabilityKind::Volatile,
-                reliability: ReliabilityQos {
-                    kind: ReliabilityKind::Reliable,
-                    max_blocking_time: zerodds_rtps::participant_data::Duration::from_secs(1),
-                },
-                ownership: zerodds_qos::OwnershipKind::Shared,
-                liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-                deadline: zerodds_qos::DeadlineQosPolicy::default(),
-                time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
-                latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-                destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-                history: zerodds_qos::HistoryQosPolicy::default(),
-                presentation: zerodds_qos::PresentationQosPolicy::default(),
-                partition: alloc::vec::Vec::new(),
-                user_data: alloc::vec::Vec::new(),
-                topic_data: alloc::vec::Vec::new(),
-                group_data: alloc::vec::Vec::new(),
-                type_consistency: zerodds_types::qos::TypeConsistencyEnforcement::default(),
-                type_information: None,
-                type_id_v1: None,
-                type_object_v1: None,
-                data_representation: alloc::vec::Vec::new(),
-                content_filter: None,
-                security_info: None,
-                sym_cipher_algo_info: None,
-                data_tags: Default::default(),
-                properties: Default::default(),
-                service_instance_name: None,
-                related_entity_guid: None,
-                topic_aliases: None,
-                type_identifier: zerodds_types::TypeIdentifier::None,
-                unicast_locators: Vec::new(),
-                multicast_locators: Vec::new(),
-                expects_inline_qos: false,
-                group_guid: None,
-                type_consistency_announced: true,
-                entity_name: None,
-            };
+            let subdata = sedp_reader(prefix, target_topic, "test::SubT");
             sedp.cache_mut().insert_subscription(subdata, CoreDur::ZERO);
         }
 
@@ -4855,10 +4866,7 @@ mod tests {
         // UDP round-trip.
         use crate::factory::DomainParticipantFactory;
         use core::time::Duration as CoreDur;
-        use zerodds_rtps::publication_data::{
-            DurabilityKind, PublicationBuiltinTopicData, ReliabilityKind, ReliabilityQos,
-        };
-        use zerodds_rtps::wire_types::{EntityId, Guid, GuidPrefix};
+        use zerodds_rtps::wire_types::GuidPrefix;
 
         let lease = zerodds_test_domains::lease_domain();
         let p = DomainParticipantFactory::instance()
@@ -4883,49 +4891,7 @@ mod tests {
                 && let Ok(mut sedp) = rt.sedp.lock()
             {
                 let prefix = GuidPrefix::from_bytes([0xAB; 12]);
-                let pubdata = PublicationBuiltinTopicData {
-                    vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-                    key: Guid::new(prefix, EntityId::user_writer_with_key([1, 2, 3])),
-                    participant_key: Guid::new(prefix, EntityId::PARTICIPANT),
-                    topic_name,
-                    type_name,
-                    durability: DurabilityKind::Volatile,
-                    durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
-                    reliability: ReliabilityQos {
-                        kind: ReliabilityKind::Reliable,
-                        max_blocking_time: zerodds_rtps::participant_data::Duration::from_secs(1),
-                    },
-                    ownership: zerodds_qos::OwnershipKind::Shared,
-                    ownership_strength: 0,
-                    liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-                    deadline: zerodds_qos::DeadlineQosPolicy::default(),
-                    latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-                    destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-                    history: zerodds_qos::HistoryQosPolicy::default(),
-                    lifespan: zerodds_qos::LifespanQosPolicy::default(),
-                    presentation: zerodds_qos::PresentationQosPolicy::default(),
-                    partition: alloc::vec::Vec::new(),
-                    user_data: alloc::vec::Vec::new(),
-                    topic_data: alloc::vec::Vec::new(),
-                    group_data: alloc::vec::Vec::new(),
-                    type_information: None,
-                    type_id_v1: None,
-                    type_object_v1: None,
-                    data_representation: alloc::vec::Vec::new(),
-                    security_info: None,
-                    sym_cipher_algo_info: None,
-                    data_tags: Default::default(),
-                    properties: Default::default(),
-                    service_instance_name: None,
-                    related_entity_guid: None,
-                    topic_aliases: None,
-                    type_identifier: zerodds_types::TypeIdentifier::None,
-                    unicast_locators: Vec::new(),
-                    multicast_locators: Vec::new(),
-                    group_guid: None,
-                    data_max_size_serialized: None,
-                    entity_name: None,
-                };
+                let pubdata = sedp_writer(prefix, topic_name, type_name);
                 sedp.cache_mut().insert_publication(pubdata, CoreDur::ZERO);
             }
         });
@@ -5173,11 +5139,7 @@ mod tests {
         // Pub + Sub on the same (topic, type) → one topic handle.
         use crate::factory::DomainParticipantFactory;
         use core::time::Duration as CoreDur;
-        use zerodds_rtps::publication_data::{
-            DurabilityKind, PublicationBuiltinTopicData, ReliabilityKind, ReliabilityQos,
-        };
-        use zerodds_rtps::subscription_data::SubscriptionBuiltinTopicData;
-        use zerodds_rtps::wire_types::{EntityId, Guid, GuidPrefix};
+        use zerodds_rtps::wire_types::GuidPrefix;
 
         let lease = zerodds_test_domains::lease_domain();
         let p = DomainParticipantFactory::instance()
@@ -5191,94 +5153,8 @@ mod tests {
             && let Ok(mut sedp) = rt.sedp.lock()
         {
             let prefix = GuidPrefix::from_bytes([0x77; 12]);
-            let pubdata = PublicationBuiltinTopicData {
-                vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-                key: Guid::new(prefix, EntityId::user_writer_with_key([1, 2, 3])),
-                participant_key: Guid::new(prefix, EntityId::PARTICIPANT),
-                topic_name: "SharedTopic".into(),
-                type_name: "SharedType".into(),
-                durability: DurabilityKind::Volatile,
-                durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
-                reliability: ReliabilityQos {
-                    kind: ReliabilityKind::Reliable,
-                    max_blocking_time: zerodds_rtps::participant_data::Duration::from_secs(1),
-                },
-                ownership: zerodds_qos::OwnershipKind::Shared,
-                ownership_strength: 0,
-                liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-                deadline: zerodds_qos::DeadlineQosPolicy::default(),
-                latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-                destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-                history: zerodds_qos::HistoryQosPolicy::default(),
-                lifespan: zerodds_qos::LifespanQosPolicy::default(),
-                presentation: zerodds_qos::PresentationQosPolicy::default(),
-                partition: alloc::vec::Vec::new(),
-                user_data: alloc::vec::Vec::new(),
-                topic_data: alloc::vec::Vec::new(),
-                group_data: alloc::vec::Vec::new(),
-                type_information: None,
-                type_id_v1: None,
-                type_object_v1: None,
-                data_representation: alloc::vec::Vec::new(),
-                security_info: None,
-                sym_cipher_algo_info: None,
-                data_tags: Default::default(),
-                properties: Default::default(),
-                service_instance_name: None,
-                related_entity_guid: None,
-                topic_aliases: None,
-                type_identifier: zerodds_types::TypeIdentifier::None,
-                unicast_locators: Vec::new(),
-                multicast_locators: Vec::new(),
-                group_guid: None,
-                data_max_size_serialized: None,
-                entity_name: None,
-            };
-            let subdata = SubscriptionBuiltinTopicData {
-                content_filter_unreadable: false,
-                vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-                key: Guid::new(prefix, EntityId::user_reader_with_key([4, 5, 6])),
-                participant_key: Guid::new(prefix, EntityId::PARTICIPANT),
-                topic_name: "SharedTopic".into(),
-                type_name: "SharedType".into(),
-                durability: DurabilityKind::Volatile,
-                reliability: ReliabilityQos {
-                    kind: ReliabilityKind::Reliable,
-                    max_blocking_time: zerodds_rtps::participant_data::Duration::from_secs(1),
-                },
-                ownership: zerodds_qos::OwnershipKind::Shared,
-                liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-                deadline: zerodds_qos::DeadlineQosPolicy::default(),
-                time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
-                latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-                destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-                history: zerodds_qos::HistoryQosPolicy::default(),
-                presentation: zerodds_qos::PresentationQosPolicy::default(),
-                partition: alloc::vec::Vec::new(),
-                user_data: alloc::vec::Vec::new(),
-                topic_data: alloc::vec::Vec::new(),
-                group_data: alloc::vec::Vec::new(),
-                type_consistency: zerodds_types::qos::TypeConsistencyEnforcement::default(),
-                type_information: None,
-                type_id_v1: None,
-                type_object_v1: None,
-                data_representation: alloc::vec::Vec::new(),
-                content_filter: None,
-                security_info: None,
-                sym_cipher_algo_info: None,
-                data_tags: Default::default(),
-                properties: Default::default(),
-                service_instance_name: None,
-                related_entity_guid: None,
-                topic_aliases: None,
-                type_identifier: zerodds_types::TypeIdentifier::None,
-                unicast_locators: Vec::new(),
-                multicast_locators: Vec::new(),
-                expects_inline_qos: false,
-                group_guid: None,
-                type_consistency_announced: true,
-                entity_name: None,
-            };
+            let pubdata = sedp_writer(prefix, "SharedTopic", "SharedType");
+            let subdata = sedp_reader(prefix, "SharedTopic", "SharedType");
             sedp.cache_mut().insert_publication(pubdata, CoreDur::ZERO);
             sedp.cache_mut().insert_subscription(subdata, CoreDur::ZERO);
         }
@@ -5294,10 +5170,7 @@ mod tests {
     fn dcps_2_2_2_2_1_15_get_discovered_topic_data_filters_ignored() {
         use crate::factory::DomainParticipantFactory;
         use core::time::Duration as CoreDur;
-        use zerodds_rtps::publication_data::{
-            DurabilityKind, PublicationBuiltinTopicData, ReliabilityKind, ReliabilityQos,
-        };
-        use zerodds_rtps::wire_types::{EntityId, Guid, GuidPrefix};
+        use zerodds_rtps::wire_types::GuidPrefix;
 
         let lease = zerodds_test_domains::lease_domain();
         let p = DomainParticipantFactory::instance()
@@ -5311,49 +5184,7 @@ mod tests {
             && let Ok(mut sedp) = rt.sedp.lock()
         {
             let prefix = GuidPrefix::from_bytes([0x55; 12]);
-            let pubdata = PublicationBuiltinTopicData {
-                vendor_id: Some(zerodds_rtps::wire_types::VendorId::ZERODDS),
-                key: Guid::new(prefix, EntityId::user_writer_with_key([1, 2, 3])),
-                participant_key: Guid::new(prefix, EntityId::PARTICIPANT),
-                topic_name: "ToIgnore".into(),
-                type_name: "T".into(),
-                durability: DurabilityKind::Volatile,
-                durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
-                reliability: ReliabilityQos {
-                    kind: ReliabilityKind::Reliable,
-                    max_blocking_time: zerodds_rtps::participant_data::Duration::from_secs(1),
-                },
-                ownership: zerodds_qos::OwnershipKind::Shared,
-                ownership_strength: 0,
-                liveliness: zerodds_qos::LivelinessQosPolicy::default(),
-                deadline: zerodds_qos::DeadlineQosPolicy::default(),
-                latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
-                destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
-                history: zerodds_qos::HistoryQosPolicy::default(),
-                lifespan: zerodds_qos::LifespanQosPolicy::default(),
-                presentation: zerodds_qos::PresentationQosPolicy::default(),
-                partition: alloc::vec::Vec::new(),
-                user_data: alloc::vec::Vec::new(),
-                topic_data: alloc::vec::Vec::new(),
-                group_data: alloc::vec::Vec::new(),
-                type_information: None,
-                type_id_v1: None,
-                type_object_v1: None,
-                data_representation: alloc::vec::Vec::new(),
-                security_info: None,
-                sym_cipher_algo_info: None,
-                data_tags: Default::default(),
-                properties: Default::default(),
-                service_instance_name: None,
-                related_entity_guid: None,
-                topic_aliases: None,
-                type_identifier: zerodds_types::TypeIdentifier::None,
-                unicast_locators: Vec::new(),
-                multicast_locators: Vec::new(),
-                group_guid: None,
-                data_max_size_serialized: None,
-                entity_name: None,
-            };
+            let pubdata = sedp_writer(prefix, "ToIgnore", "T");
             sedp.cache_mut().insert_publication(pubdata, CoreDur::ZERO);
         }
         let topics_before = p.get_discovered_topics();

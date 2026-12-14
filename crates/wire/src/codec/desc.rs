@@ -177,6 +177,54 @@ pub struct MemberDesc {
     pub u8_idl: Option<Primitive>,
 }
 
+// The builders `MemberDesc` and `CaseDesc` share: the annotations a
+// structure member and a union branch both take (`@id`, `@hashid`, the
+// bound, the IDL type of a `u8`), on the fields `id`, `hash_id`, `bound`
+// and `u8_idl` both have. The documentation of `bound`, `octet` and
+// `uint8` names the member or the branch and comes with the call.
+macro_rules! annotation_builders {
+    (
+        $(#[$bound_doc:meta])* bound;
+        $(#[$octet_doc:meta])* octet;
+        $(#[$uint8_doc:meta])* uint8;
+    ) => {
+        /// `@id(id)`.
+        #[must_use]
+        pub const fn id(mut self, id: u32) -> Self {
+            self.id = Some(id);
+            self
+        }
+
+        /// `@hashid` or `@hashid("text")`.
+        #[must_use]
+        pub const fn hash_id(mut self, hash_id: HashId) -> Self {
+            self.hash_id = Some(hash_id);
+            self
+        }
+
+        $(#[$bound_doc])*
+        #[must_use]
+        pub const fn bound(mut self, bound: u32) -> Self {
+            self.bound = Some(bound);
+            self
+        }
+
+        $(#[$octet_doc])*
+        #[must_use]
+        pub const fn octet(mut self) -> Self {
+            self.u8_idl = Some(Primitive::Octet);
+            self
+        }
+
+        $(#[$uint8_doc])*
+        #[must_use]
+        pub const fn uint8(mut self) -> Self {
+            self.u8_idl = Some(Primitive::UInt8);
+            self
+        }
+    };
+}
+
 impl MemberDesc {
     /// A member with no annotation.
     #[must_use]
@@ -198,42 +246,16 @@ impl MemberDesc {
         self
     }
 
-    /// `@id(id)`.
-    #[must_use]
-    pub const fn id(mut self, id: u32) -> Self {
-        self.id = Some(id);
-        self
-    }
-
-    /// `@hashid` or `@hashid("text")`.
-    #[must_use]
-    pub const fn hash_id(mut self, hash_id: HashId) -> Self {
-        self.hash_id = Some(hash_id);
-        self
-    }
-
-    /// The bound of the member's `string` or outermost `sequence`.
-    #[must_use]
-    pub const fn bound(mut self, bound: u32) -> Self {
-        self.bound = Some(bound);
-        self
-    }
-
-    /// The member's `u8` (a `u8`, or the element of a sequence or an array
-    /// of them) is IDL `octet`, as a peer's IDL with `octet` or
-    /// `sequence<octet>` declares it.
-    #[must_use]
-    pub const fn octet(mut self) -> Self {
-        self.u8_idl = Some(Primitive::Octet);
-        self
-    }
-
-    /// The member's `u8` is IDL `uint8`, as a `u8` is unsaid; said, the
-    /// member is checked to hold one.
-    #[must_use]
-    pub const fn uint8(mut self) -> Self {
-        self.u8_idl = Some(Primitive::UInt8);
-        self
+    annotation_builders! {
+        /// The bound of the member's `string` or outermost `sequence`.
+        bound;
+        /// The member's `u8` (a `u8`, or the element of a sequence or an array
+        /// of them) is IDL `octet`, as a peer's IDL with `octet` or
+        /// `sequence<octet>` declares it.
+        octet;
+        /// The member's `u8` is IDL `uint8`, as a `u8` is unsaid; said, the
+        /// member is checked to hold one.
+        uint8;
     }
 }
 
@@ -290,39 +312,13 @@ impl CaseDesc {
         self
     }
 
-    /// `@id(id)`.
-    #[must_use]
-    pub const fn id(mut self, id: u32) -> Self {
-        self.id = Some(id);
-        self
-    }
-
-    /// `@hashid` or `@hashid("text")`.
-    #[must_use]
-    pub const fn hash_id(mut self, hash_id: HashId) -> Self {
-        self.hash_id = Some(hash_id);
-        self
-    }
-
-    /// The bound of the branch's `string` or outermost `sequence`.
-    #[must_use]
-    pub const fn bound(mut self, bound: u32) -> Self {
-        self.bound = Some(bound);
-        self
-    }
-
-    /// The branch's `u8` is IDL `octet`, as [`MemberDesc::octet`].
-    #[must_use]
-    pub const fn octet(mut self) -> Self {
-        self.u8_idl = Some(Primitive::Octet);
-        self
-    }
-
-    /// The branch's `u8` is IDL `uint8`, as [`MemberDesc::uint8`].
-    #[must_use]
-    pub const fn uint8(mut self) -> Self {
-        self.u8_idl = Some(Primitive::UInt8);
-        self
+    annotation_builders! {
+        /// The bound of the branch's `string` or outermost `sequence`.
+        bound;
+        /// The branch's `u8` is IDL `octet`, as [`MemberDesc::octet`].
+        octet;
+        /// The branch's `u8` is IDL `uint8`, as [`MemberDesc::uint8`].
+        uint8;
     }
 }
 

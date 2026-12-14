@@ -22,8 +22,9 @@ public final class TypeLookupProcess {
         if (!value) throw new AssertionError(why);
     }
 
-    // §7.6.3.3.4.1 lets a getTypes reply carry more than was asked
-    // (dependencies, complete/minimal pairs), and the native server puts
+    // A getTypes reply of the native server carries more than was asked
+    // (dependencies, complete/minimal pairs; §7.6.3.3.4.2 does not exclude
+    // them), and the native server puts
     // dependencies first; the requested object is found by its identifier,
     // never by position. TypeIdentifierTypeObjectPair/TypeIdentifier are
     // generated plain data classes with no equals()/hashCode(), so identity
