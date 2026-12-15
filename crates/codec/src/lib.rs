@@ -48,11 +48,12 @@
 //! ## Unions, generic types, borrowed fields
 //!
 //! An enum whose variants carry data is an IDL `union`: its discriminator
-//! type is `#[dds(discriminator = "…")]` (`i32` when not given), a variant's
-//! labels are `#[dds(case = …)]` or counted, `#[dds(default)]` marks the
-//! `default:` case and `#[dds(no_member)]` a variant that holds a
-//! discriminator no case takes. A generic type is one IDL type per
-//! instantiation, named from its arguments (`Pair<u32>` is
+//! type is `#[dds(discriminator = "…")]` (`i32` when not given; a `u8` is
+//! `switch (uint8)`, and `switch (octet)` with `#[dds(discriminator_idl =
+//! "octet")]`), a variant's labels are `#[dds(case = …)]` or counted,
+//! `#[dds(default)]` marks the `default:` case and `#[dds(no_member)]` a
+//! variant that holds a discriminator no case takes. A generic type is one
+//! IDL type per instantiation, named from its arguments (`Pair<u32>` is
 //! `Pair_unsigned_long`). A field may borrow from the received sample:
 //! [`decode`] over `&'de [u8]` lends `&'de str`, `&'de [u8]` and
 //! `Cow<'de, …>` out of the bytes. A type with a borrowed field has no

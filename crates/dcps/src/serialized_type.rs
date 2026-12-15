@@ -493,6 +493,24 @@ pub struct SerializedTypeSupport {
     dialect: zerodds_ast_layout::Dialect,
     /// The layout plans the bodies are read with, made once per type.
     plans: Arc<zerodds_wire_codec::DecodePlans>,
+    /// The type the objects were formed from and the form they took
+    /// ([`Self::create_type_support_in`]); `None` for a support built
+    /// from objects, which keeps them as they were given.
+    formed_from: Option<FormedFrom>,
+    /// The MINIMAL objects the type was received with, by the COMPLETE
+    /// hash of the object each belongs to
+    /// ([`Self::with_minimal_type_objects`]).
+    received_minimal: Vec<(
+        zerodds_types::EquivalenceHash,
+        zerodds_types::MinimalTypeObject,
+    )>,
+}
+
+/// The model a support's objects were formed from, and their form.
+#[derive(Debug, Clone)]
+struct FormedFrom {
+    type_: zerodds_types::dynamic::DynamicType,
+    form: zerodds_types::from_ast::TypeObjectForm,
 }
 
 impl core::fmt::Debug for SerializedTypeSupport {
@@ -520,8 +538,13 @@ impl SerializedTypeSupport {
     }
 
     /// Load the complete dependency closure before reconstructing the shared AST.
+    ///
+    /// `dependencies` may also hold MINIMAL objects: the ones the type and
+    /// its dependencies were received with, which the support keeps
+    /// ([`Self::with_minimal_type_objects`]).
     /// # Errors
-    /// Invalid, incomplete or conflicting metadata, or unsupported key contexts.
+    /// Invalid, incomplete or conflicting metadata, or unsupported key
+    /// contexts; MINIMAL objects that are not those of the COMPLETE ones.
     pub fn from_type_objects(
         type_name: &str,
         bytes: &[u8],
@@ -539,22 +562,32 @@ impl SerializedTypeSupport {
             return Err("type dependency closure exceeds node limit".into());
         }
         let mut decoded_dependencies = Vec::new();
+        let mut minimal = Vec::new();
         for bytes in dependencies {
             let mut reader = zerodds_types::framing::xcdr2_reader(bytes);
             let object = TypeObject::decode_from(&mut reader)
                 .map_err(|e| format!("invalid dependency TypeObject: {e:?}"))?;
-            if reader.remaining() != 0 || !matches!(object, TypeObject::Complete(_)) {
-                return Err("dependency must contain exactly one complete TypeObject".into());
+            if reader.remaining() != 0 {
+                return Err("dependency must contain exactly one TypeObject".into());
             }
-            decoded_dependencies.push(object);
+            match object {
+                TypeObject::Minimal(object) => minimal.push(object),
+                complete @ TypeObject::Complete(_) => decoded_dependencies.push(complete),
+                _ => return Err("dependency must be a MINIMAL or COMPLETE TypeObject".into()),
+            }
         }
-        Self::from_decoded_objects(
+        let support = Self::from_decoded_objects(
             type_name,
             object,
             decoded_dependencies,
             Some(keyed),
             Some(extensibility),
-        )
+        )?;
+        if minimal.is_empty() {
+            Ok(support)
+        } else {
+            support.with_minimal_type_objects(&minimal)
+        }
     }
 
     /// [`Self::from_type_objects`] for a root already resolved through the
@@ -690,6 +723,8 @@ impl SerializedTypeSupport {
             dependencies: decoded_dependencies,
             dialect: zerodds_ast_layout::Dialect::default(),
             plans: Arc::new(zerodds_wire_codec::DecodePlans::new()),
+            formed_from: None,
+            received_minimal: Vec::new(),
         };
         if actual_keyed {
             zerodds_wire_codec::decode::validate_key_holder(
@@ -752,7 +787,9 @@ impl SerializedTypeSupport {
     /// 1.4 §2.2.2.3.6): registers the type with `participant` under
     /// `type_name`, or under [`Self::get_type_name`] where none is given.
     /// The `TypeObject`s of the type go to the participant's TypeLookup
-    /// registry, and [`DomainParticipant::create_registered_topic`](crate::DomainParticipant::create_registered_topic) creates
+    /// registry, those of a support of [`Self::create_type_support`] formed
+    /// in the participant's form ([`Self::in_form`]), and
+    /// [`DomainParticipant::create_registered_topic`](crate::DomainParticipant::create_registered_topic) creates
     /// topics of the type by its name.
     ///
     /// Registering the same type under the same name again is not an
@@ -835,6 +872,14 @@ impl SerializedTypeSupport {
     /// rebuilt from the type's `TypeObject`s, so later changes to the
     /// argument's model do not reach it.
     ///
+    /// The objects are formed in the specification's form
+    /// (`TypeObjectForm::default()`), as `DdsType::type_identifier()` is;
+    /// a participant forms them anew in its own form when a topic of the
+    /// support is created or the support is registered with it
+    /// ([`DomainParticipant::type_object_form`](crate::DomainParticipant::type_object_form),
+    /// [`Self::in_form`]). [`Self::create_type_support_in`] forms them in
+    /// another form.
+    ///
     /// # Errors
     /// "If this argument [...] is a nested type, the operation shall fail":
     /// a nested type, and a type that is not a structure or a union
@@ -842,6 +887,30 @@ impl SerializedTypeSupport {
     /// a type with no `TypeObject`.
     pub fn create_type_support(
         type_: &zerodds_types::dynamic::DynamicType,
+    ) -> Result<Arc<Self>, String> {
+        Self::create_type_support_in(type_, zerodds_types::from_ast::TypeObjectForm::default())
+    }
+
+    /// [`Self::create_type_support`] with the `TypeObject`s formed in
+    /// `form` (`zerodds_types::from_ast::topic_type_objects_in`): under the
+    /// form of `wire.codec_dialect: cyclone` (`RuntimeConfig::type_object_form`)
+    /// they are the objects Cyclone DDS's `idlc` writes for the same IDL.
+    ///
+    /// A type rebuilt from a received `CompleteTypeObject`
+    /// (`DynamicTypeBuilderFactory::create_type_w_type_object`,
+    /// `zerodds_types::dynamic::dynamic_type`, [`Self::get_type`] of a
+    /// support built from objects) keeps the objects it was received with
+    /// in every form, while its model is unchanged: the identity of a
+    /// received type is its sender's, and re-forming it would give the
+    /// type a second one (a key member at `0x21` from Cyclone DDS comes
+    /// back at `0x31` in the specification's form, see
+    /// `TypeObjectForm::as_recorded`).
+    ///
+    /// # Errors
+    /// As [`Self::create_type_support`].
+    pub fn create_type_support_in(
+        type_: &zerodds_types::dynamic::DynamicType,
+        form: zerodds_types::from_ast::TypeObjectForm,
     ) -> Result<Arc<Self>, String> {
         use zerodds_types::dynamic::TypeKind as K;
         let descriptor = type_.descriptor().map_err(|e| e.to_string())?;
@@ -858,12 +927,148 @@ impl SerializedTypeSupport {
                 type_.qualified_name()
             ));
         }
-        let root = zerodds_types::from_ast::complete_type_object(type_.ast(), type_.id())
-            .map_err(|e| format!("{e:?}"))?;
-        let dependencies =
-            zerodds_types::from_ast::dependency_type_objects(type_.ast(), type_.id())
+        let (root, dependencies) =
+            zerodds_types::from_ast::topic_type_objects_in(type_.ast(), type_.id(), form)
                 .map_err(|e| format!("{e:?}"))?;
-        Self::from_complete_type_objects(&type_.qualified_name(), root, dependencies)
+        let support =
+            Self::from_complete_type_objects(&type_.qualified_name(), root, dependencies)?;
+        let mut support = Arc::unwrap_or_clone(support);
+        support.formed_from = Some(FormedFrom {
+            type_: type_.clone(),
+            form,
+        });
+        Ok(Arc::new(support))
+    }
+
+    /// The form the support's `TypeObject`s were formed in
+    /// ([`Self::create_type_support_in`]); `None` for a support built from
+    /// objects ([`Self::from_type_objects`],
+    /// [`Self::from_complete_type_objects`]), whose objects are the ones
+    /// it was given.
+    #[must_use]
+    pub fn type_object_form(&self) -> Option<zerodds_types::from_ast::TypeObjectForm> {
+        self.formed_from.as_ref().map(|source| source.form)
+    }
+
+    /// The same type with its `TypeObject`s formed in `form`, from the
+    /// type the support was created from: what a participant does with a
+    /// support of [`Self::create_type_support`] when a topic of it is
+    /// created, with its own form
+    /// ([`DomainParticipant::type_object_form`](crate::DomainParticipant::type_object_form)).
+    /// The type name, the dialect and MINIMAL objects of an unchanged
+    /// identity stay.
+    ///
+    /// A support built from objects has no model to form them from and is
+    /// returned as it is: its objects are the ones it was given, and its
+    /// identity theirs.
+    ///
+    /// # Errors
+    /// The objects of the type cannot be formed in `form`.
+    pub fn in_form(
+        self: Arc<Self>,
+        form: zerodds_types::from_ast::TypeObjectForm,
+    ) -> Result<Arc<Self>, String> {
+        let Some(source) = self.formed_from.as_ref() else {
+            return Ok(self);
+        };
+        if source.form == form {
+            return Ok(self);
+        }
+        let mut formed = Arc::unwrap_or_clone(Self::create_type_support_in(&source.type_, form)?);
+        formed.metadata.type_name = self.metadata.type_name.clone();
+        formed.dialect = self.dialect;
+        if formed.metadata.type_identifier == self.metadata.type_identifier {
+            formed.received_minimal = self.received_minimal.clone();
+        }
+        Ok(Arc::new(formed))
+    }
+
+    /// The same type with the MINIMAL `TypeObject`s it was received with:
+    /// a participant registers them beside the COMPLETE ones and
+    /// announces their identifiers (`PID_TYPE_INFORMATION`, XTypes 1.3
+    /// §7.6.3.2) and serves them, where it would otherwise announce its
+    /// own projection of the COMPLETE objects.
+    ///
+    /// The MINIMAL object of a type is its sender's projection of the
+    /// COMPLETE one (§7.3.4.5), and the projections differ in the type
+    /// flags they keep: Cyclone DDS's `idlc` keeps `IS_NESTED`, Annex B's
+    /// `TypeFlagMinimalMask` takes it out
+    /// (`TypeObjectForm::minimal_type_flags_kept`). A participant that hands
+    /// a received type on with its own projection announces a MINIMAL
+    /// identifier its sender never did, so the received objects are kept
+    /// instead of formed anew. They are paired with the support's COMPLETE
+    /// objects by projecting those with the type flags kept and with
+    /// Annex B's mask: the projection the type's own MINIMAL object is
+    /// among decides, and every MINIMAL object of the type and its
+    /// dependencies is that projection.
+    ///
+    /// # Errors
+    /// The objects are not the MINIMAL form of the support's type in
+    /// either projection, or one of them is not the form of any of its
+    /// COMPLETE objects.
+    pub fn with_minimal_type_objects(
+        &self,
+        minimal: &[zerodds_types::MinimalTypeObject],
+    ) -> Result<Arc<Self>, String> {
+        let completes: Vec<&zerodds_types::CompleteTypeObject> = self
+            .type_objects()
+            .filter_map(|object| match object {
+                TypeObject::Complete(complete) => Some(complete),
+                _ => None,
+            })
+            .collect();
+        let TypeIdentifier::EquivalenceHashComplete(own) = self.metadata.type_identifier.clone()
+        else {
+            return Err("the type is not named by a COMPLETE hash".into());
+        };
+        for kept in [false, true] {
+            let mut registry = zerodds_types::resolve::TypeRegistry::new();
+            registry.set_minimal_type_flags_kept(kept);
+            let mut hashes = Vec::with_capacity(completes.len());
+            for complete in &completes {
+                hashes.push(
+                    registry
+                        .insert_object(TypeObject::Complete((*complete).clone()))
+                        .map_err(|e| format!("TypeObject hash: {e:?}"))?,
+                );
+            }
+            let mut pairs = Vec::with_capacity(completes.len());
+            for (hash, complete) in hashes.into_iter().zip(&completes) {
+                if let Ok(projected) = complete.to_minimal(&registry) {
+                    pairs.push((hash, projected));
+                }
+            }
+            let own_is_given = pairs
+                .iter()
+                .any(|(hash, projected)| *hash == own && minimal.contains(projected));
+            let all_paired = minimal
+                .iter()
+                .all(|object| pairs.iter().any(|(_, projected)| projected == object));
+            if own_is_given && all_paired {
+                let mut support = self.clone();
+                support.received_minimal = pairs;
+                return Ok(Arc::new(support));
+            }
+        }
+        Err(format!(
+            "the MINIMAL TypeObjects are not those of `{}` and its dependencies",
+            self.metadata.type_name
+        ))
+    }
+
+    /// The MINIMAL objects of [`Self::with_minimal_type_objects`], by the
+    /// COMPLETE hash of the object each belongs to: what a participant
+    /// registers beside the support's COMPLETE objects
+    /// (`DcpsRuntime::register_received_minimal_type_object`). Empty for a
+    /// support without them.
+    #[must_use]
+    pub fn received_minimal_type_objects(
+        &self,
+    ) -> &[(
+        zerodds_types::EquivalenceHash,
+        zerodds_types::MinimalTypeObject,
+    )] {
+        &self.received_minimal
     }
 
     /// DDS-XTypes 1.3 §7.6.6.1.6 `delete_type_support`: a nil support is

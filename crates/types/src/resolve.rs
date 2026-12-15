@@ -123,6 +123,10 @@ pub struct TypeRegistry {
     /// ([`crate::from_ast::TypeObjectForm::minimal_type_flags_kept`]).
     /// Set before the types are registered, as the camp is.
     minimal_type_flags_kept: bool,
+    /// The MINIMAL hash of each COMPLETE hash whose MINIMAL object was
+    /// received with it ([`Self::insert_received_minimal`]), where it is
+    /// not this registry's projection of the COMPLETE object.
+    received_minimal: BTreeMap<EquivalenceHash, EquivalenceHash>,
     /// Bumped by every insertion (direct or via [`Self::project_completes_to_minimal`]),
     /// never by a lookup. A caller that cached "this hash is not here yet"
     /// compares its own last-seen value against [`Self::generation`] to
@@ -170,6 +174,64 @@ impl TypeRegistry {
     pub fn insert_minimal(&mut self, hash: EquivalenceHash, t: MinimalTypeObject) {
         self.minimals.insert(hash, t);
         self.generation = self.generation.wrapping_add(1);
+    }
+
+    /// Files `minimal` as the MINIMAL form of the type whose COMPLETE
+    /// object is (or will be) filed under `complete`, and returns its hash
+    /// in this registry's camp.
+    ///
+    /// For a type received with both of its objects. The MINIMAL object of
+    /// a type is its sender's projection of the COMPLETE one (XTypes 1.3
+    /// §7.3.4.5), and implementations project with other type flags (see
+    /// [`Self::set_minimal_type_flags_kept`]): Cyclone DDS's `idlc` keeps
+    /// `IS_NESTED`, Annex B's mask takes it out. A participant that hands
+    /// such a type on announces the MINIMAL identifier it was received
+    /// with, not its own projection, so that the type keeps one identity
+    /// on the wire. [`Self::minimal_hash_of_complete`],
+    /// `CompleteTypeObject::to_minimal` for a type that names this one and
+    /// `TypeInformation::from_registry` answer with the filed object.
+    ///
+    /// # Errors
+    /// `WireError` if the object does not serialize for its hash.
+    pub fn insert_received_minimal(
+        &mut self,
+        complete: EquivalenceHash,
+        minimal: MinimalTypeObject,
+    ) -> Result<EquivalenceHash, zerodds_wire::WireError> {
+        let hash =
+            crate::hash::compute_minimal_hash_with(&minimal, self.minimal_member_trailing_octet)?;
+        self.minimals.insert(hash, minimal);
+        self.received_minimal.insert(complete, hash);
+        self.generation = self.generation.wrapping_add(1);
+        Ok(hash)
+    }
+
+    /// The MINIMAL hash [`Self::insert_received_minimal`] filed for a
+    /// COMPLETE hash.
+    #[must_use]
+    pub fn received_minimal_hash(&self, complete: &EquivalenceHash) -> Option<EquivalenceHash> {
+        self.received_minimal.get(complete).copied()
+    }
+
+    /// The MINIMAL object of the type whose COMPLETE object `object` is
+    /// filed under `complete`: the one it was received with
+    /// ([`Self::insert_received_minimal`]), else this registry's
+    /// projection of `object`.
+    ///
+    /// # Errors
+    /// As `CompleteTypeObject::to_minimal`.
+    pub fn minimal_form_of(
+        &self,
+        complete: &EquivalenceHash,
+        object: &CompleteTypeObject,
+    ) -> Result<MinimalTypeObject, crate::type_object::to_minimal::ToMinimalError> {
+        if let Some(received) = self
+            .received_minimal_hash(complete)
+            .and_then(|hash| self.minimals.get(&hash))
+        {
+            return Ok(received.clone());
+        }
+        object.to_minimal(self)
     }
 
     /// Records a strongly connected component's members, in step 4b
@@ -649,8 +711,14 @@ impl TypeRegistry {
     /// (XTypes 1.3 §7.6.3.3.4.1), so that a requester that resolved an
     /// endpoint's complete identity can reach the minimal object the
     /// assignability rules compare.
+    ///
+    /// A type filed with the MINIMAL object it was received with
+    /// ([`Self::insert_received_minimal`]) answers with that one.
     #[must_use]
     pub fn minimal_hash_of_complete(&self, hash: &EquivalenceHash) -> Option<EquivalenceHash> {
+        if let Some(received) = self.received_minimal_hash(hash) {
+            return Some(received);
+        }
         let complete = self.completes.get(hash)?;
         let minimal = complete.to_minimal(self).ok()?;
         crate::hash::compute_minimal_hash_with(&minimal, self.minimal_member_trailing_octet).ok()

@@ -289,11 +289,12 @@ fn key_items(
 /// (`Dialect::union_branches_from_zero`,
 /// `Dialect::mutable_union_branches_from_zero`), so that a module generated
 /// for a Cyclone DDS or OpenDDS peer announces the objects that peer forms
-/// itself.
+/// itself. Where an identifier or an object is written, `TYPE_OBJECT_FORM`
+/// names that form ([`form_item`]).
 fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> String {
     let mut out = String::new();
 
-    match zerodds_types::from_ast::type_identifier_in(
+    let identified = match zerodds_types::from_ast::type_identifier_in(
         ast,
         id,
         zerodds_types::from_ast::Form::Complete,
@@ -309,6 +310,7 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> S
                  zerodds_types::EquivalenceHash({}),\n        );\n",
                 octet_array(&hash.0)
             );
+            true
         }
         // A type in a strongly connected component (XTypes 1.3 §7.3.4.9):
         // its identifier is the component's hash and its own position, and
@@ -336,6 +338,7 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> S
                 scc.scc_index
             );
             out.push_str(&component_items(ast, id, object_form));
+            true
         }
         // Every other shape — a fully descriptive identifier — is left to
         // the trait's `None`, which says "no type id provided" and sends
@@ -348,6 +351,7 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> S
                 "    // No `TYPE_IDENTIFIER`: {other:?} is not an equivalence hash, \
                  and matching falls back to the type name."
             );
+            false
         }
         Err(error) => {
             let _ = writeln!(
@@ -355,8 +359,9 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> S
                 "    // No `TYPE_IDENTIFIER`: the identifier could not be computed \
                  \u{2014} {error:?}."
             );
+            false
         }
-    }
+    };
 
     // The object is emitted only if it survives its own round trip. A
     // blob that does not parse would reach `from_bytes_le` at run time
@@ -367,6 +372,7 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> S
         .map(zerodds_types::type_object::TypeObject::Complete)
         .and_then(|object| object.to_bytes_le().ok())
         .filter(|bytes| zerodds_types::type_object::TypeObject::from_bytes_le(bytes).is_ok());
+    let has_object = object.is_some();
     if let Some(bytes) = object {
         let _ = write!(
             out,
@@ -415,7 +421,47 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> S
             );
         }
     }
+    // The form is named only beside an identity: a type with neither an
+    // identifier nor an object announces none, and has no form to differ.
+    if identified || has_object {
+        out.push_str(&form_item(object_form));
+    }
     out
+}
+
+/// `DdsType::TYPE_OBJECT_FORM`: the form the identity items above were
+/// formed in, as a constant `zerodds_types::from_ast::TypeObjectForm` that
+/// spells every field, so that `create_topic` can compare it with its
+/// participant's (`type.form.mismatch`).
+fn form_item(form: TypeObjectForm) -> String {
+    // Bound field by field: a setting added to the form is written here
+    // too, or this does not compile.
+    let TypeObjectForm {
+        minimal_member_trailing_octet,
+        minimal_type_flags_kept,
+        hash_id,
+        key_must_understand_declared,
+        union_branches_from_zero,
+        mutable_union_branches_from_zero,
+        component_hash_without_dheader,
+        component_dependents_as_members,
+    } = form;
+    format!(
+        "\n    /// The form the identity above was generated in ({form}); \
+         `create_topic`\n    /// reports a participant whose own form \
+         differs (`type.form.mismatch`).\n    \
+         const TYPE_OBJECT_FORM: Option<zerodds_types::from_ast::TypeObjectForm> =\n        \
+         Some(zerodds_types::from_ast::TypeObjectForm {{\n            \
+         minimal_member_trailing_octet: {minimal_member_trailing_octet},\n            \
+         minimal_type_flags_kept: {minimal_type_flags_kept},\n            \
+         hash_id: zerodds_types::from_ast::HashIdForm::{hash_id:?},\n            \
+         key_must_understand_declared: {key_must_understand_declared},\n            \
+         union_branches_from_zero: {union_branches_from_zero},\n            \
+         mutable_union_branches_from_zero: {mutable_union_branches_from_zero},\n            \
+         component_hash_without_dheader: {component_hash_without_dheader},\n            \
+         component_dependents_as_members: {component_dependents_as_members},\n        \
+         }});\n"
+    )
 }
 
 /// `type_component()`: the strongly connected component the type is a

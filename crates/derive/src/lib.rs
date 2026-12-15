@@ -96,10 +96,16 @@
 //! On the enum, beside `name`, `extensibility`, `autoid`, `nested` and
 //! `codec = "manual"`: `discriminator = "Type"`, the Rust type of the
 //! discriminator — an integer, `bool`, `char` or a derived field-less enum;
-//! default `i32` (`long`); `key`, the discriminator is the union's key
-//! (`switch (@key D)`, DDS-XTypes 1.3 §7.2.2.4.4.4.8): a union topic type
-//! is then keyed and its key holder is the discriminator, and as a `key`
-//! field of a struct only its discriminator is part of that key. On a
+//! default `i32` (`long`); `discriminator_idl = "octet"` beside
+//! `discriminator = "u8"`, the IDL type of that `u8`: `switch (octet)`
+//! (`TK_BYTE`) and not `switch (uint8)` (`TK_UINT8`), as `idl = "octet"`
+//! says it of a field, for a peer whose IDL says `switch (octet)`;
+//! `"uint8"` says the default, and either is a compile error on any other
+//! discriminator, an alias of `u8` included; `key`, the discriminator is
+//! the union's key (`switch (@key D)`, DDS-XTypes 1.3 §7.2.2.4.4.4.8): a
+//! union topic type is then keyed and its key holder is the discriminator,
+//! and as a `key` field of a struct only its discriminator is part of that
+//! key. On a
 //! variant: `case = label` or `case = [label,
 //! …]` (expressions of the discriminator type); without `case` and without
 //! `default` the label is one past the highest label before it, the first
@@ -212,6 +218,10 @@ struct TypeAttrs {
     manual: bool,
     bit_bound: Option<LitInt>,
     discriminator: Option<Type>,
+    /// `discriminator_idl = "octet"` or `"uint8"` on a union whose
+    /// discriminator is a `u8`: the IDL type of that `u8`, at the span of
+    /// the item.
+    discriminator_idl: Option<(U8Idl, Span)>,
     /// `key` on a union: its discriminator is its key.
     key: Option<Span>,
 }
@@ -268,20 +278,51 @@ impl U8Idl {
 
 /// `idl = "octet"` or `idl = "uint8"` on a field or a variant: the IDL type
 /// of the `u8` it holds, or of the elements of a `Vec`, an array or an
-/// `Option` of them. A `u8` stands for both IDL types and is `uint8`
-/// unsaid (GitHub #88: `uint8 a;` in a Cyclone DDS peer's IDL); DDS-XTypes
-/// 1.3 keeps them apart (`TK_UINT8`, `TK_BYTE`), so the choice is part of
-/// the type's identity, and a peer whose IDL says `octet` or
-/// `sequence<octet>` matches only `idl = "octet"`.
-fn u8_idl(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<U8Idl> {
+/// `Option` of them; `discriminator_idl` on a union, of its `u8`
+/// discriminator (`attribute` names which). A `u8` stands for both IDL
+/// types and is `uint8` unsaid (GitHub #88: `uint8 a;` in a Cyclone DDS
+/// peer's IDL); DDS-XTypes 1.3 keeps them apart (`TK_UINT8`, `TK_BYTE`),
+/// so the choice is part of the type's identity, and a peer whose IDL says
+/// `octet`, `sequence<octet>` or `switch (octet)` matches only `"octet"`.
+fn u8_idl(meta: &syn::meta::ParseNestedMeta<'_>, attribute: &str) -> syn::Result<U8Idl> {
     let value: LitStr = meta.value()?.parse()?;
     match value.value().as_str() {
         "octet" => Ok(U8Idl::Octet),
         "uint8" => Ok(U8Idl::UInt8),
         _ => Err(syn::Error::new(
             value.span(),
-            "`idl` names the IDL type of a `u8`: \"octet\" or \"uint8\" (the default)",
+            format!(
+                "`{attribute}` names the IDL type of a `u8`: \"octet\" or \"uint8\" (the default)"
+            ),
         )),
+    }
+}
+
+/// Whether the discriminator type is written as `u8`, or as
+/// `core::primitive::u8` or `std::primitive::u8`, the one Rust type
+/// `discriminator_idl` takes. The macro sees the tokens, not the type an
+/// alias stands for, so an alias of `u8` is refused with the rest.
+fn is_u8(ty: &Type) -> bool {
+    if let Type::Path(path) = ty {
+        let names: Vec<String> = path
+            .path
+            .segments
+            .iter()
+            .map(|segment| segment.ident.to_string())
+            .collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        path.qself.is_none()
+            && path
+                .path
+                .segments
+                .iter()
+                .all(|segment| segment.arguments.is_none())
+            && matches!(
+                names.as_slice(),
+                ["u8"] | ["core" | "std", "primitive", "u8"]
+            )
+    } else {
+        false
     }
 }
 
@@ -358,12 +399,15 @@ fn type_attrs(input: &DeriveInput) -> syn::Result<TypeAttrs> {
         } else if meta.path.is_ident("discriminator") {
             let value: LitStr = meta.value()?.parse()?;
             out.discriminator = Some(value.parse()?);
+        } else if meta.path.is_ident("discriminator_idl") {
+            let span = meta.path.span();
+            out.discriminator_idl = Some((u8_idl(&meta, "discriminator_idl")?, span));
         } else if meta.path.is_ident("key") {
             out.key = Some(meta.path.span());
         } else {
             return Err(meta.error(
                 "unknown `dds` attribute on a type; known: name, extensibility, autoid, nested, \
-                 codec, bit_bound, discriminator, key",
+                 codec, bit_bound, discriminator, discriminator_idl, key",
             ));
         }
         Ok(())
@@ -394,7 +438,7 @@ fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
             let value: LitStr = meta.value()?.parse()?;
             out.with = Some(value.parse()?);
         } else if meta.path.is_ident("idl") {
-            out.u8_idl = Some(u8_idl(&meta)?);
+            out.u8_idl = Some(u8_idl(&meta, "idl")?);
         } else {
             return Err(meta.error(
                 "unknown `dds` attribute on a field; known: key, id, hashid, bound, name, \
@@ -434,7 +478,7 @@ fn variant_attrs(attrs: &[Attribute]) -> syn::Result<VariantAttrs> {
         } else if meta.path.is_ident("bound") {
             out.bound = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("idl") {
-            out.u8_idl = Some(u8_idl(&meta)?);
+            out.u8_idl = Some(u8_idl(&meta, "idl")?);
         } else {
             return Err(meta.error(
                 "unknown `dds` attribute on a variant; known: name, value, case, default, \
@@ -756,6 +800,19 @@ impl<'a> Generics<'a> {
 fn dds_type(input: &DeriveInput) -> syn::Result<Tokens> {
     let attrs = type_attrs(input)?;
     let generics = Generics::new(input)?;
+    // `discriminator_idl` names the IDL type of a `u8` discriminator; on
+    // another discriminator, the default `i32` included, and on a struct
+    // or an IDL enum, which have none, it would say nothing.
+    if let Some((_, span)) = attrs.discriminator_idl
+        && !attrs.discriminator.as_ref().is_some_and(is_u8)
+    {
+        return Err(syn::Error::new(
+            span,
+            "`discriminator_idl` is for a union whose discriminator is a `u8` \
+             (`discriminator = \"u8\"`): it names the IDL type of that `u8`, \"octet\" or \
+             \"uint8\" (the default)",
+        ));
+    }
     match &input.data {
         Data::Struct(data) => {
             if let Some(bits) = &attrs.bit_bound {
@@ -1865,9 +1922,18 @@ fn union(
     } else {
         quote!()
     };
+    // `switch (octet)` or `switch (uint8)` where the union says which;
+    // `dds_type` has held the discriminator to a `u8`.
+    let discriminator_idl = match attrs.discriminator_idl {
+        Some((idl, _)) => {
+            let method = format_ident!("discriminator_{}", idl.method());
+            quote!(.#method())
+        }
+        None => quote!(),
+    };
     let layout = quote! {
         #codec::TypeDesc::union::<#members_list, #kind_ty, #discriminator>(#template, __CASES)
-            #modifiers #keyed #generic
+            #modifiers #keyed #discriminator_idl #generic
     };
     // A discriminator that selects no member: the variant of its value,
     // else the `no_member` variant, else refused.
@@ -2358,7 +2424,7 @@ mod tests {
     }
 
     /// Every meta item `derive(DdsType)` and `derive(WireRepr)` know, each
-    /// on a place that takes it: on the type the eight of `type_attrs`, on
+    /// on a place that takes it: on the type the nine of `type_attrs`, on
     /// a field the eight of `field_attrs`, on a variant the nine of
     /// `variant_attrs` (`name` on an enumerator and on a union branch), and
     /// `idl` of `derive(WireRepr)`.
@@ -2426,6 +2492,15 @@ mod tests {
             first: "discriminator = \"i16\"",
             second: "discriminator = \"i32\"",
             template: "{} enum U { #[dds(case = 1)] A(u8) }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "discriminator_idl",
+            place: "type",
+            first: "discriminator_idl = \"octet\"",
+            second: "discriminator_idl = \"uint8\"",
+            template: "#[dds(discriminator = \"u8\")] {} enum U { #[dds(case = 1)] A(u8) }",
         },
         Twice {
             derive: dds_type,
@@ -2912,6 +2987,85 @@ mod tests {
                 Err(error) => assert_eq!(error.to_string(), message, "{src}"),
                 Ok(_) => panic!("expands: {src}"),
             }
+        }
+    }
+
+    /// Projector #14233: `discriminator_idl` names the IDL type of a `u8`
+    /// discriminator, and the description says it
+    /// (`.discriminator_octet()`, `.discriminator_uint8()`). On a union
+    /// whose discriminator is another type (the default `i32`, `i16`, an
+    /// alias of `u8`), on a struct and on an IDL enum it is refused at the
+    /// item; a value other than `octet` or `uint8` at the value.
+    #[test]
+    fn discriminator_idl_is_for_a_u8_discriminator() {
+        for (src, call) in [
+            (
+                "#[dds(discriminator = \"u8\", discriminator_idl = \"octet\")] enum U { \
+                 #[dds(case = 171)] A(i32), #[dds(case = 1)] B(f64) }",
+                ".discriminator_octet()",
+            ),
+            (
+                "#[dds(discriminator = \"core::primitive::u8\", discriminator_idl = \"uint8\")] \
+                 enum U { #[dds(case = 1)] A(i32) }",
+                ".discriminator_uint8()",
+            ),
+        ] {
+            let tokens = match dds_type(&parse(src)) {
+                Ok(tokens) => tokens,
+                Err(error) => panic!("refused: {error}; input {src}"),
+            };
+            assert!(
+                tokens.to_string().replace(' ', "").contains(call),
+                "no `{call}` in the expansion of {src}"
+            );
+        }
+        let item = "discriminator_idl";
+        for src in [
+            "#[dds(discriminator = \"i16\", discriminator_idl = \"octet\")] enum U { \
+             #[dds(case = 1)] A(i32) }",
+            "#[dds(discriminator_idl = \"octet\")] enum U { #[dds(case = 1)] A(i32) }",
+            "#[dds(discriminator = \"Byte\", discriminator_idl = \"octet\")] enum U { \
+             #[dds(case = 1)] A(i32) }",
+            "#[dds(discriminator_idl = \"uint8\")] struct S { a: u8 }",
+            "#[dds(discriminator_idl = \"octet\")] enum E { A, B }",
+        ] {
+            let error = match dds_type(&parse(src)) {
+                Err(error) => error,
+                Ok(_) => panic!("expands: {src}"),
+            };
+            assert_eq!(
+                error.to_string(),
+                "`discriminator_idl` is for a union whose discriminator is a `u8` \
+                 (`discriminator = \"u8\"`): it names the IDL type of that `u8`, \"octet\" or \
+                 \"uint8\" (the default)",
+                "{src}"
+            );
+            let at = columns_of(src, item);
+            assert_eq!(at.len(), 1, "`{item}` once in {src}");
+            assert_eq!(
+                (error.span().start(), error.span().end()),
+                (
+                    LineColumn {
+                        line: 1,
+                        column: at[0]
+                    },
+                    LineColumn {
+                        line: 1,
+                        column: at[0] + item.len()
+                    }
+                ),
+                "the error spans `{item}` in {src}"
+            );
+        }
+        let src = "#[dds(discriminator = \"u8\", discriminator_idl = \"byte\")] enum U { \
+                   #[dds(case = 1)] A(i32) }";
+        match dds_type(&parse(src)) {
+            Err(error) => assert_eq!(
+                error.to_string(),
+                "`discriminator_idl` names the IDL type of a `u8`: \"octet\" or \"uint8\" (the \
+                 default)"
+            ),
+            Ok(_) => panic!("expands: {src}"),
         }
     }
 }

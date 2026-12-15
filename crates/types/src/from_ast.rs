@@ -105,7 +105,11 @@ struct Descent {
 /// read DDS-XTypes 1.3 otherwise than this tree does. The default is this
 /// tree's reading: the specification's, and for the octet the clause
 /// leaves open the camp of Cyclone DDS and Fast DDS.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+///
+/// [`Self::of_dialect`] is the form a dialect selects. `Display` names the
+/// settings that depart from the specification's
+/// ([`Self::SPECIFICATION`]), `specification` for none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TypeObjectForm {
     /// Minimal hashes over the RTI Connext/CoreDX byte stream, one
     /// trailing octet per minimal aggregated member
@@ -219,7 +223,60 @@ pub struct TypeObjectForm {
     pub component_dependents_as_members: bool,
 }
 
+impl Default for TypeObjectForm {
+    /// [`TypeObjectForm::SPECIFICATION`].
+    fn default() -> Self {
+        Self::SPECIFICATION
+    }
+}
+
 impl TypeObjectForm {
+    /// This tree's reading, the default: every setting clear and
+    /// [`HashIdForm::HashedName`]. The form of
+    /// `zerodds_ast_layout::Dialect::Specification`.
+    pub const SPECIFICATION: Self = Self {
+        minimal_member_trailing_octet: false,
+        minimal_type_flags_kept: false,
+        hash_id: HashIdForm::HashedName,
+        key_must_understand_declared: false,
+        union_branches_from_zero: false,
+        mutable_union_branches_from_zero: false,
+        component_hash_without_dheader: false,
+        component_dependents_as_members: false,
+    };
+
+    /// The form of the `TypeObject`s formed under `dialect`: each answer the
+    /// dialect gives for one (`Dialect::union_branches_from_zero`,
+    /// `Dialect::mutable_union_branches_from_zero`,
+    /// `Dialect::minimal_type_flags_kept`, `Dialect::hash_id_as_written`,
+    /// `Dialect::key_must_understand_declared`,
+    /// `Dialect::component_hash_without_dheader`,
+    /// `Dialect::component_dependents_as_members`).
+    /// [`Self::minimal_member_trailing_octet`] is no dialect's answer and
+    /// stays clear.
+    ///
+    /// The one mapping from a dialect to a form: `zerodds-idlc generate
+    /// --dialect`, `zerodds_build::Config::dialect` and
+    /// `RuntimeConfig::type_object_form` (`wire.codec_dialect`, with the
+    /// `xtypes.*` settings over it) take it from here. Under `cyclone` it is
+    /// the form of Cyclone DDS 11.1.0's `idlc`, under `specification`
+    /// [`Self::SPECIFICATION`].
+    #[must_use]
+    pub const fn of_dialect(dialect: zerodds_ast_layout::Dialect) -> Self {
+        Self::SPECIFICATION
+            .with_union_branches_from_zero(dialect.union_branches_from_zero())
+            .with_mutable_union_branches_from_zero(dialect.mutable_union_branches_from_zero())
+            .with_minimal_type_flags_kept(dialect.minimal_type_flags_kept())
+            .with_hash_id(if dialect.hash_id_as_written() {
+                HashIdForm::Argument
+            } else {
+                HashIdForm::HashedName
+            })
+            .with_key_must_understand_declared(dialect.key_must_understand_declared())
+            .with_component_hash_without_dheader(dialect.component_hash_without_dheader())
+            .with_component_dependents_as_members(dialect.component_dependents_as_members())
+    }
+
     /// The default form with the minimal camp `minimal_member_trailing_octet`.
     #[must_use]
     pub fn with_minimal_member_trailing_octet(minimal_member_trailing_octet: bool) -> Self {
@@ -296,6 +353,34 @@ impl TypeObjectForm {
         self
     }
 
+    /// This form as it writes back a type the model rebuilt from a
+    /// `CompleteTypeObject` (`zerodds_types::dynamic::ModelFromTypeObjects`):
+    /// a key member's `IS_MUST_UNDERSTAND` as the model records it
+    /// ([`Self::key_must_understand_declared`]) and `hash_id` as the
+    /// member's recorded `@hashid` name ([`HashIdForm::HashedName`]).
+    ///
+    /// The rebuilt model holds each member flag and each `hash_id` the
+    /// object carried, whichever form the sender formed it in: a key
+    /// member at `0x21` (Cyclone DDS's `idlc`) is a key without
+    /// `@must_understand`, one at `0x31` a key with it, and a `hash_id`
+    /// of `""` or of the member's name is that text. These two settings
+    /// write the facets back unchanged; the specification's form would
+    /// add `IS_MUST_UNDERSTAND` to every key member, and
+    /// [`HashIdForm::Argument`] would turn a `hash_id` equal to the
+    /// member's name into `""`. The other fields leave the COMPLETE object
+    /// of such a type as it was received: its member ids are declared, so
+    /// the numbering of union branches does not apply, and the MINIMAL
+    /// fields and [`Self::component_dependents_as_members`] do not reach
+    /// a COMPLETE object. [`Self::component_hash_without_dheader`] does,
+    /// for a type in a strongly connected component, and is kept as it
+    /// is; [`topic_type_objects_in`] checks the result against the
+    /// received hash.
+    #[must_use]
+    pub const fn as_recorded(self) -> Self {
+        self.with_key_must_understand_declared(true)
+            .with_hash_id(HashIdForm::HashedName)
+    }
+
     /// The member id a branch without `@id` takes at position `index`
     /// (counted from 0) of the cases of a union of `extensibility`.
     #[must_use]
@@ -309,6 +394,61 @@ impl TypeObjectForm {
         u32::try_from(index)
             .unwrap_or(u32::MAX)
             .saturating_add(first)
+    }
+}
+
+impl core::fmt::Display for TypeObjectForm {
+    /// The settings that depart from [`TypeObjectForm::SPECIFICATION`], by
+    /// field name and comma separated, `hash_id` with its configuration
+    /// spelling (`hash_id=argument`); `specification` for none.
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // Bound field by field, so that a setting added to the form is
+        // named here too or does not compile.
+        let Self {
+            minimal_member_trailing_octet,
+            minimal_type_flags_kept,
+            hash_id,
+            key_must_understand_declared,
+            union_branches_from_zero,
+            mutable_union_branches_from_zero,
+            component_hash_without_dheader,
+            component_dependents_as_members,
+        } = *self;
+        let mut separator = "";
+        for (name, set) in [
+            (
+                "minimal_member_trailing_octet",
+                minimal_member_trailing_octet,
+            ),
+            ("minimal_type_flags_kept", minimal_type_flags_kept),
+            ("key_must_understand_declared", key_must_understand_declared),
+            ("union_branches_from_zero", union_branches_from_zero),
+            (
+                "mutable_union_branches_from_zero",
+                mutable_union_branches_from_zero,
+            ),
+            (
+                "component_hash_without_dheader",
+                component_hash_without_dheader,
+            ),
+            (
+                "component_dependents_as_members",
+                component_dependents_as_members,
+            ),
+        ] {
+            if set {
+                write!(f, "{separator}{name}")?;
+                separator = ", ";
+            }
+        }
+        if hash_id != HashIdForm::HashedName {
+            write!(f, "{separator}hash_id={}", hash_id.as_str())?;
+            separator = ", ";
+        }
+        if separator.is_empty() {
+            f.write_str("specification")?;
+        }
+        Ok(())
     }
 }
 
@@ -1361,6 +1501,73 @@ pub fn dependency_type_objects_in(
         }
     }
     Ok(objects)
+}
+
+/// The key under which a model records the COMPLETE equivalence hash of
+/// the `CompleteTypeObject` a type was rebuilt from
+/// ([`Ast::set_type_identifier`]): `EK_COMPLETE`, the fourteen octets of
+/// the hash, and a zero octet.
+#[must_use]
+pub fn received_complete_key(hash: EquivalenceHash) -> zerodds_ast_core::TypeIdentifierKey {
+    let mut key = [0u8; 16];
+    key[0] = EK_COMPLETE;
+    key[1..15].copy_from_slice(&hash.0);
+    zerodds_ast_core::TypeIdentifierKey(key)
+}
+
+/// The COMPLETE equivalence hash of the object `type_` was rebuilt from,
+/// when the model records one ([`received_complete_key`]); `None` for a
+/// type the model did not rebuild from a received object.
+#[must_use]
+pub fn received_complete_hash(ast: &Ast, type_: Id<TypeNode>) -> Option<EquivalenceHash> {
+    ast.type_identifiers_of(type_).iter().find_map(|key| {
+        let (kind, rest) = key.0.split_first()?;
+        if *kind != EK_COMPLETE || rest[14] != 0 {
+            return None;
+        }
+        let mut hash = [0u8; 14];
+        hash.copy_from_slice(&rest[..14]);
+        Some(EquivalenceHash(hash))
+    })
+}
+
+/// The `CompleteTypeObject` of a topic type and those of every type it
+/// depends on ([`dependency_type_objects_in`]), as a participant in
+/// `object_form` announces and serves them.
+///
+/// A type the model rebuilt from a received object
+/// ([`received_complete_hash`]) keeps the identity it was received with
+/// where its model is unchanged: its objects are formed
+/// [`TypeObjectForm::as_recorded`] and used when the root's hash is the
+/// received one. Re-forming it in `object_form` would give a type
+/// received from another implementation a second identity: a key member
+/// at `0x21` from Cyclone DDS's `idlc` comes back at `0x31` in the
+/// specification's form, and every identifier that names the type
+/// changes with it. The identity is the sender's to give, and a reader or
+/// writer of the type that announced another one would not match the
+/// sender's peers by hash. A model changed after it was rebuilt, and a
+/// type whose received hash the recorded form does not give back (a
+/// strongly connected component in another form of its hash), is formed
+/// in `object_form`.
+///
+/// # Errors
+/// [`FromAstError`] for an object that could not be built.
+pub fn topic_type_objects_in(
+    ast: &Ast,
+    type_: Id<TypeNode>,
+    object_form: TypeObjectForm,
+) -> Result<(CompleteTypeObject, Vec<CompleteTypeObject>), FromAstError> {
+    if let Some(received) = received_complete_hash(ast, type_) {
+        let recorded = object_form.as_recorded();
+        let root = complete_type_object_in(ast, type_, recorded)?;
+        if compute_complete_hash(&root).is_ok_and(|hash| hash == received) {
+            return Ok((root, dependency_type_objects_in(ast, type_, recorded)?));
+        }
+    }
+    Ok((
+        complete_type_object_in(ast, type_, object_form)?,
+        dependency_type_objects_in(ast, type_, object_form)?,
+    ))
 }
 
 /// Every `@annotation` declaration applied to a type, to one of its
@@ -3618,5 +3825,45 @@ mod primitive_kind_tests {
         assert_ne!(octet, uint8);
         assert_eq!(octet.to_u8(), TK_BYTE);
         assert_eq!(uint8.to_u8(), TK_UINT8);
+    }
+}
+
+#[cfg(test)]
+mod type_object_form_tests {
+    use super::{HashIdForm, TypeObjectForm};
+    use alloc::string::ToString;
+    use zerodds_ast_layout::Dialect;
+
+    /// Formed in a constant, as a hand-written `DdsType::TYPE_OBJECT_FORM`
+    /// can name it.
+    const CYCLONE: TypeObjectForm = TypeObjectForm::of_dialect(Dialect::Cyclone);
+
+    /// The specification's dialect selects the default form, and the
+    /// default form is [`TypeObjectForm::SPECIFICATION`].
+    #[test]
+    fn the_specification_dialect_selects_the_default_form() {
+        assert_eq!(TypeObjectForm::default(), TypeObjectForm::SPECIFICATION);
+        assert_eq!(
+            TypeObjectForm::of_dialect(Dialect::Specification),
+            TypeObjectForm::SPECIFICATION
+        );
+        assert_eq!(TypeObjectForm::SPECIFICATION.to_string(), "specification");
+    }
+
+    /// `Display` names each setting that departs from the specification's,
+    /// and `hash_id` by its configuration spelling.
+    #[test]
+    fn the_display_names_the_settings_that_depart_from_the_specification() {
+        assert_eq!(CYCLONE.hash_id, HashIdForm::Argument);
+        assert_eq!(
+            CYCLONE.to_string(),
+            "minimal_type_flags_kept, key_must_understand_declared, \
+             component_hash_without_dheader, component_dependents_as_members, \
+             hash_id=argument"
+        );
+        assert_eq!(
+            TypeObjectForm::of_dialect(Dialect::OpenDds).to_string(),
+            "union_branches_from_zero, mutable_union_branches_from_zero"
+        );
     }
 }

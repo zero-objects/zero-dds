@@ -5232,6 +5232,10 @@ impl RuntimeConfig {
         // reported.
         let (codec_dialect, codec_dialect_unknown) =
             codec_dialect_value(source.var("ZERODDS_CODEC_DIALECT").as_deref());
+        // The form of the `TypeObject`s the codec dialect selects, the one
+        // mapping `zerodds-idlc generate --dialect` and `zerodds-build` take
+        // too; each `xtypes.*` form setting below that is set wins over it.
+        let dialect_form = zerodds_types::from_ast::TypeObjectForm::of_dialect(codec_dialect);
         // `wire.data_representation_offer`, where it is set: the offer of
         // every writer that sets none, and the setting that keeps a vendor
         // dialect from moving the offer of a non-final writer.
@@ -5673,37 +5677,33 @@ impl RuntimeConfig {
             codec_dialect_unknown,
             // The forms of the `TypeObject`s (Cyclone DDS's `idlc` under
             // `cyclone` and `cyclone-11.0`): each follows the codec dialect
-            // unless its own setting names one, as `xtypes.key_must_understand`
-            // follows it.
+            // (`dialect_form`) unless its own setting names one, as
+            // `xtypes.key_must_understand` follows it.
             component_dependents_as_members: source
                 .var("ZERODDS_COMPONENT_DEPENDENTS")
                 .as_deref()
                 .and_then(parse_component_dependents)
-                .unwrap_or_else(|| codec_dialect.component_dependents_as_members()),
+                .unwrap_or(dialect_form.component_dependents_as_members),
             minimal_type_flags_kept: source
                 .var("ZERODDS_MINIMAL_TYPE_FLAGS")
                 .as_deref()
                 .and_then(parse_minimal_type_flags)
-                .unwrap_or_else(|| codec_dialect.minimal_type_flags_kept()),
+                .unwrap_or(dialect_form.minimal_type_flags_kept),
             hash_id: source
                 .var("ZERODDS_HASH_ID")
                 .as_deref()
                 .and_then(zerodds_types::from_ast::HashIdForm::parse)
-                .unwrap_or(if codec_dialect.hash_id_as_written() {
-                    zerodds_types::from_ast::HashIdForm::Argument
-                } else {
-                    zerodds_types::from_ast::HashIdForm::HashedName
-                }),
+                .unwrap_or(dialect_form.hash_id),
             key_must_understand_declared: source
                 .var("ZERODDS_KEY_MUST_UNDERSTAND_WRITTEN")
                 .as_deref()
                 .and_then(parse_key_must_understand_written)
-                .unwrap_or_else(|| codec_dialect.key_must_understand_declared()),
+                .unwrap_or(dialect_form.key_must_understand_declared),
             component_hash_without_dheader: source
                 .var("ZERODDS_COMPONENT_HASH")
                 .as_deref()
                 .and_then(parse_component_hash)
-                .unwrap_or_else(|| codec_dialect.component_hash_without_dheader()),
+                .unwrap_or(dialect_form.component_hash_without_dheader),
             encapsulation_ids: source
                 .var("ZERODDS_WIRE_ENCAPSULATION_IDS")
                 .and_then(|v| zerodds_wire_codec::value::EncapsulationIds::parse(v.trim()))
@@ -5987,13 +5987,14 @@ impl RuntimeConfig {
     /// `zerodds_test_main --type-object-form configured`. The runtime itself
     /// applies two of the fields: the MINIMAL objects it projects and the
     /// TypeInformation it announces.
+    ///
+    /// The dialect's form is `TypeObjectForm::of_dialect`, the one mapping
+    /// `zerodds-idlc generate --dialect` and `zerodds-build` take too; the
+    /// five fields with a setting of their own are put over it as this
+    /// configuration holds them.
     #[must_use]
     pub fn type_object_form(&self) -> zerodds_types::from_ast::TypeObjectForm {
-        zerodds_types::from_ast::TypeObjectForm::default()
-            .with_union_branches_from_zero(self.codec_dialect.union_branches_from_zero())
-            .with_mutable_union_branches_from_zero(
-                self.codec_dialect.mutable_union_branches_from_zero(),
-            )
+        zerodds_types::from_ast::TypeObjectForm::of_dialect(self.codec_dialect)
             .with_minimal_type_flags_kept(self.minimal_type_flags_kept)
             .with_hash_id(self.hash_id)
             .with_key_must_understand_declared(self.key_must_understand_declared)
@@ -12056,6 +12057,34 @@ impl DcpsRuntime {
                 })?;
         server.registry.insert_type_component(component);
         Ok(())
+    }
+
+    /// Registers the MINIMAL object a type was received with beside its
+    /// COMPLETE hash (`TypeRegistry::insert_received_minimal`): the
+    /// participant then announces and serves that MINIMAL identifier for
+    /// the type, and not its own projection of the COMPLETE object
+    /// (`SerializedTypeSupport::with_minimal_type_objects`).
+    ///
+    /// # Errors
+    /// `DdsError::PreconditionNotMet` on lock poisoning or an object that
+    /// does not serialize for its hash.
+    pub fn register_received_minimal_type_object(
+        &self,
+        complete: zerodds_types::EquivalenceHash,
+        minimal: zerodds_types::MinimalTypeObject,
+    ) -> Result<zerodds_types::EquivalenceHash> {
+        let mut server =
+            self.type_lookup_server
+                .lock()
+                .map_err(|_| DdsError::PreconditionNotMet {
+                    reason: "type_lookup_server mutex poisoned",
+                })?;
+        server
+            .registry
+            .insert_received_minimal(complete, minimal)
+            .map_err(|_| DdsError::PreconditionNotMet {
+                reason: "type hash computation failed",
+            })
     }
 
     /// Choose the minimal-`TypeObject` vendor camp this participant
@@ -40233,6 +40262,124 @@ mod tests {
         ] {
             assert_eq!(runtime_default_text(path), format!("{default} [default]"));
         }
+    }
+
+    /// A topic type whose identity names the form it was formed in
+    /// (`DdsType::TYPE_OBJECT_FORM`), as `zerodds-build` names the form of
+    /// its `Config::dialect`: Cyclone DDS's `idlc`'s with `CYCLONE`, the
+    /// specification's without.
+    struct FormedIn<const CYCLONE: bool>;
+
+    impl<const CYCLONE: bool> crate::dds_type::DdsType for FormedIn<CYCLONE> {
+        const TYPE_NAME: &'static str = "test::FormedIn";
+        const TYPE_OBJECT_FORM: Option<zerodds_types::from_ast::TypeObjectForm> = Some(
+            zerodds_types::from_ast::TypeObjectForm::of_dialect(if CYCLONE {
+                zerodds_ast_layout::Dialect::Cyclone
+            } else {
+                zerodds_ast_layout::Dialect::Specification
+            }),
+        );
+        fn encode(
+            &self,
+            _out: &mut Vec<u8>,
+        ) -> core::result::Result<(), crate::dds_type::EncodeError> {
+            Ok(())
+        }
+        fn decode(_: &[u8]) -> core::result::Result<Self, crate::dds_type::DecodeError> {
+            Ok(Self)
+        }
+    }
+
+    /// The `type.form.mismatch` events of a participant configured by the
+    /// environment variables `vars` once `create` has created its topics.
+    fn form_mismatches(
+        vars: &[(&str, &str)],
+        create: impl FnOnce(&crate::DomainParticipant),
+    ) -> Vec<zerodds_foundation::observability::Event> {
+        let sink = std::sync::Arc::new(zerodds_foundation::observability::VecSink::new());
+        let lease = zerodds_test_domains::lease_domain();
+        let factory = crate::factory::DomainParticipantFactory::instance();
+        let participant = factory
+            .create_participant_with_config(
+                lease.id(),
+                crate::qos::DomainParticipantQos::default(),
+                RuntimeConfig {
+                    observability: sink.clone(),
+                    ..runtime_config_from_env(vars)
+                },
+            )
+            .expect("participant");
+        create(&participant);
+        let _ = factory.delete_participant(&participant);
+        sink.snapshot()
+            .into_iter()
+            .filter(|event| event.name == "type.form.mismatch")
+            .collect()
+    }
+
+    /// A type generated in its participant's form is announced in it, and
+    /// nothing is reported: the specification's under the default codec
+    /// dialect, Cyclone DDS's `idlc`'s under `wire.codec_dialect: cyclone`
+    /// (projector arc 38, #13877).
+    #[test]
+    fn xtypes_annex_b_a_type_in_the_participants_form_reports_no_form_mismatch() {
+        let events = form_mismatches(&[], |participant| {
+            participant
+                .create_topic::<FormedIn<false>>(
+                    "FormSpecification",
+                    crate::qos::TopicQos::default(),
+                )
+                .expect("topic");
+        });
+        assert!(events.is_empty(), "{events:?}");
+        let events = form_mismatches(&[("ZERODDS_CODEC_DIALECT", "cyclone")], |participant| {
+            participant
+                .create_topic::<FormedIn<true>>("FormCyclone", crate::qos::TopicQos::default())
+                .expect("topic");
+        });
+        assert!(events.is_empty(), "{events:?}");
+    }
+
+    /// A type generated in the specification's form on a participant under
+    /// `wire.codec_dialect: cyclone` (GitHub #79): the topic is created, and
+    /// one `type.form.mismatch` at Warn names the topic, the type and both
+    /// forms (projector arc 38, #13877).
+    #[test]
+    fn xtypes_annex_b_a_type_in_another_form_is_reported_once_and_its_topic_created() {
+        use zerodds_types::from_ast::TypeObjectForm;
+        let events = form_mismatches(&[("ZERODDS_CODEC_DIALECT", "cyclone")], |participant| {
+            let topic = participant
+                .create_topic::<FormedIn<false>>("FormMismatch", crate::qos::TopicQos::default())
+                .expect("the topic is created all the same");
+            assert_eq!(topic.name(), "FormMismatch");
+        });
+        assert_eq!(events.len(), 1, "{events:?}");
+        let event = &events[0];
+        assert_eq!(event.level, zerodds_foundation::observability::Level::Warn);
+        assert_eq!(attr_of(event, "topic"), "FormMismatch");
+        assert_eq!(attr_of(event, "type"), "test::FormedIn");
+        assert_eq!(attr_of(event, "generated_form"), "specification");
+        assert_eq!(
+            attr_of(event, "participant_form"),
+            TypeObjectForm::of_dialect(zerodds_ast_layout::Dialect::Cyclone).to_string()
+        );
+    }
+
+    /// A type that names no form takes its participant's
+    /// (`DdsType::type_identifier_in`), so there is nothing to report under
+    /// any codec dialect (projector arc 38, #13877).
+    #[test]
+    fn xtypes_annex_b_a_type_that_names_no_form_reports_no_form_mismatch() {
+        assert_eq!(
+            <crate::RawBytes as crate::dds_type::DdsType>::TYPE_OBJECT_FORM,
+            None
+        );
+        let events = form_mismatches(&[("ZERODDS_CODEC_DIALECT", "cyclone")], |participant| {
+            participant
+                .create_topic::<crate::RawBytes>("FormNone", crate::qos::TopicQos::default())
+                .expect("topic");
+        });
+        assert!(events.is_empty(), "{events:?}");
     }
 
     /// `wire.codec_dialect: cyclone` keeps the MINIMAL type flags in the

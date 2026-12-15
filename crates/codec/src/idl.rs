@@ -259,6 +259,7 @@ fn declaration(name: &str, desc: &TypeDesc) -> Result<String, IdlError> {
             autoid,
             nested,
             discriminator,
+            discriminator_u8_idl,
             key,
             cases,
             values,
@@ -268,7 +269,8 @@ fn declaration(name: &str, desc: &TypeDesc) -> Result<String, IdlError> {
                 return Err(refused(name, "as many case descriptions as branch types"));
             }
             let discriminator = discriminator();
-            let (switch, _) = spelled(name, discriminator, None, false, None)?;
+            let u8_as = discriminator_u8_spelling(name, discriminator, discriminator_u8_idl)?;
+            let (switch, _) = spelled(name, discriminator, None, false, u8_as)?;
             // DDS-XTypes 1.3 §7.2.2.4.4.4.8's own example:
             // `union MyCommand switch (@key CommandKind)`.
             let switch = if key {
@@ -514,6 +516,30 @@ fn u8_spelling(
                 said.idl()
             ),
         ))
+    }
+}
+
+/// The primitive a union's `u8` discriminator is written as where the union
+/// says so: `switch (octet)` (`#[dds(discriminator_idl = "octet")]`,
+/// `TypeDesc::discriminator_octet`) or `switch (uint8)`. Unsaid (`None`),
+/// it is written as its description names it, a `u8` as `uint8`
+/// (projector #14233). A union that says either of a discriminator that is
+/// no `u8` is refused, as a member that says `idl` and holds none is.
+fn discriminator_u8_spelling(
+    owner: &str,
+    discriminator: ValueDesc,
+    said: Option<Primitive>,
+) -> Result<Option<Primitive>, IdlError> {
+    match (said, discriminator) {
+        (None, _) => Ok(None),
+        (Some(said), ValueDesc::Primitive(Primitive::UInt8 | Primitive::Octet)) => Ok(Some(said)),
+        (Some(said), _) => Err(refused(
+            owner,
+            &format!(
+                "`discriminator_idl = \"{}\"` on a union whose discriminator is no u8",
+                said.idl()
+            ),
+        )),
     }
 }
 

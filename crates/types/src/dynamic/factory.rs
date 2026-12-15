@@ -470,12 +470,24 @@ impl TypeBuilder {
     /// # Errors
     /// [`DynamicError::Model`] where the snapshot cannot be taken.
     pub fn build(&self) -> Result<DynamicType, DynamicError> {
-        let bytes = self
-            .inner
-            .model()
+        let model = self.inner.model();
+        let bytes = model
             .to_snapshot()
             .map_err(|error| DynamicError::model(&error))?;
-        let ast = Ast::from_snapshot(&bytes).map_err(|error| DynamicError::model(&error))?;
+        let mut ast = Ast::from_snapshot(&bytes).map_err(|error| DynamicError::model(&error))?;
+        // A snapshot holds the nodes, and a loaded model rebuilds its
+        // indices from them (`Ast::reindex`); the type identifiers a model
+        // records are not node content, so the COMPLETE hash a type of
+        // `create_type_w_type_object` was received with is carried over by
+        // handle, which the snapshot keeps. `SerializedTypeSupport::
+        // create_type_support` hands the type out with that identity while
+        // the model is unchanged (`crate::from_ast::topic_type_objects_in`).
+        for (id, _) in model.types() {
+            for key in model.type_identifiers_of(id) {
+                ast.set_type_identifier(id, *key)
+                    .map_err(|error| DynamicError::model(&error))?;
+            }
+        }
         Ok(DynamicType::new(Arc::new(ast), self.root))
     }
 

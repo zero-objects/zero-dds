@@ -10,6 +10,102 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Added
 
+- **`#[dds(discriminator_idl = "octet")]`: a union of `derive(DdsType)` over
+  a `u8` declares `switch (octet)`** (projector arc 38, K4, #14233). A `u8`
+  discriminator is IDL `uint8` (`TK_UINT8`) unsaid; beside `discriminator =
+  "u8"`, `discriminator_idl = "octet"` makes it `octet` (`TK_BYTE`), as a
+  peer's IDL with `switch (octet)` declares it, and `"uint8"` says the
+  default. The name joins the two attributes it qualifies: `discriminator`
+  names the discriminator's Rust type, `idl` the IDL type of a `u8` on a
+  field or a variant; a bare `idl` on the type would read as the type's own
+  IDL type, which it is in `#[wire(idl = …)]`. On a union whose
+  discriminator is not written `u8` (`core::primitive::u8` and
+  `std::primitive::u8` count; the default `i32` and an alias of `u8` do
+  not), on a struct and on an IDL `enum` the attribute is a compile error at
+  the item. `zerodds-wire`: the field `discriminator_u8_idl` of
+  `codec::TypeKind::Union` and the builders `TypeDesc::discriminator_octet`
+  and `TypeDesc::discriminator_uint8` beside `key_discriminator`; a pattern
+  that names every field of `TypeKind::Union` without `..` has to name it.
+  `zerodds-codec`: the IDL text writes the discriminator as the union says,
+  and a description that says either of a discriminator that is no `u8` has
+  no IDL (`` `discriminator_idl = "octet"` on a union whose discriminator is
+  no u8 ``). The octets on the wire do not change. Tests (written, not run
+  on the development host): `crates/codec/tests/gh88_type_objects.rs` writes
+  the corpus case `union-discriminator-octet` with `derive(DdsType)`:
+  `switch (octet)` in its IDL, both identifiers and the COMPLETE object
+  those of `idlc` 11.1.0 (`tests/interop-corpus/cyclone-type-objects.tsv`)
+  under `wire.codec_dialect: cyclone`, other identifiers with the
+  discriminator unsaid (`switch (uint8)`), the XCDR1 and XCDR2 octets of
+  `tests/interop-corpus/expected-bytes.tsv`; a hand-written description
+  with an `i16` discriminator is refused. `crates/derive/src/lib.rs`: the
+  expansion, the refusals with message and span, `discriminator_idl` given
+  twice. Docs: `crates/derive/README.md`, the crate docs of
+  `zerodds-derive` and `zerodds-codec`,
+  `docs/doc-map/interop-and-dialects(.en).md`,
+  `docs/doc-map/migration(.en).md`.
+- **Tests: identifiers that are keywords of a target language keep their
+  IDL spelling in the TypeObjects of generated code and of
+  `derive(DdsType)`** (projector arc 38, K5).
+  `tools/idlc/tests/keyword_type_objects.rs` generates the corpus cases
+  `identifier-target-keywords` and `identifier-escaped-keyword` for C++,
+  Python, Java, C# and TypeScript (`zerodds-idlc generate`) and for Rust
+  (`zerodds_build::Config` with `dds_type_impls`, a new dev-dependency of
+  `zerodds-idlc`), under the specification's form and under `--dialect
+  cyclone`, reads the TypeObjects and TypeInformation from the generated
+  text (hex strings and runs of `0x..` literals) and holds each to the
+  objects and identifiers `zerodds_types::from_ast` forms for the same
+  model and form; the topic type's COMPLETE object has to be among them.
+  `crates/codec/tests/derive_behaviour.rs`: the fields `r#type`, `class`
+  and `r#in` of a derived struct are `type`, `class` and `in` in the
+  COMPLETE object and their name hashes in the MINIMAL object the registry
+  projects. Written, not run on the development host.
+- **`SerializedTypeSupport` and the dynamic types of the C API form their
+  TypeObjects in the participant's form; a type rebuilt from received
+  TypeObjects keeps the identity it was received with** (projector arc 38,
+  K2 and K6, #14222). `zerodds-dcps`:
+  `SerializedTypeSupport::create_type_support_in(type_, form)` forms the
+  objects in a form (`zerodds_types::from_ast::topic_type_objects_in`);
+  `create_type_support` stays in the specification's form, as
+  `DdsType::type_identifier()` does, and `create_serialized_topic`,
+  `create_dynamic_topic` and `register_type` form such a support anew in the
+  participant's form (`DomainParticipant::type_object_form`;
+  `SerializedTypeSupport::in_form`, `type_object_form`). A support formed in
+  another form keeps it; one built from objects keeps the objects.
+  `zerodds-c-api`: `zerodds_dyntype_type_object_in`,
+  `zerodds_dyntype_dependency_count_in` and `zerodds_dyntype_dependency_in`
+  take a participant and hand out the dynamic type's objects in its form,
+  formed once per form; `zerodds_dyntype_type_object` and the other existing
+  functions keep the specification's form (no symbol changed);
+  `ZeroDdsDomainParticipant::new` wraps a participant created with the Rust
+  API. Under `wire.codec_dialect: cyclone` both give the objects of Cyclone
+  DDS 11.1.0's `idlc` for the IDL of GitHub #88 and of the corpus case
+  `annotation-key-single` (a key member at `0x21`). A type rebuilt from a
+  received `CompleteTypeObject` (`ModelFromTypeObjects`, which records the
+  object's COMPLETE hash, `Ast::type_identifiers_of`,
+  `from_ast::received_complete_hash`; `TypeBuilder::build` carries the record
+  over) is handed out with the objects it was received with while its model
+  is unchanged (`TypeObjectForm::as_recorded`: a key member's
+  `IS_MUST_UNDERSTAND` and `hash_id` as the model records them); before,
+  `create_type_support` formed the model in the specification's form, which
+  gives a key member received at `0x21` the flags `0x31` and the type another
+  COMPLETE identifier (the test asserts both on the formed object; not
+  measured on the wire). `SerializedTypeSupport::with_minimal_type_objects`,
+  and MINIMAL objects among the dependencies of `from_type_objects`, keep the
+  MINIMAL objects a type was received with; the participant registers them
+  (`DcpsRuntime::register_received_minimal_type_object`,
+  `TypeRegistry::insert_received_minimal`) and announces and serves their
+  identifiers (`TypeInformation::from_registry`,
+  `TypeRegistry::minimal_hash_of_complete`, `to_minimal` of a type that names
+  one) in place of its own projection, which for #88's types under Annex B's
+  mask (`IS_NESTED` taken out) is another MINIMAL identifier than `idlc`'s.
+  Not changed: the C++ binding (`crates/cpp`,
+  `dds::core::xtypes::detail::DynTypeHandle`) hands the specification's
+  objects of `zerodds_dyntype_type_object` to the C API. Tests (written, run
+  on the test host in the check): `crates/dcps/tests/type_support_form.rs`
+  (against `idlc` 11.1.0's tables in `tools/interop-live-peers/cases/gh88-*`
+  and `tests/interop-corpus/cyclone-type-objects.tsv`, read by
+  `crates/dcps/tests/common/idlc_tables.rs`; one test through two
+  participants), `crates/zerodds-c-api/tests/dyntype_form.rs`.
 - **The TypeObjects of `derive(DdsType)` and of the built-in types follow
   the participant's form; `#[dds(idl = …)]`** (GitHub #88; projector
   arc 32, K9 #14179, #14182). A participant takes a topic type's identity in
@@ -50,9 +146,8 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   `ZERODDS_CODEC_DIALECT` alone); its nine runs went as the rows of
   `expected.tsv` say (projector #14573): with the issue's types and IDL
   under `cyclone` both identifiers are Cyclone's and samples flow in both
-  directions. Not changed: the C API
-  (`zerodds_dyntype_*`) and `SerializedTypeSupport::create_type_support`
-  still form their TypeObjects in the specification's form (#14222).
+  directions. The C API (`zerodds_dyntype_*`) and `SerializedTypeSupport`
+  followed in projector arc 38 (#14222, the entry above).
   `packaging/linux/configs/zerodds.yaml.example` no longer sets
   `xtypes.key_must_understand: flagged`, so that it follows the dialects as
   unset (#13877). Wireshark, measured with tshark 4.6.5: it reads the

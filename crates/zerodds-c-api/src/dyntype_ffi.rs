@@ -16,13 +16,16 @@
 use core::ffi::{c_char, c_int};
 use std::collections::BTreeSet;
 use std::ffi::{CStr, CString};
+use std::sync::Mutex;
 
 use zerodds_ast::{Ast, Extensibility, TypeKind, TypeNode};
 use zerodds_ast_core::{Id, ScopedName};
 use zerodds_ast_layout::{Encoding, Endianness, LayoutKey};
+use zerodds_types::from_ast::TypeObjectForm;
 use zerodds_wire_codec::ProbeRequest;
 
 use crate::ZeroDdsStatus;
+use crate::entities::ZeroDdsDomainParticipant;
 
 /// A dynamic type: the model the IDL lowered to, and what a typed endpoint needs of it.
 pub struct ZeroDdsDynType {
@@ -31,20 +34,96 @@ pub struct ZeroDdsDynType {
     name: String,
     keyed: bool,
     extensibility: c_int,
+    /// The TypeObjects in the specification's form, which [`zerodds_dyntype_type_object`] and
+    /// [`zerodds_dyntype_dependency`] hand out.
+    standard: Formed,
+    /// The TypeObjects in the forms of the participants they were asked for with
+    /// ([`zerodds_dyntype_type_object_in`]), each formed once. An entry is never changed or
+    /// removed while the type lives, so the octets a returned pointer points at stay where they
+    /// are until [`zerodds_dyntype_destroy`]. Boxed, because a reference to an entry outlives the
+    /// lock (`ZeroDdsDynType::in_form`) and a push that grows the vector moves its elements.
+    #[allow(clippy::vec_box)]
+    other_forms: Mutex<Vec<Box<Formed>>>,
+}
+
+/// The TypeObjects of a dynamic type in one form: its `CompleteTypeObject` and those it refers
+/// to, transitively, XCDR2-LE.
+struct Formed {
+    form: TypeObjectForm,
     type_object: Vec<u8>,
     dependencies: Vec<Vec<u8>>,
 }
 
-fn standard_dependencies(ast: &Ast, id: Id<TypeNode>) -> Result<Vec<Vec<u8>>, String> {
+impl Formed {
+    fn of(ast: &Ast, id: Id<TypeNode>, form: TypeObjectForm) -> Result<Self, String> {
+        let complete = zerodds_types::from_ast::complete_type_object_in(ast, id, form)
+            .map_err(|e| format!("complete object: {e:?}"))?;
+        let type_object = zerodds_types::type_object::TypeObject::Complete(complete)
+            .to_bytes_le()
+            .map_err(|e| format!("TypeObject encode: {e:?}"))?;
+        let dependencies = dependencies_in(ast, id, form)?;
+        Ok(Self {
+            form,
+            type_object,
+            dependencies,
+        })
+    }
+}
+
+impl ZeroDdsDynType {
+    /// The type's TypeObjects in `form`, formed on the first request for it.
+    fn in_form(&self, form: TypeObjectForm) -> Option<&Formed> {
+        if form == self.standard.form {
+            return Some(&self.standard);
+        }
+        let mut others = self.other_forms.lock().ok()?;
+        let at = match others.iter().position(|formed| formed.form == form) {
+            Some(at) => at,
+            None => {
+                others.push(Box::new(Formed::of(&self.ast, self.id, form).ok()?));
+                others.len() - 1
+            }
+        };
+        let formed: *const Formed = &*others[at];
+        drop(others);
+        // SAFETY: `formed` points into a `Box` that `other_forms` owns and neither changes nor
+        // drops before `self` is dropped (entries are only pushed, and a push moves the box, not
+        // what it holds), so the reference is valid for as long as `&self`.
+        Some(unsafe { &*formed })
+    }
+}
+
+/// The TypeObjects of `t` in the form of `participant`; `None` for a NULL handle or a type
+/// that has no objects in that form.
+///
+/// # Safety
+/// `t` is NULL or a live dynamic type; `participant` is NULL or a live participant.
+unsafe fn formed_for<'a>(
+    t: *const ZeroDdsDynType,
+    participant: *const ZeroDdsDomainParticipant,
+) -> Option<&'a Formed> {
+    if t.is_null() || participant.is_null() {
+        return None;
+    }
+    // SAFETY: both are live per the contract.
+    let (t, form) = unsafe { (&*t, (*participant).dp.type_object_form()) };
+    t.in_form(form)
+}
+
+fn dependencies_in(
+    ast: &Ast,
+    id: Id<TypeNode>,
+    form: TypeObjectForm,
+) -> Result<Vec<Vec<u8>>, String> {
     use zerodds_types::resolve::{
         DEFAULT_MAX_RESOLVE_DEPTH, DEFAULT_MAX_RESOLVE_NODES, TypeRegistry,
         collect_referenced_hashes,
     };
     use zerodds_types::type_object::TypeObject;
     let mut registry = TypeRegistry::new();
-    let _unrepresented = zerodds_types::from_ast::register_all(ast, &mut registry)
+    let _unrepresented = zerodds_types::from_ast::register_all_in(ast, &mut registry, form)
         .map_err(|e| format!("type registry: {e:?}"))?;
-    let complete = zerodds_types::from_ast::complete_type_object(ast, id)
+    let complete = zerodds_types::from_ast::complete_type_object_in(ast, id, form)
         .map_err(|e| format!("complete object: {e:?}"))?;
     let root = TypeObject::Complete(complete);
     let root_hash =
@@ -121,20 +200,15 @@ fn build(idl: &str, type_name: &str) -> Result<ZeroDdsDynType, String> {
         key.key_holder_order,
     )
     .is_ok_and(|members| !members.is_empty());
-    let complete = zerodds_types::from_ast::complete_type_object(&ast, id)
-        .map_err(|e| format!("complete object: {e:?}"))?;
-    let type_object = zerodds_types::type_object::TypeObject::Complete(complete)
-        .to_bytes_le()
-        .map_err(|e| format!("TypeObject encode: {e:?}"))?;
-    let dependencies = standard_dependencies(&ast, id)?;
+    let standard = Formed::of(&ast, id, TypeObjectForm::default())?;
     Ok(ZeroDdsDynType {
         ast,
         id,
         name: type_name.trim_start_matches("::").to_string(),
         keyed,
         extensibility,
-        type_object,
-        dependencies,
+        standard,
+        other_forms: Mutex::new(Vec::new()),
     })
 }
 
@@ -247,8 +321,31 @@ pub unsafe extern "C" fn zerodds_dyntype_extensibility(t: *const ZeroDdsDynType)
     unsafe { (*t).extensibility }
 }
 
-/// The `CompleteTypeObject` of the type, XCDR2-LE (XTypes 1.3 §7.3.4). The pointer is valid
-/// until the type is destroyed.
+/// The TypeObjects of `t` in the specification's form; `None` for a NULL handle.
+///
+/// # Safety
+/// `t` is NULL or a live dynamic type.
+unsafe fn standard<'a>(t: *const ZeroDdsDynType) -> Option<&'a Formed> {
+    // SAFETY: NULL or live per the contract.
+    unsafe { t.as_ref() }.map(|t| &t.standard)
+}
+
+/// `bytes` handed to the caller: the length to `*len`, the address as the result; NULL for
+/// none or a NULL `len`.
+fn hand_out(bytes: Option<&[u8]>, len: *mut usize) -> *const u8 {
+    match bytes {
+        Some(bytes) if !len.is_null() => {
+            // SAFETY: `len` is writable per the callers' contract.
+            unsafe { *len = bytes.len() };
+            bytes.as_ptr()
+        }
+        _ => core::ptr::null(),
+    }
+}
+
+/// The `CompleteTypeObject` of the type in the specification's form, XCDR2-LE (XTypes 1.3
+/// §7.3.4). The pointer is valid until the type is destroyed. A participant takes the type in its
+/// own form: [`zerodds_dyntype_type_object_in`].
 ///
 /// # Safety
 /// `t` is a live dynamic type; `len` is writable.
@@ -257,27 +354,22 @@ pub unsafe extern "C" fn zerodds_dyntype_type_object(
     t: *const ZeroDdsDynType,
     len: *mut usize,
 ) -> *const u8 {
-    if t.is_null() || len.is_null() {
-        return core::ptr::null();
-    }
     // SAFETY: live per the contract.
-    unsafe {
-        *len = (*t).type_object.len();
-        (*t).type_object.as_ptr()
-    }
+    hand_out(
+        unsafe { standard(t) }.map(|f| f.type_object.as_slice()),
+        len,
+    )
 }
 
-/// How many complete TypeObjects the type's own refers to, transitively.
+/// How many complete TypeObjects the type's own refers to, transitively, in the
+/// specification's form.
 ///
 /// # Safety
 /// `t` is a live dynamic type.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zerodds_dyntype_dependency_count(t: *const ZeroDdsDynType) -> usize {
-    if t.is_null() {
-        return 0;
-    }
     // SAFETY: live per the contract.
-    unsafe { (*t).dependencies.len() }
+    unsafe { standard(t) }.map_or(0, |f| f.dependencies.len())
 }
 
 /// Dependency `i` (see [`zerodds_dyntype_dependency_count`]); NULL beyond the count. Valid until
@@ -291,19 +383,69 @@ pub unsafe extern "C" fn zerodds_dyntype_dependency(
     i: usize,
     len: *mut usize,
 ) -> *const u8 {
-    if t.is_null() || len.is_null() {
-        return core::ptr::null();
-    }
     // SAFETY: live per the contract.
-    let t = unsafe { &*t };
-    match t.dependencies.get(i) {
-        Some(bytes) => {
-            // SAFETY: `len` is writable per the contract.
-            unsafe { *len = bytes.len() };
-            bytes.as_ptr()
-        }
-        None => core::ptr::null(),
-    }
+    hand_out(
+        unsafe { standard(t) }.and_then(|f| f.dependencies.get(i).map(Vec::as_slice)),
+        len,
+    )
+}
+
+/// The `CompleteTypeObject` of the type in the TypeObject form of `participant`
+/// (`DomainParticipant::type_object_form`, which `wire.codec_dialect` and the `xtypes.*` form
+/// settings of its configuration decide), XCDR2-LE: what a typed topic, reader or writer of the
+/// type on that participant announces and serves. Under `wire.codec_dialect: cyclone` it is the
+/// object Cyclone DDS's `idlc` writes for the same IDL (a `@key` member at `0x21`, `hash_id` as
+/// written); under the specification's form it is [`zerodds_dyntype_type_object`]'s. The type's
+/// objects in a form are formed on the first call for it; the pointer is valid until the type is
+/// destroyed. NULL for a NULL handle or a type that has no object in that form.
+///
+/// # Safety
+/// `t` is a live dynamic type; `participant` is a live participant; `len` is writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zerodds_dyntype_type_object_in(
+    t: *const ZeroDdsDynType,
+    participant: *const ZeroDdsDomainParticipant,
+    len: *mut usize,
+) -> *const u8 {
+    // SAFETY: live per the contract.
+    hand_out(
+        unsafe { formed_for(t, participant) }.map(|f| f.type_object.as_slice()),
+        len,
+    )
+}
+
+/// [`zerodds_dyntype_dependency_count`] in the TypeObject form of `participant` (see
+/// [`zerodds_dyntype_type_object_in`]); 0 for a NULL handle.
+///
+/// # Safety
+/// `t` is a live dynamic type; `participant` is a live participant.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zerodds_dyntype_dependency_count_in(
+    t: *const ZeroDdsDynType,
+    participant: *const ZeroDdsDomainParticipant,
+) -> usize {
+    // SAFETY: live per the contract.
+    unsafe { formed_for(t, participant) }.map_or(0, |f| f.dependencies.len())
+}
+
+/// [`zerodds_dyntype_dependency`] in the TypeObject form of `participant` (see
+/// [`zerodds_dyntype_type_object_in`]); NULL beyond the count. Valid until the type is destroyed.
+///
+/// # Safety
+/// `t` is a live dynamic type; `participant` is a live participant; `len` is writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zerodds_dyntype_dependency_in(
+    t: *const ZeroDdsDynType,
+    participant: *const ZeroDdsDomainParticipant,
+    i: usize,
+    len: *mut usize,
+) -> *const u8 {
+    // SAFETY: live per the contract.
+    hand_out(
+        unsafe { formed_for(t, participant) }
+            .and_then(|f| f.dependencies.get(i).map(Vec::as_slice)),
+        len,
+    )
 }
 
 /// The default value of the type (XTypes 1.3 Table 9) as JSON. Free with `zerodds_string_free`.

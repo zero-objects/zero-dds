@@ -101,7 +101,8 @@ use crate::type_object::complete::{
     CompleteMapType, CompleteSequenceType, CompleteStructType, CompleteUnionType,
 };
 use crate::type_object::flags::{
-    EnumLiteralFlag, StructMemberFlag, StructTypeFlag, UnionDiscriminatorFlag, UnionMemberFlag,
+    EnumLiteralFlag, EnumTypeFlag, StructMemberFlag, StructTypeFlag, UnionDiscriminatorFlag,
+    UnionMemberFlag,
 };
 use crate::type_object::{CompleteTypeObject, TypeObject};
 
@@ -171,10 +172,32 @@ impl<'a> ModelFromTypeObjects<'a> {
 
     /// Materialise one `CompleteTypeObject` and everything it names.
     ///
+    /// The model records the COMPLETE hash of `object` for the type
+    /// (`crate::from_ast::received_complete_key`), so that the type can be
+    /// handed out with the identity it was received with
+    /// (`crate::from_ast::topic_type_objects_in`): the model holds what
+    /// the object says, and not in which form its sender formed it.
+    ///
     /// # Errors
     /// [`DynamicError`], naming the type or the member that stopped it.
     pub fn add(&mut self, object: &CompleteTypeObject) -> Result<Id<TypeNode>, DynamicError> {
-        self.object(object, 0, None)
+        let id = self.object(object, 0, None)?;
+        let hash = crate::hash::compute_complete_hash(object).map_err(|error| {
+            DynamicError::Unrepresentable {
+                what: format!("{}: {error:?}", qualified_name(object)),
+                kind: "a CompleteTypeObject that does not serialize for its hash",
+            }
+        })?;
+        if !self
+            .ast
+            .type_identifiers_of(id)
+            .contains(&crate::from_ast::received_complete_key(hash))
+        {
+            self.ast
+                .set_type_identifier(id, crate::from_ast::received_complete_key(hash))
+                .map_err(|error| DynamicError::model(&error))?;
+        }
+        Ok(id)
     }
 
     /// Materialise a `TypeObject`, refusing the minimal form.
@@ -922,7 +945,16 @@ impl<'a> ModelFromTypeObjects<'a> {
             },
         )?;
         if let Some(facets) = self.ast.facets_mut(self.any_type(id)?) {
-            facets.xtypes_mut().bit_bound = Some(node.header.common.bit_bound);
+            let xtypes = facets.xtypes_mut();
+            xtypes.bit_bound = Some(node.header.common.bit_bound);
+            // The extensibility and `@ignore_literal_names` that
+            // `crate::from_ast` writes into `enum_flags`, read back: without
+            // them a `@final` enumeration came back at the default and its
+            // object, and every object that names it, had another hash
+            // (Cyclone DDS 11.1.0's objects of GitHub #88, projector arc 38).
+            xtypes.extensibility = extensibility_of_flags(node.enum_flags.0);
+            xtypes.ignore_literal_names =
+                node.enum_flags.0 & EnumTypeFlag::IGNORE_LITERAL_NAMES != 0;
         }
         let applied = self.apply_type_annotations(&node.header.detail, &name, 0)?;
         self.apply_type_verbatim(id, &node.header.detail)?;
@@ -975,7 +1007,11 @@ impl<'a> ModelFromTypeObjects<'a> {
         let name = node.detail.type_name.clone();
         let id = self.declare(&name, AstKind::Bitmask { bits: Vec::new() })?;
         if let Some(facets) = self.ast.facets_mut(self.any_type(id)?) {
-            facets.xtypes_mut().bit_bound = Some(node.bit_bound);
+            let xtypes = facets.xtypes_mut();
+            xtypes.bit_bound = Some(node.bit_bound);
+            // The extensibility `crate::from_ast` writes into
+            // `bitmask_flags`, read back as for an enumeration.
+            xtypes.extensibility = extensibility_of_flags(node.bitmask_flags.0);
         }
         let applied = self.apply_type_annotations(&node.detail, &name, 0)?;
         self.apply_type_verbatim(id, &node.detail)?;
@@ -1224,21 +1260,7 @@ impl<'a> ModelFromTypeObjects<'a> {
             return Ok(());
         };
         let xtypes = facets.xtypes_mut();
-        // Exactly one of the three is set by a writer. Where none is —
-        // which no `crate::from_ast` output has and a foreign one might —
-        // the extensibility stays **absent** rather than defaulted, so
-        // that `Ast::effective_extensibility` gives it the same answer an
-        // unannotated declaration gets and the dialect decides, in one
-        // place.
-        xtypes.extensibility = if bits & StructTypeFlag::IS_FINAL != 0 {
-            Some(Extensibility::Final)
-        } else if bits & StructTypeFlag::IS_APPENDABLE != 0 {
-            Some(Extensibility::Appendable)
-        } else if bits & StructTypeFlag::IS_MUTABLE != 0 {
-            Some(Extensibility::Mutable)
-        } else {
-            None
-        };
+        xtypes.extensibility = extensibility_of_flags(bits);
         xtypes.is_nested = bits & StructTypeFlag::IS_NESTED != 0;
         if bits & StructTypeFlag::IS_AUTOID_HASH != 0 {
             xtypes.autoid = Some(AutoId::Hash);
@@ -1717,11 +1739,75 @@ pub fn dynamic_type(
     Ok(DynamicType::new(builder.finish(), id))
 }
 
+/// The extensibility the three exclusive bits of a type's flags name:
+/// `IS_FINAL`, `IS_APPENDABLE` and `IS_MUTABLE` sit at the same positions in
+/// `StructTypeFlag`, `UnionTypeFlag`, `EnumTypeFlag` and `BitmaskTypeFlag`.
+/// Exactly one of the three is set by a writer. Where none is — which no
+/// `crate::from_ast` output has and a foreign one might — the extensibility
+/// stays **absent** rather than defaulted, so that
+/// `Ast::effective_extensibility` gives it the same answer an unannotated
+/// declaration gets and the dialect decides, in one place.
+fn extensibility_of_flags(bits: u16) -> Option<Extensibility> {
+    if bits & StructTypeFlag::IS_FINAL != 0 {
+        Some(Extensibility::Final)
+    } else if bits & StructTypeFlag::IS_APPENDABLE != 0 {
+        Some(Extensibility::Appendable)
+    } else if bits & StructTypeFlag::IS_MUTABLE != 0 {
+        Some(Extensibility::Mutable)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
     use super::*;
     use crate::type_object::minimal::{MinimalStructHeader, MinimalStructType, MinimalTypeObject};
+
+    /// The extensibility and `@ignore_literal_names` of an enumeration and
+    /// the extensibility of a bitmask come back from their COMPLETE objects:
+    /// the object formed from the rebuilt model is the one it was rebuilt
+    /// from. Before, `enum_flags` and `bitmask_flags` were not read, and a
+    /// `@final` enumeration of Cyclone DDS 11.1.0 (GitHub #88) came back at
+    /// the default `@appendable`, with another hash for it and for every
+    /// type that names it (projector arc 38, K6).
+    #[test]
+    fn the_flags_of_an_enumeration_and_a_bitmask_come_back() {
+        let idl = "module k {
+            @final enum E { A, B };
+            @appendable enum F { C };
+            @final @ignore_literal_names enum G { D };
+            @final bitmask M { m0, m1 };
+            @appendable bitmask N { n0 };
+        };";
+        let parsed = zerodds_idl_parse::parse(idl);
+        assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics());
+        let lowered = zerodds_idl_lower::lower(&parsed.syntax(), "flags.idl");
+        assert!(lowered.diagnostics.is_empty(), "{:?}", lowered.diagnostics);
+        let mut ast = lowered.ast;
+        assert!(
+            ast.resolve_all_by_name().expect("resolved").is_clean(),
+            "the model resolves"
+        );
+        let mut registry = TypeRegistry::new();
+        crate::from_ast::register_all(&ast, &mut registry).expect("the registry fills");
+        for name in ["E", "F", "G", "M", "N"] {
+            let id = ast
+                .find_by_scoped_name(&zerodds_ast_core::ScopedName::absolute(alloc::vec![
+                    "k".to_string(),
+                    name.to_string(),
+                ]))
+                .ok()
+                .and_then(zerodds_ast::AnyId::as_type)
+                .expect("the type is in the model");
+            let object = crate::from_ast::complete_type_object(&ast, id).expect("an object");
+            let rebuilt = dynamic_type(&object, &registry).expect("the type rebuilds");
+            let again = crate::from_ast::complete_type_object(rebuilt.ast(), rebuilt.id())
+                .expect("the rebuilt model forms an object");
+            assert_eq!(again, object, "k::{name}");
+        }
+    }
 
     /// A `MinimalTypeObject` carries name hashes and not names, so no
     /// `DynamicType` comes out of one — and the refusal says which form

@@ -383,6 +383,15 @@ pub enum TypeKind {
         nested: bool,
         /// The discriminator's IDL type.
         discriminator: fn() -> ValueDesc,
+        /// The IDL type of a `u8` discriminator where the union says so:
+        /// [`Primitive::Octet`] (`switch (octet)`,
+        /// [`TypeDesc::discriminator_octet`], `#[dds(discriminator_idl =
+        /// "octet")]`) or [`Primitive::UInt8`]
+        /// ([`TypeDesc::discriminator_uint8`]). `None` keeps the
+        /// description's own: `uint8` for a `u8`. The two are distinct
+        /// types to DDS-XTypes 1.3 (`TK_BYTE`, `TK_UINT8`), as for a
+        /// member ([`MemberDesc::u8_idl`]).
+        discriminator_u8_idl: Option<Primitive>,
         /// `switch (@key D)`: the discriminator is the union's key
         /// (DDS-XTypes 1.3 §7.2.2.4.4.4.8, "for union types, only the
         /// discriminator member can have the “is key” attribute").
@@ -463,6 +472,7 @@ impl TypeDesc {
                 autoid: None,
                 nested: false,
                 discriminator: super::desc_of::<D>,
+                discriminator_u8_idl: None,
                 key: false,
                 cases,
                 values: M::value_desc,
@@ -522,6 +532,34 @@ impl TypeDesc {
         } = self.kind
         {
             *slot = true;
+        }
+        self
+    }
+
+    /// `switch (octet)` on a union whose discriminator is a `u8`, as a
+    /// peer's IDL with `switch (octet)` declares it: `TK_BYTE`, where the
+    /// `u8` unsaid is `uint8` (`TK_UINT8`). A union that says it of
+    /// another discriminator has no IDL. Nothing on a struct or an
+    /// enumeration.
+    #[must_use]
+    pub const fn discriminator_octet(self) -> Self {
+        self.discriminator_u8(Primitive::Octet)
+    }
+
+    /// `switch (uint8)` on a union whose discriminator is a `u8`, as the
+    /// `u8` is unsaid; said, the discriminator is checked to be one.
+    #[must_use]
+    pub const fn discriminator_uint8(self) -> Self {
+        self.discriminator_u8(Primitive::UInt8)
+    }
+
+    const fn discriminator_u8(mut self, primitive: Primitive) -> Self {
+        if let TypeKind::Union {
+            discriminator_u8_idl: ref mut slot,
+            ..
+        } = self.kind
+        {
+            *slot = Some(primitive);
         }
         self
     }

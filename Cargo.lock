@@ -8295,6 +8295,7 @@ dependencies = [
  "zerodds-ast",
  "zerodds-ast-core",
  "zerodds-ast-layout",
+ "zerodds-build",
  "zerodds-dlrl",
  "zerodds-dlrl-codegen",
  "zerodds-idl-compose",

@@ -1423,21 +1423,12 @@ fn run_generate(
     // too: the MINIMAL type flags kept, `hash_id` as the argument is
     // written, a key member without `IS_MUST_UNDERSTAND`
     // (`Dialect::minimal_type_flags_kept`, `Dialect::hash_id_as_written`,
-    // `Dialect::key_must_understand_declared`).
+    // `Dialect::key_must_understand_declared`). The one mapping from a
+    // dialect to a form, which `zerodds-build` and the runtime take too
+    // (`TypeObjectForm::of_dialect`).
     let dialect = request.dialect.unwrap_or_default();
     let _type_object_form = type_metadata::TypeObjectFormScope::enter(
-        zerodds_types::from_ast::TypeObjectForm::default()
-            .with_union_branches_from_zero(dialect.union_branches_from_zero())
-            .with_mutable_union_branches_from_zero(dialect.mutable_union_branches_from_zero())
-            .with_minimal_type_flags_kept(dialect.minimal_type_flags_kept())
-            .with_hash_id(if dialect.hash_id_as_written() {
-                zerodds_types::from_ast::HashIdForm::Argument
-            } else {
-                zerodds_types::from_ast::HashIdForm::HashedName
-            })
-            .with_key_must_understand_declared(dialect.key_must_understand_declared())
-            .with_component_hash_without_dheader(dialect.component_hash_without_dheader())
-            .with_component_dependents_as_members(dialect.component_dependents_as_members()),
+        zerodds_types::from_ast::TypeObjectForm::of_dialect(dialect),
     );
 
     let stem = std::path::Path::new(&unit.path)

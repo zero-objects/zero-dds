@@ -343,6 +343,28 @@ pub trait DdsType: Sized {
         None
     }
 
+    /// The form [`Self::TYPE_IDENTIFIER`], [`Self::type_object`] and the
+    /// other identity items were formed in
+    /// (`zerodds_types::from_ast::TypeObjectForm`), where it is fixed when
+    /// the code is written or generated: `zerodds-build` names the form of
+    /// its `Config::dialect` (`TypeObjectForm::of_dialect`).
+    ///
+    /// `None`, the default: the type names none. A type whose objects are
+    /// formed when the program runs, `derive(DdsType)` and the built-in
+    /// types of DDS-XTypes 1.3 Annex E among them, takes the form of the
+    /// participant its topic is created on ([`Self::type_identifier_in`]).
+    ///
+    /// `DomainParticipant::create_topic`,
+    /// `DomainParticipant::create_topic_with_type_name` and
+    /// `DomainParticipant::create_multitopic` compare it with the
+    /// participant's form (`DomainParticipant::type_object_form`, which
+    /// `wire.codec_dialect` and the `xtypes.*` settings decide) and report a
+    /// difference as the observability event `type.form.mismatch` (Warn):
+    /// such a topic announces the identity of its generation, which a peer
+    /// of the participant's dialect does not form for the same IDL (GitHub
+    /// #79). The topic is created either way.
+    const TYPE_OBJECT_FORM: Option<zerodds_types::from_ast::TypeObjectForm> = None;
+
     /// [`Self::type_identifier`] in the form `form` gives the
     /// `TypeObject`s (`zerodds_types::from_ast::TypeObjectForm`).
     ///
@@ -355,7 +377,8 @@ pub trait DdsType: Sized {
     ///
     /// Default: [`Self::type_identifier`]. The objects of code
     /// `zerodds-build` or `zerodds-idlc` generated carry the form of their
-    /// generation (`--dialect`, `Config::dialect`) and keep it.
+    /// generation (`--dialect`, `Config::dialect`) and keep it;
+    /// `zerodds-build` names it in [`Self::TYPE_OBJECT_FORM`].
     #[must_use]
     fn type_identifier_in(
         form: zerodds_types::from_ast::TypeObjectForm,

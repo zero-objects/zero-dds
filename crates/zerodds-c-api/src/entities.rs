@@ -156,6 +156,32 @@ pub struct ZeroDdsDomainParticipant {
     pub default_sub_partition_out: Mutex<crate::qos_ffi::PartitionOutCache>,
 }
 
+impl ZeroDdsDomainParticipant {
+    /// The handle of `dp`, with the default QoS of its topics, publishers and subscribers and no
+    /// entities: what `zerodds_dpf_create_participant` hands out, and what a program that created
+    /// the participant with the Rust API (`DomainParticipantFactory::create_participant_with_config`)
+    /// hands to the C API.
+    #[must_use]
+    pub fn new(dp: DomainParticipant) -> Self {
+        let rt = dp.runtime().cloned();
+        let domain_id = u32::try_from(dp.domain_id()).unwrap_or_default();
+        Self {
+            dp,
+            rt,
+            domain_id,
+            default_topic_qos: Mutex::new(TopicQos::default()),
+            default_publisher_qos: Mutex::new(PublisherQos::default()),
+            default_subscriber_qos: Mutex::new(SubscriberQos::default()),
+            topics: Mutex::new(Vec::new()),
+            content_filtered_topics: Mutex::new(Vec::new()),
+            publishers: Mutex::new(Vec::new()),
+            subscribers: Mutex::new(Vec::new()),
+            default_pub_partition_out: Mutex::new(Default::default()),
+            default_sub_partition_out: Mutex::new(Default::default()),
+        }
+    }
+}
+
 // SAFETY: FFI-boundary; pointer validity is the caller's contract per crate-level docs.
 unsafe impl Send for ZeroDdsDomainParticipant {}
 // SAFETY: FFI-boundary; pointer validity is the caller's contract per crate-level docs.

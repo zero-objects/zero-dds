@@ -1486,6 +1486,49 @@ impl DomainParticipant {
             crate::topic::TopicTypeMetadata::of_in::<T>(form),
             Arc::new(crate::topic::StaticTopicCodec::of_in::<T>(form)),
         )
+        .inspect(|_| self.report_type_object_form::<T>(name, T::type_name(), form))
+    }
+
+    /// Reports a topic of `T` whose type names a form of its identity
+    /// ([`DdsType::TYPE_OBJECT_FORM`]) other than `form`, this
+    /// participant's ([`Self::type_object_form`]): the observability event
+    /// `type.form.mismatch` (Warn) with the attributes `topic`, `type`,
+    /// `generated_form` and `participant_form` (the forms as
+    /// `TypeObjectForm`'s `Display` writes them). A type that names no form
+    /// takes the participant's and is not reported.
+    ///
+    /// The topic is created all the same. A type generated in another form
+    /// than the participant's can be deliberate, such as a type generated
+    /// for one peer's dialect on a participant whose `wire.codec_dialect`
+    /// serves another, and refusing it would stop systems that run today
+    /// (projector #13877).
+    ///
+    /// Called where a topic of a static type is created, once per call and
+    /// after the topic exists, and not in `TopicTypeMetadata::of_in`: that
+    /// runs again for every endpoint's metadata check and every topic handle
+    /// rebuilt from the registry, so it would report one topic many times,
+    /// and it has no participant to report through.
+    fn report_type_object_form<T: DdsType>(
+        &self,
+        topic: &str,
+        type_name: &str,
+        form: zerodds_types::from_ast::TypeObjectForm,
+    ) {
+        #[cfg(feature = "std")]
+        if let Some(generated) = T::TYPE_OBJECT_FORM
+            && generated != form
+            && let Some(rt) = self.inner.runtime.as_ref()
+        {
+            use alloc::string::ToString;
+            use zerodds_foundation::observability::{Component, Event, Level};
+            rt.config.observability.record(
+                &Event::new(Level::Warn, Component::Dcps, "type.form.mismatch")
+                    .with_attr("topic", topic)
+                    .with_attr("type", type_name)
+                    .with_attr("generated_form", generated.to_string())
+                    .with_attr("participant_form", form.to_string()),
+            );
+        }
     }
 
     /// DDS 1.4 §2.2.2.2.1.5 `create_topic(topic_name, type_name, qos,
@@ -1613,6 +1656,7 @@ impl DomainParticipant {
             metadata,
             Arc::new(crate::topic::StaticTopicCodec::named_of_in::<T>(form)),
         )
+        .inspect(|_| self.report_type_object_form::<T>(name, type_name, form))
     }
 
     /// [`Self::create_topic_with_type_name`] for a topic whose type is
@@ -1684,6 +1728,16 @@ impl DomainParticipant {
     /// (`wire.codec_dialect`): one still in the specification's default is
     /// set to it. One built in another dialect than this participant's is
     /// refused rather than overridden.
+    ///
+    /// Its `TypeObject`s take this participant's form
+    /// ([`Self::type_object_form`]) as the TypeObjects of a
+    /// `derive(DdsType)` type do: a support of
+    /// `SerializedTypeSupport::create_type_support`, formed in the
+    /// specification's form from a model, is formed anew in this one; a
+    /// support formed in another form keeps it, and one built from objects
+    /// keeps the objects it was given. MINIMAL objects the type was received
+    /// with (`SerializedTypeSupport::with_minimal_type_objects`) are
+    /// registered beside it and announced for it.
     /// # Errors
     /// The same name/identity and entity errors as `create_topic`;
     /// `BadParameter` for a support in a dialect this participant does not
@@ -1698,17 +1752,69 @@ impl DomainParticipant {
         // DDS 1.4 §2.2.1.1: ALREADY_DELETED after `delete_participant`.
         self.inner.entity_state.check_not_deleted()?;
         let qos = qos.into().resolve(|| self.get_default_topic_qos());
-        let support = match self.inner.runtime.as_ref().map(|rt| rt.codec_dialect()) {
-            Some(dialect) if support.dialect() == dialect => support,
-            Some(dialect) if support.dialect().is_default() => support.in_dialect(dialect),
-            Some(_) => {
-                return Err(DdsError::BadParameter {
-                    what: "the type support's CDR dialect is not this participant's wire.codec_dialect",
-                });
-            }
-            None => support,
-        };
+        let support = self.serialized_support_here(support)?;
         self.create_topic_with_support(name, qos, support.metadata().clone(), support)
+    }
+
+    /// `support` as a topic of this participant takes it: in this
+    /// participant's TypeObject form ([`Self::serialized_support_in_form`])
+    /// and CDR dialect (see [`Self::create_serialized_topic`]).
+    #[cfg(feature = "std")]
+    fn serialized_support_here(
+        &self,
+        support: Arc<crate::serialized_type::SerializedTypeSupport>,
+    ) -> Result<Arc<crate::serialized_type::SerializedTypeSupport>> {
+        let support = self.serialized_support_in_form(support)?;
+        Ok(
+            match self.inner.runtime.as_ref().map(|rt| rt.codec_dialect()) {
+                Some(dialect) if support.dialect() == dialect => support,
+                Some(dialect) if support.dialect().is_default() => support.in_dialect(dialect),
+                Some(_) => {
+                    return Err(DdsError::BadParameter {
+                        what: "the type support's CDR dialect is not this participant's wire.codec_dialect",
+                    });
+                }
+                None => support,
+            },
+        )
+    }
+
+    /// `support` with its `TypeObject`s in this participant's form
+    /// ([`Self::type_object_form`]), where it was formed from a model in
+    /// the specification's form, and the MINIMAL objects it was received
+    /// with registered with the runtime
+    /// (`DcpsRuntime::register_received_minimal_type_object`).
+    ///
+    /// The specification's form is the one
+    /// `SerializedTypeSupport::create_type_support` forms in, without a
+    /// participant at hand, as `DdsType::type_identifier()` does for a
+    /// `derive(DdsType)` type, and a participant takes such a type in its
+    /// own form when the topic is created. A support formed in another
+    /// form (`SerializedTypeSupport::create_type_support_in`) was formed so
+    /// on purpose and keeps it, as generated code keeps the form of its
+    /// generation.
+    #[cfg(feature = "std")]
+    fn serialized_support_in_form(
+        &self,
+        support: Arc<crate::serialized_type::SerializedTypeSupport>,
+    ) -> Result<Arc<crate::serialized_type::SerializedTypeSupport>> {
+        let support = if support.type_object_form()
+            == Some(zerodds_types::from_ast::TypeObjectForm::default())
+        {
+            support
+                .in_form(self.type_object_form())
+                .map_err(|_| DdsError::BadParameter {
+                    what: "the type support's TypeObjects cannot be formed in this participant's form",
+                })?
+        } else {
+            support
+        };
+        if let Some(rt) = self.inner.runtime.as_ref() {
+            for (complete, minimal) in support.received_minimal_type_objects() {
+                rt.register_received_minimal_type_object(*complete, minimal.clone())?;
+            }
+        }
+        Ok(support)
     }
 
     /// The registry half of `register_type` (DDS 1.4 §2.2.2.3.6): see
@@ -1730,6 +1836,8 @@ impl DomainParticipant {
                 .with_type_name(name)
                 .map_err(|_| DdsError::BadParameter { what: "type_name" })?,
         };
+        // The objects registered below are the ones its topics announce.
+        let registered = self.serialized_support_in_form(registered)?;
         let name = registered.get_type_name().to_string();
         let mut types =
             self.inner
@@ -1807,16 +1915,7 @@ impl DomainParticipant {
     ) -> Result<Topic<zerodds_types::dynamic::DynamicSample>> {
         self.inner.entity_state.check_not_deleted()?;
         let qos = qos.into().resolve(|| self.get_default_topic_qos());
-        let support = match self.inner.runtime.as_ref().map(|rt| rt.codec_dialect()) {
-            Some(dialect) if support.dialect() == dialect => support,
-            Some(dialect) if support.dialect().is_default() => support.in_dialect(dialect),
-            Some(_) => {
-                return Err(DdsError::BadParameter {
-                    what: "the type support's CDR dialect is not this participant's wire.codec_dialect",
-                });
-            }
-            None => support,
-        };
+        let support = self.serialized_support_here(support)?;
         self.create_topic_with_support(name, qos, support.metadata().clone(), support)
     }
 
@@ -2647,6 +2746,7 @@ impl DomainParticipant {
             crate::topic::TopicTypeMetadata::of_in::<T>(form),
             Arc::new(crate::topic::StaticTopicCodec::of_in::<T>(form)),
         )
+        .inspect(|_| self.report_type_object_form::<T>(name, type_name, form))
     }
 
     /// [`Self::create_multitopic`] for a result of `DynamicData`: the type

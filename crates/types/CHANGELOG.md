@@ -4,8 +4,44 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ## [Unreleased]
 
+### Fixed
+
+- `dynamic::to_ast` (a model rebuilt from a COMPLETE TypeObject: `dynamic_type`,
+  `ModelFromTypeObjects`, `DynamicTypeBuilderFactory::create_type_w_type_object`)
+  reads the extensibility and `@ignore_literal_names` of an enumeration from
+  `enum_flags` and the extensibility of a bitmask from `bitmask_flags`, which
+  `from_ast` writes. A `@final` enumeration came back at the default
+  `@appendable`, so the object formed from the rebuilt model, and every object
+  naming it, had another hash: `create_type_support` of a type rebuilt from
+  Cyclone DDS 11.1.0's objects of GitHub #88 announced other identifiers
+  (projector arc 38, K6). Test: `the_flags_of_an_enumeration_and_a_bitmask_come_back`.
+
 ### Added
 
+- `from_ast::TypeObjectForm::of_dialect` (`const`): the form of the
+  `TypeObject`s formed under a `zerodds_ast_layout::Dialect`, the one mapping
+  `zerodds-idlc generate --dialect`, `zerodds-build` and
+  `zerodds_dcps::RuntimeConfig::type_object_form` take; it replaces three
+  copies of the same chain of builders. `TypeObjectForm::SPECIFICATION`
+  (`const`, the `Default`) and `Display` (the settings that depart from the
+  specification's, `specification` for none). `zerodds-ast-layout` is a
+  dependency now (`default-features = false`). Tests:
+  `the_specification_dialect_selects_the_default_form`,
+  `the_display_names_the_settings_that_depart_from_the_specification`
+  (projector arc 38).
+- `from_ast::topic_type_objects_in` (the COMPLETE objects of a topic type and
+  its dependencies in a form; a type the model rebuilt from a received object
+  keeps that object while its model is unchanged),
+  `from_ast::received_complete_key`, `from_ast::received_complete_hash` and
+  `TypeObjectForm::as_recorded` (key members' `IS_MUST_UNDERSTAND` and
+  `hash_id` as the model records them). `dynamic::ModelFromTypeObjects::add`
+  records the COMPLETE hash of the object it rebuilds a type from in the
+  model (`Ast::set_type_identifier`), and `TypeBuilder::build` carries the
+  records over its snapshot. `resolve::TypeRegistry::insert_received_minimal`,
+  `received_minimal_hash` and `minimal_form_of`: the MINIMAL object a type was
+  received with, which `minimal_hash_of_complete`, `CompleteTypeObject::to_minimal`
+  of a type that names it and `TypeInformation::from_registry` answer with in
+  place of the registry's projection (projector arc 38, K6, #14222).
 - `from_ast::TypeObjectForm` and `from_ast::HashIdForm` implement `Hash`, so
   a form keys a map (the identities of `derive(DdsType)` per form; GitHub
   #88, projector arc 32, #14182).

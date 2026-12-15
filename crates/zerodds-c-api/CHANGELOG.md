@@ -22,6 +22,20 @@ SemVer.
   depth below 1 as 1, the depth they keep; Cyclone DDS refuses an
   announcement whose KEEP_LAST depth is below 1.
 
+### Added (projector arc 38, K2, #14222)
+
+- `zerodds_dyntype_type_object_in`, `zerodds_dyntype_dependency_count_in` and
+  `zerodds_dyntype_dependency_in` (`dyntype_ffi.rs`): the TypeObjects of a
+  dynamic type in the form of a participant (`DomainParticipant::type_object_form`,
+  which `wire.codec_dialect` and the `xtypes.*` form settings decide), formed
+  once per form and valid until the type is destroyed; under
+  `wire.codec_dialect: cyclone` the objects of Cyclone DDS 11.1.0's `idlc` for
+  the same IDL. `zerodds_dyntype_type_object`, `_dependency_count` and
+  `_dependency` keep the specification's form. `ZeroDdsDomainParticipant::new`
+  wraps a participant of the Rust API (and is what
+  `zerodds_dpf_create_participant` builds). Test: `tests/dyntype_form.rs`. The
+  C++ binding (`DynTypeHandle`) does not call the new functions yet.
+
 ### Added (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5; GitHub #75)
 
 - `DATAWRITER_QOS_DEFAULT`, `DATAWRITER_QOS_USE_TOPIC_QOS`,

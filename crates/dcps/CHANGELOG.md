@@ -53,6 +53,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), ver
 
 ### Added
 
+- `DdsType::TYPE_OBJECT_FORM` (provided, `None`): the form a type's
+  `TYPE_IDENTIFIER` and objects were formed in, where the code fixes it.
+  `zerodds-build` names the form of its `Config::dialect` there; `None`, the
+  default, names none (`derive(DdsType)` and the built-in types take the
+  participant's form). `create_topic`,
+  `create_topic_with_type_name` and `create_multitopic` record the
+  observability event `type.form.mismatch` (Warn; `topic`, `type`,
+  `generated_form`, `participant_form`) when a type names another form than
+  the participant's (`DomainParticipant::type_object_form`), and create the
+  topic all the same. Before, a participant under `wire.codec_dialect:
+  cyclone` announced a type generated in the specification's form in that
+  form, and nothing reported it (GitHub #79; projector arc 38, #13877).
+  `RuntimeConfig::type_object_form` and the defaults of the `xtypes.*` form
+  settings take the dialect's form from
+  `zerodds_types::from_ast::TypeObjectForm::of_dialect`, the mapping
+  `zerodds-idlc` and `zerodds-build` use too; the forms are unchanged. Tests:
+  `xtypes_annex_b_a_type_in_another_form_is_reported_once_and_its_topic_created`,
+  `xtypes_annex_b_a_type_in_the_participants_form_reports_no_form_mismatch`,
+  `xtypes_annex_b_a_type_that_names_no_form_reports_no_form_mismatch`.
+- `SerializedTypeSupport::create_type_support_in(type_, form)`,
+  `type_object_form`, `in_form`, `with_minimal_type_objects` and
+  `received_minimal_type_objects`; `DcpsRuntime::register_received_minimal_type_object`
+  (projector arc 38, K2 and K6, #14222). `create_type_support` forms in the
+  specification's form, and `create_serialized_topic`, `create_dynamic_topic`
+  and `register_type` form a support of it anew in the participant's form
+  (`DomainParticipant::type_object_form`); a support formed in another form
+  keeps it, one built from objects keeps them. A type rebuilt from received
+  TypeObjects (`get_type` of a support built from objects,
+  `create_type_w_type_object`) keeps the COMPLETE objects it was received with
+  while its model is unchanged, where the specification's form gave a key
+  member received at `0x21` the flags `0x31`. `from_type_objects` takes MINIMAL
+  objects among the dependencies: the ones the type was received with, which
+  the participant registers beside the COMPLETE ones and announces in place of
+  its own projection. Tests: `tests/type_support_form.rs`.
 - `DdsType::type_identifier_in`, `type_object_in`,
   `type_object_dependencies_in`, `type_component_in` (provided; the defaults
   forward to the methods without a form) and

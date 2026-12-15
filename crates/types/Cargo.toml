@@ -56,6 +56,13 @@ zerodds-wire-codec = { version = "1.0.0-rc.7", path = "../wire-codec", default-f
 # `AnnotationParameterValue` union of Annex B has a `TK_FLOAT128` case,
 # which is part of the `TypeObject` and not of the reflective half.
 zerodds-float128 = { version = "1.0.0-rc.7", path = "../float128", default-features = false }
+# The dialects. `from_ast::TypeObjectForm::of_dialect` is the one mapping
+# from a `Dialect` to the form of the `TypeObject`s formed under it, which
+# `zerodds-idlc`, `zerodds-build` and `zerodds-dcps` take from here
+# (projector arc 38). `zerodds-ast-layout` depends on `zerodds-ast` and
+# `zerodds-ast-core` alone, so this closes no cycle; without its `std`
+# feature it is `no_std` + `alloc` like this crate.
+zerodds-ast-layout = { version = "1.0.0-rc.7", path = "../ast-layout", default-features = false }
 
 [dev-dependencies]
 proptest = { workspace = true }

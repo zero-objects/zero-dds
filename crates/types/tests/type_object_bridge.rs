@@ -176,21 +176,11 @@ fn corpora() -> Vec<(String, Dialect)> {
     out
 }
 
-/// The form `dialect` forms its `TypeObject`s in, as `zerodds-idlc
-/// generate --dialect` and `zerodds-build` put it together.
+/// The form `dialect` forms its `TypeObject`s in, the one `zerodds-idlc
+/// generate --dialect` and `zerodds-build` take
+/// ([`TypeObjectForm::of_dialect`]).
 fn form_of(dialect: Dialect) -> TypeObjectForm {
-    TypeObjectForm::default()
-        .with_union_branches_from_zero(dialect.union_branches_from_zero())
-        .with_mutable_union_branches_from_zero(dialect.mutable_union_branches_from_zero())
-        .with_minimal_type_flags_kept(dialect.minimal_type_flags_kept())
-        .with_hash_id(if dialect.hash_id_as_written() {
-            HashIdForm::Argument
-        } else {
-            HashIdForm::HashedName
-        })
-        .with_key_must_understand_declared(dialect.key_must_understand_declared())
-        .with_component_hash_without_dheader(dialect.component_hash_without_dheader())
-        .with_component_dependents_as_members(dialect.component_dependents_as_members())
+    TypeObjectForm::of_dialect(dialect)
 }
 
 /// `form` with the three readings [`Constructs`] names taken as the

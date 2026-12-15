@@ -295,6 +295,11 @@ pub(crate) fn minimal_identifier(
             if let Some(plain) = plain_collection(complete, registry, depth)? {
                 return Ok(plain);
             }
+            // A type filed with the MINIMAL object it was received with is
+            // named by that object's hash, as its sender names it.
+            if let Some(received) = registry.received_minimal_hash(hash) {
+                return Ok(TypeIdentifier::EquivalenceHashMinimal(received));
+            }
             let minimal = complete.to_minimal_at(registry, depth + 1)?;
             let minimal_hash =
                 compute_minimal_hash_with(&minimal, registry.minimal_member_trailing_octet())

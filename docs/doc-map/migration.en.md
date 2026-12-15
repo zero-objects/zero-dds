@@ -73,7 +73,7 @@ Extensibility without annotation: `zerodds-idlc` assumes `@appendable` by defaul
 
 Vendor fixtures that the parser reads: `crates/idl-parse/tests/fixtures/{cyclonedds,fastdds,rti,omg}/` (test `crates/idl-parse/tests/parse.rs`). There are no OpenDDS or OpenSplice fixtures there.
 
-Types defined in Rust with `derive(DdsType)` (`zerodds-codec`) instead of IDL have to meet the peer's IDL, or the identifiers differ. A `u8` is IDL `uint8` (`TK_UINT8`) there, also as the element of `Vec<u8>`, `[u8; N]` and `&[u8]`; a field that is `octet` or `sequence<octet>` at the peer needs `#[dds(idl = "octet")]` (projector #14231, GitHub #88; [interop-and-dialects.en.md](interop-and-dialects.en.md)). `Type::idl()` prints the IDL the Rust type stands for.
+Types defined in Rust with `derive(DdsType)` (`zerodds-codec`) instead of IDL have to meet the peer's IDL, or the identifiers differ. A `u8` is IDL `uint8` (`TK_UINT8`) there, also as the element of `Vec<u8>`, `[u8; N]` and `&[u8]`; a field that is `octet` or `sequence<octet>` at the peer needs `#[dds(idl = "octet")]`, a union over `switch (octet)` `#[dds(discriminator = "u8", discriminator_idl = "octet")]` (projector #14231, #14233, GitHub #88; [interop-and-dialects.en.md](interop-and-dialects.en.md)). `Type::idl()` prints the IDL the Rust type stands for.
 
 ### 2.3 QoS XML
 

@@ -448,3 +448,64 @@ fn xtypes_7_6_8_the_key_hash_is_the_holder_or_its_md5() {
         }
     );
 }
+
+/// Projector arc 38, K5: a field named with a Rust keyword (`r#type`), one
+/// named with a keyword of other target languages (`class`) and one whose
+/// name is an IDL keyword (`r#in`, written `_in` in the IDL text, IDL 4.2
+/// §7.2.3.1) keep their IDL names in the `TypeObject`: the COMPLETE object
+/// carries `type`, `class` and `in`, and the MINIMAL object, projected as
+/// the runtime projects it, their name hashes (XTypes 1.3 §7.3.4.5).
+#[test]
+fn keyword_field_names_are_the_idl_names_in_the_type_objects() {
+    use zerodds_dcps::DdsType as _;
+    use zerodds_types::type_object::common::NameHash;
+    use zerodds_types::{CompleteTypeObject, MinimalTypeObject, TypeObject};
+
+    #[derive(DdsType, Debug, Clone, PartialEq)]
+    #[dds(name = "k5::Keywords", extensibility = "final")]
+    struct Keywords {
+        r#type: i32,
+        class: u16,
+        r#in: u8,
+    }
+
+    let names = ["type", "class", "in"];
+    let text = Keywords::idl().expect("the IDL");
+    assert!(
+        text.contains("long type; unsigned short class; uint8 _in;"),
+        "{text}"
+    );
+    let Some(TypeObject::Complete(complete)) = Keywords::type_object() else {
+        panic!("no COMPLETE TypeObject");
+    };
+    let CompleteTypeObject::Struct(ref structure) = complete else {
+        panic!("not a structure: {complete:?}");
+    };
+    let complete_names: Vec<&str> = structure
+        .member_seq
+        .iter()
+        .map(|member| member.detail.name.as_str())
+        .collect();
+    assert_eq!(complete_names, names, "COMPLETE member names");
+
+    let mut registry = zerodds_types::resolve::TypeRegistry::new();
+    let hash = zerodds_types::compute_complete_hash(&complete).expect("a COMPLETE hash");
+    registry.insert_complete(hash, complete);
+    registry.project_completes_to_minimal();
+    let minimal = registry
+        .minimal_hash_of_complete(&hash)
+        .and_then(|projected| registry.get_minimal(&projected));
+    let Some(MinimalTypeObject::Struct(structure)) = minimal else {
+        panic!("no MINIMAL structure: {minimal:?}");
+    };
+    let hashes: Vec<NameHash> = structure
+        .member_seq
+        .iter()
+        .map(|member| member.detail)
+        .collect();
+    assert_eq!(
+        hashes,
+        names.map(NameHash::from_name),
+        "MINIMAL member name hashes"
+    );
+}

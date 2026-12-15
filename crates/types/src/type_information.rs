@@ -292,19 +292,23 @@ impl TypeInformation {
         use crate::type_object::TypeObject;
         use alloc::collections::BTreeSet;
 
-        let minimal = complete
-            .to_minimal(registry)
-            .map_err(|_| WireError::OutOfRange {
-                at: 0,
-                expected: alloc::string::String::from(
-                    "a complete TypeObject whose dependencies project to their minimal form",
-                ),
-            })?;
+        let own = compute_complete_hash(complete)?;
+        // The MINIMAL object the type was received with where the registry
+        // files one (`TypeRegistry::insert_received_minimal`), else the
+        // registry's projection.
+        let minimal =
+            registry
+                .minimal_form_of(&own, complete)
+                .map_err(|_| WireError::OutOfRange {
+                    at: 0,
+                    expected: alloc::string::String::from(
+                        "a complete TypeObject whose dependencies project to their minimal form",
+                    ),
+                })?;
         // The camp the registry projects in, so that the minimal hash
         // announced here is the one the registry files and serves.
         let camp = registry.minimal_member_trailing_octet();
         let mut information = Self::from_minimal_and_complete_with(&minimal, complete, camp)?;
-        let own = compute_complete_hash(complete)?;
 
         let mut provided = true;
         let mut pending: Vec<EquivalenceHash> = match collect_referenced_hashes(
@@ -330,7 +334,7 @@ impl TypeInformation {
                 provided = false;
                 continue;
             };
-            let Ok(projected) = object.to_minimal(registry) else {
+            let Ok(projected) = registry.minimal_form_of(&hash, object) else {
                 provided = false;
                 continue;
             };

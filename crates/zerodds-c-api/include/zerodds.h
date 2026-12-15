@@ -4159,8 +4159,9 @@ int zerodds_dyntype_is_keyed(const struct zerodds_ZeroDdsDynType *t);
 int zerodds_dyntype_extensibility(const struct zerodds_ZeroDdsDynType *t);
 
 /**
- * The `CompleteTypeObject` of the type, XCDR2-LE (XTypes 1.3 §7.3.4). The pointer is valid
- * until the type is destroyed.
+ * The `CompleteTypeObject` of the type in the specification's form, XCDR2-LE (XTypes 1.3
+ * §7.3.4). The pointer is valid until the type is destroyed. A participant takes the type in its
+ * own form: [`zerodds_dyntype_type_object_in`].
  *
  * # Safety
  * `t` is a live dynamic type; `len` is writable.
@@ -4168,7 +4169,8 @@ int zerodds_dyntype_extensibility(const struct zerodds_ZeroDdsDynType *t);
 const uint8_t *zerodds_dyntype_type_object(const struct zerodds_ZeroDdsDynType *t, uintptr_t *len);
 
 /**
- * How many complete TypeObjects the type's own refers to, transitively.
+ * How many complete TypeObjects the type's own refers to, transitively, in the
+ * specification's form.
  *
  * # Safety
  * `t` is a live dynamic type.
@@ -4185,6 +4187,45 @@ uintptr_t zerodds_dyntype_dependency_count(const struct zerodds_ZeroDdsDynType *
 const uint8_t *zerodds_dyntype_dependency(const struct zerodds_ZeroDdsDynType *t,
                                           uintptr_t i,
                                           uintptr_t *len);
+
+/**
+ * The `CompleteTypeObject` of the type in the TypeObject form of `participant`
+ * (`DomainParticipant::type_object_form`, which `wire.codec_dialect` and the `xtypes.*` form
+ * settings of its configuration decide), XCDR2-LE: what a typed topic, reader or writer of the
+ * type on that participant announces and serves. Under `wire.codec_dialect: cyclone` it is the
+ * object Cyclone DDS's `idlc` writes for the same IDL (a `@key` member at `0x21`, `hash_id` as
+ * written); under the specification's form it is [`zerodds_dyntype_type_object`]'s. The type's
+ * objects in a form are formed on the first call for it; the pointer is valid until the type is
+ * destroyed. NULL for a NULL handle or a type that has no object in that form.
+ *
+ * # Safety
+ * `t` is a live dynamic type; `participant` is a live participant; `len` is writable.
+ */
+const uint8_t *zerodds_dyntype_type_object_in(const struct zerodds_ZeroDdsDynType *t,
+                                              const struct zerodds_ZeroDdsDomainParticipant *participant,
+                                              uintptr_t *len);
+
+/**
+ * [`zerodds_dyntype_dependency_count`] in the TypeObject form of `participant` (see
+ * [`zerodds_dyntype_type_object_in`]); 0 for a NULL handle.
+ *
+ * # Safety
+ * `t` is a live dynamic type; `participant` is a live participant.
+ */
+uintptr_t zerodds_dyntype_dependency_count_in(const struct zerodds_ZeroDdsDynType *t,
+                                              const struct zerodds_ZeroDdsDomainParticipant *participant);
+
+/**
+ * [`zerodds_dyntype_dependency`] in the TypeObject form of `participant` (see
+ * [`zerodds_dyntype_type_object_in`]); NULL beyond the count. Valid until the type is destroyed.
+ *
+ * # Safety
+ * `t` is a live dynamic type; `participant` is a live participant; `len` is writable.
+ */
+const uint8_t *zerodds_dyntype_dependency_in(const struct zerodds_ZeroDdsDynType *t,
+                                             const struct zerodds_ZeroDdsDomainParticipant *participant,
+                                             uintptr_t i,
+                                             uintptr_t *len);
 
 /**
  * The default value of the type (XTypes 1.3 Table 9) as JSON. Free with `zerodds_string_free`.

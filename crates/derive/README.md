@@ -16,9 +16,10 @@ Depend on `zerodds-codec`, not on this crate.
   `bit_bound`, and `name` and `value` on a variant; it also serves as a
   union's discriminator type.
 - `derive(DdsType)` on an enum whose variants carry data: an IDL `union`.
-  On the enum `discriminator = "Type"` (default `i32`), beside the struct's
-  attributes; on a variant `case = label` or `case = [label, …]`, `default`,
-  `no_member`, `id`, `hashid`, `name`, `bound`, `idl`. A variant `V(T)` holds the
+  On the enum, beside the struct's attributes, `discriminator = "Type"`
+  (default `i32`) and, with `discriminator = "u8"`, `discriminator_idl =
+  "octet"` (see below); on a variant `case = label` or `case = [label, …]`,
+  `default`, `no_member`, `id`, `hashid`, `name`, `bound`, `idl`. A variant `V(T)` holds the
   branch; `V(D, T)` also holds the discriminator, which a case with several
   labels and the `default:` case need.
 - Generic types (one IDL type per instantiation, the name from a template
@@ -57,7 +58,7 @@ A member's IDL type comes from its Rust type. `Pair<u8>` of a generic
 | `core::time::Duration`, `std::time::SystemTime` | `DDS::Duration_t`, `DDS::Time_t` |
 | a type with `derive(DdsType)` | its IDL name |
 | a type with `derive(WireRepr)` | the type `#[wire(idl = "…")]` names; `octet` and `uint8` both hold a `u8` |
-| a union discriminator `u8` | `switch (uint8)` |
+| a union discriminator `u8` | `switch (uint8)`; `switch (octet)` with `#[dds(discriminator_idl = "octet")]` |
 
 `#[dds(idl = "octet")]` on a field or a union branch makes its `u8`, or the
 elements of a `Vec`, an array, a `&[u8]`, a `Cow<[u8]>` or an `Option` of
@@ -68,5 +69,12 @@ existing IDL files) needs it. `#[dds(idl = "uint8")]` says the default. On
 a field that holds no `u8` either is refused when the type's model is built.
 The octets on the wire are the same for both. Until projector #14231
 (GitHub #88) a `u8` was `octet`.
+
+`#[dds(discriminator = "u8", discriminator_idl = "octet")]` on a union makes
+its discriminator IDL `octet`: `union U switch (octet)`, for a peer whose
+IDL declares it so (projector #14233). `discriminator_idl = "uint8"` says the
+default. On a union whose discriminator is not written `u8` (also
+`core::primitive::u8`), an alias of `u8` included, on a struct and on an
+IDL `enum` the attribute is a compile error.
 
 License: Apache-2.0

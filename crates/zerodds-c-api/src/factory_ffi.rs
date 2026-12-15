@@ -6,10 +6,9 @@
 use alloc::boxed::Box;
 use core::ffi::c_int;
 use core::ptr;
-use std::sync::Mutex;
 
 use zerodds_dcps::factory::DomainParticipantFactory as DcpsFactory;
-use zerodds_dcps::qos::{DomainParticipantQos, PublisherQos, SubscriberQos, TopicQos};
+use zerodds_dcps::qos::DomainParticipantQos;
 
 use crate::entities::{ZeroDdsDomainParticipant, ZeroDdsDomainParticipantFactory};
 use crate::qos_ffi::{
@@ -55,22 +54,8 @@ pub unsafe extern "C" fn zerodds_dpf_create_participant(
             Ok(p) => p,
             Err(_) => return ptr::null_mut(),
         };
-        let rt_clone = dp.runtime().cloned();
-
-        let participant = Box::new(ZeroDdsDomainParticipant {
-            dp,
-            rt: rt_clone,
-            domain_id,
-            default_topic_qos: Mutex::new(TopicQos::default()),
-            default_publisher_qos: Mutex::new(PublisherQos::default()),
-            default_subscriber_qos: Mutex::new(SubscriberQos::default()),
-            topics: Mutex::new(alloc::vec::Vec::new()),
-            content_filtered_topics: Mutex::new(alloc::vec::Vec::new()),
-            publishers: Mutex::new(alloc::vec::Vec::new()),
-            subscribers: Mutex::new(alloc::vec::Vec::new()),
-            default_pub_partition_out: Mutex::new(Default::default()),
-            default_sub_partition_out: Mutex::new(Default::default()),
-        });
+        let mut participant = Box::new(ZeroDdsDomainParticipant::new(dp));
+        participant.domain_id = domain_id;
         let p = Box::into_raw(participant);
         if let Ok(mut list) = factory.participants.lock() {
             list.push(p);

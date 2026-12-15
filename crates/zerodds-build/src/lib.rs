@@ -1147,8 +1147,11 @@ impl Config {
         // The TypeInformation of a recursive type and the MINIMAL objects
         // the runtime projects are the runtime's, which follow
         // `wire.codec_dialect` (`RuntimeConfig::component_dependents_as_members`,
-        // `RuntimeConfig::minimal_type_flags_kept`).
-        let object_form = type_object_form(self.dialect);
+        // `RuntimeConfig::minimal_type_flags_kept`). The form is the one
+        // `zerodds-idlc generate --dialect` and the runtime take for the
+        // dialect (`TypeObjectForm::of_dialect`), and the generated
+        // `DdsType` impls name it (`DdsType::TYPE_OBJECT_FORM`).
+        let object_form = zerodds_types::from_ast::TypeObjectForm::of_dialect(self.dialect);
         if self.typeobject {
             code.push_str(&type_objects_module(ast, stem, object_form));
         }
@@ -1171,26 +1174,6 @@ impl Config {
         }
         Ok(code)
     }
-}
-
-/// The form of every `TypeObject` generated under `dialect`: each answer
-/// the dialect gives for one (`Dialect::union_branches_from_zero` to
-/// `Dialect::key_must_understand_declared`), as `zerodds-idlc generate
-/// --dialect` forms them.
-fn type_object_form(dialect: Dialect) -> zerodds_types::from_ast::TypeObjectForm {
-    use zerodds_types::from_ast::{HashIdForm, TypeObjectForm};
-    TypeObjectForm::default()
-        .with_union_branches_from_zero(dialect.union_branches_from_zero())
-        .with_mutable_union_branches_from_zero(dialect.mutable_union_branches_from_zero())
-        .with_minimal_type_flags_kept(dialect.minimal_type_flags_kept())
-        .with_hash_id(if dialect.hash_id_as_written() {
-            HashIdForm::Argument
-        } else {
-            HashIdForm::HashedName
-        })
-        .with_key_must_understand_declared(dialect.key_must_understand_declared())
-        .with_component_hash_without_dheader(dialect.component_hash_without_dheader())
-        .with_component_dependents_as_members(dialect.component_dependents_as_members())
 }
 
 /// The type-identifier module: one `zerodds_types::TypeIdentifier`
@@ -1565,11 +1548,11 @@ mod tests {
     fn xtypes_annex_b_the_cyclone_dialect_generates_cyclones_type_object_form() {
         use zerodds_types::from_ast::{HashIdForm, TypeObjectForm};
         assert_eq!(
-            type_object_form(Dialect::default()),
+            TypeObjectForm::of_dialect(Dialect::default()),
             TypeObjectForm::default()
         );
         for dialect in [Dialect::Cyclone, Dialect::Cyclone11_0] {
-            let form = type_object_form(dialect);
+            let form = TypeObjectForm::of_dialect(dialect);
             assert!(form.minimal_type_flags_kept, "{dialect:?}");
             assert_eq!(form.hash_id, HashIdForm::Argument, "{dialect:?}");
             assert!(form.key_must_understand_declared, "{dialect:?}");
@@ -1577,8 +1560,8 @@ mod tests {
             assert!(form.component_dependents_as_members, "{dialect:?}");
             assert!(!form.minimal_member_trailing_octet, "{dialect:?}");
         }
-        assert!(type_object_form(Dialect::Cyclone11_0).union_branches_from_zero);
-        assert!(!type_object_form(Dialect::Cyclone).union_branches_from_zero);
+        assert!(TypeObjectForm::of_dialect(Dialect::Cyclone11_0).union_branches_from_zero);
+        assert!(!TypeObjectForm::of_dialect(Dialect::Cyclone).union_branches_from_zero);
     }
 
     /// A keyed type generated under `cyclone` writes its key member as
@@ -1593,7 +1576,7 @@ mod tests {
              @topic @final struct Keyed { @key string id; Inner a; };",
         )
         .expect("write idl");
-        let form = type_object_form(Dialect::Cyclone);
+        let form = zerodds_types::from_ast::TypeObjectForm::of_dialect(Dialect::Cyclone);
         let source = std::fs::read_to_string(&idl).expect("read idl");
         let parsed = zerodds_idl_parse::parse(&source);
         assert!(!parsed.has_errors());

@@ -23,6 +23,11 @@
 //!   branches are structures, the last member of the topic type, as the
 //!   issue's second report describes it.
 //!
+//! Three cases of the interop corpus written with `derive(DdsType)` are
+//! held to the rows of `tests/interop-corpus/cyclone-type-objects.tsv`
+//! (`idlc` 11.1.0): `annotation-key-single`, `annotation-hashid-named` and
+//! `union-discriminator-octet` (`switch (octet)`, projector #14233).
+//!
 //! The form is the one a participant takes from `wire.codec_dialect:
 //! cyclone` alone (`RuntimeConfig::type_object_form`), and the MINIMAL
 //! objects are projected from the COMPLETE ones by a `TypeRegistry` that
@@ -97,6 +102,48 @@ struct HashIdNamed {
     #[dds(hashid)]
     beta: i32,
     plain: i32,
+}
+
+/// `tests/interop-corpus/union-discriminator-octet`: `union Choice switch
+/// (octet) { case 171: long whole; case 1: double fraction; };` and
+/// `@final struct Sample { Choice picked; long tail; };`. The union is
+/// unannotated there, which Cyclone's `idlc` reads as `@final`.
+#[derive(DdsType, Debug, Clone, PartialEq)]
+#[dds(
+    name = "Choice",
+    extensibility = "final",
+    discriminator = "u8",
+    discriminator_idl = "octet"
+)]
+enum OctetChoice {
+    #[dds(case = 171, name = "whole")]
+    Whole(i32),
+    #[dds(case = 1, name = "fraction")]
+    Fraction(f64),
+}
+
+#[derive(DdsType, Debug, Clone, PartialEq)]
+#[dds(name = "Sample", extensibility = "final")]
+struct OctetDiscriminator {
+    picked: OctetChoice,
+    tail: i32,
+}
+
+/// The same union with its `u8` discriminator unsaid: `switch (uint8)`.
+#[derive(DdsType, Debug, Clone, PartialEq)]
+#[dds(name = "Choice", extensibility = "final", discriminator = "u8")]
+enum Uint8Choice {
+    #[dds(case = 171, name = "whole")]
+    Whole(i32),
+    #[dds(case = 1, name = "fraction")]
+    Fraction(f64),
+}
+
+#[derive(DdsType, Debug, Clone, PartialEq)]
+#[dds(name = "Sample", extensibility = "final")]
+struct Uint8Discriminator {
+    picked: Uint8Choice,
+    tail: i32,
 }
 
 // --- the references ------------------------------------------------------
@@ -574,6 +621,113 @@ fn k9_a_derived_type_takes_the_participants_form_of_key_and_hashid_members() {
             "{case}: the specification's form parts from idlc's"
         );
     }
+}
+
+/// The octets of a corpus case's sample for the dialect `cyclone` (Cyclone
+/// DDS 11.1.0), little endian, under `encoding` (`xcdr1`, `xcdr2`), from
+/// `tests/interop-corpus/expected-bytes.tsv`.
+fn corpus_octets(case: &str, encoding: &str) -> Vec<u8> {
+    let path = repository().join("tests/interop-corpus/expected-bytes.tsv");
+    let text = std::fs::read_to_string(&path).expect("expected-bytes.tsv");
+    text.lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| line.split('\t').collect::<Vec<_>>())
+        .find(|fields| {
+            fields.len() == 6
+                && fields[0] == case
+                && fields[1] == "values"
+                && fields[2] == encoding
+                && fields[3] == "le"
+                && fields[4].split(',').any(|dialect| dialect == "cyclone")
+        })
+        .map(|fields| unhex(fields[5]))
+        .unwrap_or_else(|| panic!("{case}: no {encoding} row for cyclone"))
+}
+
+/// Projector #14233: `discriminator_idl = "octet"` beside `discriminator =
+/// "u8"` declares `switch (octet)`, and the corpus case
+/// `union-discriminator-octet` written with `derive(DdsType)` then has
+/// `idlc` 11.1.0's identifiers and COMPLETE object
+/// (`tests/interop-corpus/cyclone-type-objects.tsv`) under
+/// `wire.codec_dialect: cyclone`. Unsaid, the discriminator is `switch
+/// (uint8)` (`TK_UINT8` where the IDL says `TK_BYTE`), and both
+/// identifiers differ from `idlc`'s. The octets of a sample are the same
+/// either way, and Cyclone's.
+#[test]
+fn k4_discriminator_idl_octet_is_switch_octet_and_idlcs_identity() {
+    let text = zerodds_codec::idl::<OctetDiscriminator>().expect("IDL");
+    assert!(text.contains("union Choice switch (octet)"), "{text}");
+    let unsaid = zerodds_codec::idl::<Uint8Discriminator>().expect("IDL");
+    assert!(unsaid.contains("union Choice switch (uint8)"), "{unsaid}");
+    let case = "union-discriminator-octet";
+    let (minimal, complete, octets) = corpus(case);
+    let form = cyclone_form();
+    let octet = derived::<OctetDiscriminator>(form);
+    assert_eq!(octet.topic_minimal, minimal, "{case}: MINIMAL");
+    assert_eq!(octet.topic_complete, complete, "{case}: COMPLETE");
+    assert_eq!(
+        octet.complete.get(&complete),
+        Some(&octets),
+        "{case}: COMPLETE octets"
+    );
+    let uint8 = derived::<Uint8Discriminator>(form);
+    assert_ne!(uint8.topic_minimal, minimal, "{case}: uint8, MINIMAL");
+    assert_ne!(uint8.topic_complete, complete, "{case}: uint8, COMPLETE");
+    let value = OctetDiscriminator {
+        picked: OctetChoice::Whole(-1_234_567),
+        tail: -1,
+    };
+    let unsaid_value = Uint8Discriminator {
+        picked: Uint8Choice::Whole(-1_234_567),
+        tail: -1,
+    };
+    for (encapsulation, encoding) in [
+        (zerodds_codec::Encapsulation::Xcdr1Le, "xcdr1"),
+        (zerodds_codec::Encapsulation::Xcdr2Le, "xcdr2"),
+    ] {
+        let mut bytes = Vec::new();
+        zerodds_codec::encode(&value, encapsulation, &mut bytes).expect("switch (octet)");
+        assert_eq!(
+            hex(&bytes),
+            hex(&corpus_octets(case, encoding)),
+            "{case}: {encoding}"
+        );
+        let back: OctetDiscriminator =
+            zerodds_codec::decode(&bytes, encapsulation).expect("and back");
+        assert_eq!(back, value, "{encoding}");
+        let mut same = Vec::new();
+        zerodds_codec::encode(&unsaid_value, encapsulation, &mut same).expect("switch (uint8)");
+        assert_eq!(same, bytes, "{encoding}: octet and uint8");
+    }
+}
+
+/// Projector #14233: a union description written by hand that says
+/// `switch (octet)` or `switch (uint8)` of a discriminator that is no `u8`
+/// has no IDL, and so no model; `derive(DdsType)` refuses the attribute
+/// at compile time before a description is written.
+#[test]
+fn k4_a_discriminator_that_is_no_u8_is_neither_octet_nor_uint8() {
+    use zerodds_codec::codec::{CaseDesc, Final, TypeDesc};
+    fn labels() -> Vec<i128> {
+        vec![1]
+    }
+    static CASES: [CaseDesc; 1] = [CaseDesc::new("a", labels)];
+    static OCTET: TypeDesc =
+        TypeDesc::union::<(i32, ()), Final, i16>("k4::Octet", &CASES).discriminator_octet();
+    static UINT8: TypeDesc =
+        TypeDesc::union::<(i32, ()), Final, i16>("k4::Uint8", &CASES).discriminator_uint8();
+    for (desc, said) in [(&OCTET, "octet"), (&UINT8, "uint8")] {
+        let error = zerodds_codec::idl::idl_of(desc).expect_err("an i16 is no u8");
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("`discriminator_idl = \"{said}\"`")),
+            "{error}"
+        );
+    }
+    static PLAIN: TypeDesc = TypeDesc::union::<(i32, ()), Final, i16>("k4::Plain", &CASES);
+    let text = zerodds_codec::idl::idl_of(&PLAIN).expect("an i16 discriminator unsaid");
+    assert!(text.contains("switch (short)"), "{text}");
 }
 
 /// Projector #14231: a `u8` is `uint8` unsaid, as a field, as the element

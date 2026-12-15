@@ -1089,4 +1089,14 @@ impl Ast {
         self.by_type_identifier.insert(key, node);
         Ok(())
     }
+
+    /// The type identifiers [`Ast::set_type_identifier`] registered for a
+    /// type, in the order they were registered; none for a stale handle.
+    #[must_use]
+    pub fn type_identifiers_of(&self, type_: Id<crate::TypeNode>) -> &[TypeIdentifierKey] {
+        match self.types.get(type_) {
+            Ok(node) => self.by_type_identifier.keys_of(node.node_id),
+            Err(_) => &[],
+        }
+    }
 }
