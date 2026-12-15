@@ -2,6 +2,13 @@
 
 Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unreleased]
+
+### Fixed
+
+- The Zenoh→DDS writer of a keyed topic without a type announces the KEEP_LAST 1024 it keeps (`PID_HISTORY`,
+  GitHub #87, projector arc 36); it announced KEEP_LAST 1.
+
 ## [1.0.0-rc.1] — 2026-05-06
 
 Initial release materialization der `zerodds-zenoh-bridge`-Crate.

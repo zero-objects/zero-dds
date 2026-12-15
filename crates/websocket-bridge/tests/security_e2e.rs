@@ -1572,7 +1572,7 @@ impl ChatPeer {
                 UserReaderConfig {
                     topic_name: "Chat".into(),
                     type_name: "Chat".into(),
-                    reliable: true,
+                    reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
                     ..Default::default()
                 },
                 false,
@@ -1583,7 +1583,7 @@ impl ChatPeer {
                 UserWriterConfig {
                     topic_name: "Chat".into(),
                     type_name: "Chat".into(),
-                    reliable: true,
+                    reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
                     data_representation_offer: Some(vec![XCDR2]),
                     ..Default::default()
                 },

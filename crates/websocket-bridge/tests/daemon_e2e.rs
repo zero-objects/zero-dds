@@ -1196,7 +1196,7 @@ fn wsbridge_4_3_a_coherent_set_reaches_a_binary_client_with_bit_1() {
             UserWriterConfig {
                 topic_name: "TradeE2E".into(),
                 type_name: "TradeE2E".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,
@@ -1496,7 +1496,7 @@ fn wsbridge_6_a_sample_of_another_partition_does_not_reach_the_client() {
                 UserWriterConfig {
                     topic_name: "TradeE2E".into(),
                     type_name: "TradeE2E".into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     partition: vec![partition.to_string()],
                     ..Default::default()
                 },
@@ -1580,7 +1580,7 @@ fn wsbridge_6_the_samples_of_a_client_go_out_in_the_partition() {
                 UserReaderConfig {
                     topic_name: "TradeE2E".into(),
                     type_name: "TradeE2E".into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     partition: vec![partition.to_string()],
                     ..Default::default()
                 },
@@ -1638,7 +1638,7 @@ fn wsbridge_6_the_deadline_and_the_lease_reach_the_dds_endpoints() {
             UserReaderConfig {
                 topic_name: "TradeE2E".into(),
                 type_name: "TradeE2E".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 deadline: deadline(d),
                 liveliness: lease(l),
                 ..Default::default()
@@ -1653,7 +1653,7 @@ fn wsbridge_6_the_deadline_and_the_lease_reach_the_dds_endpoints() {
             UserWriterConfig {
                 topic_name: "TradeE2E".into(),
                 type_name: "TradeE2E".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 deadline: deadline(d),
                 liveliness: lease(l),
                 ..Default::default()
@@ -2118,7 +2118,7 @@ fn wsbridge_12_2_a_ws_publish_reaches_a_dds_reader_byte_exact() {
             UserReaderConfig {
                 topic_name: "TradeE2E".into(),
                 type_name: "TradeE2E".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,
@@ -2129,7 +2129,7 @@ fn wsbridge_12_2_a_ws_publish_reaches_a_dds_reader_byte_exact() {
             UserWriterConfig {
                 topic_name: "TradeE2E".into(),
                 type_name: "TradeE2E".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 data_representation_offer: Some(vec![XCDR2]),
                 ..Default::default()
             },

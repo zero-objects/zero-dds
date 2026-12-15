@@ -8814,7 +8814,7 @@ struct UserReaderSlot {
     /// hold time).
     listener: Option<alloc::sync::Arc<UserReaderListener>>,
     /// `true` = RELIABLE requested, `false` = BEST_EFFORT (Spec §2.2.3.14).
-    /// Mirrors `cfg.reliable` — needed standalone because
+    /// Mirrors `cfg.reliability.is_reliable()` — needed standalone because
     /// `ReliableReader::best_effort` has no public getter and the RxO
     /// check in `wire_reader_to_remote_writer` needs the *requested* kind,
     /// not the writer-derived one.
@@ -9352,8 +9352,13 @@ pub struct UserWriterConfig {
     pub group_entity_id: Option<EntityId>,
     /// IDL type name.
     pub type_name: String,
-    /// `true` = RELIABLE, `false` = BEST_EFFORT.
-    pub reliable: bool,
+    /// RELIABILITY (DDS 1.4 §2.2.3.14): its kind decides whether the
+    /// writer is RELIABLE; kind and `max_blocking_time` go into the SEDP
+    /// publication as `PID_RELIABILITY` as they are set. The
+    /// `max_blocking_time` is the announcement alone: a `DataWriter` blocks
+    /// by its own QoS, and the runtime by what
+    /// [`DcpsRuntime::set_user_writer_resource_limits`] sets.
+    pub reliability: zerodds_qos::ReliabilityQosPolicy,
     /// Durability.
     pub durability: zerodds_qos::DurabilityKind,
     /// DurabilityService (Spec §2.2.3.5) — configures a persistence
@@ -9375,6 +9380,11 @@ pub struct UserWriterConfig {
     /// alone; the writer slot's retention is set with
     /// [`DcpsRuntime::set_user_writer_history_depth`].
     pub history: zerodds_qos::HistoryQosPolicy,
+    /// RESOURCE_LIMITS (DDS 1.4 §2.2.3.19) as the writer announces it:
+    /// `PID_RESOURCE_LIMITS` in its SEDP publication when a limit is not
+    /// LENGTH_UNLIMITED. The announcement alone; the writer slot's limits
+    /// are set with [`DcpsRuntime::set_user_writer_resource_limits`].
+    pub resource_limits: zerodds_qos::ResourceLimitsQosPolicy,
     /// Liveliness (offered).
     pub liveliness: zerodds_qos::LivelinessQosPolicy,
     /// Ownership mode (Shared / Exclusive).
@@ -9420,9 +9430,9 @@ pub struct UserWriterConfig {
 /// The QoS a writer gets when a caller names only what it cares about.
 ///
 /// Every member is the DDS default of its policy (Spec §2.2.3; a DataWriter's
-/// RELIABILITY default is RELIABLE, §2.2.3.14), except `topic_name` and
-/// `type_name`, which are empty; a registration with an empty topic is
-/// refused rather than invented.
+/// RELIABILITY default is RELIABLE with a `max_blocking_time` of 100 ms,
+/// §2.2.3.14), except `topic_name` and `type_name`, which are empty; a
+/// registration with an empty topic is refused rather than invented.
 ///
 /// Adding `durability_service` broke every call site that wrote all members
 /// out and sits behind `#[cfg(target_os = "linux")]` or a feature, without a
@@ -9436,7 +9446,7 @@ impl Default for UserWriterConfig {
             entity_name: None,
             group_entity_id: None,
             type_name: String::new(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             durability: zerodds_qos::DurabilityKind::Volatile,
             durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
@@ -9444,6 +9454,7 @@ impl Default for UserWriterConfig {
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             history: zerodds_qos::HistoryQosPolicy::default(),
+            resource_limits: zerodds_qos::ResourceLimitsQosPolicy::default(),
             liveliness: zerodds_qos::LivelinessQosPolicy::default(),
             ownership: zerodds_qos::OwnershipKind::Shared,
             ownership_strength: 0,
@@ -9461,14 +9472,34 @@ impl Default for UserWriterConfig {
     }
 }
 
+/// The HISTORY an endpoint announces ([`UserWriterConfig::history`],
+/// [`UserReaderConfig::history`]) that keeps `depth` samples per instance in
+/// the sense of [`DcpsRuntime::set_user_writer_history_depth`]: KEEP_ALL for
+/// `usize::MAX`, KEEP_LAST of `depth` otherwise, a depth of 0 as 1 and one
+/// above `i32::MAX` as `i32::MAX`.
+#[must_use]
+pub fn history_of_depth(depth: usize) -> zerodds_qos::HistoryQosPolicy {
+    if depth == usize::MAX {
+        return zerodds_qos::HistoryQosPolicy {
+            kind: zerodds_qos::HistoryKind::KeepAll,
+            ..zerodds_qos::HistoryQosPolicy::default()
+        };
+    }
+    zerodds_qos::HistoryQosPolicy {
+        kind: zerodds_qos::HistoryKind::KeepLast,
+        depth: i32::try_from(depth.max(1)).unwrap_or(i32::MAX),
+    }
+}
+
 /// The QoS a reader gets when a caller names only what it cares about.
 ///
-/// Every member is the DDS default of its policy (Spec §2.2.3), `reliable`
-/// included: `false`, the BEST_EFFORT that DDS 1.4 §2.2.3.14 gives a
-/// DataReader ("This is the default value for DataReaders and Topics"). A
-/// caller that needs RELIABLE says so. The two that have no default worth
-/// guessing: `topic_name` and `type_name` are empty, and a registration with
-/// an empty topic is refused rather than invented.
+/// Every member is the DDS default of its policy (Spec §2.2.3), `reliability`
+/// included: BEST_EFFORT with a `max_blocking_time` of 100 ms, the kind that
+/// DDS 1.4 §2.2.3.14 gives a DataReader ("This is the default value for
+/// DataReaders and Topics"). A caller that needs RELIABLE says so. The two
+/// that have no default worth guessing: `topic_name` and `type_name` are
+/// empty, and a registration with an empty topic is refused rather than
+/// invented.
 ///
 /// This exists because the struct has eighteen members and seventy call sites
 /// wrote all eighteen out. Adding `resource_limits` to it broke every one of
@@ -9482,7 +9513,7 @@ impl Default for UserReaderConfig {
             entity_name: None,
             group_entity_id: None,
             type_name: String::new(),
-            reliable: false,
+            reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
             durability: zerodds_qos::DurabilityKind::Volatile,
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
             time_based_filter: zerodds_qos::TimeBasedFilterQosPolicy::default(),
@@ -9521,8 +9552,10 @@ pub struct UserReaderConfig {
     pub group_entity_id: Option<EntityId>,
     /// IDL type name.
     pub type_name: String,
-    /// `true` = RELIABLE, `false` = BEST_EFFORT.
-    pub reliable: bool,
+    /// RELIABILITY (DDS 1.4 §2.2.3.14): its kind decides whether the
+    /// reader is RELIABLE; kind and `max_blocking_time` go into the SEDP
+    /// subscription as `PID_RELIABILITY` as they are set.
+    pub reliability: zerodds_qos::ReliabilityQosPolicy,
     /// Durability (requested).
     pub durability: zerodds_qos::DurabilityKind,
     /// Deadline (requested).
@@ -9578,6 +9611,9 @@ pub struct UserReaderConfig {
     /// `tests/reader_history_resource_limits.rs`). Carrying them here keeps
     /// the QoS a DataReader was created with in one place rather than
     /// splitting it.
+    ///
+    /// All three go into the SEDP subscription as `PID_RESOURCE_LIMITS`
+    /// when a limit is not LENGTH_UNLIMITED.
     pub resource_limits: zerodds_qos::ResourceLimitsQosPolicy,
     /// D.5g — per-reader override of the DataRepresentation accept list.
     /// `None` = use `RuntimeConfig::data_representation_offer`.
@@ -9784,7 +9820,6 @@ fn build_publication_data(
     runtime_offer: &[i16],
     user_locators: &[Locator],
 ) -> zerodds_rtps::publication_data::PublicationBuiltinTopicData {
-    use zerodds_qos::{ReliabilityKind, ReliabilityQosPolicy};
     zerodds_rtps::publication_data::PublicationBuiltinTopicData {
         data_max_size_serialized: cfg.data_max_size_serialized,
         entity_name: Some(
@@ -9799,24 +9834,20 @@ fn build_publication_data(
         type_name: cfg.type_name.clone(),
         durability: cfg.durability,
         durability_service: cfg.durability_service,
-        reliability: ReliabilityQosPolicy {
-            kind: if cfg.reliable {
-                ReliabilityKind::Reliable
-            } else {
-                ReliabilityKind::BestEffort
-            },
-            max_blocking_time: QosDuration::from_millis(100_i32),
-        },
+        // Kind and `max_blocking_time` as the writer's QoS has them.
+        reliability: cfg.reliability,
         ownership: cfg.ownership,
         ownership_strength: cfg.ownership_strength,
         liveliness: cfg.liveliness,
         deadline: cfg.deadline,
         latency_budget: cfg.latency_budget,
         destination_order: cfg.destination_order,
-        // HISTORY is not part of DDS 1.4 §2.2.5's PublicationBuiltinTopicData;
-        // it goes out as `PID_HISTORY` when it is not KEEP_LAST 1, which is
-        // where Cyclone DDS reads it from (GitHub #87).
+        // HISTORY and RESOURCE_LIMITS are not part of DDS 1.4 §2.2.5's
+        // PublicationBuiltinTopicData; they go out as `PID_HISTORY` and
+        // `PID_RESOURCE_LIMITS` when they are not at their default, which is
+        // where Cyclone DDS reads them from (GitHub #87).
         history: cfg.history,
+        resource_limits: cfg.resource_limits,
         lifespan: cfg.lifespan,
         presentation: cfg.presentation,
         partition: cfg.partition.clone(),
@@ -9885,7 +9916,6 @@ fn build_subscription_data(
     runtime_offer: &[i16],
     user_locators: &[Locator],
 ) -> zerodds_rtps::subscription_data::SubscriptionBuiltinTopicData {
-    use zerodds_qos::{ReliabilityKind, ReliabilityQosPolicy};
     zerodds_rtps::subscription_data::SubscriptionBuiltinTopicData {
         entity_name: Some(
             cfg.entity_name
@@ -9899,22 +9929,18 @@ fn build_subscription_data(
         topic_name: cfg.topic_name.clone(),
         type_name: cfg.type_name.clone(),
         durability: cfg.durability,
-        reliability: ReliabilityQosPolicy {
-            kind: if cfg.reliable {
-                ReliabilityKind::Reliable
-            } else {
-                ReliabilityKind::BestEffort
-            },
-            max_blocking_time: QosDuration::from_millis(100_i32),
-        },
+        // Kind and `max_blocking_time` as the reader's QoS has them.
+        reliability: cfg.reliability,
         ownership: cfg.ownership,
         liveliness: cfg.liveliness,
         deadline: cfg.deadline,
         time_based_filter: cfg.time_based_filter,
         latency_budget: cfg.latency_budget,
         destination_order: cfg.destination_order,
-        // `PID_HISTORY`, as for the publication (GitHub #87).
+        // `PID_HISTORY` and `PID_RESOURCE_LIMITS`, as for the publication
+        // (GitHub #87).
         history: cfg.history,
+        resource_limits: cfg.resource_limits,
         presentation: cfg.presentation,
         partition: cfg.partition.clone(),
         user_data: cfg.user_data.clone(),
@@ -15035,7 +15061,7 @@ impl DcpsRuntime {
                     group_entity_id: cfg.group_entity_id,
                     topic_name: cfg.topic_name.clone(),
                     type_name: cfg.type_name.clone(),
-                    reliable: cfg.reliable,
+                    reliable: cfg.reliability.is_reliable(),
                     durability: cfg.durability,
                     deadline_nanos: qos_duration_to_nanos(cfg.deadline.period),
                     deadline_period: cfg.deadline.period,
@@ -15141,7 +15167,14 @@ impl DcpsRuntime {
             )
             .with_attr("topic", cfg.topic_name.as_str())
             .with_attr("type", cfg.type_name.as_str())
-            .with_attr("reliable", if cfg.reliable { "true" } else { "false" }),
+            .with_attr(
+                "reliable",
+                if cfg.reliability.is_reliable() {
+                    "true"
+                } else {
+                    "false"
+                },
+            ),
         );
         Ok(())
     }
@@ -15469,7 +15502,7 @@ impl DcpsRuntime {
         // deadlock against e.g. an OpenDDS/RTI writer whose first sample to us is
         // mid-stream. Reliable readers keep strict in-order delivery.
         let mut reader = reader;
-        reader.set_best_effort(!cfg.reliable);
+        reader.set_best_effort(!cfg.reliability.is_reliable());
         reader
             .set_heartbeat_suppression_duration(self.config.reader_heartbeat_suppression_duration);
         // Same RESOURCE_LIMITS fallback as `max_samples_per_proxy` above,
@@ -15547,7 +15580,7 @@ impl DcpsRuntime {
                     resource_limits: cfg.resource_limits,
                     async_waker: Arc::new(ReaderWake::default()),
                     listener: None,
-                    reliable: cfg.reliable,
+                    reliable: cfg.reliability.is_reliable(),
                     durability: cfg.durability,
                     deadline_nanos: qos_duration_to_nanos(cfg.deadline.period),
                     deadline_period: cfg.deadline.period,
@@ -25456,8 +25489,15 @@ impl TickState {
 /// `initial_announce_period` until `initial_announce_count` responses are
 /// out: the cadence and count of our own start. The targets are the ones of
 /// the first response without the beacon's source, which the tick does not
-/// have. A participant is first seen here without a send, so the second
-/// response follows the first by one to two periods.
+/// have. The tick that first sees a participant sends already, so the
+/// second response follows the first by at most one period, whatever the
+/// phase of the tick. Waiting a tick before it put the second response one
+/// to two periods after the first (200 to 400 ms by default), and HDDS 1.1.5
+/// confirms a participant only after two SPDP messages and drops an
+/// unconfirmed one with its endpoints 250 ms after its own start: its reader
+/// then took the samples of a ZeroDDS writer it had never matched (3 of 20
+/// runs of the interop gate, all with the second response at ~400 ms;
+/// projector #14711).
 fn send_spdp_follow_ups(rt: &Arc<DcpsRuntime>, st: &mut TickState, security_pending: bool) {
     let now = Instant::now();
     if now < st.next_follow_up || security_pending || !rt.is_discoverable() {
@@ -25470,22 +25510,27 @@ fn send_spdp_follow_ups(rt: &Arc<DcpsRuntime>, st: &mut TickState, security_pend
     let later = rt.config.initial_announce_count.saturating_sub(1);
     let mut targets: Vec<Locator> = Vec::new();
     for peer in &peers {
-        match st.answered.get_mut(&peer.sender_prefix) {
+        let send = match st.answered.get_mut(&peer.sender_prefix) {
             None => {
-                st.answered.insert(peer.sender_prefix, later);
+                st.answered
+                    .insert(peer.sender_prefix, later.saturating_sub(1));
+                later > 0
             }
-            Some(0) => {}
+            Some(0) => false,
             Some(remaining) => {
                 *remaining -= 1;
-                let axis = rt
-                    .config
-                    .rtps_behaviour
-                    .for_peer(peer.data.guid)
-                    .spdp_response_targets;
-                for loc in directed_spdp_targets(peer, None, axis) {
-                    if !targets.contains(&loc) {
-                        targets.push(loc);
-                    }
+                true
+            }
+        };
+        if send {
+            let axis = rt
+                .config
+                .rtps_behaviour
+                .for_peer(peer.data.guid)
+                .spdp_response_targets;
+            for loc in directed_spdp_targets(peer, None, axis) {
+                if !targets.contains(&loc) {
+                    targets.push(loc);
                 }
             }
         }
@@ -34336,7 +34381,7 @@ mod tests {
                 UserWriterConfig {
                     topic_name: "ResourceLimited".into(),
                     type_name: "Raw".into(),
-                    reliable,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(reliable),
                     durability,
                     ..Default::default()
                 },
@@ -34567,7 +34612,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "ManualCount".into(),
                 type_name: "Raw".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("reader");
@@ -35127,7 +35172,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "Departure".into(),
                 type_name: "zerodds::RawBytes".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("reader");
@@ -35193,7 +35238,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "LimitedChatter".into(),
                 type_name: "zerodds::RawBytes".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("reader");
@@ -36488,7 +36533,7 @@ mod tests {
                 UserWriterConfig {
                     topic_name: topic.into(),
                     type_name: type_name.into(),
-                    reliable: false,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                     type_identifier: zerodds_types::TypeIdentifier::EquivalenceHashComplete(hash),
                     data_representation_offer: Some(alloc::vec![
                         zerodds_rtps::publication_data::data_representation::XCDR,
@@ -36727,7 +36772,7 @@ mod tests {
                 UserWriterConfig {
                     topic_name: "Square".into(),
                     type_name: "ShapeType".into(),
-                    reliable: false,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                     type_identifier,
                     data_representation_offer: Some(alloc::vec![
                         zerodds_rtps::publication_data::data_representation::XCDR,
@@ -36866,7 +36911,7 @@ mod tests {
                 UserWriterConfig {
                     topic_name: "Square".into(),
                     type_name: "ShapeType".into(),
-                    reliable: false,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                     type_identifier,
                     data_representation_offer: Some(alloc::vec![
                         zerodds_rtps::publication_data::data_representation::XCDR,
@@ -37330,7 +37375,7 @@ mod tests {
                 UserReaderConfig {
                     topic_name: "UnavailableTypeTopic".into(),
                     type_name: "UnavailableTestType".into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     ..Default::default()
                 },
                 true,
@@ -37421,7 +37466,7 @@ mod tests {
                     topic_name: "LateJoinerLifecycleTopic".into(),
                     type_name: "KeyedFinal".into(),
                     type_identifier,
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     ..Default::default()
                 },
                 true,
@@ -37519,7 +37564,7 @@ mod tests {
                 UserReaderConfig {
                     topic_name: "UnannouncedKeyed".into(),
                     type_name: "KeyedFinal".into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     ..Default::default()
                 },
                 true,
@@ -39788,7 +39833,7 @@ mod tests {
                 topic_name: "Scores".into(),
                 type_name: "Score".into(),
                 content_filter: Some(filter("9")),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("reader");
@@ -40348,7 +40393,7 @@ mod tests {
             topic_name: "RefusalTopic".into(),
             type_name: "RefusalType".into(),
             partition,
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         }
     }
@@ -40408,7 +40453,7 @@ mod tests {
                     },
                     topic_name: "LimitsTopic".into(),
                     type_name: "LimitsType".into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     ..Default::default()
                 })
                 .expect("register the reader");
@@ -40471,7 +40516,7 @@ mod tests {
         let _ = rt.register_user_reader(UserReaderConfig {
             topic_name: "ObsTopic".into(),
             type_name: "ObsType".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         });
         rt.shutdown();
@@ -40529,7 +40574,7 @@ mod tests {
         let mk_r = || UserReaderConfig {
             topic_name: "KindTopic".into(),
             type_name: "KindType".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         };
         // keyless (HAS_KEY=false) -> NoKey
@@ -40670,7 +40715,7 @@ mod tests {
             .register_user_writer(UserWriterConfig {
                 topic_name: "QT".into(),
                 type_name: "QType".into(),
-                reliable: false,
+                reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                 ..Default::default()
             })
             .expect("writer");
@@ -40678,7 +40723,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "QT".into(),
                 type_name: "QType".into(),
-                reliable: false,
+                reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                 durability: zerodds_qos::DurabilityKind::TransientLocal,
                 ..Default::default()
             })
@@ -41297,7 +41342,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "IntraTopic".into(),
                 type_name: "IntraType".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("register reader");
@@ -41340,7 +41385,7 @@ mod tests {
             .register_user_writer(UserWriterConfig {
                 topic_name: "OnBehalf".into(),
                 type_name: "OnBehalfType".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 durability: zerodds_qos::DurabilityKind::TransientLocal,
                 ..Default::default()
             })
@@ -41349,7 +41394,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "OnBehalf".into(),
                 type_name: "OnBehalfType".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("register reader");
@@ -41396,7 +41441,7 @@ mod tests {
                 topic_name: "OnBehalf".into(),
                 type_name: "OnBehalfType".into(),
                 durability: zerodds_qos::DurabilityKind::TransientLocal,
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("register late reader");
@@ -41436,7 +41481,7 @@ mod tests {
             .register_user_writer(UserWriterConfig {
                 topic_name: "OnBehalfDispose".into(),
                 type_name: "OnBehalfType".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("register writer");
@@ -41444,7 +41489,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "OnBehalfDispose".into(),
                 type_name: "OnBehalfType".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("register reader");
@@ -41517,7 +41562,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "DetectorTopic".into(),
                 type_name: "DetectorType".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("register reader");
@@ -41577,7 +41622,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "IdTopic".into(),
                 type_name: "IdType".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 data_representation_offer: Some(alloc::vec![0, 2]),
                 ..Default::default()
             })
@@ -41647,7 +41692,7 @@ mod tests {
                 .register_user_reader(UserReaderConfig {
                     topic_name: "RepTopic".into(),
                     type_name: "RepType".into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     ..Default::default()
                 })
                 .expect("register reader");
@@ -41727,7 +41772,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "TopicB".into(),
                 type_name: "TypeB".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("register reader");
@@ -42803,7 +42848,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "Chatter".into(),
                 type_name: "zerodds::RawBytes".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("rid");
@@ -42886,7 +42931,7 @@ mod tests {
             .register_user_writer(UserWriterConfig {
                 topic_name: "SameHostRebind".into(),
                 type_name: "zerodds::RawBytes".into(),
-                reliable: false,
+                reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                 ..Default::default()
             })
             .expect("wid");
@@ -42894,7 +42939,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "SameHostRebind".into(),
                 type_name: "zerodds::RawBytes".into(),
-                reliable: false,
+                reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                 ..Default::default()
             })
             .expect("rid");
@@ -43079,7 +43124,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "Chatter".into(),
                 type_name: "zerodds::RawBytes".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("reader")
@@ -43250,7 +43295,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "Chatter".into(),
                 type_name: "zerodds::RawBytes".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("reader");
@@ -44048,6 +44093,67 @@ mod tests {
         rt.shutdown();
     }
 
+    /// GitHub #87: the publication and the subscription carry RELIABILITY
+    /// with the `max_blocking_time` of the configuration, not a fixed 100 ms,
+    /// and its RESOURCE_LIMITS, in the built announcement and in its octets.
+    #[test]
+    fn the_announcements_carry_max_blocking_time_and_resource_limits() {
+        let reliability = zerodds_qos::ReliabilityQosPolicy {
+            kind: zerodds_qos::ReliabilityKind::Reliable,
+            max_blocking_time: zerodds_qos::Duration::from_millis(750),
+        };
+        let resource_limits = zerodds_qos::ResourceLimitsQosPolicy {
+            max_samples: 32,
+            max_instances: 4,
+            max_samples_per_instance: 8,
+        };
+        let owner = GuidPrefix::from_bytes([1; 12]);
+        let publication = build_publication_data(
+            owner,
+            EntityId::user_writer_with_key([0, 0, 1]),
+            &UserWriterConfig {
+                reliability,
+                resource_limits,
+                ..Default::default()
+            },
+            &[],
+            &[],
+        );
+        let read = zerodds_rtps::publication_data::PublicationBuiltinTopicData::from_pl_cdr_le(
+            &publication.to_pl_cdr_le().unwrap(),
+        )
+        .unwrap();
+        for (what, announced) in [("built", &publication), ("read from the octets", &read)] {
+            assert_eq!(
+                (announced.reliability, announced.resource_limits),
+                (reliability, resource_limits),
+                "publication, {what}"
+            );
+        }
+        let subscription = build_subscription_data(
+            owner,
+            EntityId::user_reader_with_key([0, 0, 1]),
+            &UserReaderConfig {
+                reliability,
+                resource_limits,
+                ..Default::default()
+            },
+            &[],
+            &[],
+        );
+        let read = zerodds_rtps::subscription_data::SubscriptionBuiltinTopicData::from_pl_cdr_le(
+            &subscription.to_pl_cdr_le().unwrap(),
+        )
+        .unwrap();
+        for (what, announced) in [("built", &subscription), ("read from the octets", &read)] {
+            assert_eq!(
+                (announced.reliability, announced.resource_limits),
+                (reliability, resource_limits),
+                "subscription, {what}"
+            );
+        }
+    }
+
     /// DDS-Security 1.2 §7.3.21: only the entries of the PropertyQosPolicy
     /// with `propagate = TRUE` are in the discovery data of an endpoint.
     #[test]
@@ -44071,7 +44177,7 @@ mod tests {
         assert_eq!(data.properties.get("local"), None);
         let reader = UserReaderConfig {
             property,
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         };
         let data = build_subscription_data(
@@ -44113,7 +44219,7 @@ mod tests {
         assert_eq!(sent, [("level", "secret"), ("owner", "ops")]);
         let reader = UserReaderConfig {
             data_tags: tags,
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         };
         let data = build_subscription_data(
@@ -44236,7 +44342,7 @@ mod tests {
                 topic_name: "Tagged".into(),
                 type_name: "RawBytes".into(),
                 data_tags: tags.clone(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("reader");
@@ -44279,7 +44385,7 @@ mod tests {
                 reid_r,
                 &UserReaderConfig {
                     data_tags: zerodds_qos::DataTagQosPolicy::new().with("origin", "remote"),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     ..Default::default()
                 },
                 &[],
@@ -44603,7 +44709,7 @@ mod tests {
                 topic_name: "Chatter".into(),
                 type_name: "zerodds::RawBytes".into(),
                 property,
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
         };
@@ -45540,7 +45646,7 @@ mod tests {
             .register_user_writer(UserWriterConfig {
                 topic_name: "Big".into(),
                 type_name: "RawBytes".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 // Keeps the change in the history without a reader.
                 durability: zerodds_qos::DurabilityKind::TransientLocal,
                 ..Default::default()
@@ -47111,20 +47217,14 @@ mod tests {
         rt.shutdown();
     }
 
-    /// A newly discovered participant gets the directed SPDP response
-    /// `initial_announce_count` times at `initial_announce_period`, not once
-    /// (`send_spdp_follow_ups`): a participant that has just started may not
-    /// take the first. Without the repeat the participant gets the first
-    /// response and at most the unicast copy of one periodic announce.
-    #[test]
-    fn a_new_participant_gets_the_directed_spdp_response_again() {
-        let lease = zerodds_test_domains::lease_domain();
+    /// A socket on 127.0.0.1 and the SPDP beacon of the participant
+    /// `remote` whose metatraffic unicast locator is that socket.
+    fn socket_and_beacon_to_it(remote: GuidPrefix) -> (std::net::UdpSocket, Vec<u8>) {
         let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("bind");
         socket
             .set_read_timeout(Some(Duration::from_millis(50)))
             .expect("read timeout");
         let port = socket.local_addr().expect("local addr").port();
-        let remote = GuidPrefix::from_bytes([0x9a; 12]);
         let mut data = zerodds_discovery::SpdpReader::new()
             .parse_datagram(&make_remote_spdp_beacon(remote))
             .expect("parse")
@@ -47134,18 +47234,16 @@ mod tests {
         let bytes = zerodds_discovery::SpdpBeacon::new(data)
             .serialize()
             .expect("serialize");
-        let own = GuidPrefix::from_bytes([0x26; 12]);
-        let config = RuntimeConfig {
-            initial_announce_count: 4,
-            initial_announce_period: Duration::from_millis(50),
-            ..RuntimeConfig::default()
-        };
-        let rt = DcpsRuntime::start(lease.id(), own, config).expect("start");
-        handle_spdp_datagram(&rt, &bytes, None);
+        (socket, bytes)
+    }
+
+    /// The SPDP datagrams of the participant `own` the socket receives
+    /// within `window`.
+    fn spdp_of_within(socket: &std::net::UdpSocket, own: GuidPrefix, window: Duration) -> usize {
         let spdp_writer = EntityId::SPDP_BUILTIN_PARTICIPANT_WRITER.to_bytes();
-        let mut ours = 0;
         let mut buf = [0u8; 65536];
-        let deadline = Instant::now() + Duration::from_secs(1);
+        let mut ours = 0;
+        let deadline = Instant::now() + window;
         while Instant::now() < deadline {
             if let Ok(n) = socket.recv(&mut buf) {
                 let dg = &buf[..n];
@@ -47158,10 +47256,64 @@ mod tests {
                 }
             }
         }
+        ours
+    }
+
+    /// A newly discovered participant gets the directed SPDP response
+    /// `initial_announce_count` times at `initial_announce_period`, not once
+    /// (`send_spdp_follow_ups`): a participant that has just started may not
+    /// take the first. Without the repeat the participant gets the first
+    /// response and at most the unicast copy of one periodic announce.
+    #[test]
+    fn a_new_participant_gets_the_directed_spdp_response_again() {
+        let lease = zerodds_test_domains::lease_domain();
+        let (socket, bytes) = socket_and_beacon_to_it(GuidPrefix::from_bytes([0x9a; 12]));
+        let own = GuidPrefix::from_bytes([0x26; 12]);
+        let config = RuntimeConfig {
+            initial_announce_count: 4,
+            initial_announce_period: Duration::from_millis(50),
+            ..RuntimeConfig::default()
+        };
+        let rt = DcpsRuntime::start(lease.id(), own, config).expect("start");
+        handle_spdp_datagram(&rt, &bytes, None);
+        let ours = spdp_of_within(&socket, own, Duration::from_secs(1));
         rt.shutdown();
         assert!(
             ours >= 4,
             "{ours} SPDP datagrams of ours, expected at least 4"
+        );
+    }
+
+    /// The tick that first sees a participant answers it at once
+    /// (`send_spdp_follow_ups`), so the second directed SPDP response follows
+    /// the first by at most one `initial_announce_period`. HDDS 1.1.5 drops a
+    /// participant from which no second SPDP came within 250 ms of its own
+    /// start; with the first follow-up one tick later the second response
+    /// came after ~400 ms in 3 of 20 runs of the interop gate, each of them
+    /// red (projector #14711).
+    #[test]
+    fn the_first_follow_up_goes_out_in_the_tick_that_first_sees_the_participant() {
+        let lease = zerodds_test_domains::lease_domain();
+        let (socket, bytes) = socket_and_beacon_to_it(GuidPrefix::from_bytes([0x9b; 12]));
+        let own = GuidPrefix::from_bytes([0x27; 12]);
+        // The runtime's own tick follows up every 10 s: within the windows
+        // below only the call of this test sends a follow-up.
+        let config = RuntimeConfig {
+            initial_announce_count: 4,
+            initial_announce_period: Duration::from_secs(10),
+            ..RuntimeConfig::default()
+        };
+        let rt = DcpsRuntime::start(lease.id(), own, config).expect("start");
+        handle_spdp_datagram(&rt, &bytes, None);
+        let response = spdp_of_within(&socket, own, Duration::from_millis(300));
+        let mut st = TickState::new(&rt);
+        send_spdp_follow_ups(&rt, &mut st, false);
+        let follow_up = spdp_of_within(&socket, own, Duration::from_millis(300));
+        rt.shutdown();
+        assert!(response >= 1, "no response to the beacon");
+        assert!(
+            follow_up >= 1,
+            "the tick that first saw the participant sent nothing"
         );
     }
 
@@ -49338,7 +49490,7 @@ mod tests {
                 .register_user_writer(UserWriterConfig {
                     topic_name: topic.into(),
                     type_name: "zerodds::RawBytes".into(),
-                    reliable: false,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                     ..Default::default()
                 })
                 .expect("local writer");
@@ -49349,7 +49501,7 @@ mod tests {
                 &UserReaderConfig {
                     topic_name: topic.into(),
                     type_name: "zerodds::RawBytes".into(),
-                    reliable: false,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                     ..Default::default()
                 },
                 &[0, 2],
@@ -49383,7 +49535,7 @@ mod tests {
                 .register_user_reader(UserReaderConfig {
                     topic_name: topic.into(),
                     type_name: "zerodds::RawBytes".into(),
-                    reliable: false,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                     ..Default::default()
                 })
                 .expect("local reader");
@@ -49394,7 +49546,7 @@ mod tests {
                 &UserWriterConfig {
                     topic_name: topic.into(),
                     type_name: "zerodds::RawBytes".into(),
-                    reliable: false,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                     ..Default::default()
                 },
                 &[0, 2],
@@ -49500,7 +49652,7 @@ mod tests {
                 .register_user_writer(UserWriterConfig {
                     topic_name: topic.into(),
                     type_name: "zerodds::RawBytes".into(),
-                    reliable: false,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                     partition: vec!["p1".into()],
                     ..Default::default()
                 })
@@ -49512,7 +49664,7 @@ mod tests {
                 &UserReaderConfig {
                     topic_name: topic.into(),
                     type_name: "zerodds::RawBytes".into(),
-                    reliable: false,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                     partition: vec!["p1".into()],
                     ..Default::default()
                 },
@@ -50706,7 +50858,7 @@ mod tests {
                 lease_duration: QosDuration::INFINITE,
             },
             partition,
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         }
     }
@@ -51320,7 +51472,7 @@ mod tests {
             topic_name: "RxOTopic".into(),
             type_name: "RxOType".into(),
             // BestEffort so RELIABILITY never masks the policy under test.
-            reliable: false,
+            reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
             durability: zerodds_qos::DurabilityKind::Volatile,
             durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
             deadline: zerodds_qos::DeadlineQosPolicy::default(),
@@ -51330,6 +51482,7 @@ mod tests {
             destination_order: zerodds_qos::DestinationOrderQosPolicy { kind: dest },
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             history: zerodds_qos::HistoryQosPolicy::default(),
+            resource_limits: zerodds_qos::ResourceLimitsQosPolicy::default(),
             liveliness: zerodds_qos::LivelinessQosPolicy::default(),
             ownership: zerodds_qos::OwnershipKind::Shared,
             ownership_strength: 0,
@@ -51354,7 +51507,7 @@ mod tests {
         UserReaderConfig {
             topic_name: "RxOTopic".into(),
             type_name: "RxOType".into(),
-            reliable: false,
+            reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy {
                 duration: zerodds_qos::Duration::from_millis(latency_ms),
             },
@@ -51513,7 +51666,7 @@ mod tests {
             .expect("writer");
         let (reader, _rx) = rt
             .register_user_reader(UserReaderConfig {
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..rxo_reader_cfg(zerodds_qos::DestinationOrderKind::ByReceptionTimestamp, 0)
             })
             .expect("reader");
@@ -51533,7 +51686,7 @@ mod tests {
         let (_other, _rx2) = rt
             .register_user_reader(UserReaderConfig {
                 topic_name: "OtherTopic".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .expect("another reader");
@@ -53659,7 +53812,7 @@ mod tests {
                 UserReaderConfig {
                     topic_name: "InfoSrcTwoWriters".into(),
                     type_name: "InfoSrcTwoWritersType".into(),
-                    reliable: false,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                     ..Default::default()
                 },
                 false, // NoKey — key-hash resolution is not what this test covers.
@@ -53835,7 +53988,7 @@ mod tests {
                 UserReaderConfig {
                     topic_name: "ReleasedToListener".into(),
                     type_name: "ReleasedToListenerType".into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     ..Default::default()
                 },
                 false,
@@ -53984,7 +54137,7 @@ mod tests {
                 UserReaderConfig {
                     topic_name: "PaddedToMaximum".into(),
                     type_name: "PaddedToMaximumType".into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     ..Default::default()
                 },
                 false,
@@ -54167,7 +54320,7 @@ mod tests {
                 UserReaderConfig {
                     topic_name: "DeferredRemoval".into(),
                     type_name: "DeferredRemovalType".into(),
-                    reliable: false,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                     ..Default::default()
                 },
                 false,
@@ -54286,7 +54439,7 @@ mod tests {
                 UserReaderConfig {
                     topic_name: "RemovalLimit".into(),
                     type_name: "RemovalLimitType".into(),
-                    reliable: false,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                     ..Default::default()
                 },
                 false,
@@ -54358,7 +54511,7 @@ mod tests {
                 UserReaderConfig {
                     topic_name: "CountedByLiveliness".into(),
                     type_name: "CountedByLivelinessType".into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     ..Default::default()
                 },
                 false,
@@ -54434,7 +54587,7 @@ mod tests {
                 UserReaderConfig {
                     topic_name: "AddressedElsewhere".into(),
                     type_name: "AddressedElsewhereType".into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     ..Default::default()
                 },
                 false,
@@ -54560,7 +54713,7 @@ mod tests {
                 UserReaderConfig {
                     topic_name: "LostInTransit".into(),
                     type_name: "LostInTransitType".into(),
-                    reliable: false,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
                     ..Default::default()
                 },
                 false,

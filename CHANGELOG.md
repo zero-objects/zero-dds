@@ -1414,6 +1414,36 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Fixed
 
+- **A DataWriter and a DataReader announce RELIABILITY's `max_blocking_time`
+  and RESOURCE_LIMITS in SEDP** (GitHub #87; projector arc 36). The
+  publication and the subscription carried a `max_blocking_time` of 100 ms
+  whatever the QoS said and no `PID_RESOURCE_LIMITS` (0x0041), so Cyclone
+  DDS Insight showed 100 ms and LENGTH_UNLIMITED. Cyclone DDS 11.1.0, read
+  from the source: it sends `PID_RESOURCE_LIMITS` on an endpoint
+  announcement when the limits differ from its writer or reader default
+  (`sedp_write_endpoint_impl`, `ddsi_xqos_delta`), reads it there
+  (`piddesc_omg`, `QPV (RESOURCE_LIMITS, resource_limits, Xix3)`), takes
+  LENGTH_UNLIMITED where it is absent, and refuses a whole announcement
+  whose limits are below 1 and not LENGTH_UNLIMITED, whose `max_samples` is
+  below `max_samples_per_instance`, or whose KEEP_LAST depth is above
+  `max_samples_per_instance`. `zerodds_rtps`'s `PublicationBuiltinTopicData`
+  and `SubscriptionBuiltinTopicData` carry `resource_limits`, written as
+  HISTORY is (when not at its default) and read as LENGTH_UNLIMITED when
+  absent. BREAKING in `zerodds-dcps`: `UserWriterConfig::reliable` and
+  `UserReaderConfig::reliable` are `reliability` (`ReliabilityQosPolicy`,
+  kind and `max_blocking_time`), and `UserWriterConfig` has
+  `resource_limits`; `create_datawriter`, `create_datareader`, the C API,
+  the XRCE agent and the bridges fill them from the endpoint's QoS where
+  they have one. The bridges that keep a HISTORY of their own on the DDS
+  endpoint (AMQP, gRPC, MQTT, XRCE, the durability service, the Zenoh
+  writer of a keyed topic without a type) announce it; they announced
+  KEEP_LAST 1 (projector #14209). Cyclone DDS 11.0.1's own
+  `PID_RESOURCE_LIMITS` (`max_samples` 10000 in `ddsperf`'s capture) is read
+  and written back with its octets. Not measured live. Tests:
+  `publication_data.rs::tests::every_announced_policy_survives_the_round_trip`,
+  `subscription_data.rs::tests::every_announced_policy_survives_the_round_trip`,
+  `runtime.rs::tests::the_announcements_carry_max_blocking_time_and_resource_limits`,
+  `vendor_discovery_frames.rs::rtps_9_6_3_2_cyclone_resource_limits_and_max_blocking_time_are_read`.
 - **A DataWriter and a DataReader announce their HISTORY in SEDP**
   (GitHub #87; projector arc 32, #14182). A reliable writer at KEEP_ALL —
   set on the Topic and taken with `DATAWRITER_QOS_USE_TOPIC_QOS`, which

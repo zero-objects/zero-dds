@@ -290,7 +290,7 @@ fn security_9_8_7_an_authenticated_peer_without_a_domain_grant_is_ignored_only_w
         .register_user_writer(zerodds_dcps::runtime::UserWriterConfig {
             topic_name: topic.into(),
             type_name: "RawBytes".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .expect("writer");
@@ -298,7 +298,7 @@ fn security_9_8_7_an_authenticated_peer_without_a_domain_grant_is_ignored_only_w
         .register_user_reader(zerodds_dcps::runtime::UserReaderConfig {
             topic_name: topic.into(),
             type_name: "RawBytes".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .expect("reader");

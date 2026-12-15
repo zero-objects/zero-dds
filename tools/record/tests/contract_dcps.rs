@@ -179,7 +179,7 @@ fn a_reader_config_over_default_follows_the_type_name() {
     let cfg = UserReaderConfig {
         topic_name: "tracks".to_string(),
         type_name: "cuas::Track".to_string(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     };
     assert_eq!(cfg.type_identifier, TypeIdentifier::None);

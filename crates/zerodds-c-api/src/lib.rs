@@ -453,6 +453,17 @@ struct EndpointQos {
     max_blocking_time: zerodds_qos::Duration,
 }
 
+impl EndpointQos {
+    /// RELIABILITY as the endpoint announces it (`PID_RELIABILITY`, GitHub
+    /// #87): the kind and the `max_blocking_time` the caller gave.
+    fn reliability(&self) -> zerodds_qos::ReliabilityQosPolicy {
+        zerodds_qos::ReliabilityQosPolicy {
+            max_blocking_time: self.max_blocking_time,
+            ..zerodds_qos::ReliabilityQosPolicy::from_reliable(self.reliable)
+        }
+    }
+}
+
 fn endpoint_qos(q: &ZeroDdsEndpointQos) -> Result<EndpointQos, String> {
     let flag = |v: c_int, name: &str| match v {
         0 => Ok(false),
@@ -564,7 +575,7 @@ pub fn user_writer_config(
         data_tags: Default::default(),
         topic_name: topic.to_string(),
         type_name: type_name.to_string(),
-        reliable: q.reliable,
+        reliability: q.reliability(),
         durability: q.durability,
         durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
         deadline: q.deadline,
@@ -572,6 +583,8 @@ pub fn user_writer_config(
         destination_order: Default::default(),
         lifespan: q.lifespan,
         history: q.history,
+        // Announced; `apply_user_writer_qos` sets them on the slot.
+        resource_limits: q.resource_limits,
         liveliness: q.liveliness,
         ownership: OwnershipKind::Shared,
         ownership_strength: 0,
@@ -625,7 +638,7 @@ pub fn user_reader_config(
     let cfg = UserReaderConfig {
         topic_name: topic.to_string(),
         type_name: type_name.to_string(),
-        reliable: q.reliable,
+        reliability: q.reliability(),
         durability: q.durability,
         deadline: q.deadline,
         history: q.history,
@@ -1828,7 +1841,7 @@ pub unsafe extern "C" fn zerodds_writer_create(
         data_tags: Default::default(),
         topic_name: topic,
         type_name: typ,
-        reliable: reliable != 0,
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(reliable != 0),
         durability: DurabilityKind::Volatile,
         durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
         deadline: DeadlineQosPolicy::default(),
@@ -1836,6 +1849,7 @@ pub unsafe extern "C" fn zerodds_writer_create(
         destination_order: Default::default(),
         lifespan: LifespanQosPolicy::default(),
         history: zerodds_qos::HistoryQosPolicy::default(),
+        resource_limits: zerodds_qos::ResourceLimitsQosPolicy::default(),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
             ..Default::default()
@@ -1905,7 +1919,7 @@ pub unsafe extern "C" fn zerodds_writer_create_kind(
         data_tags: Default::default(),
         topic_name: topic,
         type_name: typ,
-        reliable: reliable != 0,
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(reliable != 0),
         durability: DurabilityKind::Volatile,
         durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
         deadline: DeadlineQosPolicy::default(),
@@ -1913,6 +1927,7 @@ pub unsafe extern "C" fn zerodds_writer_create_kind(
         destination_order: Default::default(),
         lifespan: LifespanQosPolicy::default(),
         history: zerodds_qos::HistoryQosPolicy::default(),
+        resource_limits: zerodds_qos::ResourceLimitsQosPolicy::default(),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
             ..Default::default()
@@ -2093,7 +2108,7 @@ pub unsafe extern "C" fn zerodds_writer_create_typed(
         data_tags: Default::default(),
         topic_name: topic,
         type_name: typ,
-        reliable: reliable != 0,
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(reliable != 0),
         durability: DurabilityKind::Volatile,
         durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
         deadline: DeadlineQosPolicy::default(),
@@ -2101,6 +2116,7 @@ pub unsafe extern "C" fn zerodds_writer_create_typed(
         destination_order: Default::default(),
         lifespan: LifespanQosPolicy::default(),
         history: zerodds_qos::HistoryQosPolicy::default(),
+        resource_limits: zerodds_qos::ResourceLimitsQosPolicy::default(),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
             ..Default::default()
@@ -2902,7 +2918,7 @@ pub unsafe extern "C" fn zerodds_reader_create(
     let cfg = UserReaderConfig {
         topic_name: topic,
         type_name: typ,
-        reliable: reliable != 0,
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(reliable != 0),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
             ..Default::default()
@@ -2953,7 +2969,7 @@ pub unsafe extern "C" fn zerodds_reader_create_kind(
     let cfg = UserReaderConfig {
         topic_name: topic,
         type_name: typ,
-        reliable: reliable != 0,
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(reliable != 0),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
             ..Default::default()
@@ -3024,7 +3040,7 @@ pub unsafe extern "C" fn zerodds_reader_create_typed(
     let cfg = UserReaderConfig {
         topic_name: topic,
         type_name: typ,
-        reliable: reliable != 0,
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(reliable != 0),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
             ..Default::default()

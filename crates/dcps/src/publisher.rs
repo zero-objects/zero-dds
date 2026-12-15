@@ -3631,7 +3631,9 @@ impl WriterRegistration {
             crate::runtime::UserWriterConfig {
                 topic_name: self.topic_name.clone(),
                 type_name: self.type_name.clone(),
-                reliable: qos.reliability.kind == ReliabilityKind::Reliable,
+                // `PID_RELIABILITY` with the kind and `max_blocking_time` of the
+                // QoS (GitHub #87); the writer blocks by `qos` itself.
+                reliability: qos.reliability,
                 durability: qos.durability.kind,
                 durability_service: qos.durability_service,
                 deadline: qos.deadline,
@@ -3643,6 +3645,9 @@ impl WriterRegistration {
                 // (`copy_topic_qos_to_writer`), announced when it is not
                 // KEEP_LAST 1 (GitHub #87).
                 history: qos.history,
+                // `PID_RESOURCE_LIMITS`, announced when a limit is not
+                // LENGTH_UNLIMITED; `configure_slot` applies them.
+                resource_limits: qos.resource_limits,
                 liveliness: qos.liveliness,
                 ownership: qos.ownership.kind,
                 ownership_strength: qos.ownership_strength.value,
@@ -3876,7 +3881,7 @@ mod tests {
                 crate::runtime::UserReaderConfig {
                     topic_name: topic.name().into(),
                     type_name: CountingKey::TYPE_NAME.into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     ..crate::runtime::UserReaderConfig::default()
                 },
                 true,

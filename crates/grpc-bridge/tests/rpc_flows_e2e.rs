@@ -890,7 +890,7 @@ fn grpcbridge_4_5_liveliness_lost_ends_the_stream_unavailable() {
         .register_user_writer(UserWriterConfig {
             topic_name: "Live::Topic".into(),
             type_name: "ZeroDdsBridgeBytes".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             liveliness: zerodds_qos::LivelinessQosPolicy {
                 kind: zerodds_qos::LivelinessKind::ManualByTopic,
                 lease_duration: zerodds_qos::Duration::from_millis(1_000),
@@ -1035,7 +1035,7 @@ fn grpcbridge_4_2_partition_filter_is_the_partition_of_the_streams_reader() {
         .register_user_writer(UserWriterConfig {
             topic_name: "Demo::Bytes".into(),
             type_name: "ZeroDdsBridgeBytes".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             partition: vec!["ab".into()],
             ..Default::default()
         })
@@ -1322,7 +1322,7 @@ fn grpcbridge_6_the_burst_and_the_live_samples_of_another_participant_have_no_ga
         .register_user_writer(UserWriterConfig {
             topic_name: "Demo::Bytes".into(),
             type_name: "ZeroDdsBridgeBytes".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             durability: zerodds_qos::DurabilityKind::TransientLocal,
             ..Default::default()
         })
@@ -1496,7 +1496,7 @@ fn grpcbridge_6_lifespan_metadata_reaches_the_writer() {
         .register_user_reader(UserReaderConfig {
             topic_name: "Demo::Bytes".into(),
             type_name: "ZeroDdsBridgeBytes".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -1555,7 +1555,7 @@ fn grpcbridge_6_a_ninth_lifespan_takes_the_place_of_the_least_recently_used() {
         .register_user_reader(UserReaderConfig {
             topic_name: "Demo::Bytes".into(),
             type_name: "ZeroDdsBridgeBytes".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -1635,7 +1635,7 @@ fn grpcbridge_6_a_missed_deadline_is_a_trailer() {
     let mut cfg = UserWriterConfig {
         topic_name: "Demo::Bytes".into(),
         type_name: "ZeroDdsBridgeBytes".into(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     };
     cfg.deadline.period = zerodds_qos::Duration::from_millis(100);

@@ -119,7 +119,7 @@ fn pair(announced: Option<ContentFilterProperty>) -> Pair {
                 topic_name: "WriterFilteredReadings".into(),
                 type_name: Reading::TYPE_NAME.into(),
                 content_filter: announced,
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,

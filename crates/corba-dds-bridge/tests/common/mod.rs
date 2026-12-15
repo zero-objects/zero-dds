@@ -170,7 +170,7 @@ impl CalcBackend {
                 UserReaderConfig {
                     topic_name: topic.into(),
                     type_name: topic.into(),
-                    reliable: true,
+                    reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
                     ..Default::default()
                 },
                 false,

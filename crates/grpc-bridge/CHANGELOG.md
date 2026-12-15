@@ -6,6 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), version
 
 ### Fixed
 
+- The DDS writer and the retaining DDS reader of a topic announce the
+  topic's `qos.history` in SEDP (`PID_HISTORY`, GitHub #87, projector arc
+  36); they announced KEEP_LAST 1 whatever the topic said.
 - The `listening` line names the address the listener bound, and the
   catalog's fallback authority (spec §5.2) is that address: with port 0 in
   `grpc.bind` both named port 0.

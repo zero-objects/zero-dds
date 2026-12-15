@@ -99,7 +99,7 @@ pub fn liveliness(t: &TopicConfig) -> LivelinessQosPolicy {
     }
 }
 
-/// The DataReader of `t` (`out`, `bidir`): reliability, durability,
+/// The DataReader of `t` (`out`, `bidir`): reliability, durability, history,
 /// deadline, liveliness and partition of §6; the one data representation it
 /// accepts when `data_representation` is set (§3).
 #[must_use]
@@ -107,7 +107,8 @@ pub fn reader_config(t: &TopicConfig) -> UserReaderConfig {
     UserReaderConfig {
         topic_name: t.dds_name.clone(),
         type_name: t.dds_type.clone(),
-        reliable: t.is_reliable(),
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(t.is_reliable()),
+        history: zerodds_dcps::runtime::history_of_depth(t.history_depth()),
         durability: durability(t),
         deadline: DeadlineQosPolicy {
             period: duration_of_ms(t.deadline_ms),
@@ -119,7 +120,7 @@ pub fn reader_config(t: &TopicConfig) -> UserReaderConfig {
     }
 }
 
-/// The DataWriter of `t` (`in`, `bidir`): reliability, durability,
+/// The DataWriter of `t` (`in`, `bidir`): reliability, durability, history,
 /// deadline, lifespan, liveliness and partition of §6; the one data
 /// representation it offers from its creation when `data_representation`
 /// is set (§3).
@@ -128,7 +129,8 @@ pub fn writer_config(t: &TopicConfig) -> UserWriterConfig {
     UserWriterConfig {
         topic_name: t.dds_name.clone(),
         type_name: t.dds_type.clone(),
-        reliable: t.is_reliable(),
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(t.is_reliable()),
+        history: zerodds_dcps::runtime::history_of_depth(t.history_depth()),
         durability: durability(t),
         deadline: DeadlineQosPolicy {
             period: duration_of_ms(t.deadline_ms),
@@ -227,8 +229,12 @@ mod tests {
         assert_eq!(mqtt_qos(&set), 0);
         set.mqtt_qos = Some(2);
         assert_eq!(mqtt_qos(&set), 2);
-        assert!(reader_config(&t("reliable", "")).reliable);
-        assert!(!writer_config(&t("best_effort", "")).reliable);
+        assert!(reader_config(&t("reliable", "")).reliability.is_reliable());
+        assert!(
+            !writer_config(&t("best_effort", ""))
+                .reliability
+                .is_reliable()
+        );
     }
 
     /// Spec §6 rows Durability: VOLATILE → retain false, the three others

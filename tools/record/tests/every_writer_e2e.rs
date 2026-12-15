@@ -40,7 +40,7 @@ fn writer_config(reliable: bool) -> UserWriterConfig {
     UserWriterConfig {
         topic_name: TOPIC.into(),
         type_name: TYPE_NAME.into(),
-        reliable,
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(reliable),
         ..Default::default()
     }
 }

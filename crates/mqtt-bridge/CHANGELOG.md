@@ -2,6 +2,14 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- The DDS reader and writer of a topic announce the topic's `qos.history`
+  in SEDP (`PID_HISTORY`, GitHub #87, projector arc 36); they announced
+  KEEP_LAST 1 whatever the topic said.
+
 ## [1.0.0-rc.1] — 2026-05-06
 
 Initial release materialization of the `zerodds-mqtt-bridge` crate.

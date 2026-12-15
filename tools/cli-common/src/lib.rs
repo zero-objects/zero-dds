@@ -180,7 +180,7 @@ pub fn raw_reader_config_typed(topic: &str, type_name: &str) -> UserReaderConfig
         // (BEST_EFFORT): a monitor takes every sample a reliable writer
         // repairs. By the RxO rule of RELIABILITY it matches no BEST_EFFORT
         // writer.
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     }
 }
@@ -210,7 +210,7 @@ pub fn monitor_reader_configs(
     };
     let reliable = raw_reader_config_typed(topic, type_name);
     let best_effort = UserReaderConfig {
-        reliable: false,
+        reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
         ..raw_reader_config_typed(topic, type_name)
     };
     [
@@ -476,7 +476,7 @@ mod tests {
         assert_eq!(c.topic_name, "Track");
         assert_eq!(c.type_name, "cuas::Track");
         // Same opaque shape as the RawBytes config (reliable, volatile, no TID).
-        assert!(c.reliable);
+        assert!(c.reliability.is_reliable());
         assert!(matches!(
             c.type_identifier,
             zerodds_types::TypeIdentifier::None

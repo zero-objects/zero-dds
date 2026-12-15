@@ -94,15 +94,43 @@ pub struct ReliabilityQosPolicy {
 
 impl Default for ReliabilityQosPolicy {
     fn default() -> Self {
-        Self {
-            kind: ReliabilityKind::BestEffort,
-            // Spec default for a Reliable writer: 100ms.
-            max_blocking_time: Duration::from_millis(100),
-        }
+        Self::BEST_EFFORT
     }
 }
 
 impl ReliabilityQosPolicy {
+    /// RELIABLE with the default `max_blocking_time` of 100 ms: the
+    /// RELIABILITY a DataWriter has by default (DDS 1.4 §2.2.3, Table 12).
+    pub const RELIABLE: Self = Self {
+        kind: ReliabilityKind::Reliable,
+        max_blocking_time: Duration::from_millis(100),
+    };
+
+    /// BEST_EFFORT with the default `max_blocking_time` of 100 ms: the
+    /// RELIABILITY a DataReader and a Topic have by default (DDS 1.4
+    /// §2.2.3, Table 12), and [`Self::default`].
+    pub const BEST_EFFORT: Self = Self {
+        kind: ReliabilityKind::BestEffort,
+        max_blocking_time: Duration::from_millis(100),
+    };
+
+    /// [`Self::RELIABLE`] for `true`, [`Self::BEST_EFFORT`] for `false`: the
+    /// kind a flag names, with the default `max_blocking_time` of 100 ms.
+    #[must_use]
+    pub const fn from_reliable(reliable: bool) -> Self {
+        if reliable {
+            Self::RELIABLE
+        } else {
+            Self::BEST_EFFORT
+        }
+    }
+
+    /// Whether the kind is RELIABLE.
+    #[must_use]
+    pub const fn is_reliable(self) -> bool {
+        matches!(self.kind, ReliabilityKind::Reliable)
+    }
+
     /// Wire encoding: u32 kind + i32 seconds + u32 fraction = 12 bytes.
     pub fn encode_into(self, w: &mut Writer) {
         w.write_u32(self.kind as u32);

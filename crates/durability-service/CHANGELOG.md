@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ### Fixed
 
+- The replay writer announces the HISTORY of the contract it keeps
+  (`PID_HISTORY`, GitHub #87, projector arc 36); it announced KEEP_LAST 1.
 - A replayed sample goes out under the representation identifier it came
   in (DDSI-RTPS 2.5 §10.5, DDS-XTypes 1.3 Table 60), from the pump and,
   after a restart, from the store. The service kept the XCDR version and

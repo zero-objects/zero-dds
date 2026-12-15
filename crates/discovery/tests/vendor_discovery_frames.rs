@@ -277,14 +277,14 @@ fn expected_drops(vendor: &str) -> BTreeSet<u16> {
             // whose a vendor-specific parameter is (Table 9.6), so dropping
             // it would drop the attribution of 0x8002 with it.
             0x0015,
-            // PID_RESOURCE_LIMITS (`ddsi__protocol.h:253`). DDS 1.4 §2.2.3
-            // makes it no requested/offered policy — it bounds a local
-            // cache and takes no part in matching. PID_HISTORY (`:252`),
-            // its neighbour, is read and written back since GitHub #87:
-            // Cyclone sends `01 00 00 00 01 00 00 00` (KEEP_ALL, depth 1)
-            // for the ddsperf data writer and reader, and Cyclone DDS
-            // Insight shows an endpoint's HISTORY from that parameter.
-            0x0041,
+            // PID_HISTORY (`ddsi__protocol.h:252`) and PID_RESOURCE_LIMITS
+            // (`:253`) are read and written back since GitHub #87: Cyclone
+            // sends `01 00 00 00 01 00 00 00` (KEEP_ALL, depth 1) and
+            // `10 27 00 00 ff ff ff ff ff ff ff ff` (`max_samples` 10000)
+            // for the ddsperf data writer and readers, and Cyclone DDS
+            // Insight shows an endpoint's HISTORY and RESOURCE_LIMITS from
+            // these parameters.
+            //
             // PID_ADLINK_PARTICIPANT_VERSION_INFO (`:344`) and
             // PID_ADLINK_ENTITY_FACTORY (`:350`) — another vendor's
             // extensions, in the vendor-specific range.
@@ -601,4 +601,48 @@ fn rtps_9_6_3_2_cyclone_history_is_read_from_its_endpoint_announcements() {
         .find(|p| p.topic_name == "DDSPerfCPUStats")
         .expect("the capture has the CPU stats writer");
     assert_eq!(stats.history, HistoryQosPolicy::default());
+}
+
+/// GitHub #87, RESOURCE_LIMITS and RELIABILITY: Cyclone DDS 11.0.1 states
+/// the RESOURCE_LIMITS of `ddsperf`'s data writer and pong reader,
+/// `max_samples` 10000, in `PID_RESOURCE_LIMITS`, and their RELIABILITY with
+/// a `max_blocking_time` of 10 s; both read as sent. The CPU stats writer
+/// sends neither and reads as LENGTH_UNLIMITED and RELIABLE with 100 ms, the
+/// writer defaults (DDS 1.4 §2.2.3).
+#[test]
+fn rtps_9_6_3_2_cyclone_resource_limits_and_max_blocking_time_are_read() {
+    use zerodds_qos::{Duration, ResourceLimitsQosPolicy};
+    let ddsperf = (
+        ResourceLimitsQosPolicy {
+            max_samples: 10_000,
+            ..ResourceLimitsQosPolicy::default()
+        },
+        Duration::from_secs(10),
+    );
+    let (publications, subscriptions) = endpoint_announcements("cyclone");
+    let data_writers: Vec<_> = publications
+        .iter()
+        .filter(|p| p.topic_name == "DDSPerfRDataKS")
+        .map(|p| (p.resource_limits, p.reliability.max_blocking_time))
+        .collect();
+    let pong_readers: Vec<_> = subscriptions
+        .iter()
+        .filter(|s| s.topic_name == "DDSPerfRPongKS")
+        .map(|s| (s.resource_limits, s.reliability.max_blocking_time))
+        .collect();
+    assert!(!data_writers.is_empty() && !pong_readers.is_empty());
+    for read in data_writers.into_iter().chain(pong_readers) {
+        assert_eq!(read, ddsperf);
+    }
+    let stats = publications
+        .iter()
+        .find(|p| p.topic_name == "DDSPerfCPUStats")
+        .expect("the capture has the CPU stats writer");
+    assert_eq!(
+        (stats.resource_limits, stats.reliability.max_blocking_time),
+        (
+            ResourceLimitsQosPolicy::default(),
+            Duration::from_millis(100)
+        )
+    );
 }

@@ -115,7 +115,7 @@ fn late_joiner(domain: i32, prefix: u8) -> Vec<([u8; 2], Vec<u8>)> {
             .register_user_reader(UserReaderConfig {
                 topic_name: case.topic.into(),
                 type_name: TYPE.into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 durability: DurabilityKind::TransientLocal,
                 data_representation_offer: Some(vec![0, 2]),
                 ..Default::default()
@@ -162,7 +162,7 @@ fn rtps_10_5_a_replayed_sample_keeps_the_representation_identifier_it_came_in() 
             .register_user_writer(UserWriterConfig {
                 topic_name: case.topic.into(),
                 type_name: TYPE.into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 data_representation_offer: Some(vec![case.representation]),
                 ..Default::default()
             })

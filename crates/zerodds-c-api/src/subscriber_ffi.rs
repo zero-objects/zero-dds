@@ -616,7 +616,9 @@ fn reader_registration(
         let cfg = UserReaderConfig {
             topic_name: tt.name.to_string(),
             type_name: tt.type_name.to_string(),
-            reliable: matches!(qos.reliability.kind, ReliabilityKind::Reliable),
+            // `PID_RELIABILITY` with the kind and `max_blocking_time` of the QoS
+            // (GitHub #87).
+            reliability: qos.reliability,
             durability: qos.durability.kind,
             deadline: qos.deadline.clone(),
             // Announced and decided on as the application set them; all
@@ -627,6 +629,10 @@ fn reader_registration(
             destination_order: qos.destination_order,
             // `PID_HISTORY` (GitHub #87), with the depth this reader keeps.
             history: crate::announced_history(qos.history),
+            // `PID_RESOURCE_LIMITS`; the runtime bounds the reader's
+            // per-writer receive cache by `max_samples`, as for a Rust
+            // DataReader.
+            resource_limits: qos.resource_limits,
             type_consistency: qos.type_consistency.clone(),
             liveliness: qos.liveliness.clone(),
             ownership: qos.ownership.kind,

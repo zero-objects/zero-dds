@@ -87,6 +87,41 @@ START_DELAY="${START_DELAY:-3}"
 mkdir -p "$OUTDIR"
 log() { printf '%s\n' "$*" >&2; }
 
+# ---- capture of each cell (INTEROP_CAPTURE) --------------------------------
+# A cell can be red on a hosted runner and green in every run elsewhere: the
+# HDDS 1.1.5 reader of interop run 49390358687 counted the 39 samples of the
+# ZeroDDS writer and reported no match, and 24 runs on the Linux test host
+# did not repeat it (projector #14671, #14673). With INTEROP_CAPTURE=1 every
+# cell keeps a capture, <outdir>/<label>-<fwd|rev>-<n>.pcap, and the ZeroDDS
+# process logs its discovery events into the cell's log
+# (ZERODDS_OBSERVABILITY=stderr-json). On by default for hdds. tcpdump has to
+# run as root or through `sudo -n`; without either the cell runs uncaptured
+# and the log says so.
+case "$VENDOR" in hdds) INTEROP_CAPTURE="${INTEROP_CAPTURE:-1}" ;; *) INTEROP_CAPTURE="${INTEROP_CAPTURE:-0}" ;; esac
+ZOBS=()
+[ "$INTEROP_CAPTURE" = 1 ] && ZOBS=(ZERODDS_OBSERVABILITY=stderr-json)
+CAPTURE_SUDO=()
+[ "$(id -u)" = 0 ] || CAPTURE_SUDO=(sudo -n)
+# capture_start <pcap> -> the PID to stop, or nothing when not captured.
+capture_start() {
+  [ "$INTEROP_CAPTURE" = 1 ] || return 0
+  if ! command -v tcpdump >/dev/null 2>&1; then log "capture: no tcpdump, $1 not written"; return 0; fi
+  if [ "${#CAPTURE_SUDO[@]}" -gt 0 ] && ! sudo -n true 2>/dev/null; then
+    log "capture: neither root nor sudo -n, $1 not written"; return 0
+  fi
+  "${CAPTURE_SUDO[@]}" tcpdump -i any -U -w "$1" 'udp and not port 53 and not port 5353' >/dev/null 2>&1 &
+  echo $!
+  sleep 1
+}
+# capture_stop <PID from capture_start>. Under sudo the PID is sudo's, which
+# passes SIGINT on to tcpdump.
+capture_stop() {
+  [ -n "${1:-}" ] || return 0
+  sleep 1
+  "${CAPTURE_SUDO[@]}" kill -INT "$1" 2>/dev/null || true
+  for _ in 1 2 3 4 5; do ps -p "$1" >/dev/null 2>&1 || return 0; sleep 1; done
+}
+
 # ---- exact-PID cleanup (never a broad pkill) -------------------------------
 # shellcheck source=tests/interop/ci/lib.sh
 . "$HERE/lib.sh"
@@ -158,15 +193,18 @@ forward() {
   local wlog="$OUTDIR/${VENDOR}-fwd-${CELL_IDX}-writer.log"
   local rlog="$OUTDIR/${VENDOR}-fwd-${CELL_IDX}-reader.log"
   build_zerodds "$zext" || { record "$("${RESULT_PY[@]}" --vendor "$LABEL" --direction vendor_to_zerodds --case "$case" --expect "$expect" --setup-failed --detail 'zerodds build failed')"; return; }
+  local cap; cap="$(capture_start "$OUTDIR/${LABEL}-fwd-${CELL_IDX}.pcap")"
   local wp; wp="$(vendor_writer "$wext" "$rep" "$WRITE_WINDOW" "$dom" "$wlog")"; track "$wp"
   sleep "$START_DELAY"
   if ! kill -0 "$wp" 2>/dev/null; then
+    capture_stop "$cap"
     record "$("${RESULT_PY[@]}" --vendor "$LABEL" --direction vendor_to_zerodds --case "$case" --expect "$expect" --setup-failed --detail "vendor writer died: $(tail -1 "$wlog" 2>/dev/null)")"
     return
   fi
   local out timed=0
-  out="$(timeout -k 5 "$((READ_WINDOW + 20))" "$ZR" "$READ_WINDOW" "$dom" 2>"$rlog" | grep -E '^RESULT')" || timed=1
+  out="$(timeout -k 5 "$((READ_WINDOW + 20))" env "${ZOBS[@]}" "$ZR" "$READ_WINDOW" "$dom" 2>"$rlog" | grep -E '^RESULT')" || timed=1
   kill_pid "$wp"
+  capture_stop "$cap"
   local flags=(); [ "$timed" = 1 ] && flags+=(--timed-out)
   local dmis; dmis="$(domain_report "$dom" "$wlog" 'vendor writer')$(domain_report "$dom" "$rlog" 'zerodds reader')"
   if [ -n "$dmis" ]; then
@@ -184,16 +222,19 @@ reverse() {  # <case> <zerodds-ext> <vendor-ext> [env for the ZeroDDS writer]
   local wlog="$OUTDIR/${VENDOR}-rev-${CELL_IDX}-writer.log"
   local rlog="$OUTDIR/${VENDOR}-rev-${CELL_IDX}-reader.log"
   build_zerodds "$zext" || { record "$("${RESULT_PY[@]}" --vendor "$LABEL" --direction zerodds_to_vendor --case "$case" --expect samples --setup-failed --detail 'zerodds build failed')"; return; }
+  local cap; cap="$(capture_start "$OUTDIR/${LABEL}-rev-${CELL_IDX}.pcap")"
   # shellcheck disable=SC2086 # zenv is a list of NAME=value words
-  local wp; wp="$(env $zenv "$ZW" "$WRITE_WINDOW" "$dom" >"$wlog" 2>&1 & echo $!)"; track "$wp"
+  local wp; wp="$(env "${ZOBS[@]}" $zenv "$ZW" "$WRITE_WINDOW" "$dom" >"$wlog" 2>&1 & echo $!)"; track "$wp"
   sleep "$START_DELAY"
   if ! kill -0 "$wp" 2>/dev/null; then
+    capture_stop "$cap"
     record "$("${RESULT_PY[@]}" --vendor "$LABEL" --direction zerodds_to_vendor --case "$case" --expect samples --setup-failed --detail "zerodds writer died: $(tail -1 "$wlog" 2>/dev/null)")"
     return
   fi
   local out timed=0
   out="$(vendor_reader "$vext" "$READ_WINDOW" "$dom" "$rlog")" || timed=1
   kill_pid "$wp"
+  capture_stop "$cap"
   local flags=(); [ "$timed" = 1 ] && flags+=(--timed-out)
   local dmis; dmis="$(domain_report "$dom" "$wlog" 'zerodds writer')$(domain_report "$dom" "$rlog" 'vendor reader')"
   if [ -n "$dmis" ]; then

@@ -82,7 +82,7 @@ fn real_main() -> i32 {
     let reader_cfg = |topic: &str| UserReaderConfig {
         topic_name: topic.into(),
         type_name: "RawBytes".into(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     };
 

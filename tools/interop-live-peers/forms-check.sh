@@ -33,7 +33,7 @@
 #            against gh88_peer, zerodds_test_main and the idlc peer; and
 #            per run deser.txt: every PID_TYPE_INFORMATION of the capture
 #            decoded by `cyclone-endpoints deser`.
-#   gh87     HISTORY of the endpoints of the example history_announcement
+#   gh87     HISTORY, RELIABILITY and RESOURCE_LIMITS of the endpoints of the example history_announcement
 #            as Cyclone holds them: cyclone-endpoints listen (libddsc of
 #            CYCLONE_HOME), gh87_endpoint_history.py (the Python binding
 #            $INTEROP_PYBIN finds) and `ddsls -a -j` of that binding ($DDSLS),
@@ -149,9 +149,15 @@ run_sections() {
             local s=20 l
             pair gh87 "z2ce" $s "$HIST @DOM@ 40" "$CE listen -d @DOM@ --secs $((s - 3))"
             pair gh87 "z2py" $s "$HIST @DOM@ 40" "$PYBIN $HERE/gh87_endpoint_history.py --domain @DOM@ --timeout $((s - 4))"
+            # pair.sh ends 0 whatever its commands did; the script's verdict
+            # is its exit code, kept in exit.txt.
+            if ! grep -qx "sub exit 0" "$LOGS/gh87/z2py/exit.txt"; then
+                echo "FAILED gh87/z2py: $(grep sub "$LOGS/gh87/z2py/exit.txt")"
+                failed=$((failed + 1))
+            fi
             pair gh87 "z2ddsls" $s "$HIST @DOM@ 40" "$DDSLS -i @DOM@ -a -j -r $((s - 4))"
             for l in z2ce z2py z2ddsls; do
-                python3 "$HERE/pcap_sedp_pid.py" "$LOGS/gh87/$l/cap.pcap" --pid 0x0040 \
+                python3 "$HERE/pcap_sedp_pid.py" "$LOGS/gh87/$l/cap.pcap" --pid 0x0040 --pid 0x0041 --pid 0x001a \
                     > "$LOGS/gh87/$l/history.txt"
                 cat "$LOGS/gh87/$l/history.txt"
             done ;;

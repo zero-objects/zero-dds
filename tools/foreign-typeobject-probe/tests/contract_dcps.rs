@@ -61,12 +61,12 @@ fn the_reader_config_over_default_announces_no_type_identifier() {
     let cfg = UserReaderConfig {
         topic_name: "Robot".to_string(),
         type_name: "RobotModule::Robot".to_string(),
-        reliable: true,
+        reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     };
     assert_eq!(cfg.type_identifier, TypeIdentifier::None);
     assert_eq!(cfg.durability, DurabilityKind::Volatile);
-    assert!(cfg.reliable);
+    assert!(cfg.reliability.is_reliable());
 }
 
 /// What the probe reads of one sample before decoding it.

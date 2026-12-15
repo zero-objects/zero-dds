@@ -272,7 +272,7 @@ fn reader_cfg(topic: &str, repr: Option<i16>) -> UserReaderConfig {
         topic_name: topic.into(),
         type_name: "RawBytes".into(),
         data_representation_offer: repr.map(|r| vec![r]),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     }
 }

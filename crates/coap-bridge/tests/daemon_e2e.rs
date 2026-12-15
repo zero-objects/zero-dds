@@ -31,11 +31,16 @@
 #[path = "support/udp_client.rs"]
 mod udp_client;
 
+// The multicast test, Linux only, is the one that binds its own socket and
+// decodes what comes back on it.
+#[cfg(target_os = "linux")]
 use std::net::UdpSocket;
 use std::time::Duration;
 
 use udp_client::{client_socket, recv_msg};
-use zerodds_coap_bridge::codec::{decode, encode};
+#[cfg(target_os = "linux")]
+use zerodds_coap_bridge::codec::decode;
+use zerodds_coap_bridge::codec::encode;
 use zerodds_coap_bridge::daemon::config::{DaemonConfig, TopicConfig};
 use zerodds_coap_bridge::daemon::server;
 use zerodds_coap_bridge::message::{CoapCode, CoapMessage, MessageType};

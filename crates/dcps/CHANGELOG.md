@@ -6,6 +6,41 @@ The format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), ver
 
 ### Fixed
 
+- The second directed SPDP response to a newly discovered participant goes
+  out in the tick that first sees it, at most `initial_announce_period` after
+  the first (`send_spdp_follow_ups`); the tick used to register the
+  participant without sending, which put the second response one to two
+  periods (200 to 400 ms) after the first. HDDS 1.1.5 confirms a participant
+  only after two SPDP messages and drops an unconfirmed one with its
+  endpoints 250 ms after its own start; its reader then took the samples of
+  a ZeroDDS writer it had never matched (interop gate, 3 of 20 runs, each
+  with the second response at ~400 ms; projector arc 37, #14711). Test:
+  `the_first_follow_up_goes_out_in_the_tick_that_first_sees_the_participant`.
+- `DataWriterQos::check_consistency` and `DataReaderQos::check_consistency`,
+  and with them `create_datawriter`, `create_datareader` and `set_qos`,
+  refuse a RESOURCE_LIMITS member below 1 that is not `LENGTH_UNLIMITED`
+  and a negative RELIABILITY `max_blocking_time` with `BadParameter`. Both
+  go out in the SEDP announcement now, and Cyclone DDS 11.1.0 drops an
+  announcement with either (`validate_resource_limits_qospolicy`,
+  `validate_external_duration`); before, the endpoint was created and its
+  RESOURCE_LIMITS were not announced (projector arc 36).
+- A DataWriter and a DataReader announce their RELIABILITY in SEDP with the
+  `max_blocking_time` of their QoS, and their RESOURCE_LIMITS as
+  `PID_RESOURCE_LIMITS` when a limit is not LENGTH_UNLIMITED (GitHub #87,
+  projector arc 36). `build_publication_data` and `build_subscription_data`
+  wrote 100 ms whatever the QoS said and no RESOURCE_LIMITS, so Cyclone DDS
+  Insight showed 100 ms and LENGTH_UNLIMITED. BREAKING: `UserWriterConfig::reliable`
+  and `UserReaderConfig::reliable` (`bool`) are replaced by `reliability`
+  (`zerodds_qos::ReliabilityQosPolicy`, kind and `max_blocking_time`; defaults
+  `ReliabilityQosPolicy::RELIABLE` and `BEST_EFFORT`, 100 ms);
+  `UserWriterConfig::resource_limits` is new (the announcement alone; the slot's
+  limits stay `set_user_writer_resource_limits`), and `UserReaderConfig::resource_limits`
+  is announced as well. `create_datawriter` and `create_datareader` fill them from
+  the endpoint's QoS; the writer blocks by its QoS as before. A struct literal of
+  `UserWriterConfig` that lists every field names `resource_limits`. New
+  `runtime::history_of_depth`: the HISTORY a runtime endpoint announces for the
+  depth it keeps (`usize::MAX` KEEP_ALL), for the bridges. Test:
+  `runtime::tests::the_announcements_carry_max_blocking_time_and_resource_limits`.
 - A DataWriter and a DataReader announce their HISTORY in SEDP as
   `PID_HISTORY` when it is not KEEP_LAST 1 (GitHub #87): a writer at
   KEEP_ALL, also one created with `DATAWRITER_QOS_USE_TOPIC_QOS` from a

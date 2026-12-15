@@ -265,7 +265,7 @@ fn offered_deadline_missed_via_runtime_counter() {
         .register_user_writer(UserWriterConfig {
             topic_name: "T".into(),
             type_name: "RawBytes".into(),
-            reliable: false,
+            reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
             deadline: DeadlineQosPolicy {
                 period: zerodds_qos::Duration::from_millis(50_i32),
             },
@@ -342,7 +342,7 @@ fn requested_deadline_missed_via_runtime_counter() {
         .register_user_reader(UserReaderConfig {
             topic_name: "T".into(),
             type_name: "RawBytes".into(),
-            reliable: false,
+            reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
             deadline: DeadlineQosPolicy {
                 period: zerodds_qos::Duration::from_millis(50_i32),
             },
@@ -359,7 +359,7 @@ fn requested_deadline_missed_via_runtime_counter() {
             data_tags: Default::default(),
             topic_name: "T".into(),
             type_name: "RawBytes".into(),
-            reliable: false,
+            reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
             durability: zerodds_qos::DurabilityKind::Volatile,
             durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
             // DEADLINE is requested-offered (DDS 1.4 §2.2.3.7): the
@@ -372,6 +372,7 @@ fn requested_deadline_missed_via_runtime_counter() {
             destination_order: Default::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             history: zerodds_qos::HistoryQosPolicy::default(),
+            resource_limits: zerodds_qos::ResourceLimitsQosPolicy::default(),
             liveliness: zerodds_qos::LivelinessQosPolicy::default(),
             ownership: zerodds_qos::OwnershipKind::Shared,
             ownership_strength: 0,
@@ -536,7 +537,7 @@ fn liveliness_lost_via_runtime_writer_lease() {
         .register_user_writer(UserWriterConfig {
             topic_name: "T".into(),
             type_name: "RawBytes".into(),
-            reliable: false,
+            reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
             liveliness: LivelinessQosPolicy {
                 kind: LivelinessKind::ManualByTopic,
                 lease_duration: zerodds_qos::Duration::from_millis(50_i32),
@@ -638,7 +639,7 @@ fn sample_lost_recorder_increments_counter() {
         .register_user_reader(UserReaderConfig {
             topic_name: "T".into(),
             type_name: "RawBytes".into(),
-            reliable: false,
+            reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
             ..Default::default()
         })
         .unwrap();
@@ -696,7 +697,7 @@ fn sample_rejected_recorder_increments_counter() {
         .register_user_reader(UserReaderConfig {
             topic_name: "T".into(),
             type_name: "RawBytes".into(),
-            reliable: false,
+            reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
             ..Default::default()
         })
         .unwrap();

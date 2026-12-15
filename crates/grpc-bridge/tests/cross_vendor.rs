@@ -996,7 +996,7 @@ fn chat_reader(
         .register_user_reader(UserReaderConfig {
             topic_name: "ChatMessage".into(),
             type_name: "Chat::Message".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -1158,7 +1158,7 @@ fn client_matrix(client: &Path) {
         .register_user_writer(UserWriterConfig {
             topic_name: "ChatMessage".into(),
             type_name: "Chat::Message".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();

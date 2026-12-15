@@ -116,7 +116,7 @@ use zerodds_types::{PrimitiveKind, TypeIdentifier};
 let cfg = UserWriterConfig {
     topic_name: "Telemetry".into(),
     type_name: "Robot::Pose".into(),
-    reliable: true,                                  // = Reliability::Reliable
+    reliability: ReliabilityQosPolicy::RELIABLE,     // kind and max_blocking_time
     durability: DurabilityKind::TransientLocal,
     deadline: DeadlineQosPolicy {
         period: Duration::from_millis(50),

@@ -73,7 +73,7 @@ fn writer_cfg(type_identifier: TypeIdentifier) -> UserWriterConfig {
     UserWriterConfig {
         topic_name: TOPIC.into(),
         type_name: "m::Node".into(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         type_identifier,
         ..UserWriterConfig::default()
     }
@@ -131,7 +131,7 @@ fn xtypes_7_2_2_4_a_recursive_topic_type_is_announced_matched_and_fetched_as_a_c
         .register_user_reader(UserReaderConfig {
             topic_name: TOPIC.into(),
             type_name: "m::Node".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             type_identifier: complete.clone(),
             ..UserReaderConfig::default()
         })
@@ -268,7 +268,7 @@ fn xtypes_7_6_3_2_1_a_recursive_topic_type_in_cyclones_forms_is_announced_and_ma
         .register_user_writer(UserWriterConfig {
             topic_name: TOPIC.into(),
             type_name: "m::A".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             type_identifier: complete.clone(),
             ..UserWriterConfig::default()
         })
@@ -277,7 +277,7 @@ fn xtypes_7_6_3_2_1_a_recursive_topic_type_in_cyclones_forms_is_announced_and_ma
         .register_user_reader(UserReaderConfig {
             topic_name: TOPIC.into(),
             type_name: "m::A".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             type_identifier: complete.clone(),
             ..UserReaderConfig::default()
         })

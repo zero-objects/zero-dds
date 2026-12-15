@@ -248,7 +248,7 @@ fn dcps_2_2_3_a_resolved_publisher_profile_reaches_the_writer_configuration() {
     .unwrap();
     assert_eq!(cfg.topic_name, "rt/chatter");
     assert_eq!(cfg.type_name, "std_msgs::msg::dds_::String_");
-    assert!(cfg.reliable);
+    assert!(cfg.reliability.is_reliable());
     assert_eq!(cfg.durability, DurabilityKind::TransientLocal);
     // §9.3.2: 1.5 s is 1 s and 2^31 * 2^-32 s.
     assert_eq!(
@@ -301,7 +301,7 @@ fn dcps_2_2_3_a_resolved_subscription_profile_reaches_the_reader_configuration()
     .endpoint();
     let (cfg, keep_last) =
         zerodds::user_reader_config("rt/chatter", "T", &q, b"ud".to_vec()).unwrap();
-    assert!(!cfg.reliable, "`0` BEST_EFFORT");
+    assert!(!cfg.reliability.is_reliable(), "`0` BEST_EFFORT");
     assert_eq!(cfg.durability, DurabilityKind::Volatile);
     assert_eq!(cfg.deadline.period, DURATION_INFINITE, "`0` is infinite");
     assert_eq!(cfg.liveliness.kind, LivelinessKind::ManualByParticipant);
@@ -343,11 +343,11 @@ fn dcps_2_2_3_18_keep_all_and_the_largest_keep_last_depth_reach_the_reader() {
     };
     let writer =
         zerodds::user_writer_config("ros_discovery_info", "T", &writer_qos, Vec::new()).unwrap();
-    assert!(writer.reliable);
+    assert!(writer.reliability.is_reliable());
     assert_eq!(writer.durability, DurabilityKind::TransientLocal);
     let (reader, keep_last) =
         zerodds::user_reader_config("ros_discovery_info", "T", &reader_qos, Vec::new()).unwrap();
-    assert!(reader.reliable);
+    assert!(reader.reliability.is_reliable());
     assert_eq!(reader.durability, DurabilityKind::TransientLocal);
     assert_eq!(keep_last, None, "every announcement reaches the callback");
 }

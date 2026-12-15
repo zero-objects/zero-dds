@@ -251,6 +251,16 @@ pub struct PublicationBuiltinTopicData {
     /// default when absent; a parameter that does not decode refuses the
     /// announcement.
     pub history: zerodds_qos::HistoryQosPolicy,
+    /// RESOURCE_LIMITS (DDS 1.4 §2.2.3.19, `PID_RESOURCE_LIMITS` 0x0041). An
+    /// extension on this announcement as [`Self::history`] is: DDS 1.4
+    /// §2.2.5 and DDSI-RTPS 2.5 Table 9.19 give it to the topic alone.
+    /// Cyclone DDS 11.1.0 sends it when it is not LENGTH_UNLIMITED for all
+    /// three limits, reads it from an endpoint announcement and takes
+    /// LENGTH_UNLIMITED for one without it (`ddsi_default_qos_writer`), which
+    /// Cyclone DDS Insight shows. Left out at that default and read as it
+    /// when absent; a parameter that does not decode refuses the
+    /// announcement.
+    pub resource_limits: zerodds_qos::ResourceLimitsQosPolicy,
     /// Presentation QoS (spec §2.2.3.6, PID 0x0021). Publisher/Subscriber-group
     /// scope, inherited by every contained writer/reader. Default
     /// `PresentationQosPolicy::default()` (INSTANCE scope, no coherent/ordered
@@ -429,6 +439,7 @@ impl PublicationBuiltinTopicData {
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
             lifespan: zerodds_qos::LifespanQosPolicy::default(),
             history: zerodds_qos::HistoryQosPolicy::default(),
+            resource_limits: zerodds_qos::ResourceLimitsQosPolicy::default(),
             presentation: PresentationQosPolicy::default(),
             partition: Vec::new(),
             user_data: Vec::new(),
@@ -625,8 +636,10 @@ impl PublicationBuiltinTopicData {
             ));
         }
 
-        // HISTORY: 4 byte kind + 4 byte depth, left out at KEEP_LAST 1.
-        write_history(&mut params, self.history);
+        // HISTORY (4 byte kind + 4 byte depth) and RESOURCE_LIMITS (3 × 4
+        // byte), each left out at its default (`EndpointExtensionPolicy`).
+        write_unless_default(&mut params, self.history);
+        write_unless_default(&mut params, self.resource_limits);
 
         // PRESENTATION: 4 byte access_scope + 1 byte coherent + 1 byte
         // ordered + 2 byte padding = 8 byte (spec §2.2.3.6 / PID 0x0021).
@@ -998,7 +1011,8 @@ impl PublicationBuiltinTopicData {
             .map(|duration| zerodds_qos::LifespanQosPolicy { duration })
             .unwrap_or_default();
 
-        let history = read_history(&pl, little_endian)?;
+        let history = read_or_default(&pl, little_endian)?;
+        let resource_limits = read_or_default(&pl, little_endian)?;
 
         // PRESENTATION (PID 0x0021): default INSTANCE/no-coherent/no-ordered
         // if the peer does not send it (legacy vendor without PRESENTATION
@@ -1212,6 +1226,7 @@ impl PublicationBuiltinTopicData {
             destination_order,
             lifespan,
             history,
+            resource_limits,
             presentation,
             partition,
             user_data,
@@ -1348,54 +1363,116 @@ pub(crate) fn guid_from_param(p: &Parameter) -> Option<Guid> {
     }
 }
 
-/// Pushes `PID_HISTORY` (0x0040, DDSI-RTPS 2.5 Table 9.18: kind as a
-/// 4-octet enum, depth as a `long`, little-endian) onto an endpoint
-/// announcement, unless `history` is its default KEEP_LAST 1.
-///
-/// On a publication or a subscription the parameter is an extension
-/// (Table 9.19 has it on `TopicBuiltinTopicData` alone), and it is the one
-/// a peer's tool shows the endpoint's HISTORY from: Cyclone DDS 11.1.0
-/// sends it when the policy is not at its default and fills a missing one
-/// with KEEP_LAST 1 (`ddsi_xqos_mergein_missing` with
-/// `ddsi_default_qos_writer` / `ddsi_default_qos_reader`), so without it a
-/// KEEP_ALL writer showed up in Cyclone DDS Insight as KEEP_LAST 1 (GitHub
-/// #87). Read from the source, not measured: Fast DDS reads the parameter
-/// into its optional QoS (`WriterProxyData.cpp`, `ReaderProxyData.cpp`),
-/// OpenDDS 3.34 skips it on an endpoint, and Dust DDS 0.15.0, 0.17.0 and
-/// the revision the OMG `dds-rtps` suite builds (`7cd45ffc`) read only the
+/// A QoS policy that an endpoint announcement carries as an extension:
+/// DDS 1.4 §2.2.5's `PublicationBuiltinTopicData` and
+/// `SubscriptionBuiltinTopicData` have no such member, and DDSI-RTPS 2.5
+/// Table 9.19 maps its parameter to `TopicBuiltinTopicData` alone. It is
+/// written only when it is not at its default ([`write_unless_default`])
+/// and read as that default when absent ([`read_or_default`]), which is
+/// what Cyclone DDS 11.1.0 does with it: `sedp_write_endpoint_impl` sends
+/// the policies in which the endpoint's QoS differs from
+/// `ddsi_default_qos_writer` / `ddsi_default_qos_reader`
+/// (`ddsi_xqos_delta`), and `ddsi_handle_sedp_alive_endpoint` fills the
+/// absent ones from the same defaults (`ddsi_xqos_mergein_missing`),
+/// which Cyclone DDS Insight then shows (GitHub #87). Read from the
+/// source, not measured live.
+pub(crate) trait EndpointExtensionPolicy: Copy + PartialEq + Default {
+    /// The parameter id.
+    const PID: u16;
+    /// The refusal of a parameter that is present and does not decode.
+    const UNDECODABLE: &'static str;
+    /// The parameter's value, in the byte order of `w`.
+    fn write(self, w: &mut zerodds_wire::Writer);
+    /// The policy of a parameter's value.
+    ///
+    /// # Errors
+    /// The value does not decode.
+    fn read(r: &mut zerodds_wire::Reader<'_>) -> Result<Self, zerodds_wire::WireError>;
+}
+
+/// `PID_HISTORY` (0x0040, DDSI-RTPS 2.5 Table 9.18: kind as a 4-octet
+/// enum, depth as a `long`), default KEEP_LAST 1. Without it a KEEP_ALL
+/// writer showed up in Cyclone DDS Insight as KEEP_LAST 1 (GitHub #87).
+/// Read from the source, not measured: Fast DDS reads the parameter into
+/// its optional QoS (`WriterProxyData.cpp`, `ReaderProxyData.cpp`), OpenDDS
+/// 3.34 skips it on an endpoint, and Dust DDS 0.15.0, 0.17.0 and the
+/// revision the OMG `dds-rtps` suite builds (`7cd45ffc`) read only the
 /// parameters their `DiscoveredWriterData` / `DiscoveredReaderData` name,
 /// which do not include it. The executor stop of Dust DDS 0.15.0 on a
 /// `PID_HISTORY` (`topic_data.rs`) is in its *topic* announcement.
 ///
+/// A present parameter is the policy it encodes, the depth as sent also
+/// under KEEP_ALL; one shorter than 8 octets or with a kind other than 0
+/// and 1 does not decode, as `TopicBuiltinTopicData::from_pl_cdr` reads it.
 /// Cyclone refuses a whole announcement whose HISTORY is KEEP_LAST with a
 /// depth below 1 (`validate_history_qospolicy`); `create_datawriter` and
 /// `create_datareader` refuse such a QoS before it is announced
 /// (`check_history_and_limits` in `zerodds-dcps`).
-pub(crate) fn write_history(params: &mut ParameterList, history: zerodds_qos::HistoryQosPolicy) {
-    if history != zerodds_qos::HistoryQosPolicy::default() {
-        let mut w = zerodds_wire::Writer::new(zerodds_wire::Endianness::Little);
-        history.encode_into(&mut w);
-        params.push(Parameter::new(pid::HISTORY, w.finish()));
+impl EndpointExtensionPolicy for zerodds_qos::HistoryQosPolicy {
+    const PID: u16 = pid::HISTORY;
+    const UNDECODABLE: &'static str = "PID_HISTORY does not decode";
+    fn write(self, w: &mut zerodds_wire::Writer) {
+        self.encode_into(w);
+    }
+    fn read(r: &mut zerodds_wire::Reader<'_>) -> Result<Self, zerodds_wire::WireError> {
+        Self::decode_from(r)
     }
 }
 
-/// Reads `PID_HISTORY` of an endpoint announcement (see
-/// [`write_history`]): absent is the default KEEP_LAST 1 (DDSI-RTPS 2.5
+/// `PID_RESOURCE_LIMITS` (0x0041, DDSI-RTPS 2.5 Table 9.18: `max_samples`,
+/// `max_instances`, `max_samples_per_instance`, each a `long`), default
+/// LENGTH_UNLIMITED for all three. Cyclone DDS 11.1.0 reads it on an
+/// endpoint announcement (`piddesc_omg`, `QPV (RESOURCE_LIMITS,
+/// resource_limits, Xix3)`, no restriction to the topic) and refuses the
+/// whole announcement when a limit is below 1 and not LENGTH_UNLIMITED,
+/// when `max_samples` is below `max_samples_per_instance`
+/// (`validate_resource_limits_qospolicy`), or when a KEEP_LAST depth is
+/// above `max_samples_per_instance` (`final_validation_qos`, also with
+/// HISTORY absent, read as KEEP_LAST 1). `create_datawriter` and
+/// `create_datareader` refuse the last two combinations before the QoS is
+/// announced (`check_history_and_limits` in `zerodds-dcps`).
+///
+/// A present parameter shorter than 12 octets does not decode; the values
+/// are taken as sent.
+impl EndpointExtensionPolicy for zerodds_qos::ResourceLimitsQosPolicy {
+    const PID: u16 = pid::RESOURCE_LIMITS;
+    const UNDECODABLE: &'static str = "PID_RESOURCE_LIMITS does not decode";
+    fn write(self, w: &mut zerodds_wire::Writer) {
+        self.encode_into(w);
+    }
+    fn read(r: &mut zerodds_wire::Reader<'_>) -> Result<Self, zerodds_wire::WireError> {
+        Self::decode_from(r)
+    }
+}
+
+/// Pushes the parameter of `policy`, little-endian, onto an endpoint
+/// announcement, unless `policy` is its default.
+pub(crate) fn write_unless_default<P: EndpointExtensionPolicy>(
+    params: &mut ParameterList,
+    policy: P,
+) {
+    if policy != P::default() {
+        let mut w = zerodds_wire::Writer::new(zerodds_wire::Endianness::Little);
+        policy.write(&mut w);
+        params.push(Parameter::new(P::PID, w.finish()));
+    }
+}
+
+/// Reads the parameter of `P` from an endpoint announcement (see
+/// [`write_unless_default`]): absent, it is the default (DDSI-RTPS 2.5
 /// §9.4.2.11: "If a ParameterId is expected, but not present, the protocol
 /// will assume the default value"); present, it is the policy it encodes,
-/// the depth as sent also under KEEP_ALL.
+/// in the list's byte order.
 ///
 /// # Errors
-/// `ValueOutOfRange` for a parameter that is present and does not decode
-/// (shorter than 8 octets, a kind other than 0 and 1), as
-/// `TopicBuiltinTopicData::from_pl_cdr` reads it; Cyclone refuses such an
-/// announcement as well.
-pub(crate) fn read_history(
+/// `ValueOutOfRange` for a parameter that is present and does not decode;
+/// Cyclone refuses such an announcement as well.
+pub(crate) fn read_or_default<P: EndpointExtensionPolicy>(
     pl: &ParameterList,
     little_endian: bool,
-) -> Result<zerodds_qos::HistoryQosPolicy, WireError> {
-    let Some(p) = pl.find(pid::HISTORY) else {
-        return Ok(zerodds_qos::HistoryQosPolicy::default());
+) -> Result<P, WireError> {
+    let Some(p) = pl.find(P::PID) else {
+        return Ok(P::default());
     };
     let endianness = if little_endian {
         zerodds_wire::Endianness::Little
@@ -1403,8 +1480,8 @@ pub(crate) fn read_history(
         zerodds_wire::Endianness::Big
     };
     let mut r = zerodds_wire::Reader::new(&p.value, endianness);
-    zerodds_qos::HistoryQosPolicy::decode_from(&mut r).map_err(|_| WireError::ValueOutOfRange {
-        message: "PID_HISTORY does not decode",
+    P::read(&mut r).map_err(|_| WireError::ValueOutOfRange {
+        message: P::UNDECODABLE,
     })
 }
 
@@ -1753,6 +1830,118 @@ pub(crate) fn guids_topic_and_type_only(
     out
 }
 
+/// A row of the round-trip table ([`shared_policy_rows`]): the policy's
+/// name and a setter that puts a value other than its default on a `T`.
+#[cfg(test)]
+pub(crate) type PolicyRow<T> = (&'static str, fn(&mut T));
+
+/// The table of the round trip of every QoS policy an endpoint announcement
+/// carries (`every_announced_policy_survives_the_round_trip` of the
+/// publication and of the subscription), as far as both carry the policy:
+/// its name and a setter that puts one value other than the policy's
+/// default on a `$ty`. Each test adds the rows of the policies only its type
+/// carries.
+#[cfg(test)]
+macro_rules! shared_policy_rows {
+    ($ty:ty) => {{
+        use crate::participant_data::Duration;
+        use crate::property_list::WireProperty;
+        let rows: [$crate::publication_data::PolicyRow<$ty>; 17] = [
+            ("DURABILITY", |d| {
+                d.durability = zerodds_qos::DurabilityKind::TransientLocal
+            }),
+            ("RELIABILITY", |d| {
+                d.reliability = zerodds_qos::ReliabilityQosPolicy {
+                    kind: zerodds_qos::ReliabilityKind::Reliable,
+                    max_blocking_time: Duration::from_millis(250),
+                }
+            }),
+            ("OWNERSHIP", |d| {
+                d.ownership = zerodds_qos::OwnershipKind::Exclusive
+            }),
+            ("LIVELINESS", |d| {
+                d.liveliness = zerodds_qos::LivelinessQosPolicy {
+                    kind: zerodds_qos::LivelinessKind::ManualByTopic,
+                    lease_duration: Duration::from_secs(2),
+                }
+            }),
+            ("DEADLINE", |d| d.deadline.period = Duration::from_secs(3)),
+            ("LATENCY_BUDGET", |d| {
+                d.latency_budget.duration = Duration::from_millis(5)
+            }),
+            ("DESTINATION_ORDER", |d| {
+                d.destination_order.kind = zerodds_qos::DestinationOrderKind::BySourceTimestamp
+            }),
+            ("HISTORY", |d| {
+                d.history = zerodds_qos::HistoryQosPolicy {
+                    kind: zerodds_qos::HistoryKind::KeepLast,
+                    depth: 8,
+                }
+            }),
+            ("RESOURCE_LIMITS", |d| {
+                d.resource_limits = zerodds_qos::ResourceLimitsQosPolicy {
+                    max_samples: 64,
+                    max_instances: 4,
+                    max_samples_per_instance: 16,
+                }
+            }),
+            ("PRESENTATION", |d| {
+                d.presentation = zerodds_qos::PresentationQosPolicy {
+                    access_scope: zerodds_qos::PresentationAccessScope::Group,
+                    coherent_access: true,
+                    ordered_access: true,
+                }
+            }),
+            ("PARTITION", |d| {
+                d.partition = alloc::vec!["A".into(), "B".into()]
+            }),
+            ("USER_DATA", |d| d.user_data = alloc::vec![1, 2, 3]),
+            ("TOPIC_DATA", |d| d.topic_data = alloc::vec![4, 5]),
+            ("GROUP_DATA", |d| d.group_data = alloc::vec![6]),
+            ("DATA_REPRESENTATION", |d| {
+                d.data_representation =
+                    alloc::vec![crate::publication_data::data_representation::XCDR2]
+            }),
+            ("PROPERTY", |d| {
+                d.properties.push(WireProperty::new("dds.sec.x", "v"))
+            }),
+            ("DATA_TAG", |d| {
+                d.data_tags.tags.push(WireProperty::new("level", "secret"))
+            }),
+        ];
+        rows
+    }};
+}
+#[cfg(test)]
+pub(crate) use shared_policy_rows;
+
+/// Sets each row of `rows` alone on a copy of `base`, encodes it with
+/// `encode`, decodes it with `decode` and asserts that it reads back as it
+/// was; then the same with every row set on one copy. A row that leaves
+/// `base` as it was fails: its value is the one `base` already has.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub(crate) fn assert_each_policy_round_trips<T: Clone + PartialEq + core::fmt::Debug>(
+    base: &T,
+    rows: impl IntoIterator<Item = PolicyRow<T>>,
+    encode: fn(&T) -> Result<Vec<u8>, WireError>,
+    decode: fn(&[u8]) -> Result<T, WireError>,
+) {
+    let mut all = base.clone();
+    for (name, set) in rows {
+        let mut one = base.clone();
+        set(&mut one);
+        set(&mut all);
+        assert_ne!(&one, base, "{name}: the base has this value already");
+        assert_eq!(decode(&encode(&one).unwrap()).unwrap(), one, "{name}");
+    }
+    assert_eq!(
+        decode(&encode(&all).unwrap()).unwrap(),
+        all,
+        "every policy at once"
+    );
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 mod tests {
@@ -1971,21 +2160,26 @@ mod tests {
         );
     }
 
-    /// HISTORY is not one of the in-line policies of DDSI-RTPS 2.5 Table
-    /// 8.85; a KEEP_ALL writer's in-line QoS carries none.
+    /// HISTORY and RESOURCE_LIMITS are not in-line policies (DDSI-RTPS 2.5
+    /// Table 8.85); the in-line QoS of a writer that announces both
+    /// carries neither.
     #[test]
-    fn history_is_not_an_inline_policy() {
+    fn history_and_resource_limits_are_not_inline_policies() {
         let mut d = sample_data();
         d.history.kind = zerodds_qos::HistoryKind::KeepAll;
+        d.resource_limits.max_samples = 10;
+        assert!(d.parameters().unwrap().find(pid::RESOURCE_LIMITS).is_some());
         let inline = d.inline_qos(0).unwrap();
         assert!(inline.find(pid::HISTORY).is_none());
+        assert!(inline.find(pid::RESOURCE_LIMITS).is_none());
     }
 
-    /// An announcement without `PID_HISTORY` reads as KEEP_LAST 1 (DDSI-RTPS
-    /// 2.5 §9.4.2.11); a big-endian one is read in its byte order; one that
+    /// An announcement without `PID_HISTORY` reads as KEEP_LAST 1 and one
+    /// without `PID_RESOURCE_LIMITS` as LENGTH_UNLIMITED (DDSI-RTPS 2.5
+    /// §9.4.2.11); a big-endian one is read in its byte order; one that
     /// does not decode refuses the announcement.
     #[test]
-    fn rtps_9_4_2_11_pid_history_absent_big_endian_and_undecodable() {
+    fn rtps_9_4_2_11_history_and_resource_limits_absent_big_endian_and_undecodable() {
         let mut pl = ParameterList::new();
         pl.push(Parameter::new(
             pid::ENDPOINT_GUID,
@@ -1995,10 +2189,22 @@ mod tests {
         pl.push(Parameter::new(pid::TYPE_NAME, string_param_le("X")));
         let absent = PublicationBuiltinTopicData::from_pl_cdr_le(&pl_cdr_le_of(&pl)).unwrap();
         assert_eq!(absent.history, zerodds_qos::HistoryQosPolicy::default());
+        assert_eq!(
+            absent.resource_limits,
+            zerodds_qos::ResourceLimitsQosPolicy::default()
+        );
 
-        let mut short = pl.clone();
-        short.push(Parameter::new(pid::HISTORY, vec![1, 0, 0, 0]));
-        assert!(PublicationBuiltinTopicData::from_pl_cdr_le(&pl_cdr_le_of(&short)).is_err());
+        for (id, value) in [
+            (pid::HISTORY, vec![1, 0, 0, 0]),
+            (pid::RESOURCE_LIMITS, vec![1, 0, 0, 0, 2, 0, 0, 0]),
+        ] {
+            let mut short = pl.clone();
+            short.push(Parameter::new(id, value));
+            assert!(
+                PublicationBuiltinTopicData::from_pl_cdr_le(&pl_cdr_le_of(&short)).is_err(),
+                "{id:#06x} too short"
+            );
+        }
         let mut unknown_kind = pl.clone();
         unknown_kind.push(Parameter::new(pid::HISTORY, vec![2, 0, 0, 0, 1, 0, 0, 0]));
         assert!(PublicationBuiltinTopicData::from_pl_cdr_le(&pl_cdr_le_of(&unknown_kind)).is_err());
@@ -2016,6 +2222,10 @@ mod tests {
         param(pid::TOPIC_NAME, &[0, 0, 0, 2, b'T', 0, 0, 0]);
         param(pid::TYPE_NAME, &[0, 0, 0, 2, b'X', 0, 0, 0]);
         param(pid::HISTORY, &[0, 0, 0, 1, 0, 0, 0, 7]);
+        param(
+            pid::RESOURCE_LIMITS,
+            &[0, 0, 0, 40, 0, 0, 0, 4, 0, 0, 0, 10],
+        );
         param(pid::SENTINEL, &[]);
         let read = PublicationBuiltinTopicData::from_pl_cdr_le(&be).unwrap();
         assert_eq!(
@@ -2023,6 +2233,14 @@ mod tests {
             zerodds_qos::HistoryQosPolicy {
                 kind: zerodds_qos::HistoryKind::KeepAll,
                 depth: 7,
+            }
+        );
+        assert_eq!(
+            read.resource_limits,
+            zerodds_qos::ResourceLimitsQosPolicy {
+                max_samples: 40,
+                max_instances: 4,
+                max_samples_per_instance: 10,
             }
         );
     }
@@ -2386,6 +2604,36 @@ mod tests {
         assert_eq!(&bytes[..2], &[0x00, 0x03]); // PL_CDR_LE
         let decoded = PublicationBuiltinTopicData::from_pl_cdr_le(&bytes).unwrap();
         assert_eq!(decoded, d);
+    }
+
+    /// Every QoS policy a publication carries, set once to a value other
+    /// than its default (`shared_policy_rows` and the writer's own three),
+    /// reads back as it was set; RELIABILITY with its `max_blocking_time`,
+    /// HISTORY and RESOURCE_LIMITS among them (GitHub #87).
+    #[test]
+    fn every_announced_policy_survives_the_round_trip() {
+        let writer_only: [PolicyRow<PublicationBuiltinTopicData>; 3] = [
+            ("DURABILITY_SERVICE", |d| {
+                d.durability_service = DurabilityServiceQosPolicy {
+                    service_cleanup_delay: Duration::from_secs(9),
+                    history_kind: zerodds_qos::HistoryKind::KeepAll,
+                    history_depth: 3,
+                    max_samples: 30,
+                    max_instances: 3,
+                    max_samples_per_instance: 10,
+                }
+            }),
+            ("OWNERSHIP_STRENGTH", |d| d.ownership_strength = 7),
+            ("LIFESPAN", |d| d.lifespan.duration = Duration::from_secs(4)),
+        ];
+        assert_each_policy_round_trips(
+            &sample_data(),
+            shared_policy_rows!(PublicationBuiltinTopicData)
+                .into_iter()
+                .chain(writer_only),
+            PublicationBuiltinTopicData::to_pl_cdr_le,
+            PublicationBuiltinTopicData::from_pl_cdr_le,
+        );
     }
 
     /// DDS 1.4 §2.2.3.1/.2/.3: USER_DATA, TOPIC_DATA and GROUP_DATA are

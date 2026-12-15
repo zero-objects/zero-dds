@@ -7875,7 +7875,9 @@ impl ReaderRegistration {
             crate::runtime::UserReaderConfig {
                 topic_name: self.topic_name.clone(),
                 type_name: self.type_name.clone(),
-                reliable: qos.reliability.kind == ReliabilityKind::Reliable,
+                // `PID_RELIABILITY` with the kind and `max_blocking_time` of the
+                // QoS, and `PID_RESOURCE_LIMITS` below (GitHub #87).
+                reliability: qos.reliability,
                 durability: qos.durability.kind,
                 deadline: qos.deadline,
                 time_based_filter: qos.time_based_filter,
@@ -8298,7 +8300,7 @@ mod tests {
                 crate::runtime::UserReaderConfig {
                     topic_name: topic.name().into(),
                     type_name: ZeroKey::TYPE_NAME.into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     ..crate::runtime::UserReaderConfig::default()
                 },
                 true,
@@ -8320,7 +8322,7 @@ mod tests {
                 crate::runtime::UserReaderConfig {
                     topic_name: topic.name().into(),
                     type_name: RawBytes::TYPE_NAME.into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     ..crate::runtime::UserReaderConfig::default()
                 },
                 false,

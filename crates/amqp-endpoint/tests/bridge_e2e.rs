@@ -833,7 +833,7 @@ fn amqpbridge_8_1_transfer_out_and_disposition_lines_of_both_settle_modes() {
                 UserWriterConfig {
                     topic_name: topic.into(),
                     type_name: topic.into(),
-                    reliable: true,
+                    reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
                     ..Default::default()
                 },
                 false,
@@ -1198,7 +1198,7 @@ fn matched_dds_writer(
             UserWriterConfig {
                 topic_name: topic.into(),
                 type_name: topic.into(),
-                reliable: true,
+                reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,

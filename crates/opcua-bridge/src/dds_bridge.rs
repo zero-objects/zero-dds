@@ -220,7 +220,7 @@ impl DdsBridge {
         let cfg = UserReaderConfig {
             topic_name: topic_name.to_string(),
             type_name: type_name.to_string(),
-            reliable,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::from_reliable(reliable),
             type_identifier: self.announce_type(type_support.as_deref())?,
             ..Default::default()
         };
@@ -300,7 +300,7 @@ impl DdsBridge {
         let cfg = UserWriterConfig {
             topic_name: topic_name.to_string(),
             type_name: type_name.to_string(),
-            reliable,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::from_reliable(reliable),
             durability: Default::default(),
             ownership: Default::default(),
             type_identifier: self.announce_type(type_support.as_deref())?,

@@ -156,7 +156,7 @@ fn matched_writer(dds: &DcpsRuntime, topic: &str, keyed: bool) -> EntityId {
             UserWriterConfig {
                 topic_name: topic.into(),
                 type_name: topic.into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             keyed,
@@ -695,7 +695,7 @@ fn amqpbridge_6_a_keep_all_topic_from_amqp_keeps_every_sample_for_a_late_reader(
             UserReaderConfig {
                 topic_name: "S6KA".into(),
                 type_name: "S6KA".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 durability: zerodds_qos::DurabilityKind::TransientLocal,
                 ..Default::default()
             },
@@ -1045,7 +1045,7 @@ fn amqpbridge_6_transient_local_is_a_durable_message_to_a_durable_node() {
         UserWriterConfig {
             topic_name: "S6TL".into(),
             type_name: "S6TL".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             durability: zerodds_qos::DurabilityKind::TransientLocal,
             ..Default::default()
         },
@@ -1121,7 +1121,7 @@ fn amqpbridge_6_a_missed_deadline_is_annotated() {
         UserWriterConfig {
             topic_name: "S6DL".into(),
             type_name: "S6DL".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             deadline: zerodds_qos::DeadlineQosPolicy {
                 period: zerodds_qos::Duration::from_millis(100),
             },
@@ -1178,7 +1178,7 @@ fn amqpbridge_6_partitions_reach_the_reader_and_the_message() {
         UserWriterConfig {
             topic_name: "S6PO".into(),
             type_name: "S6PO".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             partition: vec!["site-a".into()],
             ..Default::default()
         },
@@ -1189,7 +1189,7 @@ fn amqpbridge_6_partitions_reach_the_reader_and_the_message() {
             UserWriterConfig {
                 topic_name: "S6PO".into(),
                 type_name: "S6PO".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,
@@ -1239,7 +1239,7 @@ fn not_matched_but_discovered(dds: &DcpsRuntime, other: EntityId, topic: &str) {
             UserReaderConfig {
                 topic_name: topic.into(),
                 type_name: topic.into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,
@@ -1291,7 +1291,7 @@ fn amqpbridge_6_the_liveliness_lease_reaches_the_dds_endpoints() {
     let writer = |ms| UserWriterConfig {
         topic_name: "S6LO".into(),
         type_name: "S6LO".into(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         liveliness: lease(ms),
         ..Default::default()
     };
@@ -1314,7 +1314,7 @@ fn amqpbridge_6_the_liveliness_lease_reaches_the_dds_endpoints() {
     let reader = |ms| UserReaderConfig {
         topic_name: "S6LI".into(),
         type_name: "S6LI".into(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         liveliness: lease(ms),
         ..Default::default()
     };
@@ -1336,7 +1336,7 @@ fn amqpbridge_6_the_liveliness_lease_reaches_the_dds_endpoints() {
             UserWriterConfig {
                 topic_name: "S6LI".into(),
                 type_name: "S6LI".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 liveliness: lease(200),
                 ..Default::default()
             },
@@ -1382,7 +1382,7 @@ fn amqpbridge_6_a_message_of_another_partition_is_rejected() {
             UserReaderConfig {
                 topic_name: "S6PI".into(),
                 type_name: "S6PI".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 partition: vec!["site-a".into()],
                 ..Default::default()
             },
@@ -1795,7 +1795,7 @@ fn amqpbridge_7_3_a_direction_denied_at_start_moves_no_data() {
             UserReaderConfig {
                 topic_name: "S73R".into(),
                 type_name: "S73R".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,
@@ -1809,7 +1809,7 @@ fn amqpbridge_7_3_a_direction_denied_at_start_moves_no_data() {
             UserWriterConfig {
                 topic_name: "S73R".into(),
                 type_name: "S73R".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,
@@ -1885,7 +1885,7 @@ fn amqpbridge_7_3_a_direction_denied_at_start_moves_no_data() {
             UserReaderConfig {
                 topic_name: "S73W".into(),
                 type_name: "S73W".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,
@@ -1980,7 +1980,7 @@ fn amqpbridge_7_3_a_write_right_withdrawn_by_reload_rejects_the_transfer() {
             UserReaderConfig {
                 topic_name: "S73L".into(),
                 type_name: "S73L".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,
@@ -2176,7 +2176,7 @@ fn amqpbridge_9_1_the_dds_endpoints_stand_before_the_broker_is_contacted() {
             UserReaderConfig {
                 topic_name: "S91I".into(),
                 type_name: "S91I".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,

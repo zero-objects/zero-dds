@@ -963,9 +963,8 @@ fn register_topic_endpoints(
         "persistent" => DurabilityKind::Persistent,
         _ => DurabilityKind::Volatile,
     };
-    let reliable = !matches!(topic.reliability.as_str(), "best_effort");
-    // §6: deadline, liveliness and partition of the topic, the same for
-    // the DataReader and the DataWriter.
+    // §6: reliability, deadline, liveliness and partition of the topic, the
+    // same for the DataReader and the DataWriter.
     let (writer_qos, reader_qos) = super::qos_translation::topic_qos(topic);
     // Same meaning as in the other bridge daemons: `in` carries client
     // frames into DDS (a DataWriter), `out` carries DDS samples out to the
@@ -983,7 +982,7 @@ fn register_topic_endpoints(
                     } else {
                         topic.type_name.clone()
                     },
-                    reliable,
+                    reliability: reader_qos.reliability,
                     durability,
                     deadline: reader_qos.deadline,
                     liveliness: reader_qos.liveliness,
@@ -1008,7 +1007,7 @@ fn register_topic_endpoints(
                     } else {
                         topic.type_name.clone()
                     },
-                    reliable,
+                    reliability: writer_qos.reliability,
                     durability,
                     deadline: writer_qos.deadline,
                     liveliness: writer_qos.liveliness,

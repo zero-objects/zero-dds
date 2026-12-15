@@ -400,7 +400,7 @@ fn reader_beside(
         .register_user_reader(zerodds_dcps::runtime::UserReaderConfig {
             topic_name: topic.into(),
             type_name: topic.into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap()
@@ -590,7 +590,7 @@ fn mqttbridge_4_2_mosquitto_sub_prints_the_user_properties() {
         .register_user_writer(zerodds_dcps::runtime::UserWriterConfig {
             topic_name: "Props".into(),
             type_name: "Props".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             lifespan: zerodds_qos::LifespanQosPolicy {
                 duration: zerodds_qos::Duration::from_secs(30),
             },

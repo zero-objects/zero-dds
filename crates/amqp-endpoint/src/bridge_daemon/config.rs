@@ -46,6 +46,26 @@ pub enum History {
     KeepAll,
 }
 
+impl History {
+    /// The depth the DDS writer keeps per instance
+    /// (`DcpsRuntime::set_user_writer_history_depth`); `usize::MAX` is
+    /// KEEP_ALL.
+    #[must_use]
+    pub fn depth(self) -> usize {
+        match self {
+            Self::KeepLast(depth) => depth,
+            Self::KeepAll => usize::MAX,
+        }
+    }
+
+    /// The HISTORY policy the topic's DDS endpoints announce in SEDP
+    /// (`PID_HISTORY`, GitHub #87).
+    #[must_use]
+    pub fn policy(self) -> zerodds_qos::HistoryQosPolicy {
+        zerodds_dcps::runtime::history_of_depth(self.depth())
+    }
+}
+
 /// The queue bound of a KEEP_ALL sender while the broker grants no credit.
 /// Beyond it the oldest sample is dropped and counted.
 pub const KEEP_ALL_QUEUE_CAP: usize = 65_536;

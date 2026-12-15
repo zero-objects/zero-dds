@@ -103,7 +103,7 @@ fn writer(spec: &str) {
         .register_user_writer(UserWriterConfig {
             topic_name: TOPIC.into(),
             type_name: "RawBytes".into(),
-            reliable: false,
+            reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
             ..Default::default()
         })
         .expect("writer");
@@ -137,7 +137,7 @@ fn shm_4_3_a_best_effort_reader_takes_what_a_process_it_never_sent_to_writes() {
         .register_user_reader(UserReaderConfig {
             topic_name: TOPIC.into(),
             type_name: "RawBytes".into(),
-            reliable: false,
+            reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
             ..Default::default()
         })
         .expect("reader");

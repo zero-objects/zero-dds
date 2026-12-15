@@ -233,7 +233,7 @@ pub(crate) fn build_dispatch(
         let writer_cfg = |t: &TopicRef| UserWriterConfig {
             topic_name: t.dds_name.clone(),
             type_name: t.dds_type.clone(),
-            reliable: m.reliable,
+            reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(m.reliable),
             durability: m.durability,
             durability_service,
             deadline,
@@ -245,7 +245,7 @@ pub(crate) fn build_dispatch(
         let reader_cfg = |t: &TopicRef| UserReaderConfig {
             topic_name: t.dds_name.clone(),
             type_name: t.dds_type.clone(),
-            reliable: m.reliable,
+            reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(m.reliable),
             durability: m.durability,
             deadline,
             liveliness,

@@ -83,6 +83,14 @@ Each run writes `<vendor>-result.json` and per-cell logs to the output
 directory and exits non-zero unless every cell is green (`PASS` or
 `EXPECTED_NEGATIVE`).
 
+With `INTEROP_CAPTURE=1`, on by default for `hdds`, each cell also writes a
+capture, `<label>-<fwd|rev>-<n>.pcap`, and the ZeroDDS process logs its
+discovery events into the cell's log (`ZERODDS_OBSERVABILITY=stderr-json`).
+tcpdump runs as root or through `sudo -n` (the hosted runners have it); a
+cell without either runs uncaptured and its log says so. The reason is the
+red HDDS 1.1.5 cell of interop run 49390358687, which 24 runs on the Linux
+test host did not repeat (projector #14671, #14673).
+
 ## Harness self-tests (no DDS stack required)
 
 ```bash

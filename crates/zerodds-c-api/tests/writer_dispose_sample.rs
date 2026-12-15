@@ -148,7 +148,7 @@ fn native_reader(
     let cfg = UserReaderConfig {
         topic_name: topic_name.to_string(),
         type_name: type_name.to_string(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         type_identifier: zerodds_types::TypeIdentifier::EquivalenceHashComplete(hash),
         ..Default::default()
     };

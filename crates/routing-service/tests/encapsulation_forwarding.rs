@@ -124,7 +124,7 @@ fn rtps_10_5_a_forwarded_sample_keeps_the_representation_identifier_of_its_input
             .register_user_writer(UserWriterConfig {
                 topic_name: case.topic.into(),
                 type_name: TYPE.into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 data_representation_offer: Some(vec![case.representation]),
                 ..Default::default()
             })
@@ -139,7 +139,7 @@ fn rtps_10_5_a_forwarded_sample_keeps_the_representation_identifier_of_its_input
             .register_user_reader(UserReaderConfig {
                 topic_name: case.topic.into(),
                 type_name: TYPE.into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 data_representation_offer: Some(vec![0, 2]),
                 ..Default::default()
             })

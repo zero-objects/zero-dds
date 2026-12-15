@@ -70,7 +70,7 @@ fn rtps_10_5_the_injected_samples_keep_their_representation_identifiers() {
         .register_user_reader(UserReaderConfig {
             topic_name: TOPIC.into(),
             type_name: TYPE.into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             data_representation_offer: Some(vec![0, 2]),
             ..Default::default()
         })

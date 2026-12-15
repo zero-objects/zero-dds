@@ -13178,10 +13178,21 @@ DDS::ReliabilityQoSPolicy::kind is defined by RTPS::ReliabilityKind_t (9.3.2)";
 Table 9.19, S. 188 — Topic, Publication, Subscription `reliability`.
 
 **Repo:** `crates/qos/src/pid.rs` (`Pid::RELIABILITY`);
-`crates/rtps/src/publication_data.rs` (Art als 1/2)
+`crates/rtps/src/publication_data.rs` (Art als 1/2). Publication und
+Subscription eines lokalen Writers oder Readers tragen die Art und die
+`max_blocking_time`, die seine QoS setzt (`UserWriterConfig::reliability`,
+`UserReaderConfig::reliability` in `crates/dcps/src/runtime.rs`, GitHub #87,
+projector Arc 36); zuvor trug jede Ankündigung 100 ms. Cyclone DDS 11.1.0
+sendet den Parameter, wenn Art oder `max_blocking_time` von seinem Standard für
+Writer oder Reader abweichen (`sedp_write_endpoint_impl`, `ddsi_xqos_delta`;
+aus dem Quelltext gelesen); `ddsperf` kündigt 10 s an.
 
 **Tests:** `crates/rtps/src/publication_data.rs::tests::an_absent_reliability_parameter_reads_as_reliable_on_a_publication`,
-`crates/rtps/src/publication_data.rs::tests::reliability_try_from_u32_rejects_unknown`
+`crates/rtps/src/publication_data.rs::tests::reliability_try_from_u32_rejects_unknown`,
+`crates/rtps/src/publication_data.rs::tests::every_announced_policy_survives_the_round_trip`,
+`crates/rtps/src/subscription_data.rs::tests::every_announced_policy_survives_the_round_trip`,
+`crates/dcps/src/runtime.rs::tests::the_announcements_carry_max_blocking_time_and_resource_limits`,
+`crates/discovery/tests/vendor_discovery_frames.rs::rtps_9_6_3_2_cyclone_resource_limits_and_max_blocking_time_are_read`
 
 **Status:** `done`
 
@@ -13217,17 +13228,21 @@ Table 9.19, S. 188 — TopicBuiltinTopicData::history.
 **Repo:** `crates/qos/src/pid.rs` (`Pid::HISTORY`); `crates/rtps/src/topic_data.rs`.
 Über Table 9.19 hinaus auch auf Publication und Subscription
 (`PublicationBuiltinTopicData::history`, `SubscriptionBuiltinTopicData::history`;
-`write_history`, `read_history` in `crates/rtps/src/publication_data.rs`): gesendet,
-wenn nicht KEEP_LAST 1, ohne Parameter als KEEP_LAST 1 gelesen, ein Wert, der sich
-nicht dekodieren lässt, verwirft die Ankündigung. Cyclone DDS sendet ihn in den
+`EndpointExtensionPolicy`, `write_unless_default`, `read_or_default` in
+`crates/rtps/src/publication_data.rs`): gesendet, wenn nicht KEEP_LAST 1, ohne
+Parameter als KEEP_LAST 1 gelesen, ein Wert, der sich nicht dekodieren lässt,
+verwirft die Ankündigung. Cyclone DDS sendet ihn in den
 Ankündigungen seiner Writer und Reader (Mitschnitt `crates/discovery/tests/fixtures/vendor-discovery/cyclone.frames`)
 und nimmt ohne ihn KEEP_LAST 1 an (11.1.0 `ddsi_handle_sedp_alive_endpoint`, aus dem
 Quelltext gelesen); ohne ihn erschien ein KEEP_ALL-Writer in Cyclone DDS Insight als
-KEEP_LAST 1 (GitHub #87).
+KEEP_LAST 1 (GitHub #87). RESOURCE_LIMITS kommt auf dieselbe Weise in die
+Ankündigungen der Writer und Reader (PID_RESOURCE_LIMITS unten), und RELIABILITY
+trägt die `max_blocking_time` des Writers oder Readers (PID_RELIABILITY oben;
+projector Arc 36).
 
 **Tests:** `crates/discovery/src/sedp/stack.rs::tests::rtps_8_5_4_4_two_stacks_exchange_a_topic_its_new_qos_and_its_dispose`,
 `crates/rtps/src/publication_data.rs::tests::issue87_history_is_announced_when_it_is_not_keep_last_1`,
-`crates/rtps/src/publication_data.rs::tests::rtps_9_4_2_11_pid_history_absent_big_endian_and_undecodable`,
+`crates/rtps/src/publication_data.rs::tests::rtps_9_4_2_11_history_and_resource_limits_absent_big_endian_and_undecodable`,
 `crates/rtps/src/subscription_data.rs::tests::issue87_reader_history_is_announced_when_it_is_not_keep_last_1`,
 `crates/discovery/tests/vendor_discovery_frames.rs::rtps_9_6_3_2_cyclone_history_is_read_from_its_endpoint_announcements`,
 `crates/dcps/tests/sedp_history_announcement.rs::issue87_a_keep_all_topic_qos_reaches_the_sedp_announcements`
@@ -13240,9 +13255,32 @@ KEEP_LAST 1 (GitHub #87).
 ResourceLimitsQosPolicy"; Table 9.19, S. 188 — TopicBuiltinTopicData::resource_limits.
 
 **Repo:** `crates/qos/src/pid.rs` (`Pid::RESOURCE_LIMITS`);
-`crates/rtps/src/topic_data.rs`
+`crates/rtps/src/topic_data.rs`. Über Table 9.19 hinaus auch auf Publication und
+Subscription, wie PID_HISTORY (`PublicationBuiltinTopicData::resource_limits`,
+`SubscriptionBuiltinTopicData::resource_limits`, `EndpointExtensionPolicy` in
+`crates/rtps/src/publication_data.rs`; GitHub #87, projector Arc 36): gesendet,
+wenn ein Limit nicht LENGTH_UNLIMITED ist, ohne Parameter als LENGTH_UNLIMITED
+gelesen, ein Wert kürzer als 12 Oktette verwirft die Ankündigung.
+`UserWriterConfig::resource_limits` und `UserReaderConfig::resource_limits` halten,
+was ein lokaler Writer oder Reader ankündigt. Cyclone DDS 11.1.0, aus dem
+Quelltext gelesen: sendet den Parameter in der Ankündigung eines Writers oder
+Readers, wenn die Limits von seinem Standard abweichen (`sedp_write_endpoint_impl`,
+`ddsi_xqos_delta`), liest ihn dort (`piddesc_omg`: `QPV (RESOURCE_LIMITS,
+resource_limits, Xix3)`), nimmt ohne ihn LENGTH_UNLIMITED an und verwirft die
+ganze Ankündigung, wenn ein Limit unter 1 liegt und nicht LENGTH_UNLIMITED ist,
+wenn `max_samples` unter `max_samples_per_instance` liegt
+(`validate_resource_limits_qospolicy`) oder wenn eine KEEP_LAST-Tiefe über
+`max_samples_per_instance` liegt (`final_validation_qos`). `ddsperf` (Cyclone
+11.0.1, Mitschnitt oben) sendet `max_samples` 10000 für seinen KEEP_ALL-Daten-Writer
+und seine Reader.
 
-**Tests:** `crates/discovery/src/sedp/stack.rs::tests::rtps_8_5_4_4_two_stacks_exchange_a_topic_its_new_qos_and_its_dispose`
+**Tests:** `crates/discovery/src/sedp/stack.rs::tests::rtps_8_5_4_4_two_stacks_exchange_a_topic_its_new_qos_and_its_dispose`,
+`crates/rtps/src/publication_data.rs::tests::every_announced_policy_survives_the_round_trip`,
+`crates/rtps/src/publication_data.rs::tests::history_and_resource_limits_are_not_inline_policies`,
+`crates/rtps/src/publication_data.rs::tests::rtps_9_4_2_11_history_and_resource_limits_absent_big_endian_and_undecodable`,
+`crates/rtps/src/subscription_data.rs::tests::every_announced_policy_survives_the_round_trip`,
+`crates/dcps/src/runtime.rs::tests::the_announcements_carry_max_blocking_time_and_resource_limits`,
+`crates/discovery/tests/vendor_discovery_frames.rs::rtps_9_6_3_2_cyclone_resource_limits_and_max_blocking_time_are_read`
 
 **Status:** `done`
 

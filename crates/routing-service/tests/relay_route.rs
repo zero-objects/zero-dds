@@ -60,7 +60,7 @@ fn rtps_8_7_9_a_relay_route_forwards_on_behalf_of_the_writer() {
         .register_user_writer(UserWriterConfig {
             topic_name: TOPIC.into(),
             type_name: TYPE.into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -68,7 +68,7 @@ fn rtps_8_7_9_a_relay_route_forwards_on_behalf_of_the_writer() {
         .register_user_reader(UserReaderConfig {
             topic_name: TOPIC.into(),
             type_name: TYPE.into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();

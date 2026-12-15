@@ -7,6 +7,11 @@ SemVer per [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `vendor_discovery_frames.rs` no longer lists Cyclone's `PID_RESOURCE_LIMITS`
+  as a parameter that is not written back (GitHub #87, projector arc 36):
+  `ddsperf`'s data writer and readers announce `max_samples` 10000 and the
+  publication and subscription data read and write it with those octets. Test
+  `rtps_9_6_3_2_cyclone_resource_limits_and_max_blocking_time_are_read`.
 - `vendor_discovery_frames.rs` no longer lists Cyclone's `PID_HISTORY` as a
   parameter that is not written back (GitHub #87): `ddsperf`'s KEEP_ALL
   writer and reader announce `01 00 00 00 01 00 00 00` and the publication

@@ -303,7 +303,7 @@ pub fn matched_writer(dds: &DcpsRuntime, topic: &str) -> EntityId {
             UserWriterConfig {
                 topic_name: topic.into(),
                 type_name: format!("{topic}Type"),
-                reliable: true,
+                reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,
@@ -324,7 +324,7 @@ pub fn matched_reader(dds: &DcpsRuntime, topic: &str) -> mpsc::Receiver<UserSamp
             UserReaderConfig {
                 topic_name: topic.into(),
                 type_name: format!("{topic}Type"),
-                reliable: true,
+                reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,

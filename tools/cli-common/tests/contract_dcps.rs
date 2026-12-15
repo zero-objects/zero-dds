@@ -49,7 +49,10 @@ fn dcps_2_2_3_the_raw_writer_config_is_reliable_and_volatile_with_default_polici
         zerodds_cli_common::reliable_raw_writer_config("bench/topic", "zerodds::RawBytes");
     assert_eq!(cfg.topic_name, "bench/topic");
     assert_eq!(cfg.type_name, "zerodds::RawBytes");
-    assert!(cfg.reliable, "RELIABLE, the DataWriter default");
+    assert!(
+        cfg.reliability.is_reliable(),
+        "RELIABLE, the DataWriter default"
+    );
     assert_eq!(cfg.durability, DurabilityKind::Volatile);
     assert_eq!(cfg.ownership, OwnershipKind::Shared);
     assert_eq!(cfg.ownership_strength, 0);

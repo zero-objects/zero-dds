@@ -168,7 +168,7 @@ fn bridge_and_delete(which: &str) -> BTreeMap<String, String> {
             UserReaderConfig {
                 topic_name: "ZenPoint".into(),
                 type_name: "KeyedPointA".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 durability: zerodds_qos::DurabilityKind::Volatile,
                 ..UserReaderConfig::default()
             },

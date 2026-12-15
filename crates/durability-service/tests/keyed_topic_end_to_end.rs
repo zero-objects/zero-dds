@@ -60,7 +60,7 @@ fn keyed_reader_cfg(topic: &str) -> UserReaderConfig {
             kind: LivelinessKind::Automatic,
             ..Default::default()
         },
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     }
 }

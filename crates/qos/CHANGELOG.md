@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ## [Unreleased]
 
+### Added (GitHub #87)
+
+- `ReliabilityQosPolicy::RELIABLE` and `ReliabilityQosPolicy::BEST_EFFORT`, each with the default
+  `max_blocking_time` of 100 ms (DDS 1.4 §2.2.3, Table 12; `Default` is `BEST_EFFORT`),
+  `ReliabilityQosPolicy::from_reliable` and `ReliabilityQosPolicy::is_reliable`.
+
 ### Added (DDS-Security 1.2 §9.7.2)
 
 - `DataTagQosPolicy::{encode_into, decode_from}`.

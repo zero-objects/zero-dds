@@ -89,7 +89,7 @@ fn reader_config(topic: &str, type_name: &str, type_id: TypeIdentifier) -> UserR
         topic_name: topic.into(),
         type_name: type_name.into(),
         type_identifier: type_id,
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     }
 }

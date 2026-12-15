@@ -135,7 +135,7 @@ SPDP (DDSI-RTPS 2.5 §8.5.3):
 
 1. `SpdpBeacon` (`crates/discovery/src/spdp.rs:121`) is sent periodically in the tick (`spdp_period`; at the start `initial_announce_count` times at an interval of `initial_announce_period`).
 2. Reception via `zdds-recv-spdp-mc` or `zdds-recv-meta` → `handle_spdp_datagram` (`runtime.rs:27561`) → `SpdpReader::parse_datagram` → entry in `DiscoveredParticipantsCache` (`spdp.rs:571`).
-3. For new participants: `SedpStack::on_participant_discovered` creates the SEDP proxies. The runtime immediately sends a unicast SPDP to the new peer and repeats it at `initial_announce_period` until `initial_announce_count` responses are out (`send_spdp_follow_ups`). With security active, it calls `handle_remote_endpoints` of the security builtin stack.
+3. For new participants: `SedpStack::on_participant_discovered` creates the SEDP proxies. The runtime immediately sends a unicast SPDP to the new peer and repeats it at `initial_announce_period` until `initial_announce_count` responses are out (`send_spdp_follow_ups`); the first repeat goes out in the tick that first sees the peer, at most one period after the first response. With security active, it calls `handle_remote_endpoints` of the security builtin stack.
 4. Lease expiry: `expire_discovered_participants`, `remove_discovered_participant`.
 
 SEDP (§8.5.4):

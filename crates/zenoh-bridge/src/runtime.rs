@@ -548,7 +548,7 @@ impl ZenohBridge {
                 UserReaderConfig {
                     topic_name: spec.dds_topic.clone(),
                     type_name: spec.dds_type.clone(),
-                    reliable: spec.reliable,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(spec.reliable),
                     durability: spec.durability,
                     partition: if spec.partition.is_empty() {
                         Vec::new()
@@ -680,7 +680,14 @@ impl ZenohBridge {
                 UserWriterConfig {
                     topic_name: spec.dds_topic.clone(),
                     type_name: spec.dds_type.clone(),
-                    reliable: spec.reliable,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(spec.reliable),
+                    // `PID_HISTORY`: the depth the writer keeps, raised below
+                    // for a keyed topic without a type (GitHub #87).
+                    history: if spec.keyed && spec.type_support.is_none() {
+                        zerodds_dcps::runtime::history_of_depth(UNKNOWN_KEY_HISTORY_DEPTH)
+                    } else {
+                        zerodds_qos::HistoryQosPolicy::default()
+                    },
                     durability: spec.durability,
                     partition: if spec.partition.is_empty() {
                         Vec::new()

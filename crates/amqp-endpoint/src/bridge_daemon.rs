@@ -671,7 +671,10 @@ impl Participant {
                             UserReaderConfig {
                                 topic_name: t.dds_name.clone(),
                                 type_name: t.dds_type.clone(),
-                                reliable: t.reliable,
+                                reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(
+                                    t.reliable,
+                                ),
+                                history: t.history.policy(),
                                 durability: t.durability,
                                 deadline,
                                 liveliness,
@@ -715,7 +718,10 @@ impl Participant {
                             UserWriterConfig {
                                 topic_name: t.dds_name.clone(),
                                 type_name: t.dds_type.clone(),
-                                reliable: t.reliable,
+                                reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(
+                                    t.reliable,
+                                ),
+                                history: t.history.policy(),
                                 durability: t.durability,
                                 deadline,
                                 liveliness,
@@ -726,12 +732,8 @@ impl Participant {
                         )
                         .map_err(|e| err(3, format!("DDS writer {}: {e:?}", t.dds_name)))?;
                     // HISTORY of the writer (§6); `usize::MAX` is KEEP_ALL.
-                    let depth = match t.history {
-                        History::KeepLast(d) => d,
-                        History::KeepAll => usize::MAX,
-                    };
                     runtime
-                        .set_user_writer_history_depth(eid, depth)
+                        .set_user_writer_history_depth(eid, t.history.depth())
                         .map_err(|e| err(3, format!("DDS writer {}: {e:?}", t.dds_name)))?;
                     if t.keyed && !t.type_file.is_empty() {
                         let support = key_type_support(t).map_err(|e| err(1, e))?;

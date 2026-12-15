@@ -351,8 +351,14 @@ fn dcps_2_2_2_4_1_13_publisher_and_subscriber_know_their_participant() {
 #[test]
 fn dcps_2_2_3_14_the_runtime_reader_default_is_best_effort_and_the_writer_default_reliable() {
     use zerodds_dcps::runtime::{UserReaderConfig, UserWriterConfig};
-    assert!(!UserReaderConfig::default().reliable);
-    assert!(UserWriterConfig::default().reliable);
+    assert_eq!(
+        UserReaderConfig::default().reliability,
+        zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT
+    );
+    assert_eq!(
+        UserWriterConfig::default().reliability,
+        zerodds_qos::ReliabilityQosPolicy::RELIABLE
+    );
     assert_eq!(
         DataReaderQos::default().reliability.kind,
         ReliabilityKind::BestEffort

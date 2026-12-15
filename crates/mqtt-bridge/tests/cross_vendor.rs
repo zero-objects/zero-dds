@@ -984,7 +984,7 @@ fn peer_reader(peer: &DcpsRuntime, name: &str, durability: &str) -> Receiver<Use
     peer.register_user_reader(UserReaderConfig {
         topic_name: name.into(),
         type_name: "Q".into(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         durability: if durability == "transient_local" {
             zerodds_qos::DurabilityKind::TransientLocal
         } else {
@@ -1011,7 +1011,7 @@ fn peer_writer(
     peer.register_user_writer(UserWriterConfig {
         topic_name: name.into(),
         type_name: "Q".into(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         durability: if durability == "transient_local" {
             zerodds_qos::DurabilityKind::TransientLocal
         } else {

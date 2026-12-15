@@ -45,7 +45,7 @@ fn first_publisher_snippet() {
         data_tags: Default::default(),
         topic_name: "HelloTopic".into(),
         type_name: "RawBytes".into(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         durability: DurabilityKind::Volatile,
         durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
         deadline: DeadlineQosPolicy::default(),
@@ -53,6 +53,7 @@ fn first_publisher_snippet() {
         destination_order: Default::default(),
         lifespan: LifespanQosPolicy::default(),
         history: zerodds_qos::HistoryQosPolicy::default(),
+        resource_limits: zerodds_qos::ResourceLimitsQosPolicy::default(),
         liveliness: LivelinessQosPolicy::default(),
         ownership: OwnershipKind::Shared,
         ownership_strength: 0,
@@ -69,7 +70,7 @@ fn first_publisher_snippet() {
         entity_name: None,
     };
     assert_eq!(writer_cfg.topic_name, "HelloTopic");
-    assert!(writer_cfg.reliable);
+    assert!(writer_cfg.reliability.is_reliable());
 
     // Subscriber fence (line 82): GuidPrefix + UserReaderConfig field set.
     let _sub_prefix = GuidPrefix::from_bytes([0x02; 12]);
@@ -77,7 +78,7 @@ fn first_publisher_snippet() {
         topic_name: "HelloTopic".into(),
         type_name: "RawBytes".into(),
         type_identifier: TypeIdentifier::Primitive(PrimitiveKind::UInt8),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     };
     assert_eq!(reader_cfg.topic_name, writer_cfg.topic_name);
@@ -167,7 +168,7 @@ fn qos_policies_full_writer_snippet() {
         data_tags: Default::default(),
         topic_name: "Telemetry".into(),
         type_name: "Robot::Pose".into(),
-        reliable: true, // = Reliability::Reliable
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE, // = Reliability::Reliable
         durability: DurabilityKind::TransientLocal,
         durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
         deadline: DeadlineQosPolicy {
@@ -179,6 +180,7 @@ fn qos_policies_full_writer_snippet() {
             duration: Duration::from_secs(5),
         },
         history: zerodds_qos::HistoryQosPolicy::default(),
+        resource_limits: zerodds_qos::ResourceLimitsQosPolicy::default(),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
             lease_duration: Duration::from_secs(2),

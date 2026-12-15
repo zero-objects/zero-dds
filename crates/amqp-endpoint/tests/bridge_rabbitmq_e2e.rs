@@ -164,7 +164,7 @@ fn reader_cfg(topic: &str) -> UserReaderConfig {
     UserReaderConfig {
         topic_name: topic.into(),
         type_name: format!("{topic}Type"),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         durability: zerodds_qos::DurabilityKind::Volatile,
         ..Default::default()
     }
@@ -1313,7 +1313,7 @@ fn amqpbridge_6_rabbitmq_takes_a_transient_local_sample_as_a_persistent_message(
     let tl = dds
         .register_user_writer_kind(
             UserWriterConfig {
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 durability: zerodds_qos::DurabilityKind::TransientLocal,
                 ..writer_cfg("DurableTL")
             },

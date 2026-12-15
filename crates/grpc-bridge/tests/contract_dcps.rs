@@ -249,7 +249,10 @@ fn rtps_8_2_4_2_each_runtime_of_the_process_gets_a_prefix_of_its_own() {
 #[test]
 fn dcps_2_2_3_the_writer_policies_the_bridge_leaves_out_are_the_dds_defaults() {
     let w = UserWriterConfig::default();
-    assert!(w.reliable, "§2.2.3.14: RELIABLE for a DataWriter");
+    assert!(
+        w.reliability.is_reliable(),
+        "§2.2.3.14: RELIABLE for a DataWriter"
+    );
     assert_eq!(
         w.durability,
         zerodds_qos::DurabilityKind::Volatile,
@@ -283,7 +286,10 @@ fn dcps_2_2_3_the_writer_policies_the_bridge_leaves_out_are_the_dds_defaults() {
 #[test]
 fn dcps_2_2_3_the_reader_policies_the_bridge_leaves_out_are_the_dds_defaults() {
     let r = UserReaderConfig::default();
-    assert!(!r.reliable, "§2.2.3.14: BEST_EFFORT for a DataReader");
+    assert!(
+        !r.reliability.is_reliable(),
+        "§2.2.3.14: BEST_EFFORT for a DataReader"
+    );
     assert_eq!(
         r.durability,
         zerodds_qos::DurabilityKind::Volatile,

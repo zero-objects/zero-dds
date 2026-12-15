@@ -2669,7 +2669,10 @@ fn register_topic(
         "persistent" => DurabilityKind::Persistent,
         _ => DurabilityKind::Volatile,
     };
-    let reliable = !matches!(topic.reliability.as_str(), "best_effort");
+    let reliability = zerodds_qos::ReliabilityQosPolicy::from_reliable(!matches!(
+        topic.reliability.as_str(),
+        "best_effort"
+    ));
     let want_writer = matches!(topic.direction.as_str(), "in" | "bidir");
     let want_reader = matches!(topic.direction.as_str(), "out" | "bidir");
     let duration =
@@ -2701,7 +2704,7 @@ fn register_topic(
             .register_user_reader(UserReaderConfig {
                 topic_name: topic.dds_name.clone(),
                 type_name: topic.dds_type.clone(),
-                reliable,
+                reliability,
                 durability,
                 deadline,
                 liveliness,
@@ -2719,7 +2722,7 @@ fn register_topic(
             .register_user_writer(UserWriterConfig {
                 topic_name: topic.dds_name.clone(),
                 type_name: topic.dds_type.clone(),
-                reliable,
+                reliability,
                 durability,
                 deadline,
                 liveliness,

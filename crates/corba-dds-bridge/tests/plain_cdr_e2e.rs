@@ -66,7 +66,7 @@ fn writer(dds: &DcpsRuntime, topic: &str, mutable: bool) -> EntityId {
             UserWriterConfig {
                 topic_name: topic.into(),
                 type_name: topic.into(),
-                reliable: true,
+                reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,
@@ -140,7 +140,7 @@ fn corbabridge_4_3_a_reply_sample_that_is_not_plain_cdr_is_marshal() {
             UserReaderConfig {
                 topic_name: "Calc_add_Request".into(),
                 type_name: "Calc_add_Request".into(),
-                reliable: true,
+                reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,

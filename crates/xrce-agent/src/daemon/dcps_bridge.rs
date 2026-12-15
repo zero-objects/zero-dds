@@ -317,6 +317,32 @@ pub(crate) fn durability_kind(d: Durability) -> zerodds_qos::DurabilityKind {
     }
 }
 
+/// The depth a writer of `history` keeps per instance
+/// (`DcpsRuntime::set_user_writer_history_depth`); `usize::MAX` is KEEP_ALL.
+fn history_depth(history: History) -> usize {
+    match history {
+        History::KeepLast(d) => usize::try_from(d).unwrap_or(usize::MAX),
+        History::KeepAll => usize::MAX,
+    }
+}
+
+/// RELIABILITY (kind and `max_blocking_time`) and HISTORY of `qos` as the
+/// endpoint announces them in SEDP (GitHub #87).
+fn announced_reliability_and_history(
+    qos: &EndpointQos,
+) -> (
+    zerodds_qos::ReliabilityQosPolicy,
+    zerodds_qos::HistoryQosPolicy,
+) {
+    (
+        zerodds_qos::ReliabilityQosPolicy {
+            max_blocking_time: qos_duration(qos.max_blocking_time),
+            ..zerodds_qos::ReliabilityQosPolicy::from_reliable(qos.reliable)
+        },
+        zerodds_dcps::runtime::history_of_depth(history_depth(qos.history)),
+    )
+}
+
 pub(crate) fn ownership_kind(exclusive: bool) -> zerodds_qos::OwnershipKind {
     if exclusive {
         zerodds_qos::OwnershipKind::Exclusive
@@ -779,12 +805,15 @@ impl DdsPort for RealDdsPort {
             topic_state.keyed,
         );
         let rt = self.runtime_for(domain_id)?;
+        let (reliability, history) = announced_reliability_and_history(&qos);
         let cfg = UserWriterConfig {
             topic_name,
             group_entity_id: Some(group),
             presentation,
             type_name,
-            reliable: qos.reliable,
+            reliability,
+            history,
+            resource_limits: qos.resource_limits,
             durability: durability_kind(qos.durability),
             deadline: zerodds_qos::DeadlineQosPolicy {
                 period: qos_duration(qos.deadline),
@@ -814,10 +843,7 @@ impl DdsPort for RealDdsPort {
         // §7.8.3.1: created disabled, registered (and so announced) by
         // `enable`, once the XRCE object is complete.
         let eid = rt.reserve_user_writer_id(keyed);
-        let history_depth = match qos.history {
-            History::KeepLast(d) => usize::try_from(d).unwrap_or(usize::MAX),
-            History::KeepAll => usize::MAX,
-        };
+        let history_depth = history_depth(qos.history);
         self.pending.insert(
             key,
             PendingEndpoint::Writer {
@@ -863,12 +889,14 @@ impl DdsPort for RealDdsPort {
             None => None,
         };
         let rt = self.runtime_for(domain_id)?;
+        let (reliability, history) = announced_reliability_and_history(&qos);
         let cfg = UserReaderConfig {
             topic_name,
             group_entity_id: Some(group),
             presentation,
             type_name,
-            reliable: qos.reliable,
+            reliability,
+            history,
             durability: durability_kind(qos.durability),
             deadline: zerodds_qos::DeadlineQosPolicy {
                 period: qos_duration(qos.deadline),
@@ -1939,7 +1967,7 @@ mod tests {
                 .register_user_reader(UserReaderConfig {
                     topic_name,
                     type_name: "Sample".into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     data_representation_offer: Some(vec![0, 2]),
                     ..Default::default()
                 })

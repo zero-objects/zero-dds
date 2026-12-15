@@ -73,6 +73,13 @@ pub struct SubscriptionBuiltinTopicData {
     /// left out at KEEP_LAST 1, read as KEEP_LAST 1 when absent. Cyclone DDS
     /// 11.1.0 fills an absent one from `ddsi_default_qos_reader`, KEEP_LAST 1.
     pub history: zerodds_qos::HistoryQosPolicy,
+    /// RESOURCE_LIMITS (DDS 1.4 §2.2.3.19, `PID_RESOURCE_LIMITS` 0x0041) of
+    /// the reader. An extension on this announcement as on the publication
+    /// (see
+    /// [`crate::publication_data::PublicationBuiltinTopicData::resource_limits`]):
+    /// left out at LENGTH_UNLIMITED for all three limits, read as that when
+    /// absent.
+    pub resource_limits: zerodds_qos::ResourceLimitsQosPolicy,
     /// Presentation-QoS (Spec §2.2.3.6, PID 0x0021). See
     /// [`crate::publication_data::PublicationBuiltinTopicData::presentation`].
     pub presentation: crate::publication_data::PresentationQosPolicy,
@@ -310,6 +317,7 @@ impl SubscriptionBuiltinTopicData {
             latency_budget: zerodds_qos::LatencyBudgetQosPolicy::default(),
             destination_order: zerodds_qos::DestinationOrderQosPolicy::default(),
             history: zerodds_qos::HistoryQosPolicy::default(),
+            resource_limits: zerodds_qos::ResourceLimitsQosPolicy::default(),
             presentation: PresentationQosPolicy::default(),
             partition: Vec::new(),
             user_data: Vec::new(),
@@ -441,8 +449,10 @@ impl SubscriptionBuiltinTopicData {
             encode_u32_le(self.destination_order.kind as u32).to_vec(),
         ));
 
-        // HISTORY — left out at KEEP_LAST 1 (`publication_data::write_history`).
-        crate::publication_data::write_history(&mut params, self.history);
+        // HISTORY and RESOURCE_LIMITS, each left out at its default
+        // (`publication_data::EndpointExtensionPolicy`).
+        crate::publication_data::write_unless_default(&mut params, self.history);
+        crate::publication_data::write_unless_default(&mut params, self.resource_limits);
 
         // PRESENTATION — requested access_scope/coherent/ordered (spec
         // §2.2.3.6 / PID 0x0021). Symmetric to the writer-side encoding in
@@ -798,7 +808,8 @@ impl SubscriptionBuiltinTopicData {
             })
             .unwrap_or_default();
 
-        let history = crate::publication_data::read_history(&pl, little_endian)?;
+        let history = crate::publication_data::read_or_default(&pl, little_endian)?;
+        let resource_limits = crate::publication_data::read_or_default(&pl, little_endian)?;
 
         // PRESENTATION (PID 0x0021) — see `publication_data::decode_from`.
         let presentation = pl
@@ -995,6 +1006,7 @@ impl SubscriptionBuiltinTopicData {
             latency_budget,
             destination_order,
             history,
+            resource_limits,
             presentation,
             partition,
             user_data,
@@ -1065,6 +1077,36 @@ mod tests {
         let bytes = s.to_pl_cdr_le().unwrap();
         let decoded = SubscriptionBuiltinTopicData::from_pl_cdr_le(&bytes).unwrap();
         assert_eq!(decoded, s);
+    }
+
+    /// Every QoS policy a subscription carries, set once to a value other
+    /// than its default (`shared_policy_rows` of the publication and the
+    /// reader's own two), reads back as it was set; RELIABILITY with its
+    /// `max_blocking_time`, HISTORY and RESOURCE_LIMITS among them (GitHub
+    /// #87).
+    #[test]
+    fn every_announced_policy_survives_the_round_trip() {
+        let reader_only: [crate::publication_data::PolicyRow<SubscriptionBuiltinTopicData>; 2] = [
+            ("TIME_BASED_FILTER", |d| {
+                d.time_based_filter.minimum_separation = Duration::from_secs(1)
+            }),
+            ("TYPE_CONSISTENCY_ENFORCEMENT", |d| {
+                d.type_consistency = zerodds_types::qos::TypeConsistencyEnforcement {
+                    kind: zerodds_types::qos::TypeConsistencyKind::DisallowTypeCoercion,
+                    ignore_member_names: true,
+                    force_type_validation: true,
+                    ..zerodds_types::qos::TypeConsistencyEnforcement::default()
+                }
+            }),
+        ];
+        crate::publication_data::assert_each_policy_round_trips(
+            &sample_sub(),
+            crate::publication_data::shared_policy_rows!(SubscriptionBuiltinTopicData)
+                .into_iter()
+                .chain(reader_only),
+            SubscriptionBuiltinTopicData::to_pl_cdr_le,
+            SubscriptionBuiltinTopicData::from_pl_cdr_le,
+        );
     }
 
     /// §7.6.3.4.1: an announcement without PID 0x0074 is read as

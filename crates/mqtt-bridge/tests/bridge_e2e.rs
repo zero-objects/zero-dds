@@ -483,7 +483,7 @@ fn reader_on(
         .register_user_reader(UserReaderConfig {
             topic_name: topic.to_string(),
             type_name: topic.to_string(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap()
@@ -1208,7 +1208,7 @@ fn mqttbridge_4_2_a_dds_sample_is_published_with_content_type_and_user_propertie
         .register_user_writer(UserWriterConfig {
             topic_name: "Keyed".into(),
             type_name: "Keyed".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             lifespan: zerodds_qos::LifespanQosPolicy {
                 duration: zerodds_qos::Duration::from_secs(3),
             },
@@ -1325,7 +1325,7 @@ fn writer_on(h: &DaemonHandle, topic: &str) -> zerodds_rtps::wire_types::EntityI
         .register_user_writer(UserWriterConfig {
             topic_name: topic.into(),
             type_name: topic.into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -1582,7 +1582,7 @@ fn mqttbridge_4_4_a_dds_dispose_reaches_mqtt_and_an_mqtt_dispose_reaches_a_dds_r
         .register_user_writer(UserWriterConfig {
             topic_name: "Life".into(),
             type_name: "Life".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -1590,7 +1590,7 @@ fn mqttbridge_4_4_a_dds_dispose_reaches_mqtt_and_an_mqtt_dispose_reaches_a_dds_r
         .register_user_reader(UserReaderConfig {
             topic_name: "LifeIn".into(),
             type_name: "LifeIn".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -1694,7 +1694,7 @@ fn mqttbridge_4_4_under_3_1_1_a_dispose_is_not_published_as_a_sample() {
         .register_user_writer(UserWriterConfig {
             topic_name: "Life311".into(),
             type_name: "Life311".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -1922,7 +1922,7 @@ fn mqttbridge_5_2_a_new_assigned_identifier_clears_the_catalog_of_the_one_before
         .register_user_writer(UserWriterConfig {
             topic_name: "Assigned".into(),
             type_name: "Assigned".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             deadline: zerodds_qos::DeadlineQosPolicy {
                 period: zerodds_qos::Duration::from_millis(100),
             },
@@ -2229,7 +2229,7 @@ fn mqttbridge_6_a_sample_of_another_partition_is_not_published() {
             .register_user_writer(UserWriterConfig {
                 topic_name: "Part".into(),
                 type_name: "Part".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 partition: vec![partition.into()],
                 ..Default::default()
             })
@@ -2270,7 +2270,7 @@ fn mqttbridge_6_a_missed_deadline_is_a_retained_publish() {
         .register_user_writer(UserWriterConfig {
             topic_name: "Dl::Out".into(),
             type_name: "Dl::Out".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             deadline: zerodds_qos::DeadlineQosPolicy {
                 period: zerodds_qos::Duration::from_millis(100),
             },
@@ -2350,7 +2350,7 @@ fn mqttbridge_6_a_lost_writer_liveliness_is_published() {
         .register_user_writer(UserWriterConfig {
             topic_name: "Live".into(),
             type_name: "Live".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             liveliness: zerodds_qos::LivelinessQosPolicy {
                 kind: zerodds_qos::LivelinessKind::ManualByTopic,
                 lease_duration: zerodds_qos::Duration::from_millis(300),
@@ -3479,7 +3479,7 @@ fn mqttbridge_8_1_the_binary_logs_a_publish_with_the_fields_of_the_spec() {
         .register_user_writer(UserWriterConfig {
             topic_name: "LogOut".into(),
             type_name: "LogOut".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -3487,7 +3487,7 @@ fn mqttbridge_8_1_the_binary_logs_a_publish_with_the_fields_of_the_spec() {
         .register_user_reader(UserReaderConfig {
             topic_name: "LogIn".into(),
             type_name: "LogIn".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -4452,7 +4452,7 @@ fn otlp_run(dir_leaf: &str, client_id: &str, endpoint: Option<&str>) {
         .register_user_writer(UserWriterConfig {
             topic_name: "OtOut".into(),
             type_name: "OtOut".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -4583,7 +4583,7 @@ fn mqttbridge_8_3_a_replayed_publish_is_a_span_of_its_topic() {
         .register_user_writer(UserWriterConfig {
             topic_name: "OtRe".into(),
             type_name: "OtRe".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             durability: zerodds_qos::DurabilityKind::Transient,
             ..Default::default()
         })

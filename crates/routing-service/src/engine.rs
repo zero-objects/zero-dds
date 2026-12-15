@@ -274,7 +274,7 @@ fn user_reader_cfg(ep: &Endpoint, type_name: &str) -> UserReaderConfig {
     UserReaderConfig {
         topic_name: ep.topic.clone(),
         type_name: type_name.to_string(),
-        reliable: ep.qos.reliable,
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(ep.qos.reliable),
         durability: ep.qos.durability.into(),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
@@ -296,7 +296,7 @@ fn user_writer_cfg(ep: &Endpoint, type_name: &str) -> UserWriterConfig {
     UserWriterConfig {
         topic_name: ep.topic.clone(),
         type_name: type_name.to_string(),
-        reliable: ep.qos.reliable,
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(ep.qos.reliable),
         durability: ep.qos.durability.into(),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,

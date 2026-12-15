@@ -200,7 +200,7 @@ fn run(args: &Args) -> Result<(), String> {
             UserReaderConfig {
                 topic_name: args.topic.clone(),
                 type_name: args.type_name.clone(),
-                reliable: true,
+                reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             keyed,

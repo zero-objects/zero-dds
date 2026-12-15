@@ -50,7 +50,7 @@ and are kept here so the measurements can be repeated; the sections `scc`
 | `table.py`, `expected.tsv` | one line per run; the runs against the expected outcome |
 | `test_table.py` | tests of `table.py`: `python3 tools/interop-live-peers/test_table.py` |
 | `data/json/` | sample files the suite does not have (`byte_7`, `ld_123456789_125`) |
-| `gh87_endpoint_history.py` | the Cyclone side of the HISTORY check of GitHub #87: the HISTORY Cyclone holds for the writers and readers of `cargo run -p zerodds-dcps --example history_announcement` (Python binding of Cyclone DDS) |
+| `gh87_endpoint_history.py` | the Cyclone side of the QoS check of GitHub #87: the HISTORY, RELIABILITY and RESOURCE_LIMITS Cyclone holds for the writers and readers of `cargo run -p zerodds-dcps --example history_announcement` (Python binding of Cyclone DDS) |
 
 The Cyclone DDS peer is the C client of the OMG `dds-xtypes` suite
 (`src/c/test_main.c`), built from the suite checkout by `cyclone.sh`; its
@@ -446,7 +446,7 @@ against Cyclone DDS 11.1.0, all nine runs as expected (projector #14573):
 Cyclone DDS Insight (the issue's report that "Create Reader" does nothing)
 is not part of the run.
 
-### HISTORY of a ZeroDDS writer and reader in Cyclone DDS 11.1.0 (GitHub #87)
+### HISTORY, RELIABILITY and RESOURCE_LIMITS of a ZeroDDS writer and reader in Cyclone DDS 11.1.0 (GitHub #87)
 
 Not part of `matrix.sh`: a ZeroDDS program and a reader of Cyclone's builtin
 topics, no capture needed. Cyclone DDS Insight shows the QoS that Cyclone
@@ -462,12 +462,17 @@ wait
 ```
 
 The example creates `Issue87KeepAll` (RELIABLE, KEEP_ALL with depth -1, as
-in the issue) and `Issue87Default` (the Topic QoS default), each with a
-writer from `DATAWRITER_QOS_USE_TOPIC_QOS` and a reader from
-`DATAREADER_QOS_USE_TOPIC_QOS`, and prints each endpoint's HISTORY in its QoS
-and in its announcement. Expected: the script prints `KeepAll` for the
-writer and the reader of `Issue87KeepAll`, `KeepLast(depth=1)` for those of
-`Issue87Default`, and ends with exit code 0 (1: a HISTORY differs, 2: an
-endpoint was not seen). Before the change of #87 the writer and the reader
-of `Issue87KeepAll` read `KeepLast(depth=1)`. Not yet run (written in Arc 32,
-projector #14182).
+in the issue), `Issue87Default` (the Topic QoS default) and `Issue87Limits`
+(RELIABLE with a max_blocking_time of 250 ms, KEEP_LAST 5, RESOURCE_LIMITS
+100 / 10 / 20), each with a writer from `DATAWRITER_QOS_USE_TOPIC_QOS` and a
+reader from `DATAREADER_QOS_USE_TOPIC_QOS`, and prints each endpoint's
+HISTORY, RELIABILITY and RESOURCE_LIMITS in its QoS and in its announcement.
+Expected: the script prints `KeepAll` for the writer and the reader of
+`Issue87KeepAll` and `KeepLast(depth=1)` for those of `Issue87Default`, both
+with a max_blocking_time of 100 ms and unlimited resource limits, and
+`KeepLast(depth=5)`, 250 ms and `(100, 10, 20)` for those of `Issue87Limits`,
+and ends with exit code 0 (1: a policy differs, 2: an endpoint was not
+seen). HISTORY was measured on 2026-12-13 (projector #14578); before projector
+arc 36 the announcement carried a max_blocking_time of 100 ms and no
+RESOURCE_LIMITS whatever the QoS, so `Issue87Limits` read 100 ms and
+unlimited.

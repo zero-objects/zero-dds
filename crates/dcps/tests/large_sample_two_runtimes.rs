@@ -57,7 +57,7 @@ fn round_trip(prefix_b: [u8; 12], sizes: &[usize]) -> Vec<(usize, Option<usize>)
             UserReaderConfig {
                 topic_name: "BigSample".into(),
                 type_name: "Big".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,

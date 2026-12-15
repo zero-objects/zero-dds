@@ -47,7 +47,7 @@ fn writer_cfg(topic: &str) -> UserWriterConfig {
         data_tags: Default::default(),
         topic_name: topic.into(),
         type_name: "RawBytes".into(),
-        reliable: false, // best-effort, like /clock
+        reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT, // best-effort, like /clock
         durability: DurabilityKind::Volatile,
         durability_service: zerodds_qos::DurabilityServiceQosPolicy::default(),
         deadline: DeadlineQosPolicy::default(),
@@ -55,6 +55,7 @@ fn writer_cfg(topic: &str) -> UserWriterConfig {
         destination_order: Default::default(),
         lifespan: LifespanQosPolicy::default(),
         history: zerodds_qos::HistoryQosPolicy::default(),
+        resource_limits: zerodds_qos::ResourceLimitsQosPolicy::default(),
         liveliness: LivelinessQosPolicy::default(),
         ownership: OwnershipKind::Shared,
         ownership_strength: 0,
@@ -76,7 +77,7 @@ fn reader_cfg(topic: &str) -> UserReaderConfig {
     UserReaderConfig {
         topic_name: topic.into(),
         type_name: "RawBytes".into(),
-        reliable: false,
+        reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
         ..Default::default()
     }
 }

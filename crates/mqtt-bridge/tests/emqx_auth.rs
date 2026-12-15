@@ -265,7 +265,7 @@ fn mqttbridge_7_2_scram_sha_256_and_a_jwt_connect_to_emqx() {
         .register_user_reader(UserReaderConfig {
             topic_name: "EmqxAuth".into(),
             type_name: "EmqxAuth".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap()

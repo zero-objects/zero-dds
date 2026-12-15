@@ -114,7 +114,7 @@ fn flatdata_10_4_a_cyclone_reader_takes_the_samples_of_a_writer_announcing_the_s
             UserWriterConfig {
                 topic_name: TOPIC.into(),
                 type_name: TOPIC.into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,

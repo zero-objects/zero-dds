@@ -242,7 +242,7 @@ fn reader_cfg() -> UserReaderConfig {
     UserReaderConfig {
         topic_name: TOPIC.into(),
         type_name: "RawBytes".into(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     }
 }

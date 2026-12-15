@@ -58,7 +58,7 @@ fn a_remote_writer_wakes_a_discovery_waiter() {
             UserWriterConfig {
                 topic_name: TOPIC.into(),
                 type_name: "T".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             },
             false,

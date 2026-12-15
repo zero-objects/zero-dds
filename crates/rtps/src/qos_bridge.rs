@@ -16,9 +16,9 @@ use zerodds_qos::{DurabilityQosPolicy, ReaderQos, WriterQos};
 // **Important:** `PublicationBuiltinTopicData` /
 // `SubscriptionBuiltinTopicData` carry only a subset of the QoS on the
 // wire (durability, reliability, presentation, latency_budget,
-// destination_order, history). The remaining policies (liveliness, partition,
-// ownership, …) stay at the zerodds-qos defaults if they are not set
-// explicitly.
+// destination_order, history, resource_limits). The remaining policies
+// (liveliness, partition, ownership, …) stay at the zerodds-qos defaults if
+// they are not set explicitly.
 //
 // Effect on `zerodds_qos::check_compatibility`: if a peer actually
 // requests a strict deadline but we assume the default INFINITE, the
@@ -33,8 +33,9 @@ impl PublicationBuiltinTopicData {
     /// Builds a `WriterQos` from the wire fields.
     ///
     /// **Limitation:** only durability + reliability + presentation +
-    /// latency_budget + destination_order + history are taken from `self`; all other
-    /// policies stay at their `WriterQos::default()` values. Applications that want to match
+    /// latency_budget + destination_order + history + resource_limits are
+    /// taken from `self`; all other policies stay at their
+    /// `WriterQos::default()` values. Applications that want to match
     /// against the discovered peer must be aware of this limitation —
     /// see the module documentation.
     #[must_use]
@@ -48,6 +49,7 @@ impl PublicationBuiltinTopicData {
             latency_budget: self.latency_budget,
             destination_order: self.destination_order,
             history: self.history,
+            resource_limits: self.resource_limits,
             ..WriterQos::default()
         }
     }
@@ -63,6 +65,7 @@ impl PublicationBuiltinTopicData {
         self.latency_budget = qos.latency_budget;
         self.destination_order = qos.destination_order;
         self.history = qos.history;
+        self.resource_limits = qos.resource_limits;
         self
     }
 }
@@ -71,8 +74,8 @@ impl SubscriptionBuiltinTopicData {
     /// Analogous to [`PublicationBuiltinTopicData::as_writer_qos`] for readers.
     ///
     /// **Limitation:** only durability + reliability + presentation +
-    /// latency_budget + destination_order + history; the remaining policies at
-    /// `ReaderQos::default()`.
+    /// latency_budget + destination_order + history + resource_limits; the
+    /// remaining policies at `ReaderQos::default()`.
     #[must_use]
     pub fn as_reader_qos(&self) -> ReaderQos {
         ReaderQos {
@@ -84,6 +87,7 @@ impl SubscriptionBuiltinTopicData {
             latency_budget: self.latency_budget,
             destination_order: self.destination_order,
             history: self.history,
+            resource_limits: self.resource_limits,
             ..ReaderQos::default()
         }
     }
@@ -97,6 +101,7 @@ impl SubscriptionBuiltinTopicData {
         self.latency_budget = qos.latency_budget;
         self.destination_order = qos.destination_order;
         self.history = qos.history;
+        self.resource_limits = qos.resource_limits;
         self
     }
 }

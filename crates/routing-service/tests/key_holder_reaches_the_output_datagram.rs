@@ -129,7 +129,7 @@ fn setup() -> (
             UserReaderConfig {
                 topic_name: "KeyedFinal".into(),
                 type_name: "KeyedFinal".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 type_identifier: sink_type_id,
                 ..Default::default()
             },

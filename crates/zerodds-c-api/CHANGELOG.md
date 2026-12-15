@@ -9,6 +9,14 @@ SemVer.
 
 - The DataWriters and DataReaders of `zerodds_pub_create_datawriter*`,
   `zerodds_sub_create_datareader*`, `zerodds_writer_create_qos*` and
+  `zerodds_reader_create_qos*` announce RELIABILITY with the `max_blocking_time`
+  of their QoS (it was 100 ms) and their RESOURCE_LIMITS as `PID_RESOURCE_LIMITS`
+  when a limit is not LENGTH_UNLIMITED (projector arc 36). A DataReader of
+  `zerodds_sub_create_datareader*` hands its RESOURCE_LIMITS to the runtime, as a
+  Rust DataReader does: `max_samples` bounds the receive cache per matched
+  writer and `max_instances` the instance keys the runtime keeps for it.
+- The DataWriters and DataReaders of `zerodds_pub_create_datawriter*`,
+  `zerodds_sub_create_datareader*`, `zerodds_writer_create_qos*` and
   `zerodds_reader_create_qos*` announce their HISTORY as `PID_HISTORY` in
   SEDP when it is not KEEP_LAST 1. The DCPS entry points announce a KEEP_LAST
   depth below 1 as 1, the depth they keep; Cyclone DDS refuses an

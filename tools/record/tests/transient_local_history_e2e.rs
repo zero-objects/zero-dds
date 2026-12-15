@@ -55,7 +55,7 @@ fn dcps_2_2_3_4_the_recorder_records_the_history_of_a_transient_local_writer() {
         .register_user_writer(UserWriterConfig {
             topic_name: TOPIC.into(),
             type_name: TYPE_NAME.into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             durability: zerodds_qos::DurabilityKind::TransientLocal,
             ..Default::default()
         })

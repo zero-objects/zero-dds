@@ -1535,7 +1535,7 @@ fn peer_writer(
         .register_user_writer(zerodds_dcps::runtime::UserWriterConfig {
             topic_name: topic.into(),
             type_name: "ZeroDdsBridgeBytes".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -1709,7 +1709,7 @@ fn grpcbridge_9_2_a_sample_published_before_sigterm_reaches_the_dds_reader() {
         .register_user_reader(UserReaderConfig {
             topic_name: "T::Open".into(),
             type_name: "ZeroDdsBridgeBytes".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -1762,7 +1762,7 @@ fn grpcbridge_9_2_an_acknowledgement_outstanding_at_sigterm_holds_the_exit_to_th
         .register_user_reader(UserReaderConfig {
             topic_name: "T::Open".into(),
             type_name: "ZeroDdsBridgeBytes".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -1848,7 +1848,7 @@ tenants:\n  - name: plant-a\n    domain: {1}\n    subjects: [\"CN=plant-a\"]\n  
         .register_user_reader(UserReaderConfig {
             topic_name: "Plant::Status".into(),
             type_name: "ZeroDdsBridgeBytes".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();

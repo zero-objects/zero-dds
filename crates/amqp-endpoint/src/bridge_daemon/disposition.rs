@@ -901,7 +901,7 @@ mod tests {
                 UserWriterConfig {
                     topic_name: "amqpbridge_4_4_released".into(),
                     type_name: "T".into(),
-                    reliable: true,
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                     durability: t.durability,
                     ..Default::default()
                 },

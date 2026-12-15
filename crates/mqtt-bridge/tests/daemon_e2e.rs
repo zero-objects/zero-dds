@@ -312,7 +312,7 @@ fn mqttbridge_12_2_an_mqtt_publish_is_written_to_dds() {
         .register_user_reader(UserReaderConfig {
             topic_name: "Trade".into(),
             type_name: "Trade".into(),
-            reliable: false,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::BEST_EFFORT,
             ..Default::default()
         })
         .expect("the test's reader");
@@ -607,7 +607,7 @@ fn mqttbridge_3_data_representation_xcdr2_matches_an_xcdr2_reader_before_the_fir
         peer.register_user_reader(UserReaderConfig {
             topic_name: topic.into(),
             type_name: "Trade".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             data_representation_offer: Some(vec![dr::XCDR2]),
             ..Default::default()
         })
@@ -680,7 +680,7 @@ fn mqttbridge_3_data_representation_xcdr2_reader_matches_no_xcdr1_writer() {
         peer.register_user_writer(UserWriterConfig {
             topic_name: topic.into(),
             type_name: "Trade".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             data_representation_offer: Some(vec![offer]),
             ..Default::default()
         })

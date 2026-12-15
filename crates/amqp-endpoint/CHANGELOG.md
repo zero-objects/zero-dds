@@ -4,6 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), version
 
 ## [Unreleased]
 
+### Fixed
+
+- The DDS reader and writer of a topic announce the topic's `qos.history`
+  in SEDP (`PID_HISTORY`, GitHub #87, projector arc 36); they announced
+  KEEP_LAST 1 whatever the topic said.
+  New `History::depth` and `History::policy`.
+
 ### Removed
 
 - The feature `cross-vendor-tests` and `tests/cross_vendor.rs`: its two

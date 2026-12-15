@@ -93,6 +93,26 @@ fn check_history_and_limits(
     history: &HistoryQosPolicy,
     limits: &ResourceLimitsQosPolicy,
 ) -> crate::error::Result<()> {
+    // A limit is LENGTH_UNLIMITED or at least 1. The SEDP announcement
+    // carries RESOURCE_LIMITS (PID_RESOURCE_LIMITS), and Cyclone DDS 11.1.0
+    // drops a whole announcement whose limit is below 1 and not unlimited
+    // (ddsi_plist.c validate_resource_limits_qospolicy), so such a QoS is
+    // refused here rather than leaving the endpoint undiscoverable there.
+    for (value, what) in [
+        (limits.max_samples, "RESOURCE_LIMITS max_samples below 1"),
+        (
+            limits.max_instances,
+            "RESOURCE_LIMITS max_instances below 1",
+        ),
+        (
+            limits.max_samples_per_instance,
+            "RESOURCE_LIMITS max_samples_per_instance below 1",
+        ),
+    ] {
+        if value != zerodds_qos::policies::resource_limits::LENGTH_UNLIMITED && value < 1 {
+            return Err(crate::error::DdsError::BadParameter { what });
+        }
+    }
     if !limits.is_consistent() {
         return Err(crate::error::DdsError::InconsistentPolicy {
             what: "RESOURCE_LIMITS max_samples below max_samples_per_instance",
@@ -121,8 +141,21 @@ impl DataWriterQos {
     /// # Errors
     /// `InconsistentPolicy` naming the rule that fails.
     pub fn check_consistency(&self) -> crate::error::Result<()> {
+        check_max_blocking_time(&self.reliability)?;
         check_history_and_limits(&self.history, &self.resource_limits)
     }
+}
+
+/// RELIABILITY's `max_blocking_time` is a duration of at least zero. The SEDP
+/// announcement carries it, and Cyclone DDS 11.1.0 drops an announcement
+/// with a negative one (ddsi_plist.c validate_external_duration).
+fn check_max_blocking_time(reliability: &ReliabilityQosPolicy) -> crate::error::Result<()> {
+    if reliability.max_blocking_time.seconds < 0 {
+        return Err(crate::error::DdsError::BadParameter {
+            what: "RELIABILITY max_blocking_time below zero",
+        });
+    }
+    Ok(())
 }
 
 impl DataReaderQos {
@@ -133,6 +166,7 @@ impl DataReaderQos {
     /// # Errors
     /// `InconsistentPolicy` naming the rule that fails.
     pub fn check_consistency(&self) -> crate::error::Result<()> {
+        check_max_blocking_time(&self.reliability)?;
         check_history_and_limits(&self.history, &self.resource_limits)?;
         if self.time_based_filter.minimum_separation > self.deadline.period {
             return Err(crate::error::DdsError::InconsistentPolicy {
@@ -1090,6 +1124,57 @@ mod data_representation_tests {
         };
         assert_eq!(DataWriterQos::default().resource_limits, unlimited);
         assert_eq!(DataReaderQos::default().resource_limits, unlimited);
+    }
+
+    /// A limit below 1 that is not LENGTH_UNLIMITED and a negative
+    /// max_blocking_time are refused as BAD_PARAMETER: the SEDP announcement
+    /// carries both, and Cyclone DDS 11.1.0 drops an announcement with
+    /// either (projector arc 36). 1 and LENGTH_UNLIMITED pass.
+    #[test]
+    fn a_limit_below_one_and_a_negative_max_blocking_time_are_refused() {
+        use crate::error::DdsError;
+        let limits = |s, i, spi| zerodds_qos::ResourceLimitsQosPolicy {
+            max_samples: s,
+            max_instances: i,
+            max_samples_per_instance: spi,
+        };
+        for bad in [limits(0, -1, -1), limits(-1, -2, -1), limits(-1, -1, 0)] {
+            let w = DataWriterQos {
+                resource_limits: bad,
+                ..DataWriterQos::default()
+            };
+            assert!(
+                matches!(w.check_consistency(), Err(DdsError::BadParameter { .. })),
+                "{bad:?}"
+            );
+            let r = DataReaderQos {
+                resource_limits: bad,
+                ..DataReaderQos::default()
+            };
+            assert!(
+                matches!(r.check_consistency(), Err(DdsError::BadParameter { .. })),
+                "{bad:?}"
+            );
+        }
+        let one = DataWriterQos {
+            resource_limits: limits(1, 1, 1),
+            ..DataWriterQos::default()
+        };
+        assert!(one.check_consistency().is_ok());
+        let mut w = DataWriterQos::default();
+        w.reliability.max_blocking_time = zerodds_qos::Duration::from_secs(-1);
+        assert!(matches!(
+            w.check_consistency(),
+            Err(DdsError::BadParameter { .. })
+        ));
+        let mut r = DataReaderQos::default();
+        r.reliability.max_blocking_time = zerodds_qos::Duration::from_secs(-1);
+        assert!(matches!(
+            r.check_consistency(),
+            Err(DdsError::BadParameter { .. })
+        ));
+        w.reliability.max_blocking_time = zerodds_qos::Duration::ZERO;
+        assert!(w.check_consistency().is_ok());
     }
 
     /// DDS-XTypes 1.3 §7.6.3.1.1: an empty list of preferences is the

@@ -581,16 +581,18 @@ impl DurabilityService {
                 keyed,
             )
             .map_err(|_| ServiceError::Poisoned("register ingest reader"))?;
-        // `UserWriterConfig` (the runtime-level path this method uses) has no
-        // HistoryQosPolicy field of its own — a fixed `KEEP_ALL` at
-        // registration, unlike a typed `DataWriter`'s `create_datawriter`,
-        // which threads it through directly. Without this call the replay
-        // writer's own RTPS history cache stayed KEEP_ALL regardless of the
-        // contract: a late joiner replayed every historical sample of every
-        // instance, not the contracted KEEP_LAST(N) per instance the store
-        // itself was already correctly enforcing (measured: KEEP_LAST(2)
-        // with 3 writes to one instance replayed writes 1 and 2 — insertion
-        // order, not depth — because the writer's cache still held all 3).
+        // `UserWriterConfig::history` (the runtime-level path this method
+        // uses) is the announcement alone — the writer's cache is a fixed
+        // `KEEP_ALL` at registration, unlike a typed `DataWriter`'s
+        // `create_datawriter`, which threads it through directly; the depth
+        // is set with `set_user_writer_history_depth`. Without that call the
+        // replay writer's own RTPS history cache stayed KEEP_ALL regardless
+        // of the contract: a late joiner replayed every historical sample of
+        // every instance, not the contracted KEEP_LAST(N) per instance the
+        // store itself was already correctly enforcing (measured:
+        // KEEP_LAST(2) with 3 writes to one instance replayed writes 1 and 2
+        // — insertion order, not depth — because the writer's cache still
+        // held all 3).
         let mut writer = ReplayWriter {
             rt: Arc::clone(&rrt),
             topic_name: topic_name.to_string(),
@@ -1213,12 +1215,15 @@ impl ReplayWriter {
         let eid = self.rt.register_user_writer_kind(
             UserWriterConfig {
                 data_representation_offer: offer,
+                // `PID_HISTORY`: the depth of the contract the writer keeps
+                // (GitHub #87).
+                history: zerodds_dcps::runtime::history_of_depth(self.depth),
                 ..user_writer_cfg(&self.topic_name, &self.type_name)
             },
             self.keyed,
         )?;
-        // `UserWriterConfig` has no HistoryQosPolicy of its own: the depth
-        // of the contract (see `serve_runtime`).
+        // `UserWriterConfig::history` is the announcement alone; the writer
+        // keeps the depth of the contract by this call (see `serve_runtime`).
         let _ = self.rt.set_user_writer_history_depth(eid, self.depth);
         self.eid = Some(eid);
         Ok(eid)
@@ -1291,7 +1296,7 @@ fn user_reader_cfg(topic_name: &str, type_name: &str) -> UserReaderConfig {
         // never matches it. A durability service must ingest whatever
         // representation the source emits, so it offers both.
         data_representation_offer: Some(vec![0, 2]),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     }
 }
@@ -1311,7 +1316,7 @@ fn user_writer_cfg(topic_name: &str, type_name: &str) -> UserWriterConfig {
     UserWriterConfig {
         topic_name: topic_name.to_string(),
         type_name: type_name.to_string(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         // The strongest kind, so that every late joiner matches whatever
         // durability it requests (see above).
         durability: DurabilityKind::Persistent,
@@ -1326,7 +1331,9 @@ fn user_writer_cfg(topic_name: &str, type_name: &str) -> UserWriterConfig {
         latency_budget: Default::default(),
         destination_order: Default::default(),
         lifespan: LifespanQosPolicy::default(),
+        // `ReplayWriter::register` announces the contract's depth.
         history: zerodds_qos::HistoryQosPolicy::default(),
+        resource_limits: zerodds_qos::ResourceLimitsQosPolicy::default(),
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
             ..Default::default()
@@ -1375,7 +1382,7 @@ mod tests {
             .register_user_reader(UserReaderConfig {
                 topic_name: "Replay".into(),
                 type_name: "ReplayType".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .unwrap();

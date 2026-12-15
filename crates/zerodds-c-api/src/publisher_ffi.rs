@@ -13,7 +13,7 @@ use core::slice;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use zerodds_dcps::qos::{DataWriterQos, DurabilityKind, EndpointQosArg, ReliabilityKind};
+use zerodds_dcps::qos::{DataWriterQos, DurabilityKind, EndpointQosArg};
 use zerodds_dcps::runtime::{DcpsRuntime, UserWriterConfig};
 use zerodds_rtps::wire_types::EntityId;
 use zerodds_rtps::writer_group::WriterGroup;
@@ -609,7 +609,9 @@ fn writer_registration(
         let cfg = UserWriterConfig {
             topic_name: tt.name.to_string(),
             type_name: tt.type_name.to_string(),
-            reliable: matches!(qos.reliability.kind, ReliabilityKind::Reliable),
+            // `PID_RELIABILITY` with the kind and `max_blocking_time` of the QoS
+            // (GitHub #87).
+            reliability: qos.reliability,
             durability: qos.durability.kind,
             durability_service: qos.durability_service,
             deadline: qos.deadline.clone(),
@@ -621,6 +623,8 @@ fn writer_registration(
             lifespan: qos.lifespan.clone(),
             // `PID_HISTORY` (GitHub #87), with the depth this writer keeps.
             history: crate::announced_history(qos.history),
+            // `PID_RESOURCE_LIMITS`, the limits set on the slot below.
+            resource_limits: qos.resource_limits,
             liveliness: qos.liveliness.clone(),
             ownership: qos.ownership.kind,
             ownership_strength: qos.ownership_strength.value,

@@ -56,7 +56,7 @@ fn the_last_handle_of_a_runtime_ends_and_joins_its_threads() {
     rt.register_user_reader(UserReaderConfig {
         topic_name: "RuntimeDropThreads".into(),
         type_name: "RawBytes".into(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     })
     .expect("reader");

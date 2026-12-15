@@ -88,7 +88,7 @@ fn make_reader_config(topic: &str) -> UserReaderConfig {
     UserReaderConfig {
         topic_name: topic.into(),
         type_name: "RawBytes".into(),
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     }
 }
@@ -378,13 +378,13 @@ fn e2e_a_datagram_the_channel_cannot_take_goes_over_udp() {
     assert!(wait_for_channel(&rt_a, prefix_b, Duration::from_secs(10)).is_some());
     let writer_eid = rt_a
         .register_user_writer(UserWriterConfig {
-            reliable: false,
+            reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
             ..make_writer_config("E2EShmFallback")
         })
         .unwrap();
     let (reader_eid, rx) = rt_b
         .register_user_reader(UserReaderConfig {
-            reliable: false,
+            reliability: zerodds_qos::ReliabilityQosPolicy::BEST_EFFORT,
             ..make_reader_config("E2EShmFallback")
         })
         .unwrap();

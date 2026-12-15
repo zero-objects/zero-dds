@@ -307,7 +307,7 @@ fn coapbridge_4_5_every_form_goes_to_dds_and_comes_back_in_every_form() {
         .register_user_reader(UserReaderConfig {
             topic_name: "Sensor::Reading".into(),
             type_name: "Sensor::Reading".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -466,7 +466,7 @@ fn coapbridge_4_3_a_dds_sample_is_a_confirmable_notification_until_a_reset() {
         .register_user_writer(UserWriterConfig {
             topic_name: "Sensor::Reading".into(),
             type_name: "Sensor::Reading".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -542,7 +542,7 @@ fn coapbridge_4_2_delete_disposes_the_instance_it_names() {
         .register_user_reader(UserReaderConfig {
             topic_name: "Sensor::Reading".into(),
             type_name: "Sensor::Reading".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -773,7 +773,7 @@ fn coapbridge_6_the_ping_and_the_bound_of_unconfirmed_notifications() {
         .register_user_writer(UserWriterConfig {
             topic_name: "Sensor::Reading".into(),
             type_name: "Sensor::Reading".into(),
-            reliable: false,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::BEST_EFFORT,
             ..Default::default()
         })
         .unwrap();
@@ -1175,7 +1175,7 @@ fn coapbridge_1_l6_a_dtls_session_is_bound_to_the_tenant_of_its_subject() {
         .register_user_reader(UserReaderConfig {
             topic_name: "Plant::Reading".into(),
             type_name: "Sensor::Reading".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();

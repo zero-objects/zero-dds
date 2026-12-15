@@ -95,7 +95,7 @@ fn reader_config(type_id: TypeIdentifier, tce: TypeConsistencyEnforcement) -> Us
         type_name: "gap2::Evo".into(),
         type_identifier: type_id,
         type_consistency: tce,
-        reliable: true,
+        reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
         ..Default::default()
     }
 }

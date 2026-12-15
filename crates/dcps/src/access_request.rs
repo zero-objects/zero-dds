@@ -57,7 +57,7 @@ pub(crate) fn writer_qos(cfg: &UserWriterConfig) -> AccessQos {
     let mut q = AccessQos::default();
     q.push(
         "reliability",
-        &if cfg.reliable {
+        &if cfg.reliability.is_reliable() {
             "RELIABLE"
         } else {
             "BEST_EFFORT"
@@ -85,7 +85,7 @@ pub(crate) fn reader_qos(cfg: &UserReaderConfig) -> AccessQos {
     let mut q = AccessQos::default();
     q.push(
         "reliability",
-        &if cfg.reliable {
+        &if cfg.reliability.is_reliable() {
             "RELIABLE"
         } else {
             "BEST_EFFORT"

@@ -415,7 +415,7 @@ fn dds_reader(rt: &DcpsRuntime) -> mpsc::Receiver<UserSample> {
         .register_user_reader(UserReaderConfig {
             topic_name: TOPIC.into(),
             type_name: "ZeroDdsBridgeBytes".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();
@@ -540,7 +540,7 @@ fn grpcbridge_12_2_a_dds_sample_reaches_grpcurl_subscribe_byte_exact() {
         .register_user_writer(UserWriterConfig {
             topic_name: TOPIC.into(),
             type_name: "ZeroDdsBridgeBytes".into(),
-            reliable: true,
+            reliability: zerodds_dcps::qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap();

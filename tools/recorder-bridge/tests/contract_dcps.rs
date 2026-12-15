@@ -67,6 +67,6 @@ fn the_runtime_calls_the_tool_makes_have_their_signatures() {
 #[test]
 fn dcps_2_2_3_14_the_tools_reader_asks_for_reliable() {
     let cfg = zerodds_cli_common::raw_reader_config_typed("T", "N");
-    assert!(cfg.reliable);
-    assert!(!UserReaderConfig::default().reliable);
+    assert!(cfg.reliability.is_reliable());
+    assert!(!UserReaderConfig::default().reliability.is_reliable());
 }

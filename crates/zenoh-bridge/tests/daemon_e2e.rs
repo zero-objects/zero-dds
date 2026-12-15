@@ -146,7 +146,7 @@ fn writer_cfg(
     UserWriterConfig {
         topic_name: topic.to_string(),
         type_name: type_name.to_string(),
-        reliable,
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(reliable),
         durability,
         ..Default::default()
     }
@@ -161,7 +161,7 @@ fn reader_cfg(
     UserReaderConfig {
         topic_name: topic.to_string(),
         type_name: type_name.to_string(),
-        reliable,
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(reliable),
         durability,
         ..UserReaderConfig::default()
     }

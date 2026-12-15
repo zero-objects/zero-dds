@@ -822,13 +822,21 @@ fn register_writer(
     Ok(weid)
 }
 
+/// The HISTORY the topic's endpoints announce (`PID_HISTORY`, GitHub #87):
+/// `qos.history`, the default KEEP_LAST 1 without one.
+fn history(t: &TopicMapping) -> zerodds_qos::HistoryQosPolicy {
+    t.history_depth
+        .map_or_else(Default::default, zerodds_dcps::runtime::history_of_depth)
+}
+
 /// Spec §6: the writer offers the topic's reliability, durability,
-/// deadline (`qos.deadline_ms`) and lifespan.
+/// deadline (`qos.deadline_ms`) and lifespan, and announces its history.
 fn writer_cfg(t: &TopicMapping, lifespan_ms: Option<u64>) -> UserWriterConfig {
     let mut cfg = UserWriterConfig {
         topic_name: t.dds_name.clone(),
         type_name: t.dds_type.clone(),
-        reliable: t.reliable,
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(t.reliable),
+        history: history(t),
         durability: t.durability,
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
@@ -847,12 +855,13 @@ fn writer_cfg(t: &TopicMapping, lifespan_ms: Option<u64>) -> UserWriterConfig {
 }
 
 /// Spec §6: the reader requests the topic's reliability, durability and
-/// deadline (`qos.deadline_ms`).
+/// deadline (`qos.deadline_ms`), and announces the history it retains.
 fn reader_cfg(t: &TopicMapping) -> UserReaderConfig {
     let mut cfg = UserReaderConfig {
         topic_name: t.dds_name.clone(),
         type_name: t.dds_type.clone(),
-        reliable: t.reliable,
+        reliability: zerodds_qos::ReliabilityQosPolicy::from_reliable(t.reliable),
+        history: history(t),
         durability: t.durability,
         liveliness: LivelinessQosPolicy {
             kind: LivelinessKind::Automatic,
@@ -1241,7 +1250,7 @@ mod tests {
         rt.register_user_reader(zerodds_dcps::runtime::UserReaderConfig {
             topic_name: topic.into(),
             type_name: "T::Type".into(),
-            reliable: true,
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
             ..Default::default()
         })
         .unwrap()
@@ -1443,7 +1452,7 @@ mod tests {
             .register_user_writer(zerodds_dcps::runtime::UserWriterConfig {
                 topic_name: "Dir::Out".into(),
                 type_name: "T::Type".into(),
-                reliable: true,
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
                 ..Default::default()
             })
             .unwrap();
