@@ -519,8 +519,12 @@ fn check_scoped_name(name: &str, span: Span) -> syn::Result<()> {
 
 fn check_identifier(name: &str, span: Span) -> syn::Result<()> {
     if name.is_empty() || name.contains("::") {
-        return Err(syn::Error::new(span, "a non-empty IDL identifier, without `::`"));
+        return Err(syn::Error::new(
+            span,
+            "a non-empty IDL identifier, without `::`",
+        ));
     }
+
     check_scoped_name(name, span)
 }
 
