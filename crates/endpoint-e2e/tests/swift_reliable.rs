@@ -11,16 +11,19 @@
 //! example run in the endpoints-gate column of Swift. Gated on `swiftc`.
 //!
 //! `Reliable.swift` is compiled as its own `ZeroddsReliable` module (object +
-//! `.swiftmodule`) — the same recipe `crates/endpoint-e2e/tests/swift.rs`
-//! uses for the ping-pong `Zerodds` module — so it never collides with a
-//! generated IDL module's own wire-core types.
+//! `.swiftmodule`, `codegen::swift_module`) — the same recipe
+//! `crates/endpoint-e2e/tests/swift.rs` uses for the ping-pong `Zerodds`
+//! module — so it never collides with a generated IDL module's own wire-core
+//! types. Module and app are built once per content (`codegen::swift_program`).
 
 #![allow(clippy::expect_used, clippy::panic, clippy::print_stderr)]
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-use zerodds_endpoint_e2e::codegen::{Language, runtime_dir, source};
+use zerodds_endpoint_e2e::codegen::{
+    Language, source, swift_module, swift_program, swift_runtime_sources,
+};
 use zerodds_endpoint_e2e::{
     RELIABLE_SAMPLES, assert_reliable_pings, bind_reliable_peer, reliable_receive,
 };
@@ -34,97 +37,6 @@ fn reliable_swift() -> String {
         "{}/../../endpoints/swift/Reliable.swift",
         env!("CARGO_MANIFEST_DIR")
     )
-}
-
-/// Compiles `Reliable.swift` into its own `ZeroddsReliable` module (object +
-/// `.swiftmodule`) inside `dir`, so any Swift file compiled with `-I dir`
-/// linking `dir/ZeroddsReliable.o` can `import ZeroddsReliable`.
-fn build_module(dir: &Path) {
-    let build = Command::new("swiftc")
-        .args([
-            "-swift-version",
-            "5",
-            "-parse-as-library",
-            "-module-name",
-            "ZeroddsReliable",
-        ])
-        .arg("-emit-module")
-        .arg("-emit-module-path")
-        .arg(dir.join("ZeroddsReliable.swiftmodule"))
-        .arg("-emit-object")
-        .arg("-o")
-        .arg(dir.join("ZeroddsReliable.o"))
-        .arg(reliable_swift())
-        .output()
-        .expect("swiftc ZeroddsReliable module");
-    assert!(
-        build.status.success(),
-        "swiftc (ZeroddsReliable module) failed:\n{}",
-        String::from_utf8_lossy(&build.stderr)
-    );
-}
-
-/// Every `.swift` of `runtime/swift/Sources/ZdWire`, which compiles into the
-/// app module beside the generated codec (`tests/swift.rs`).
-fn runtime_sources() -> Vec<PathBuf> {
-    let dir = runtime_dir("swift").join("Sources/ZdWire");
-    let mut out: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("read {}: {e}", dir.display()))
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "swift"))
-        .collect();
-    out.sort();
-    assert!(!out.is_empty(), "no runtime sources in {}", dir.display());
-    out
-}
-
-/// Compiles `src` (a standalone Swift source file) against the
-/// `ZeroddsReliable` module already built in `dir`, producing `dir/<name>`.
-fn build_against_module(dir: &Path, src: &Path, name: &str) -> PathBuf {
-    let out = dir.join(name);
-    std::fs::write(
-        dir.join("gen.swift"),
-        format!("import Foundation\n{}", source(Language::Swift)),
-    )
-    .expect("write gen.swift");
-    let build = Command::new("swiftc")
-        .args(["-swift-version", "5", "-module-name", name])
-        .arg("-I")
-        .arg(dir)
-        .args(runtime_sources())
-        .arg(dir.join("gen.swift"))
-        .arg(src)
-        .arg(dir.join("ZeroddsReliable.o"))
-        .arg("-o")
-        .arg(&out)
-        .output()
-        .unwrap_or_else(|e| panic!("swiftc {name}: {e}"));
-    assert!(
-        build.status.success(),
-        "swiftc ({name}) failed:\n{}",
-        String::from_utf8_lossy(&build.stderr)
-    );
-    out
-}
-
-/// Compiles inline Swift source `main_src` (written to `dir/<name>.swift`)
-/// against the `ZeroddsReliable` module, producing `dir/<name>`.
-fn build_inline_against_module(dir: &Path, main_src: &str, name: &str) -> PathBuf {
-    // `main.swift`: with the runtime and the generated codec beside it, the
-    // module has several files, and only the one of that name may hold
-    // top-level statements.
-    let main_path = dir.join("main.swift");
-    std::fs::write(&main_path, main_src).expect("write main.swift");
-    build_against_module(dir, &main_path, name)
-}
-
-/// A fresh build dir with the `ZeroddsReliable` module already compiled.
-fn scaffold(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("rel_swift_{tag}_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("mkdir");
-    build_module(&dir);
-    dir
 }
 
 // The reliable sender app: `e2e <port> <N>` submits N and recovers loss via
@@ -274,9 +186,35 @@ if mode == "bench" {
 }
 "#;
 
-fn spawn_app(dir: &Path, mode: &str, port: u16, n: u32) -> Child {
-    let exe = build_inline_against_module(dir, SWIFT_RELIABLE_MAIN, "swiftrelapp");
-    Command::new(&exe)
+/// The reliable sender app: the generated codec, the runtime and
+/// `SWIFT_RELIABLE_MAIN` against the `ZeroddsReliable` module, built once per
+/// content for every mode. The path of the binary.
+fn reliable_app() -> PathBuf {
+    let module = swift_module(
+        "swift-reliable-sdk",
+        "ZeroddsReliable",
+        Path::new(&reliable_swift()),
+    );
+    swift_program(
+        "swift-reliable-app",
+        "swiftrelapp",
+        &[(module, "ZeroddsReliable")],
+        &swift_runtime_sources(),
+        &[
+            (
+                "gen.swift",
+                format!("import Foundation\n{}", source(Language::Swift)),
+            ),
+            // `main.swift`: with the runtime and the generated codec beside
+            // it, the module has several files, and only the one of that
+            // name may hold top-level statements.
+            ("main.swift", SWIFT_RELIABLE_MAIN.to_string()),
+        ],
+    )
+}
+
+fn spawn_app(mode: &str, port: u16, n: u32) -> Child {
+    Command::new(reliable_app())
         .arg(mode)
         .arg(port.to_string())
         .arg(n.to_string())
@@ -286,15 +224,14 @@ fn spawn_app(dir: &Path, mode: &str, port: u16, n: u32) -> Child {
         .expect("spawn swift app")
 }
 
-fn loss_case(drop_every: Option<usize>, tag: &str, label: &str) {
+fn loss_case(drop_every: Option<usize>, label: &str) {
     if !swiftc_available() {
         eprintln!("SKIP {label}: `swiftc` not on PATH");
         return;
     }
     let n = RELIABLE_SAMPLES;
-    let dir = scaffold(tag);
     let peer = bind_reliable_peer(drop_every).expect("bind reliable peer");
-    let child = spawn_app(&dir, "e2e", peer.port, u32::try_from(n).expect("count"));
+    let child = spawn_app("e2e", peer.port, u32::try_from(n).expect("count"));
     let delivered = reliable_receive(&peer, child, label, n);
     assert_reliable_pings(label, &delivered, n);
 }
@@ -307,7 +244,7 @@ fn loss_case(drop_every: Option<usize>, tag: &str, label: &str) {
 #[ignore = "needs the Swift toolchain; runs in integration-bindings-swift"]
 fn reliable_5_3_swift_samples_arrive_in_order_despite_dropped_datagrams() {
     // Peer drops every 3rd distinct sample once -> the app must retransmit.
-    loss_case(Some(3), "loss", "swift/loss");
+    loss_case(Some(3), "swift/loss");
 }
 
 /// reliable-endpoint 1.0 §5 point 4 and §2: the Swift producer's enqueue into
@@ -321,8 +258,7 @@ fn reliable_5_4_swift_the_producer_enqueue_costs_less_than_the_inline_send() {
         eprintln!("SKIP swift reliable latency bench: `swiftc` not on PATH");
         return;
     }
-    let dir = scaffold("bench");
-    let child = spawn_app(&dir, "bench", 9, 0);
+    let child = spawn_app("bench", 9, 0);
     let out = child.wait_with_output().expect("bench wait");
     let stdout = String::from_utf8_lossy(&out.stdout);
     let line = stdout

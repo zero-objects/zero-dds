@@ -38,6 +38,7 @@ use std::process::Command;
 use zerodds_lang_rules::adapter::go::go_file;
 use zerodds_lang_rules::rule::go;
 use zerodds_lang_rules::{ModelGraph, apply};
+use zerodds_test_build_cache::Scratch;
 
 /// IDL in, Go out.
 fn generate(idl: &str) -> String {
@@ -602,22 +603,18 @@ fn xtypes_7_3_1_every_corpus_case_renders_or_names_its_failure() {
 
 /// One generated file through `gofmt`, which returns it reformatted.
 fn gofmt(source: &str) -> Result<String, String> {
-    let dir =
-        std::env::temp_dir().join(format!("zd-go-fmt-{}-{}", std::process::id(), source.len()));
-    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    let file = dir.join("zd_types.go");
+    let scratch = Scratch::new("go-fmt")?;
+    let file = scratch.path().join("zd_types.go");
     std::fs::write(&file, source).map_err(|error| error.to_string())?;
     let output = Command::new("gofmt")
         .arg(&file)
         .output()
         .map_err(|error| error.to_string())?;
-    let result = if output.status.success() {
+    if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
         Err(String::from_utf8_lossy(&output.stderr).into_owned())
-    };
-    let _ = std::fs::remove_dir_all(&dir);
-    result
+    }
 }
 
 /// The whole corpus, byte-identical to what `gofmt` would write.
@@ -675,12 +672,8 @@ fn xtypes_7_3_1_the_generated_go_is_gofmt_stable() {
 /// checks are about calls and formats that a types-only file has none
 /// of.
 fn go_compiles(source: &str) -> Result<(), String> {
-    let dir = std::env::temp_dir().join(format!(
-        "zd-go-compile-{}-{}",
-        std::process::id(),
-        source.len()
-    ));
-    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    let scratch = Scratch::new("go-compile")?;
+    let dir = scratch.path();
     std::fs::write(dir.join("zd_types.go"), source).map_err(|error| error.to_string())?;
     // A module file, because `go build` outside one refuses before it
     // reads a single declaration.
@@ -689,16 +682,14 @@ fn go_compiles(source: &str) -> Result<(), String> {
     let output = Command::new("go")
         .arg("build")
         .arg("./...")
-        .current_dir(&dir)
+        .current_dir(dir)
         .output()
         .map_err(|error| error.to_string())?;
-    let result = if output.status.success() {
+    if output.status.success() {
         Ok(())
     } else {
         Err(String::from_utf8_lossy(&output.stderr).into_owned())
-    };
-    let _ = std::fs::remove_dir_all(&dir);
-    result
+    }
 }
 
 /// Whether `go` is on the path at all.

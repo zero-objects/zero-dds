@@ -524,36 +524,11 @@ fn on_path(tool: &str) -> bool {
         .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(tool).is_file()))
 }
 
-/// The compiled wire runtime, built once: `Sequences` is part of what the
-/// Clause 9 codec means, so the whole of `org/zerodds/wire` is on the
-/// classpath.
-static RUNTIME: LazyLock<Result<PathBuf, String>> = LazyLock::new(|| {
-    let classes = std::env::temp_dir().join(format!("zd-java-psm-runtime-{}", std::process::id()));
-    std::fs::create_dir_all(&classes).map_err(|error| error.to_string())?;
-    let wire =
-        corpus_harness::repository_root().join("runtime/java/src/main/java/org/zerodds/wire");
-    let mut sources: Vec<PathBuf> = std::fs::read_dir(&wire)
-        .map_err(|error| error.to_string())?
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.extension().is_some_and(|ext| ext == "java"))
-        .collect();
-    sources.sort();
-    if let Some(classes) = corpus_harness::precompiled_java_runtime(&sources) {
-        return Ok(classes);
-    }
-    let output = Command::new("javac")
-        .args(["-encoding", "UTF-8"])
-        .arg("-d")
-        .arg(&classes)
-        .args(&sources)
-        .output()
-        .map_err(|error| error.to_string())?;
-    if output.status.success() {
-        Ok(classes)
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).into_owned())
-    }
-});
+/// The compiled wire runtime (`corpus_harness::java_wire_runtime`), built
+/// once per content: `Sequences` is part of what the Clause 9 codec means,
+/// so the whole of `org/zerodds/wire` is on the classpath.
+static RUNTIME: LazyLock<Result<PathBuf, String>> =
+    LazyLock::new(corpus_harness::java_wire_runtime);
 
 /// The text `generate::source` writes as the two compilation units
 /// `idlc generate` writes. `idlc` puts a header and a preamble (the

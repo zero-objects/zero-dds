@@ -118,15 +118,12 @@ fn compiles(text: &str) {
         .join("../../runtime/go")
         .canonicalize()
         .expect("runtime/go");
-    // One directory per call: two tests of this process run side by side,
-    // and two generated files can have the same length.
-    static CALL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "zd-go-codec-{}-{}",
-        std::process::id(),
-        CALL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).expect("the build directory");
+    // One directory per call, removed with `scratch`: two tests of this
+    // process run side by side. The compiled runtime and standard library
+    // come from Go's build cache, which `GOCACHE` keeps for the CI jobs
+    // (ci/integration.yml) and which is `$HOME/.cache/go-build` elsewhere.
+    let scratch = zerodds_test_build_cache::Scratch::new("go-codec").expect("the build directory");
+    let dir = scratch.path();
     std::fs::write(dir.join("zd_types.go"), text).expect("the module");
     std::fs::write(
         dir.join("go.mod"),
@@ -140,11 +137,11 @@ fn compiles(text: &str) {
         .arg("build")
         .arg("./...")
         .env("GOFLAGS", "-mod=mod")
-        .current_dir(&dir)
+        .current_dir(dir)
         .output()
         .expect("go build runs");
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(scratch);
     assert!(
         output.status.success(),
         "the generated module is not Go:\n{stderr}\n--- source ---\n{text}"

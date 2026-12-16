@@ -59,7 +59,8 @@ use zerodds_ast::{Ast, Extensibility};
 use zerodds_ast_layout::{Dialect, Encoding, Endianness};
 use zerodds_types::from_ast::{
     Form, FromAstError, HashIdForm, TypeObjectForm, complete_type_object_in,
-    dependency_type_objects_in, minimal_type_object_in, type_component_in, type_identifier_in,
+    dependency_type_objects_in, minimal_type_object_in, register_all_in, type_component_in,
+    type_identifier_in,
 };
 use zerodds_types::hash::{
     complete_hash_input, compute_complete_hash, compute_minimal_hash, hash_bytes,
@@ -123,6 +124,39 @@ impl CycloneTypes {
     fn is_component(&self) -> bool {
         self.minimal_component.is_some() || self.complete_component.is_some()
     }
+}
+
+/// A registry holding every COMPLETE object of a case's mapping under its
+/// identifier, as a TypeLookup reply fills it.
+fn registry_of(types: &CycloneTypes) -> TypeRegistry {
+    let mut registry = TypeRegistry::new();
+    for (hash, object) in &types.complete {
+        registry.insert_complete(EquivalenceHash(*hash), object.clone());
+    }
+    registry
+}
+
+/// The COMPLETE members of Cyclone's component, by `scc_index`, and the
+/// topic type's among them.
+fn component_members(
+    case: &str,
+    component: &CycloneComponent,
+) -> (Vec<CompleteTypeObject>, CompleteTypeObject) {
+    let members: Vec<CompleteTypeObject> = component
+        .members
+        .values()
+        .map(|octets| match TypeObject::from_bytes_le(octets) {
+            Ok(TypeObject::Complete(object)) => object,
+            other => panic!("{case}: Cyclone's COMPLETE component member: {other:?}"),
+        })
+        .collect();
+    let topic = component
+        .topic
+        .and_then(|index| usize::try_from(index).ok()?.checked_sub(1))
+        .and_then(|position| members.get(position))
+        .unwrap_or_else(|| panic!("{case}: the topic type's scc_index"))
+        .clone();
+    (members, topic)
 }
 
 /// One form of the strongly connected component `idlc` puts a recursive
@@ -298,26 +332,34 @@ fn read(case: &str, file: &str) -> String {
 /// enumerations and bitmasks included). The front end's
 /// `default_extensibility` fills every type that carries one.
 fn model_as_cyclone_reads_it(case: &str) -> Ast {
+    model_of(case, Some(Extensibility::Final)).unwrap_or_else(|error| panic!("{case}: {error}"))
+}
+
+/// The case's IDL parsed, lowered with `default_extensibility` for a type
+/// whose source says none, and resolved; the reason where a step refuses.
+fn model_of(case: &str, default_extensibility: Option<Extensibility>) -> Result<Ast, String> {
     let idl = read(case, "type.idl");
     let parsed = zerodds_idl_parse::parse(&idl);
-    assert!(!parsed.has_errors(), "{case}: {:?}", parsed.diagnostics());
+    if parsed.has_errors() {
+        return Err(format!("{:?}", parsed.diagnostics()));
+    }
     let options = zerodds_idl_lower::Options {
-        default_extensibility: Some(Extensibility::Final),
+        default_extensibility,
         ..zerodds_idl_lower::Options::default()
     };
     let lowered =
         zerodds_idl_lower::lower_with(&parsed.syntax(), &format!("{case}/type.idl"), options);
-    assert!(
-        lowered.diagnostics.is_empty(),
-        "{case}: {:?}",
-        lowered.diagnostics
-    );
+    if !lowered.diagnostics.is_empty() {
+        return Err(format!("{:?}", lowered.diagnostics));
+    }
     let mut ast = lowered.ast;
     let report = ast
         .resolve_all_by_name()
-        .unwrap_or_else(|error| panic!("{case}: {error}"));
-    assert!(report.is_clean(), "{case}: {:?}", report.broken);
-    ast
+        .map_err(|error| error.to_string())?;
+    if !report.is_clean() {
+        return Err(format!("{:?}", report.broken));
+    }
+    Ok(ast)
 }
 
 /// The type of one case, by the scoped name the case names.
@@ -957,24 +999,8 @@ fn rebuilt_components_write_cyclones_octets(
         if cells.is_empty() {
             continue;
         }
-        let members: Vec<CompleteTypeObject> = component
-            .members
-            .values()
-            .map(|octets| match TypeObject::from_bytes_le(octets) {
-                Ok(TypeObject::Complete(object)) => object,
-                other => panic!("{case}: Cyclone's COMPLETE component member: {other:?}"),
-            })
-            .collect();
-        let topic = component
-            .topic
-            .and_then(|index| usize::try_from(index).ok()?.checked_sub(1))
-            .and_then(|position| members.get(position))
-            .unwrap_or_else(|| panic!("{case}: the topic type's scc_index"))
-            .clone();
-        let mut registry = TypeRegistry::new();
-        for (hash, object) in &types.complete {
-            registry.insert_complete(EquivalenceHash(*hash), object.clone());
-        }
+        let (members, topic) = component_members(case, component);
+        let mut registry = registry_of(types);
         registry.insert_component(component.hash.expect("Cyclone's component hash"), members);
         let rebuilt = match zerodds_types::dynamic::dynamic_type(&topic, &registry) {
             Ok(view) => view,
@@ -1068,10 +1094,7 @@ fn rebuilt_types_write_cyclones_octets(
             continue;
         }
         let topic = types.topic_complete.expect("a topic type");
-        let mut registry = TypeRegistry::new();
-        for (hash, object) in &types.complete {
-            registry.insert_complete(EquivalenceHash(*hash), object.clone());
-        }
+        let registry = registry_of(types);
         let object = &types.complete[&topic.0];
         let rebuilt = match zerodds_types::dynamic::dynamic_type(object, &registry) {
             Ok(view) => view,
@@ -1155,3 +1178,333 @@ fn rebuilt_types_write_cyclones_octets(
     };
     assert!(compared >= least, "{file}: {compared} cells compared");
 }
+
+/// The octets of a COMPLETE object as a TypeLookup reply carries it,
+/// `DHEADER` included.
+fn octets_of(object: &CompleteTypeObject) -> Vec<u8> {
+    TypeObject::Complete(object.clone())
+        .to_bytes_le()
+        .expect("a COMPLETE object encodes")
+}
+
+/// The qualified name an object carries, read from its `Debug` spelling,
+/// for a message.
+fn named(object: &CompleteTypeObject) -> String {
+    let text = format!("{object:?}");
+    ["type_name: \"", "annotation_name: \""]
+        .iter()
+        .find_map(|field| text.split(field).nth(1)?.split('"').next())
+        .unwrap_or("<anonymous>")
+        .to_string()
+}
+
+/// Where two objects of one type first part, in their `Debug` spelling:
+/// the field that holds the difference, as formed and as received.
+fn parting(formed: &CompleteTypeObject, received: &CompleteTypeObject) -> String {
+    let (ours, theirs): (Vec<char>, Vec<char>) = (
+        format!("{formed:?}").chars().collect(),
+        format!("{received:?}").chars().collect(),
+    );
+    let at = ours
+        .iter()
+        .zip(&theirs)
+        .position(|(a, b)| a != b)
+        .unwrap_or_else(|| ours.len().min(theirs.len()));
+    let from = ours[..at]
+        .windows(2)
+        .rposition(|pair| pair == [',', ' '])
+        .map_or(0, |position| position + 2);
+    let excerpt = |text: &[char]| -> String {
+        text[from.min(text.len())..(at + 48).min(text.len())]
+            .iter()
+            .collect()
+    };
+    format!(
+        "formed `{}`, received `{}`",
+        excerpt(&ours),
+        excerpt(&theirs)
+    )
+}
+
+/// `formed` against `received`, by identifier: each received object is
+/// formed again octet for octet, and nothing else is formed. A received
+/// object formed otherwise is named with the field where the two part.
+fn compare_formed(
+    case: &str,
+    received: &[CompleteTypeObject],
+    formed: &[CompleteTypeObject],
+    parted: &mut Vec<String>,
+) -> usize {
+    let by_hash = |objects: &[CompleteTypeObject]| -> BTreeMap<[u8; 14], CompleteTypeObject> {
+        objects
+            .iter()
+            .map(|object| (hash_bytes(&octets_of(object)).0, object.clone()))
+            .collect()
+    };
+    let (theirs, ours) = (by_hash(received), by_hash(formed));
+    let mut equal = 0usize;
+    for (hash, object) in &theirs {
+        if ours.contains_key(hash) {
+            equal += 1;
+            continue;
+        }
+        let name = named(object);
+        match ours.values().find(|other| named(other) == name) {
+            Some(other) => parted.push(format!("  {case}: {name}: {}", parting(other, object))),
+            None => parted.push(format!("  {case}: {name} is not formed again")),
+        }
+    }
+    for (hash, object) in &ours {
+        let name = named(object);
+        if !theirs.contains_key(hash) && !theirs.values().any(|other| named(other) == name) {
+            parted.push(format!("  {case}: {name} is formed and was not received"));
+        }
+    }
+    equal
+}
+
+/// What the model rebuilt from `root` (`dynamic::dynamic_type` over
+/// `registry`) forms in `form`: the topic type and its dependencies, or,
+/// for a type in a strongly connected component, the component's members
+/// and its hash.
+fn formed_again(
+    root: &CompleteTypeObject,
+    registry: &TypeRegistry,
+    form: TypeObjectForm,
+) -> Result<(Vec<CompleteTypeObject>, Option<EquivalenceHash>), String> {
+    let rebuilt =
+        zerodds_types::dynamic::dynamic_type(root, registry).map_err(|error| error.to_string())?;
+    let (ast, id) = (rebuilt.ast(), rebuilt.id());
+    if let Some(component) = type_component_in(ast, id, form).map_err(|error| error.to_string())? {
+        return Ok((component.complete, Some(component.complete_hash)));
+    }
+    let mut objects =
+        vec![complete_type_object_in(ast, id, form).map_err(|error| error.to_string())?];
+    objects.extend(dependency_type_objects_in(ast, id, form).map_err(|error| error.to_string())?);
+    Ok((objects, None))
+}
+
+/// §7.3.4.3 read the other way: the model rebuilt from Cyclone's COMPLETE
+/// objects forms them again, octet for octet, in the form the model
+/// records (`TypeObjectForm::as_recorded` over the file's dialect: each
+/// key member's flags and each `hash_id` as received). For a plain case
+/// that is the topic type and each of its dependencies; for a recursive one
+/// the members of its component and the component's hash. A property
+/// `dynamic::to_ast` does not read back shows here as another object, and
+/// so as another identifier for the type and for every type naming it, as
+/// `enum_flags` and `bitmask_flags` did until projector arc 38 (arc 39,
+/// K1).
+#[test]
+fn xtypes_7_3_4_3_a_type_rebuilt_from_cyclones_type_objects_forms_them_again() {
+    for (file, dialect) in corpora() {
+        let recorded = form_of(dialect).as_recorded();
+        let mut parted: Vec<String> = Vec::new();
+        let mut equal = 0usize;
+        for (case, types) in &cyclone_types(&file) {
+            let mut registry = registry_of(types);
+            let (root, received, component_hash) = match &types.complete_component {
+                Some(component) => {
+                    let (members, topic) = component_members(case, component);
+                    let hash = component.hash.expect("Cyclone's component hash");
+                    registry.insert_component(hash, members.clone());
+                    (topic, members, Some(hash))
+                }
+                None => {
+                    let topic = types.topic_complete.expect("a topic type");
+                    let received: Vec<CompleteTypeObject> =
+                        types.complete.values().cloned().collect();
+                    (types.complete[&topic.0].clone(), received, None)
+                }
+            };
+            match formed_again(&root, &registry, recorded) {
+                Ok((formed, hash)) => {
+                    equal += compare_formed(case, &received, &formed, &mut parted);
+                    if hash != component_hash {
+                        parted.push(format!(
+                            "  {case}: the component's hash is {:?}, Cyclone's {:?}",
+                            hash.map(|h| hex(&h.0)),
+                            component_hash.map(|h| hex(&h.0))
+                        ));
+                    }
+                }
+                Err(error) => parted.push(format!("  {case}: does not form again: {error}")),
+            }
+        }
+        assert!(
+            parted.is_empty(),
+            "{file} under {}: {} of Cyclone's COMPLETE objects do not come back from the model \
+             rebuilt from them:\n{}",
+            dialect.as_str(),
+            parted.len(),
+            parted.join("\n")
+        );
+        assert!(equal > 0, "{file}: no object compared");
+    }
+}
+
+/// The corpus cases, each a directory with a `type.idl` and a `type`
+/// naming its topic type.
+fn corpus_cases() -> Vec<String> {
+    let mut cases: Vec<String> = std::fs::read_dir(corpus_root())
+        .expect("tests/interop-corpus")
+        .filter_map(|entry| {
+            let path = entry.ok()?.path();
+            (path.join("type.idl").is_file() && path.join("type").is_file())
+                .then(|| path.file_name()?.to_str().map(str::to_string))?
+        })
+        .collect();
+    cases.sort();
+    cases
+}
+
+/// §7.3.4.3 for this project's own objects: for each corpus case, the
+/// COMPLETE objects `from_ast` forms for its topic type — in the
+/// specification's form from the IDL as written, and in the `cyclone` form
+/// from the IDL as Cyclone's `idlc` reads it — go through the wire,
+/// rebuild, and form again octet for octet in the recorded form. A case
+/// whose IDL the front end refuses, or whose type `from_ast` does not form,
+/// is no round trip and is counted, not compared (arc 39, K1).
+#[test]
+fn xtypes_7_3_4_3_a_type_rebuilt_from_its_own_type_objects_forms_them_again() {
+    let mut parted: Vec<String> = Vec::new();
+    let mut refused: Vec<String> = Vec::new();
+    let mut equal = 0usize;
+    for case in corpus_cases() {
+        let name = read(&case, "type").trim().to_string();
+        for (default_extensibility, form) in [
+            (None, TypeObjectForm::SPECIFICATION),
+            (Some(Extensibility::Final), form_of(Dialect::Cyclone)),
+        ] {
+            let label = format!("{case} ({form})");
+            let ast = match model_of(&case, default_extensibility) {
+                Ok(ast) => ast,
+                Err(error) => {
+                    refused.push(format!("  {label}: the front end refuses: {error}"));
+                    continue;
+                }
+            };
+            let Some(id) = find(&ast, &name) else {
+                refused.push(format!("  {label}: no type `{name}`"));
+                continue;
+            };
+            let mut registry = TypeRegistry::new();
+            let formed = register_all_in(&ast, &mut registry, form)
+                .map_err(|error| error.to_string())
+                .and_then(|_| match type_component_in(&ast, id, form) {
+                    Ok(Some(component)) => {
+                        let position = component
+                            .complete
+                            .iter()
+                            .position(|member| named(member) == name.trim_start_matches("::"))
+                            .unwrap_or(0);
+                        Ok((
+                            component.complete[position].clone(),
+                            component.complete.clone(),
+                            Some(component.complete_hash),
+                        ))
+                    }
+                    Ok(None) => {
+                        let root = complete_type_object_in(&ast, id, form)
+                            .map_err(|error| error.to_string())?;
+                        let mut all = vec![root.clone()];
+                        all.extend(
+                            dependency_type_objects_in(&ast, id, form)
+                                .map_err(|error| error.to_string())?,
+                        );
+                        Ok((root, all, None))
+                    }
+                    Err(error) => Err(error.to_string()),
+                });
+            let (root, received, component_hash) = match formed {
+                Ok(formed) => formed,
+                Err(error) => {
+                    refused.push(format!("  {label}: from_ast does not form it: {error}"));
+                    continue;
+                }
+            };
+            let root = match TypeObject::from_bytes_le(&octets_of(&root)) {
+                Ok(TypeObject::Complete(object)) => object,
+                other => {
+                    panic!("{label}: the object does not come back from its octets: {other:?}")
+                }
+            };
+            match formed_again(&root, &registry, form.as_recorded()) {
+                Ok((formed, hash)) => {
+                    equal += compare_formed(&label, &received, &formed, &mut parted);
+                    if hash != component_hash {
+                        parted.push(format!("  {label}: the component's hash moved"));
+                    }
+                }
+                Err(error) => parted.push(format!("  {label}: does not form again: {error}")),
+            }
+        }
+    }
+    assert!(
+        parted.is_empty(),
+        "{} of the corpus types' own COMPLETE objects do not come back from the model rebuilt \
+         from them:\n{}",
+        parted.len(),
+        parted.join("\n")
+    );
+    let unexpected: Vec<&String> = refused
+        .iter()
+        .filter(|line| {
+            !NOT_FORMED
+                .iter()
+                .any(|case| line.starts_with(&format!("  {case} (")))
+        })
+        .collect();
+    assert!(
+        unexpected.is_empty(),
+        "{} corpus types are not formed and not declared in NOT_FORMED:\n{}",
+        unexpected.len(),
+        unexpected
+            .iter()
+            .map(|line| line.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let stale: Vec<&&str> = NOT_FORMED
+        .iter()
+        .filter(|case| {
+            !refused
+                .iter()
+                .any(|line| line.starts_with(&format!("  {case} (")))
+        })
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "declared in NOT_FORMED and formed: {stale:?}"
+    );
+    assert!(equal > 0, "no object compared");
+}
+
+/// The corpus cases whose type is no round trip: the front end refuses
+/// the IDL, or `from_ast` forms no object for the type, by a clause each
+/// (measured in the check of projector arc 39: these 17, in both forms). A
+/// case formed again fails the test until it is taken out.
+const NOT_FORMED: [&str; 17] = [
+    // XTypes 1.3 §7.3 has no TypeIdentifier for `fixed` (DDSXTY14-28 asks
+    // for one, §7.3.4.2 has no kind).
+    "array-1d-fixed",
+    "array-1d-fixed-unannotated",
+    "fixed-basic",
+    "fixed-basic-unannotated",
+    "fixed-scale-equals-digits",
+    "fixed-scale-equals-digits-unannotated",
+    "fixed-scales",
+    "fixed-scales-unannotated",
+    "sequence-fixed",
+    "sequence-fixed-unannotated",
+    // §7.3.4.5.3.2 writes a case label as a 32-bit integer; a label of
+    // these discriminators does not fit one.
+    "union-discriminator-longlong",
+    "union-discriminator-longlong-unannotated",
+    "union-discriminator-ulong",
+    "union-discriminator-ulong-unannotated",
+    "union-discriminator-ulonglong",
+    "union-discriminator-ulonglong-unannotated",
+    // OMG IDL 4.2 §7.5.2: a module named as the scope it is declared in;
+    // the front end refuses the IDL.
+    "resolve-module-named-as-type",
+];

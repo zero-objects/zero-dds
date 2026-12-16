@@ -17,7 +17,7 @@ Related pages: [README.en.md](README.en.md) · [architecture.en.md](architecture
 | Observability | monitor, observability-otlp, inspect-endpoint |
 | DDS profiles and add-ons | rpc, dlrl, dlrl-codegen, xrce, xrce-agent, xrce-client, web, spatial-dds, spatial-ros2, zenoh-bridge |
 | Services | recorder, recorder-decode, durability-store, durability-store-file, -sqlite, -postgres, -lakehouse, durability-service, durability-service-bin, routing-service |
-| Test, verification, build | wire-conformance, wire-probe, conformance, endpoint-e2e, test-domains, chaos-clock-skew, safe-crates-only, lint, zerodds-build |
+| Test, verification, build | wire-conformance, wire-probe, conformance, endpoint-e2e, test-domains, test-build-cache, chaos-clock-skew, safe-crates-only, lint, zerodds-build |
 
 Workspace version of all crates: `1.0.0-rc.7`, edition 2024, `rust-version = "1.97"` (`Cargo.toml` in the root directory). Crates without their own entry in `[workspace] members` (transport*, sql-filter, inspect-endpoint, iceoryx-cyclone, recorder) are members through path dependencies of `dcps` or `discovery`.
 
@@ -390,13 +390,18 @@ local PSM (§5.2, §5.3, §6.3) as a `no_std` library.
 
 ### `zerodds-endpoint-e2e` — `crates/endpoint-e2e`
 - Purpose: Rust counterpart for ping-pong tests of the native endpoint SDKs over UDP and XRCE `WRITE_DATA`; decodes with `wire`.
-- Entry points: `bind_peer`, `ping_pong`, `xrce_frame`, `xrce_unframe`, `xcdr2_writer`, `xcdr2_reader` (`src/lib.rs`), codegen helpers (`codegen.rs`), binary `src/bin/peer.rs`.
-- Depends on: `wire`, `xrce`, `ast-layout`, `idl-parse`, `idl-lower`, `lang-cst`, `lang-rules`; dev: `endpoint-rust`, `dotnet-build-lock`. Features: none.
+- Entry points: `bind_peer`, `ping_pong`, `xrce_frame`, `xrce_unframe`, `xcdr2_writer`, `xcdr2_reader`, `build_dotnet_assembly` (`src/lib.rs`), codegen helpers with `elixir_ebin`, `go_program`, `go_package`, `swift_module`, `swift_program` (`codegen.rs`), binary `src/bin/peer.rs`.
+- Depends on: `wire`, `xrce`, `ast-layout`, `idl-parse`, `idl-lower`, `lang-cst`, `lang-rules`, `test-build-cache`, `dotnet-build-lock`; dev: `endpoint-rust`. Features: none.
 
 ### `zerodds-test-domains` — `crates/test-domains`
 - Purpose: Assigns a DDS domain exclusively to one test process, because the domain number determines the UDP port (RTPS §9.6.1.4.1: `7400 + 250 * domain`).
 - Entry points: `lease_domain() -> DomainLease`, `unique_domain()`, `domain_port_window(domain)` (`src/lib.rs`).
 - Used by (dev): `dcps`, `zerodds-c-api`, `durability-service`, `durability-service-bin`, `routing-service`, `tools/record`. Features: none.
+
+### `zerodds-test-build-cache` — `crates/test-build-cache`
+- Purpose: Builds a test program once per content and keeps it. The key is a SHA-256 over everything the build reads (sources, project file, the tool's version text, options); test processes running side by side wait for the same build through `std::fs::File::lock`. Location: `ZERODDS_TEST_BUILD_CACHE`, else `$CARGO_TARGET_DIR/zd-test-builds`, else `target/zd-test-builds`.
+- Entry points: `Key`, `build_once`, `shared_dir`, `run`, `Scratch` (`src/lib.rs`).
+- Depends on: `sha2`. Used by: `endpoint-e2e`; dev: `lang-rules`. `Key::program` identifies a tool by its path, size and modification time without starting it (`javac`, `kotlinc`). Features: none.
 
 ### `chaos-clock-skew` — `crates/chaos-clock-skew`
 - Purpose: `LD_PRELOAD` library (`crate-type = ["cdylib", "rlib"]`) that shifts `clock_gettime()` and `gettimeofday()` by `CHAOS_CLOCK_SKEW_NS` (fixed offset) and `CHAOS_CLOCK_DRIFT_PPM` (drift).

@@ -99,6 +99,9 @@ zerodds-amqp-0-9-1 = { path = "../amqp-0-9-1" }
 # One DDS domain per test, host-wide (the domain number is the UDP port).
 zerodds-test-domains = { path = "../test-domains" }
 zerodds-test-vendor-reader = { path = "../test-vendor-reader" }
+# The Artemis instance template of `tests/support/artemis.rs`: `artemis
+# create` once per release, options and ARTEMIS_HOME, kept for every test.
+zerodds-test-build-cache = { path = "../test-build-cache" }
 # Spec §9.2 on Windows: CTRL_C and CTRL_BREAK stop the daemon as SIGINT and
 # SIGTERM do on Unix. ctrlc's handler returns at once, so for the close,
 # logoff and shutdown events Windows ends the process before the drain.

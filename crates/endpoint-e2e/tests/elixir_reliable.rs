@@ -16,10 +16,11 @@
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 
-use zerodds_endpoint_e2e::codegen::{Language, runtime_dir, scratch_dir, source};
+use zerodds_endpoint_e2e::codegen::{Language, elixir_ebin, elixir_runtime_sources, source};
 use zerodds_endpoint_e2e::{
     RELIABLE_SAMPLES, assert_reliable_pings, bind_reliable_peer, reliable_receive,
 };
+use zerodds_test_build_cache::Scratch;
 
 fn elixir_available() -> bool {
     Command::new("elixir").arg("--version").output().is_ok()
@@ -41,40 +42,39 @@ fn reliable_lib() -> PathBuf {
         .expect("endpoints/elixir/lib/reliable.ex")
 }
 
+/// The wire runtime, the reliable-stream SDK module and the generated
+/// module, compiled once per content (`codegen::elixir_ebin`). The generated
+/// structs are compiled before the script runs: a struct cannot be used in
+/// the compilation context that defines it.
+fn ebin() -> PathBuf {
+    let mut sources = elixir_runtime_sources();
+    sources.push(reliable_lib());
+    elixir_ebin(
+        "elixir-reliable",
+        &sources,
+        &[("gen.ex", source(Language::Elixir))],
+    )
+}
+
 fn elixir_cmd(script: &str, args: &[&str]) -> Command {
     let mut cmd = Command::new("elixir");
     cmd.current_dir(endpoints_elixir());
-    cmd.arg("-r").arg(reliable_lib()).arg(script);
+    cmd.arg("-pa").arg(ebin()).arg(script);
     for a in args {
         cmd.arg(a);
     }
     cmd
 }
 
-/// Spawns `elixir -r lib/reliable.ex <script> <args...>` (for the live E2E
-/// cases, where the caller drives a peer against the running child).
+/// Spawns `elixir -pa <ebin> <script> <args...>` in `endpoints/elixir` (for
+/// the live E2E cases, where the caller drives a peer against the running
+/// child).
 fn spawn_elixir(script: &str, args: &[&str]) -> Child {
     elixir_cmd(script, args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .expect("spawn elixir")
-}
-
-/// Every `.ex` of `runtime/elixir`, `zerodds_wire.ex` first (the parent
-/// defines the structs its sub-modules reference; `tests/elixir.rs`).
-fn runtime_sources() -> Vec<PathBuf> {
-    let lib = runtime_dir("elixir").join("lib");
-    let mut out = vec![lib.join("zerodds_wire.ex")];
-    let mut rest: Vec<_> = std::fs::read_dir(lib.join("zerodds_wire"))
-        .expect("runtime/elixir/lib/zerodds_wire")
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "ex"))
-        .collect();
-    rest.sort();
-    out.extend(rest);
-    out
 }
 
 /// The reliable app: the codec `codegen::source(Language::Elixir)` writes from
@@ -115,23 +115,15 @@ fn run_loss(drop_every: Option<usize>, label: &str) {
         return;
     }
     let n = RELIABLE_SAMPLES;
-    let dir = scratch_dir(&format!("elixir_reliable_{}", label.replace('/', "_")));
-    // The structs in a file of their own, required before the script: a
-    // struct cannot be used in the compilation context that defines it.
-    let gen_file = dir.join("gen.exs");
-    std::fs::write(&gen_file, source(Language::Elixir)).expect("write gen.exs");
-    let script = dir.join("app.exs");
+    let ebin = ebin();
+    let scratch = Scratch::new(&format!("elixir_reliable_{}", label.replace('/', "_")))
+        .unwrap_or_else(|why| panic!("{why}"));
+    let script = scratch.path().join("app.exs");
     std::fs::write(&script, ELIXIR_RELIABLE_APP).expect("write app.exs");
     let peer = bind_reliable_peer(drop_every).expect("bind reliable peer");
-    let mut cmd = Command::new("elixir");
-    for rt in runtime_sources() {
-        cmd.arg("-r").arg(rt);
-    }
-    let child = cmd
-        .arg("-r")
-        .arg(reliable_lib())
-        .arg("-r")
-        .arg(&gen_file)
+    let child = Command::new("elixir")
+        .arg("-pa")
+        .arg(&ebin)
         .arg(&script)
         .arg(peer.port.to_string())
         .arg(n.to_string())

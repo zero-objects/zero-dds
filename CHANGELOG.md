@@ -1509,6 +1509,22 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Fixed
 
+- **The producer-latency bench of the F# and C# reliable examples
+  (`ExampleReliable bench`) ends after printing its figures** (projector
+  arc 39, K2, #15124). Its sink sends no ACKNACK, so the 16 samples in
+  flight were never acknowledged and `Shutdown()` returned only after the
+  drain thread's 5 s close deadline: 5 s of each of
+  `reliable_5_4_fsharp_…` and `reliable_5_4_csharp_…` of
+  `zerodds-endpoint-e2e`. The bench no longer calls `Shutdown()`; the
+  drain thread is a background thread and ends with the process.
+  `AsyncReliableWriter.Shutdown()` is unchanged
+  (`zerodds-endpoint-csharp-1.0` §4: it blocks until the window has
+  drained or 5 s have passed). The figures are taken from
+  `Stopwatch.Elapsed.Ticks` (100 ns each) instead of
+  `Stopwatch.ElapsedTicks` (1/`Stopwatch.Frequency` s each, 1 ns on Linux
+  and macOS), which made the bench print 100 times the nanoseconds there;
+  the comparison of the two figures does not change. Not run on the
+  development host.
 - **A DataWriter and a DataReader announce RELIABILITY's `max_blocking_time`
   and RESOURCE_LIMITS in SEDP** (GitHub #87; projector arc 36). The
   publication and the subscription carried a `max_blocking_time` of 100 ms

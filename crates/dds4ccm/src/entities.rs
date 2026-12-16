@@ -549,7 +549,8 @@ impl Profile {
     /// the `datawriter_qos` the profile has for it, the default of DDS for
     /// the others and without one. A connector creates the DataWriter of
     /// a topic without `datawriter_qos` with `DATAWRITER_QOS_DEFAULT`
-    /// instead (see [`Self::datawriter_qos_of_pattern`]).
+    /// instead, in the HISTORY kind of its pattern where the profile sets
+    /// none.
     #[must_use]
     pub fn datawriter_qos(&self, topic_name: &str) -> DataWriterQos {
         self.container(|r| &r.datawriter_qos, Some(topic_name))

@@ -9,7 +9,7 @@
 //!
 //! 1. **Every corpus case renders**, or names the layer that refused.
 //! 2. **The generated Kotlin compiles**, under the real compiler
-//!    (`kotlinc`), alongside `runtime/kotlin/ZdWire.kt`. A snapshot says
+//!    (`kotlinc`), against `runtime/kotlin/ZdWire.kt`. A snapshot says
 //!    the emitter produced the text it produced last time; it does not
 //!    say the text is Kotlin, that every name in it resolves, or that a
 //!    property's type exists.
@@ -30,11 +30,13 @@ mod corpus_frontend;
 #[path = "support/resolved.rs"]
 mod resolved;
 
+use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::LazyLock;
 use zerodds_lang_rules::adapter::kotlin::kotlin_file;
 use zerodds_lang_rules::rule::kotlin;
 use zerodds_lang_rules::{ModelGraph, apply};
+use zerodds_test_build_cache::{Key, Scratch, build_once, run};
 
 /// IDL in, Kotlin out.
 fn generate(idl: &str) -> String {
@@ -470,64 +472,53 @@ fn xtypes_7_3_1_every_corpus_case_renders_or_names_its_failure() {
 
 // -- the compiler ------------------------------------------------------------
 
-static SERIAL: AtomicU32 = AtomicU32::new(0);
-
-/// A scratch directory of this process's own, removed when the check is
-/// done.
-fn scratch() -> std::path::PathBuf {
-    let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
-    std::env::temp_dir().join(format!("zd-kotlin-check-{}-{serial}", std::process::id()))
-}
-
-/// The runtime source, read once per check: a generated types file
-/// needing `Float128` has to compile beside it.
-fn runtime_source() -> String {
-    let path =
+/// The runtime, `runtime/kotlin/ZdWire.kt`, compiled under the
+/// `kotlinc -Werror` of the tests once per content
+/// (`zerodds_test_build_cache::build_once`): its classes, or the compiler's
+/// message. The key is the `kotlinc` installation, the option and the
+/// source. A case compiles against these classes instead of beside the
+/// runtime source: one small case took 5.3 s against the classes and 9.6 s
+/// with the source on the Linux test host.
+static RUNTIME: LazyLock<Result<PathBuf, String>> = LazyLock::new(|| {
+    let source =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runtime/kotlin/ZdWire.kt");
-    std::fs::read_to_string(&path).expect("runtime/kotlin/ZdWire.kt")
-}
+    let mut key = Key::new("kotlin-wire-runtime");
+    key.program("kotlinc")
+        .text("options", "-Werror")
+        .file(&source);
+    let entry = build_once(&key, |dir| {
+        run(kotlinc()
+            .arg("-Werror")
+            .arg(&source)
+            .arg("-d")
+            .arg(dir.join("classes")))
+        .map(drop)
+    })?;
+    Ok(entry.join("classes"))
+});
 
-/// The runtime as `tests/integration/kotlin_runtime.sh` compiled it once
-/// for a job, under the same `kotlinc -Werror`: its classes, when the
-/// directory holds `complete` and the `ZdWire.kt` it compiled is the one
-/// this tree has.
-fn precompiled_runtime() -> Option<std::path::PathBuf> {
-    let dir = std::env::temp_dir().join("zd-kotlin-runtime");
-    let compiled = std::fs::read_to_string(dir.join("ZdWire.kt")).ok()?;
-    (dir.join("complete").is_file() && compiled == runtime_source()).then(|| dir.join("classes"))
-}
-
-/// One generated file through `kotlinc -Werror`, against the runtime it may
-/// reference: the classes the job compiled once, or, without them, the
-/// runtime source compiled beside the file (9.6 s against 5.3 s for one
-/// small file on the Linux test host).
+/// One generated file through `kotlinc -Werror`, against the runtime's
+/// classes (`RUNTIME`).
 fn kotlin_checks(source: &str) -> Result<(), String> {
-    let dir = scratch();
-    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    let types = dir.join("ZdTypes.kt");
+    let runtime = RUNTIME.clone()?;
+    let scratch = Scratch::new("kotlin-check")?;
+    let types = scratch.path().join("ZdTypes.kt");
     let mut text = String::from("import zerodds.wire.*\n\n");
     text.push_str(source);
     std::fs::write(&types, text).map_err(|error| error.to_string())?;
-    let mut command = kotlinc();
-    command.arg("-Werror").arg(&types);
-    if let Some(classes) = precompiled_runtime() {
-        command.arg("-cp").arg(classes);
-    } else {
-        let runtime = dir.join("ZdWire.kt");
-        std::fs::write(&runtime, runtime_source()).map_err(|error| error.to_string())?;
-        command.arg(&runtime);
-    }
-    let out = dir.join("out");
-    let output = command
+    let output = kotlinc()
+        .arg("-Werror")
+        .arg(&types)
+        .arg("-cp")
+        .arg(runtime)
         .arg("-d")
-        .arg(&out)
+        .arg(scratch.path().join("out"))
         .output()
-        .map_err(|error| error.to_string());
-    let _ = std::fs::remove_dir_all(&dir);
-    match output {
-        Ok(output) if output.status.success() => Ok(()),
-        Ok(output) => Err(String::from_utf8_lossy(&output.stderr).into_owned()),
-        Err(why) => Err(why),
+        .map_err(|error| error.to_string())?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).into_owned())
     }
 }
 
@@ -565,9 +556,7 @@ fn kotlin_checks_together(cases: &[(String, String)]) -> Vec<(String, String)> {
     if cases.is_empty() {
         return Vec::new();
     }
-    let dir = scratch();
-    let together = compile_together(&dir, cases);
-    let _ = std::fs::remove_dir_all(&dir);
+    let together = Scratch::new("kotlin-check").and_then(|dir| compile_together(dir.path(), cases));
     if together.is_ok() {
         return Vec::new();
     }
@@ -579,7 +568,7 @@ fn kotlin_checks_together(cases: &[(String, String)]) -> Vec<(String, String)> {
 
 /// One `kotlinc -Werror` over `cases`, written into `dir`.
 fn compile_together(dir: &std::path::Path, cases: &[(String, String)]) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    let runtime = RUNTIME.clone()?;
     let mut command = kotlinc();
     command.arg("-Werror");
     for (index, (_, source)) in cases.iter().enumerate() {
@@ -588,14 +577,9 @@ fn compile_together(dir: &std::path::Path, cases: &[(String, String)]) -> Result
         std::fs::write(&file, text).map_err(|error| error.to_string())?;
         command.arg(file);
     }
-    if let Some(classes) = precompiled_runtime() {
-        command.arg("-cp").arg(classes);
-    } else {
-        let runtime = dir.join("ZdWire.kt");
-        std::fs::write(&runtime, runtime_source()).map_err(|error| error.to_string())?;
-        command.arg(&runtime);
-    }
     let output = command
+        .arg("-cp")
+        .arg(runtime)
         .arg("-d")
         .arg(dir.join("out"))
         .output()

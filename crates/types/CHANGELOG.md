@@ -6,6 +6,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ### Fixed
 
+- `from_ast::dependency_type_objects_in` lists only the objects the type's
+  COMPLETE object names by hash, directly or through another dependency or
+  an applied annotation declaration (XTypes 1.3 §7.6.3.2.2). The model reaches
+  types the object does not name: a bitset's base, whose bitfields
+  `CompleteBitsetType` carries itself (§7.3.4.4), went along as a dependency
+  that nothing referenced, and did not come back from a model rebuilt from the
+  objects (corpus cases `bitset-inheritance`, `bitset-inheritance-unannotated`;
+  projector arc 39, K1).
+
+### Added
+
+- Tests (`tests/type_object_bridge.rs`, projector arc 39, K1): the model
+  rebuilt from Cyclone DDS's COMPLETE objects (`cyclone*-type-objects.tsv`)
+  forms them again octet for octet in the recorded form, the members and the
+  hash of a strongly connected component included
+  (`xtypes_7_3_4_3_a_type_rebuilt_from_cyclones_type_objects_forms_them_again`),
+  and so does the model rebuilt from this project's own objects of every
+  corpus case, in the specification's form and in the `cyclone` form
+  (`xtypes_7_3_4_3_a_type_rebuilt_from_its_own_type_objects_forms_them_again`).
+
 - `dynamic::to_ast` (a model rebuilt from a COMPLETE TypeObject: `dynamic_type`,
   `ModelFromTypeObjects`, `DynamicTypeBuilderFactory::create_type_w_type_object`)
   reads the extensibility and `@ignore_literal_names` of an enumeration from
@@ -15,8 +35,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   naming it, had another hash: `create_type_support` of a type rebuilt from
   Cyclone DDS 11.1.0's objects of GitHub #88 announced other identifiers
   (projector arc 38, K6). Test: `the_flags_of_an_enumeration_and_a_bitmask_come_back`.
-
-### Added
 
 - `from_ast::TypeObjectForm::of_dialect` (`const`): the form of the
   `TypeObject`s formed under a `zerodds_ast_layout::Dialect`, the one mapping

@@ -5220,7 +5220,19 @@ mod tests {
         }
 
         let handles = p.get_discovered_participants();
-        assert_eq!(handles.len(), 1);
+        // A second participant here is another process on the leased
+        // domain: its key names it (projector arc 39, #15229, merge job
+        // 243216 saw two).
+        assert_eq!(
+            handles.len(),
+            1,
+            "discovered: {:?}",
+            handles
+                .iter()
+                .filter_map(|h| p.get_discovered_participant_data(*h).ok())
+                .map(|d| d.key)
+                .collect::<alloc::vec::Vec<_>>()
+        );
         let data = p
             .get_discovered_participant_data(handles[0])
             .expect("data lookup");

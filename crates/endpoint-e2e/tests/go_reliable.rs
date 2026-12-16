@@ -16,23 +16,12 @@
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 
-use zerodds_endpoint_e2e::codegen::{Language, endpoints_dir, runtime_dir, scratch_dir, source};
+use zerodds_endpoint_e2e::codegen::{
+    Language, endpoints_dir, go_command, go_package, go_program, runtime_dir, source,
+};
 use zerodds_endpoint_e2e::{
     RELIABLE_SAMPLES, assert_reliable_pings, bind_reliable_peer, reliable_receive,
 };
-
-/// A `go` command with cgo off.
-///
-/// `net` links the system resolver through cgo by default on macOS, and a
-/// cgo-linked Go binary aborts before `main` on this host (`dyld: missing
-/// LC_UUID load command`). Nothing here needs cgo — the apps resolve numeric
-/// loopback addresses — so the pure-Go resolver is both sufficient and the
-/// portable choice. `tests/go.rs` sets the same variable for the same reason.
-fn go_command() -> Command {
-    let mut cmd = Command::new("go");
-    cmd.env("CGO_ENABLED", "0");
-    cmd
-}
 
 fn go_available() -> bool {
     go_command().arg("version").output().is_ok()
@@ -42,27 +31,10 @@ fn endpoints_go() -> PathBuf {
     PathBuf::from(format!("{}/../../endpoints/go", env!("CARGO_MANIFEST_DIR")))
 }
 
-/// Builds `./<pkg>` (a `main` package under `endpoints/go`) with `go build`
-/// into a uniquely-tagged temp binary. The module (`zeroddsendpoint`) already
-/// lives in place, so no scaffolding/copying is needed — just build in-tree.
-fn go_build(pkg: &str, tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("zd_go_reliable_{tag}_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("mkdir");
-    let bin = dir.join(pkg.trim_start_matches("./"));
-    let out = go_command()
-        .arg("build")
-        .arg("-o")
-        .arg(&bin)
-        .arg(format!("./{pkg}"))
-        .current_dir(endpoints_go())
-        .output()
-        .expect("spawn go build");
-    assert!(
-        out.status.success(),
-        "go build ./{pkg} failed:\n{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    bin
+/// Builds `./<pkg>` (a `main` package under `endpoints/go`) in place, once
+/// per content (`codegen::go_package`); the path of the binary.
+fn go_build(pkg: &str) -> PathBuf {
+    go_package(&format!("go-endpoint-{pkg}"), &endpoints_go(), pkg)
 }
 
 /// The reliable app: the `Ping` codec `codegen::source(Language::Go)` writes
@@ -125,41 +97,26 @@ func main() {
 }
 "#;
 
-/// Writes the generated module and the reliable app into a scratch module
-/// with `go.mod` naming `runtime/go` and `endpoints/go`, and builds it.
-fn build_reliable_app(tag: &str) -> PathBuf {
-    let dir = scratch_dir(&format!("go_reliable_{tag}"));
+/// The generated module and the reliable app as a module whose `go.mod`
+/// names `runtime/go` and `endpoints/go`, built once per content
+/// (`codegen::go_program`); the path of the binary.
+fn build_reliable_app() -> PathBuf {
     let src = format!(
         "package main\n\nimport (\n\t\"fmt\"\n\t\"net\"\n\t\"os\"\n\t\"strconv\"\n\t\"time\"\n\n\
          \t\"zdwire\"\n\tzerodds \"zeroddsendpoint\"\n)\n\n{}\n{GO_RELIABLE_MAIN}",
         source(Language::Go)
     );
-    std::fs::write(dir.join("main.go"), src).expect("write main.go");
-    std::fs::write(
-        dir.join("go.mod"),
-        format!(
-            "module reliableapp\n\ngo 1.21\n\nrequire zdwire v0.0.0\n\nreplace zdwire => {}\n\n\
-             require zeroddsendpoint v0.0.0\n\nreplace zeroddsendpoint => {}\n",
-            runtime_dir("go").display(),
-            endpoints_dir("go").display()
-        ),
-    )
-    .expect("write go.mod");
-    let bin = dir.join("reliable_app");
-    let out = go_command()
-        .arg("build")
-        .arg("-o")
-        .arg(&bin)
-        .arg(".")
-        .current_dir(&dir)
-        .output()
-        .expect("spawn go build");
-    assert!(
-        out.status.success(),
-        "go build of the reliable app failed:\n{}",
-        String::from_utf8_lossy(&out.stderr)
+    let go_mod = format!(
+        "module reliableapp\n\ngo 1.21\n\nrequire zdwire v0.0.0\n\nreplace zdwire => {}\n\n\
+         require zeroddsendpoint v0.0.0\n\nreplace zeroddsendpoint => {}\n",
+        runtime_dir("go").display(),
+        endpoints_dir("go").display()
     );
-    bin
+    go_program(
+        "go-reliable-app",
+        &[("main.go", src), ("go.mod", go_mod)],
+        &[runtime_dir("go"), endpoints_dir("go")],
+    )
 }
 
 fn spawn_reliable_app(bin: &std::path::Path, port: u16, n: usize) -> Child {
@@ -172,13 +129,13 @@ fn spawn_reliable_app(bin: &std::path::Path, port: u16, n: usize) -> Child {
         .expect("spawn go reliable app")
 }
 
-fn run_loss(drop_every: Option<usize>, tag: &str, label: &str) {
+fn run_loss(drop_every: Option<usize>, label: &str) {
     if !go_available() {
         eprintln!("SKIP {label}: `go` not on PATH");
         return;
     }
     let n = RELIABLE_SAMPLES;
-    let bin = build_reliable_app(tag);
+    let bin = build_reliable_app();
     let peer = bind_reliable_peer(drop_every).expect("bind reliable peer");
     let child = spawn_reliable_app(&bin, peer.port, n);
     let delivered = reliable_receive(&peer, child, label, n);
@@ -193,7 +150,7 @@ fn run_loss(drop_every: Option<usize>, tag: &str, label: &str) {
 #[ignore = "needs the Go toolchain; runs in integration-bindings"]
 fn reliable_5_3_go_samples_arrive_in_order_despite_dropped_datagrams() {
     // Peer drops every 3rd distinct sample once → the app must retransmit.
-    run_loss(Some(3), "loss", "go/loss");
+    run_loss(Some(3), "go/loss");
 }
 
 /// reliable-endpoint 1.0 §5 point 5: the Go reliable example runs and
@@ -234,7 +191,7 @@ fn reliable_5_4_go_the_producer_enqueue_costs_less_than_the_inline_send() {
         eprintln!("SKIP go reliable latency bench: `go` not on PATH");
         return;
     }
-    let bin = go_build("reliable_bench", "bench");
+    let bin = go_build("reliable_bench");
     // No live peer needed (an arbitrary loopback port): only local dispatch
     // cost (channel enqueue vs. inline syscall) is under measurement.
     let out = Command::new(&bin).arg("9").output().expect("run bench");

@@ -15,7 +15,7 @@
 use std::process::{Child, Command, Stdio};
 
 use zerodds_endpoint_e2e::codegen::{
-    Language, endpoints_dir, runtime_dir, scratch_dir, source, tool_available,
+    Language, endpoints_dir, go_program, runtime_dir, source, tool_available,
 };
 use zerodds_endpoint_e2e::{Peer, bind_peer, ping_pong, xcdr2_reader, xcdr2_writer};
 
@@ -72,22 +72,23 @@ fn go_mod(with_endpoint: bool) -> String {
     out
 }
 
-/// Writes `main.go` + `go.mod` into a fresh directory and runs `go run .`.
+/// Builds `main.go` + `go.mod` once per content (`codegen::go_program`, cgo
+/// off) and starts the binary with `args`.
 fn spawn_go(label: &str, src: &str, with_endpoint: bool, args: &[String]) -> Child {
-    let dir = scratch_dir(label);
-    std::fs::write(dir.join("main.go"), src).expect("write main.go");
-    std::fs::write(dir.join("go.mod"), go_mod(with_endpoint)).expect("write go.mod");
-    Command::new("go")
-        .arg("run")
-        .arg(".")
+    let mut modules = vec![runtime_dir("go")];
+    if with_endpoint {
+        modules.push(endpoints_dir("go"));
+    }
+    let app = go_program(
+        label,
+        &[
+            ("main.go", src.to_string()),
+            ("go.mod", go_mod(with_endpoint)),
+        ],
+        &modules,
+    );
+    Command::new(app)
         .args(args)
-        // Pure Go, no cgo: `net` links the system resolver through cgo by
-        // default on macOS, and a cgo-linked Go binary aborts before `main`
-        // on this host (`dyld: missing LC_UUID load command`). Nothing here
-        // needs cgo — the app resolves a numeric loopback address — so the
-        // pure-Go resolver is both sufficient and the portable choice.
-        .env("CGO_ENABLED", "0")
-        .current_dir(&dir)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -125,7 +126,7 @@ fn build_go_raw(port: u16) -> Child {
             .replace("__WRITER__", GO_WRITER)
             .replace("__PRINT__", GO_PRINT_PONG),
     );
-    spawn_go("go_raw", &src, false, &[port.to_string()])
+    spawn_go("go-pingpong-raw", &src, false, &[port.to_string()])
 }
 
 /// zerodds-endpoint-go-1.0 §5 item 1: the Go app sends the `Ping` of the generated codec as a
@@ -243,7 +244,7 @@ fn build_go_endpoint(mode: &str, port: u16) -> Child {
             .replace("__PRINT__", GO_PRINT_PONG),
     );
     spawn_go(
-        &format!("go_ep_{mode}"),
+        "go-pingpong-endpoint",
         &src,
         true,
         &[mode.to_string(), port.to_string()],

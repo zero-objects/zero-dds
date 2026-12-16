@@ -7422,6 +7422,7 @@ dependencies = [
  "zerodds-observability-otlp",
  "zerodds-qos",
  "zerodds-rtps",
+ "zerodds-test-build-cache",
  "zerodds-test-domains",
  "zerodds-test-vendor-reader",
  "zerodds-types",
@@ -8145,6 +8146,7 @@ dependencies = [
  "zerodds-idl-parse",
  "zerodds-lang-cst",
  "zerodds-lang-rules",
+ "zerodds-test-build-cache",
  "zerodds-wire",
  "zerodds-xrce",
 ]
@@ -8387,6 +8389,7 @@ dependencies = [
  "zerodds-idl-parse",
  "zerodds-lang-cst",
  "zerodds-lang-render",
+ "zerodds-test-build-cache",
  "zerodds-types",
  "zerodds-wire",
 ]
@@ -9022,6 +9025,13 @@ version = "1.0.0-rc.7"
 [[package]]
 name = "zerodds-sys"
 version = "1.0.0-rc.7"
+
+[[package]]
+name = "zerodds-test-build-cache"
+version = "1.0.0-rc.7"
+dependencies = [
+ "sha2 0.10.9",
+]
 
 [[package]]
 name = "zerodds-test-domains"

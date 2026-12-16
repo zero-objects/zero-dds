@@ -78,26 +78,36 @@ pub fn rpc_corpus() -> Vec<(
     out
 }
 
-/// The Java wire runtime as `tests/integration/java_runtime.sh` compiled it
-/// once for a codegen job: its classes, when the directory holds `complete`
-/// and the sources it compiled are `sources`, file for file. A gate that
-/// gets `None` compiles the runtime itself, once per test process; under
-/// nextest that is once per test.
+/// The Java wire runtime (`runtime/java/src/main/java/org/zerodds/wire`)
+/// compiled by `javac -encoding UTF-8` once per content
+/// (`zerodds_test_build_cache::build_once`): its classes, or the compiler's
+/// message. The key is the `javac` installation (without starting a JVM),
+/// the options and every source; the test processes of a run and the runs
+/// after it share the one `javac` (projector arc 39, K2, #15124).
 #[allow(dead_code)]
-pub fn precompiled_java_runtime(sources: &[PathBuf]) -> Option<PathBuf> {
-    let dir = std::env::temp_dir().join("zd-java-runtime");
-    if !dir.join("complete").is_file() {
-        return None;
+pub fn java_wire_runtime() -> Result<PathBuf, String> {
+    let wire = repository_root().join("runtime/java/src/main/java/org/zerodds/wire");
+    let mut sources: Vec<PathBuf> = std::fs::read_dir(&wire)
+        .map_err(|error| format!("{}: {error}", wire.display()))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().is_some_and(|ext| ext == "java"))
+        .collect();
+    sources.sort();
+    let options = ["-encoding", "UTF-8"];
+    let mut key = zerodds_test_build_cache::Key::new("java-wire-runtime");
+    key.program("javac").text("options", options.join(" "));
+    for source in &sources {
+        key.file(source);
     }
-    let compiled = std::fs::read_dir(dir.join("src")).ok()?.count();
-    if compiled != sources.len() {
-        return None;
-    }
-    for source in sources {
-        let copy = dir.join("src").join(source.file_name()?);
-        if std::fs::read(source).ok()? != std::fs::read(copy).ok()? {
-            return None;
-        }
-    }
-    Some(dir.join("classes"))
+    let entry = zerodds_test_build_cache::build_once(&key, |dir| {
+        zerodds_test_build_cache::run(
+            std::process::Command::new("javac")
+                .args(options)
+                .arg("-d")
+                .arg(dir.join("classes"))
+                .args(&sources),
+        )
+        .map(drop)
+    })?;
+    Ok(entry.join("classes"))
 }

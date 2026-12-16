@@ -9,7 +9,9 @@
 //                              drain thread retransmits on ACKNACK until the
 //                              window drains, then exits.
 //   ExampleReliable bench   -- producer latency: non-blocking Enqueue
-//                              (decoupled) vs inline Socket.Send, ns/op.
+//                              (decoupled) vs inline Socket.Send, ns/op; exits
+//                              after printing, without draining the writer
+//                              (its sink sends no ACKNACK).
 //   ExampleReliable         -- standalone in-process demo: a lossy receiver
 //                              thread + the decoupled sender; the receiver
 //                              prints the recovered contiguous sequence.
@@ -105,8 +107,15 @@ namespace ZeroDDS.Examples
                 var item = s;
                 while (!writer.Handle.Enqueue(item)) Thread.Yield();
             }
-            long enqueueNs = sw.ElapsedTicks * 100L / iters; // 1 Stopwatch tick == 100ns
-            writer.Shutdown();
+            // A TimeSpan tick is 100 ns on every platform; a Stopwatch tick is
+            // 1/Stopwatch.Frequency s (1 ns on Linux and macOS).
+            long enqueueNs = sw.Elapsed.Ticks * 100L / iters;
+            // No Shutdown(): the sink sends no ACKNACK, so the
+            // ReliableWire.Window samples in flight are never acknowledged and
+            // Shutdown() would return only after the drain thread's 5 s close
+            // deadline. The bench measures the producer's Enqueue alone; the
+            // drain thread is a background thread and ends with the process,
+            // the samples still queued with it.
 
             // Inline: marshal already done; a syscall per iteration on this thread.
             var isock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
@@ -116,7 +125,7 @@ namespace ZeroDDS.Examples
             {
                 isock.Send(ReliableWire.WriteFrame((ushort)i, WriterId, s));
             }
-            long inlineNs = sw2.ElapsedTicks * 100L / iters;
+            long inlineNs = sw2.Elapsed.Ticks * 100L / iters;
 
             Console.WriteLine($"LATENCY enqueue(decoupled)={enqueueNs}ns inline(send)={inlineNs}ns");
             return 0;

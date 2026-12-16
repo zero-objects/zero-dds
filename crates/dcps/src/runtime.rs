@@ -30466,13 +30466,24 @@ fn volatile_write_endpoint_token(
     msg: &zerodds_security::generic_message::ParticipantGenericMessage,
     now: Duration,
 ) -> Vec<zerodds_rtps::message_builder::OutboundDatagram> {
+    use zerodds_foundation::observability::{Component, Event, Level};
     let failed_before = rt.volatile_secure_failed.load(Ordering::Relaxed);
     let datagrams = volatile_write(rt, writer, msg, now);
-    if rt.volatile_secure_failed.load(Ordering::Relaxed) == failed_before
-        && let Ok(mut set) = rt.endpoint_tokens_sent.write()
-    {
+    let taken = rt.volatile_secure_failed.load(Ordering::Relaxed) == failed_before;
+    if taken && let Ok(mut set) = rt.endpoint_tokens_sent.write() {
         set.insert(endpoint_token_key(msg));
     }
+    // Which key went to which endpoint, so that a reader that cannot open a
+    // writer's payload can be held against what the writer sent it.
+    rt.config.observability.record(
+        &Event::new(Level::Info, Component::Security, "security.token.sent")
+            .with_attr("class", msg.message_class_id.as_str())
+            .with_attr("source", guid_hex(&msg.source_endpoint_key))
+            .with_attr("destination", guid_hex(&msg.destination_endpoint_key))
+            .with_attr("key_ids", token_key_ids(msg))
+            .with_attr("datagrams", alloc::format!("{}", datagrams.len()))
+            .with_attr("taken", if taken { "true" } else { "false" }),
+    );
     datagrams
 }
 
@@ -31728,6 +31739,39 @@ fn endpoint_token_key(
     k
 }
 
+/// The `sender_key_id` of a KeyMaterial_AES_GCM_GMAC token (DDS-Security 1.2
+/// §9.5.2.1.1: `transformation_kind`, `master_salt`, `sender_key_id`, …, big
+/// endian), as hex for an observability event; `?` for octets of another
+/// shape.
+#[cfg(feature = "security")]
+fn keymat_sender_key_id(keymat: &[u8]) -> alloc::string::String {
+    keymat
+        .get(4..8)
+        .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
+        .and_then(|salt| keymat.get(8 + salt..12 + salt))
+        .map_or_else(
+            || alloc::string::String::from("?"),
+            |id| alloc::format!("{:02x}{:02x}{:02x}{:02x}", id[0], id[1], id[2], id[3]),
+        )
+}
+
+/// The `sender_key_id`s of the crypto tokens `msg` carries, comma separated.
+#[cfg(feature = "security")]
+fn token_key_ids(msg: &zerodds_security::generic_message::ParticipantGenericMessage) -> String {
+    msg.message_data
+        .iter()
+        .filter_map(|dh| dh.binary_property(CRYPTO_TOKEN_PROP))
+        .map(keymat_sender_key_id)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// A GUID as 32 hex digits, for an observability event.
+#[cfg(feature = "security")]
+fn guid_hex(guid: &[u8; 16]) -> String {
+    guid.iter().map(|b| alloc::format!("{b:02x}")).collect()
+}
+
 /// Filters out the per-endpoint tokens not yet sent. The previously
 /// used **per-peer** once-guard was too coarse: it snapped shut as soon as the
 /// participant/secure-SEDP builtin tokens were out — but user endpoints match
@@ -31809,13 +31853,24 @@ fn install_crypto_token(
             } else {
                 gate.install_remote_endpoint_token(&peer_key, token)
             };
-            if let Err(error) = installed {
-                record_token_refusal(
+            match installed {
+                Ok(()) => {
+                    use zerodds_foundation::observability::{Component, Event, Level};
+                    let peer = alloc::format!("{remote_prefix:?}");
+                    rt.config.observability.record(
+                        &Event::new(Level::Info, Component::Security, "security.token.installed")
+                            .with_attr("peer", peer.as_str())
+                            .with_attr("class", msg.message_class_id.as_str())
+                            .with_attr("source", guid_hex(&msg.source_endpoint_key))
+                            .with_attr("key_id", keymat_sender_key_id(token)),
+                    );
+                }
+                Err(error) => record_token_refusal(
                     rt,
                     remote_prefix,
                     "security.token.install_failed",
                     &alloc::format!("{error:?}"),
-                );
+                ),
             }
         }
     }
@@ -32617,8 +32672,14 @@ impl zerodds_rtps::reliable_reader::PayloadOpener for GatePayloadOpener<'_> {
             });
         match opened {
             Ok(clear) => PayloadOpening::Opened(zerodds_rtps::payload::Payload::from(clear)),
-            Err(_) if marked || self.payload_protected => {
+            Err(error) if marked || self.payload_protected => {
                 let peer = alloc::format!("{:?}", GuidPrefix::from_bytes(peer));
+                // The CryptoHeader's `transformation_key_id` (§9.5.2.3), to
+                // be held against the key ids of `security.token.installed`.
+                let key_id = bytes.get(4..8).map_or_else(
+                    || alloc::string::String::from("?"),
+                    |id| alloc::format!("{:02x}{:02x}{:02x}{:02x}", id[0], id[1], id[2], id[3]),
+                );
                 self.observability.record(
                     &Event::new(Level::Warn, Component::Security, "security.inbound.refused")
                         .with_attr("peer", peer.as_str())
@@ -32626,7 +32687,10 @@ impl zerodds_rtps::reliable_reader::PayloadOpener for GatePayloadOpener<'_> {
                         .with_attr(
                             "reason",
                             "an encrypted SerializedPayload decodes with no key of its writer",
-                        ),
+                        )
+                        .with_attr("key_id", key_id)
+                        .with_attr("by_key_id", alloc::format!("{by_key_id:?}"))
+                        .with_attr("error", alloc::format!("{error:?}")),
                 );
                 PayloadOpening::Refused
             }
@@ -44694,7 +44758,40 @@ mod tests {
                     vec![],
                 );
             }
+            // The volatile writer as `complete_key_revision` reads it: the
+            // runtime's own tick runs beside this test and uses the same
+            // writer, so a failure says what the writer held.
+            let state = || {
+                let s = stack.lock().unwrap();
+                let w = &s.volatile_writer;
+                format!(
+                    "pending {}, last written {}, proxies {:?}, revision pending {:?}",
+                    w.pending_count(),
+                    w.inner().last_written_sn().0,
+                    w.inner()
+                        .reader_proxies()
+                        .iter()
+                        .map(|p| (p.remote_reader_guid.prefix, p.highest_acked_sn().0))
+                        .collect::<Vec<_>>(),
+                    rt.pending_key_revision.lock().map(|p| *p).ok()
+                )
+            };
+            let before = state();
             complete_key_revision(&rt, &stack, tick_at);
+            // The runtime's own tick calls `complete_key_revision` as well and
+            // may take the revision first: it takes it under the lock and
+            // activates it after, so a revision taken but not yet in the log
+            // is activated within moments (measured: taken, not logged, 2 in
+            // 40 parallel runs; projector arc 39). Wait for that activation,
+            // bounded; a revision not taken is not waited for.
+            let taken = rt
+                .pending_key_revision
+                .lock()
+                .is_ok_and(|pending| pending.is_none());
+            let deadline = std::time::Instant::now() + Duration::from_secs(2);
+            while taken && !activated(&log) && std::time::Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+            }
             let operations: Vec<&'static str> = log
                 .lock()
                 .unwrap()
@@ -44702,19 +44799,20 @@ mod tests {
                 .map(|c| c.operation)
                 .filter(|op| ["revise_local_entity_keys", "activate_key_revision"].contains(op))
                 .collect();
+            let after = state();
             rt.shutdown();
-            operations
+            (operations, format!("before: {before}; after: {after}"))
         };
         let both = vec!["revise_local_entity_keys", "activate_key_revision"];
         // Not acknowledged, time left: waits.
-        assert_eq!(
-            run(false, Duration::from_secs(2)),
-            vec!["revise_local_entity_keys"]
-        );
+        let (operations, state) = run(false, Duration::from_secs(2));
+        assert_eq!(operations, vec!["revise_local_entity_keys"], "{state}");
         // Acknowledged: activated at once.
-        assert_eq!(run(true, Duration::from_secs(2)), both);
+        let (operations, state) = run(true, Duration::from_secs(2));
+        assert_eq!(operations, both, "{state}");
         // Not acknowledged, the time ran out: activated.
-        assert_eq!(run(false, Duration::from_secs(1) + timeout), both);
+        let (operations, state) = run(false, Duration::from_secs(1) + timeout);
+        assert_eq!(operations, both, "{state}");
     }
 
     /// DDS-Security 1.2 §9.3.2.12.2: after a revocation the participant and

@@ -13,10 +13,12 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::print_stderr)]
 
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 
 use zerodds_endpoint_e2e::codegen::{
-    Language, endpoints_dir, runtime_dir, scratch_dir, source, tool_available,
+    Language, endpoints_dir, source, swift_module, swift_program, swift_runtime_sources,
+    tool_available,
 };
 use zerodds_endpoint_e2e::{Peer, bind_peer, ping_pong};
 
@@ -32,21 +34,6 @@ fn swiftc_available() -> bool {
 /// generator does not emit.
 fn gen_swift() -> String {
     format!("import Foundation\n{}", source(Language::Swift))
-}
-
-/// Every `.swift` in `runtime/swift/Sources/ZdWire`, which compiles into the
-/// app module beside the generated codec.
-fn runtime_sources() -> Vec<std::path::PathBuf> {
-    let dir = runtime_dir("swift").join("Sources/ZdWire");
-    let mut out: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("read {}: {e}", dir.display()))
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "swift"))
-        .collect();
-    out.sort();
-    assert!(!out.is_empty(), "no runtime sources in {}", dir.display());
-    out
 }
 
 // The app: a real UDP `Transport`, plus `Client` (sync poll) or `AsyncReader`
@@ -167,60 +154,31 @@ do {
 print("PONG seq=\(pong.seq) reply=\(pong.reply)")
 "#;
 
-/// Builds the Swift app for `mode` targeting the peer `port`, returns the spawned
-/// child (stdout piped). Compiles the SDK as its own `Zerodds` module first so
-/// the shared wire-core types don't collide with the generated module.
-fn build_swift_app(mode: &str, port: u16) -> Child {
-    let sdk = endpoints_dir("swift").join("Sources/Zerodds/Zerodds.swift");
-    let dir = scratch_dir(&format!("swift_{mode}"));
-    std::fs::write(dir.join("gen.swift"), gen_swift()).expect("write gen");
-    std::fs::write(dir.join("main.swift"), APP_MAIN).expect("write main");
-
-    // 1) SDK -> Zerodds.o + Zerodds.swiftmodule.
-    let sdk_build = Command::new("swiftc")
-        .args([
-            "-swift-version",
-            "5",
-            "-parse-as-library",
-            "-module-name",
-            "Zerodds",
-        ])
-        .arg("-emit-module")
-        .arg("-emit-module-path")
-        .arg(dir.join("Zerodds.swiftmodule"))
-        .arg("-emit-object")
-        .arg("-o")
-        .arg(dir.join("Zerodds.o"))
-        .arg(&sdk)
-        .output()
-        .expect("swiftc sdk");
-    assert!(
-        sdk_build.status.success(),
-        "swiftc (Zerodds module) failed:\n{}",
-        String::from_utf8_lossy(&sdk_build.stderr)
+/// The app: the SDK as its own `Zerodds` module (`codegen::swift_module`),
+/// so the shared wire-core types don't collide with the generated module,
+/// and the generated types + main + the runtime linking it; each built once
+/// per content, for every mode. The path of the binary.
+fn swift_app() -> PathBuf {
+    let sdk = swift_module(
+        "swift-zerodds-sdk",
+        "Zerodds",
+        &endpoints_dir("swift").join("Sources/Zerodds/Zerodds.swift"),
     );
+    swift_program(
+        "swift-pingpong-app",
+        "pingpongapp",
+        &[(sdk, "Zerodds")],
+        &swift_runtime_sources(),
+        &[
+            ("gen.swift", gen_swift()),
+            ("main.swift", APP_MAIN.to_string()),
+        ],
+    )
+}
 
-    // 2) app: generated types + main, linking the Zerodds object.
-    let app_build = Command::new("swiftc")
-        .args(["-swift-version", "5", "-module-name", "pingpongapp"])
-        .arg("-I")
-        .arg(&dir)
-        .args(runtime_sources())
-        .arg(dir.join("gen.swift"))
-        .arg(dir.join("main.swift"))
-        .arg(dir.join("Zerodds.o"))
-        .arg("-o")
-        .arg(dir.join("app"))
-        .output()
-        .expect("swiftc app");
-    assert!(
-        app_build.status.success(),
-        "swiftc (app) failed:\n{}\n--- gen.swift + main.swift in {} ---",
-        String::from_utf8_lossy(&app_build.stderr),
-        dir.display()
-    );
-
-    Command::new(dir.join("app"))
+/// Starts the Swift app for `mode` targeting the peer `port` (stdout piped).
+fn spawn_swift_app(mode: &str, port: u16) -> Child {
+    Command::new(swift_app())
         .arg(mode)
         .arg(port.to_string())
         .stdout(Stdio::piped())
@@ -235,7 +193,7 @@ fn endpoint_case(mode: &str) {
         return;
     }
     let peer: Peer = bind_peer().expect("bind peer");
-    let child = build_swift_app(mode, peer.port);
+    let child = spawn_swift_app(mode, peer.port);
     ping_pong(&peer, child, &format!("swift/{mode}"));
 }
 

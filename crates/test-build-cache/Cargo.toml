@@ -1,0 +1,22 @@
+[package]
+name = "zerodds-test-build-cache"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Test-only: builds a test program once per content and keeps it, so that test processes running side by side wait for one build instead of repeating it."
+repository.workspace = true
+homepage.workspace = true
+# Test scaffolding for this workspace, not a product.
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# The key of an entry: SHA-256 over everything its build reads.
+sha2 = { workspace = true }

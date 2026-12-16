@@ -752,54 +752,113 @@ pub fn zig_ready_or_skip(case: &str) -> bool {
     true
 }
 
-/// Builds one .NET assembly from source files copied into `dir`, and
-/// returns the path of the produced dll.
+/// One .NET project: its files by name and contents, the project file among
+/// them, and the project it references.
 ///
-/// The C# and F# reliable harnesses had this function twice, character
-/// for character apart from three values: which directory the sources
-/// come from, what the project file is called, and what is in it. The
-/// duplication-gate counted it as one block over its ratchet, which is
-/// what the ratchet is for — two copies drift, and the first thing that
-/// drifts in a build helper is the diagnostic on failure.
-///
-/// `project` is `(file name, contents)`. The caller writes it because
-/// `.csproj` and `.fsproj` differ in more than a name: an `.fsproj`
-/// lists its `Compile` items in **order**, since F# resolves top to
-/// bottom, and a `.csproj` does not.
+/// `.csproj` and `.fsproj` are written by the caller because they differ in
+/// more than a name: an `.fsproj` lists its `Compile` items in **order**,
+/// since F# resolves top to bottom, and a `.csproj` does not.
+pub struct DotnetProject<'a> {
+    /// The label of the cache entry (`zerodds_test_build_cache::Key::new`),
+    /// e.g. `csharp-reliable-app`.
+    pub label: &'a str,
+    /// `(file name, contents)`, the project file among them.
+    pub files: Vec<(String, String)>,
+    /// The paths the build reads outside `files`: the project file and the
+    /// sources of a project the project file references (for C#,
+    /// [`csharp_wire_project`]). Empty when nothing is referenced.
+    pub references: Vec<std::path::PathBuf>,
+    /// The `<AssemblyName>`: the build yields `<assembly>.dll`.
+    pub assembly: &'a str,
+}
+
+/// The files `names` of `dir`, read, as [`DotnetProject::files`] takes them.
 ///
 /// # Panics
-/// On a failed copy, write, spawn or build — with the build log, because
-/// a test that says only "build failed" costs a second run to learn
-/// anything.
-pub fn build_dotnet_assembly(
-    dir: &std::path::Path,
-    dotnet: &str,
-    src: &std::path::Path,
-    files: &[&str],
-    asm: &str,
-    project: (&str, String),
-    envs: impl FnOnce(&mut std::process::Command),
-) -> std::path::PathBuf {
-    std::fs::create_dir_all(dir).expect("mkdir");
-    for f in files {
-        std::fs::copy(src.join(f), dir.join(f)).unwrap_or_else(|e| panic!("copy {f}: {e}"));
-    }
-    let (project_file, contents) = project;
-    std::fs::write(dir.join(project_file), contents)
-        .unwrap_or_else(|e| panic!("write {project_file}: {e}"));
+/// When one cannot be read: a broken checkout, not a failing case.
+#[must_use]
+pub fn read_sources(dir: &std::path::Path, names: &[&str]) -> Vec<(String, String)> {
+    names
+        .iter()
+        .map(|name| {
+            let text = std::fs::read_to_string(dir.join(name))
+                .unwrap_or_else(|e| panic!("read {}: {e}", dir.join(name).display()));
+            ((*name).to_string(), text)
+        })
+        .collect()
+}
 
-    let out = dir.join("out");
-    let mut c = std::process::Command::new(dotnet);
-    c.args(["build", "-c", "Release", "--nologo", "-v", "quiet", "-o"])
-        .arg(&out)
-        .current_dir(dir);
-    envs(&mut c);
-    let build = c.output().expect("dotnet build spawn");
-    assert!(
-        build.status.success(),
-        "dotnet build FAILED ({files:?}):\n--- stdout ---\n{}\n--- stderr ---\n{}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr),
-    );
-    out.join(format!("{asm}.dll"))
+/// What a build that references `runtime/csharp/ZeroDds.Wire.csproj` reads
+/// of it: the project file, whose `Compile` items are all under `src`, and
+/// `src`.
+#[must_use]
+pub fn csharp_wire_project() -> Vec<std::path::PathBuf> {
+    let runtime = codegen::runtime_dir("csharp");
+    vec![runtime.join("ZeroDds.Wire.csproj"), runtime.join("src")]
+}
+
+/// Builds one .NET assembly once per content and returns the path of its
+/// dll.
+///
+/// The key is the SDK's `dotnet --version`, every file of `project` and
+/// every path of [`DotnetProject::references`]; the entry is kept under
+/// `zerodds_test_build_cache::cache_root`, so the tests of one job, and the
+/// jobs after it, use the one build. NuGet's packages go to the shared
+/// directory `nuget-packages` there, unless `NUGET_PACKAGES` is set. A
+/// project that references another one builds that one too, into the other
+/// project's own `obj/`, which every such build shares: that build runs
+/// under [`zerodds_dotnet_build_lock::dotnet_build_guard`].
+///
+/// The C# and F# reliable harnesses had this function twice before it was
+/// here; two copies drift, and the first thing that drifts in a build
+/// helper is the diagnostic on failure.
+///
+/// # Panics
+/// On a failed write or build — with the build log, because a test that says
+/// only "build failed" costs a second run to learn anything.
+pub fn build_dotnet_assembly(
+    dotnet: &str,
+    project: &DotnetProject<'_>,
+    envs: impl Fn(&mut Command),
+) -> std::path::PathBuf {
+    let mut version = Command::new(dotnet);
+    version.arg("--version");
+    envs(&mut version);
+    let mut key = zerodds_test_build_cache::Key::new(project.label);
+    key.tool(&mut version);
+    for (name, contents) in &project.files {
+        key.text(name, contents);
+    }
+    for path in &project.references {
+        key.path(path);
+    }
+    let nuget = std::env::var_os("NUGET_PACKAGES")
+        .is_none_or(|set| set.is_empty())
+        .then(|| zerodds_test_build_cache::shared_dir("nuget-packages"))
+        .transpose()
+        .unwrap_or_else(|why| panic!("{why}"));
+    let entry = zerodds_test_build_cache::build_once(&key, |dir| {
+        for (name, contents) in &project.files {
+            std::fs::write(dir.join(name), contents).map_err(|e| format!("write {name}: {e}"))?;
+        }
+        let mut build = Command::new(dotnet);
+        build
+            .args(["build", "-c", "Release", "--nologo", "-v", "quiet", "-o"])
+            .arg(dir.join("out"))
+            .current_dir(dir);
+        envs(&mut build);
+        if let Some(packages) = &nuget {
+            build.env("NUGET_PACKAGES", packages);
+        }
+        let guard =
+            (!project.references.is_empty()).then(zerodds_dotnet_build_lock::dotnet_build_guard);
+        let built = zerodds_test_build_cache::run(&mut build);
+        drop(guard);
+        built?;
+        // The intermediate files; `out` is the assembly and what it runs with.
+        let _ = std::fs::remove_dir_all(dir.join("obj"));
+        Ok(())
+    })
+    .unwrap_or_else(|why| panic!("dotnet build of {} FAILED:\n{why}", project.label));
+    entry.join("out").join(format!("{}.dll", project.assembly))
 }

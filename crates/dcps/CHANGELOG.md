@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), ver
 
 ### Fixed
 
+- `security_9_8_7_an_authenticated_peer_without_a_domain_grant_is_ignored_only_where_the_domain_is_protected` (`tests/security_remote_participant_access_e2e.rs`) waits for events instead of sleeping 2 s and 3 s (projector arc 39, K2, #15124; the run took 5.3 s, 5 s of them the sleeps). Bob's AccessControl decision on alice is taken where his handshake with her completes, under the lock of his security stack that the wait for the handshake takes as well, so bob's assertions follow that wait directly. That alice matches nothing of bob is asserted once her matching has refused bob's writer by her ignore filter (`match.refused`) or matched it. The three waits end after 10 s, 5 s and 5 s (they waited 30 s each, past the 25 s of the merge lane), and every assertion names the time of each phase (certificates, domain lease, signing, creation, handshake, ignore, discard). Not run on the development host.
 - The second directed SPDP response to a newly discovered participant goes
   out in the tick that first sees it, at most `initial_announce_period` after
   the first (`send_spdp_follow_ups`); the tick used to register the
@@ -52,6 +53,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), ver
   `tests/sedp_history_announcement.rs`.
 
 ### Added
+
+- Observability events `security.token.sent` (class, source and destination
+  endpoint, the `sender_key_id`s of the key material, datagrams, whether the
+  volatile writer took it) and `security.token.installed` (peer, class, source
+  endpoint, `sender_key_id`), and the CryptoHeader's `transformation_key_id`
+  with both decode errors in `security.inbound.refused` for a payload that does
+  not open: a reader that cannot open a writer's payload is held against the
+  keys the writer sent it (projector arc 39, K3: under two parallel runs of the
+  security tests, `matrix_auth_methods` in the PSK case never installed the
+  writer's key material, measured 1 in 40). The test
+  `security_9_8_9_5_a_key_revision_is_activated_after_the_acknowledgement_or_the_timeout`
+  names the volatile writer's state in its assertions (it failed 2 in 40 there).
 
 - `DdsType::TYPE_OBJECT_FORM` (provided, `None`): the form a type's
   `TYPE_IDENTIFIER` and objects were formed in, where the code fixes it.

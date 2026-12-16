@@ -30,7 +30,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use zerodds_endpoint_e2e::codegen::{endpoints_dir, scratch_dir, tool_available};
+use zerodds_endpoint_e2e::codegen::{
+    elixir_ebin, endpoints_dir, scratch_dir, swift_program, tool_available,
+};
+use zerodds_endpoint_e2e::{DotnetProject, build_dotnet_assembly, read_sources};
 use zerodds_xrce::object_id::ObjectId;
 use zerodds_xrce::object_kind::ObjectKind;
 use zerodds_xrce::submessages::{Message, SubmessageId, WriteDataPayload};
@@ -397,12 +400,16 @@ frame =
 IO.puts(Base.encode16(frame, case: :lower))
 "#,
     );
+    // The SDK compiled once per content, on the code path, rather than
+    // compiled in memory by `elixir -r` at every run.
+    let ebin = elixir_ebin(
+        "elixir-endpoint-sdk",
+        &[endpoints_dir("elixir").join("lib/zerodds.ex")],
+        &[],
+    );
     let out = run(
         "elixir",
-        Command::new("elixir")
-            .arg("-r")
-            .arg(endpoints_dir("elixir").join("lib/zerodds.ex"))
-            .arg(&src),
+        Command::new("elixir").arg("-pa").arg(&ebin).arg(&src),
     );
     assert_conformant("elixir", &out);
 }
@@ -545,12 +552,15 @@ fn xrce_8_3_5_8_csharp_endpoint_frames_a_conformant_write_data() {
         eprintln!("SKIP csharp: `dotnet` not found");
         return;
     }
-    let dir = scratch_dir("gate_csharp");
-    write(
-        &dir,
-        "Gate.csproj",
-        &format!(
-            r#"<Project Sdk="Microsoft.NET.Sdk">
+    // Built once per content (`build_dotnet_assembly`) and run with `dotnet`.
+    let dll = build_dotnet_assembly(
+        "dotnet",
+        &DotnetProject {
+            label: "csharp-framing-gate",
+            files: vec![
+                (
+                    "Gate.csproj".to_string(),
+                    r#"<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
@@ -560,18 +570,16 @@ fn xrce_8_3_5_8_csharp_endpoint_frames_a_conformant_write_data() {
     <StartupObject>Gate</StartupObject>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="{}" />
+    <Compile Include="Zerodds.cs" />
     <Compile Include="Gate.cs" />
   </ItemGroup>
 </Project>
-"#,
-            endpoints_dir("csharp").join("Zerodds.cs").display()
-        ),
-    );
-    write(
-        &dir,
-        "Gate.cs",
-        r#"
+"#
+                    .to_string(),
+                ),
+                (
+                    "Gate.cs".to_string(),
+                    r#"
 using System;
 using ZeroDDS;
 
@@ -582,20 +590,23 @@ public static class Gate {
         Console.WriteLine(Convert.ToHexString(frame).ToLowerInvariant());
     }
 }
-"#,
-    );
-    run(
-        "csharp",
-        Command::new("dotnet")
-            .args(["build", "-v", "q", "--nologo"])
-            .arg(dir.join("Gate.csproj")),
+"#
+                    .to_string(),
+                ),
+            ]
+            .into_iter()
+            .chain(read_sources(&endpoints_dir("csharp"), &["Zerodds.cs"]))
+            .collect(),
+            references: Vec::new(),
+            assembly: "Gate",
+        },
+        |_| {},
     );
     let out = run(
         "csharp",
         Command::new("dotnet")
             .env("DOTNET_ROLL_FORWARD", "Major")
-            .args(["run", "--no-build", "--project"])
-            .arg(dir.join("Gate.csproj")),
+            .arg(&dll),
     );
     assert_conformant("csharp", &out);
 }
@@ -607,13 +618,15 @@ fn xrce_8_3_5_8_fsharp_endpoint_frames_a_conformant_write_data() {
         eprintln!("SKIP fsharp: `dotnet` not found");
         return;
     }
-    let dir = scratch_dir("gate_fsharp");
-    let src = write(
-        &dir,
-        "gate.fsx",
-        &format!(
-            r#"
-#load @"{}"
+    // The SDK and the driver as one F# program, built once per content
+    // (`build_dotnet_assembly`) and run with `dotnet`; `dotnet fsi` compiled
+    // the SDK again at every run. `zerodds.fs` opens with `module ZeroDDS`,
+    // and the driver is the last file, whose top-level code is the program.
+    let mut files = read_sources(&endpoints_dir("fsharp"), &["zerodds.fs"]);
+    files.push((
+        "Gate.fs".to_string(),
+        r#"module Gate
+
 open ZeroDDS
 
 let frame =
@@ -623,16 +636,41 @@ let frame =
     | None -> failwith "the builder refused a four-octet sample"
 
 printfn "%s" (frame |> Array.map (sprintf "%02x") |> String.concat "")
-"#,
-            endpoints_dir("fsharp").join("zerodds.fs").display()
-        ),
+"#
+        .to_string(),
+    ));
+    files.push((
+        "gate.fsproj".to_string(),
+        r#"<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>gate</AssemblyName>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="zerodds.fs" />
+    <Compile Include="Gate.fs" />
+  </ItemGroup>
+</Project>
+"#
+        .to_string(),
+    ));
+    let dll = build_dotnet_assembly(
+        "dotnet",
+        &DotnetProject {
+            label: "fsharp-framing-gate",
+            files,
+            references: Vec::new(),
+            assembly: "gate",
+        },
+        |_| {},
     );
     let out = run(
         "fsharp",
         Command::new("dotnet")
             .env("DOTNET_ROLL_FORWARD", "Major")
-            .arg("fsi")
-            .arg(&src),
+            .arg(&dll),
     );
     assert_conformant("fsharp", &out);
 }
@@ -644,28 +682,25 @@ fn xrce_8_3_5_8_swift_endpoint_frames_a_conformant_write_data() {
         eprintln!("SKIP swift: `swiftc` not on PATH");
         return;
     }
-    let dir = scratch_dir("gate_swift");
-    // Top-level statements are only allowed in `main.swift`.
-    let src = write(
-        &dir,
-        "main.swift",
-        r#"
+    // The SDK and the driver as one module, built once per content
+    // (`codegen::swift_program`). Top-level statements are only allowed in
+    // `main.swift`.
+    let bin = swift_program(
+        "swift-framing-gate",
+        "main",
+        &[],
+        &[endpoints_dir("swift").join("Sources/Zerodds/Zerodds.swift")],
+        &[(
+            "main.swift",
+            r#"
 let frame = xrceWriteFrame(
     session: xrceSessionNoKey, stream: xrceStreamBestEffort, seq: 1,
     objectId: xrceObjectId(0x001, objkDataWriter),
     sample: [0xDE, 0xAD, 0xBE, 0xEF])!
 print(frame.map { String(format: "%02x", $0) }.joined())
-"#,
-    );
-    let bin = dir.join("gate");
-    run(
-        "swift",
-        Command::new("swiftc")
-            .args(["-swift-version", "5", "-module-name", "main"])
-            .arg(endpoints_dir("swift").join("Sources/Zerodds/Zerodds.swift"))
-            .arg(&src)
-            .arg("-o")
-            .arg(&bin),
+"#
+            .to_string(),
+        )],
     );
     assert_conformant("swift", &run("swift", &mut Command::new(&bin)));
 }

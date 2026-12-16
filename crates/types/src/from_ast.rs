@@ -1485,9 +1485,10 @@ pub fn dependency_type_objects_in(
             Err(e) => return Err(e),
         }
     }
+    let mut declarations = Vec::new();
     for annotation in annotations {
         match annotation_type_object(ast, annotation, Form::Complete)? {
-            TypeObject::Complete(object) => objects.push(object),
+            TypeObject::Complete(object) => declarations.push(object),
             // `annotation_type_object` returns the variant its `Form`
             // argument names and the two are decided in one match. The
             // arm is here because the return type is the enum and not
@@ -1500,7 +1501,76 @@ pub fn dependency_type_objects_in(
             }
         }
     }
+    let mut objects = named_from(ast, type_, object_form, objects, &declarations);
+    objects.extend(declarations);
     Ok(objects)
+}
+
+/// The objects of `candidates` the COMPLETE object of `type_` names by hash,
+/// directly or through another of them: XTypes 1.3 §7.6.3.2.2 makes the
+/// dependencies of a type the types its TypeIdentifiers reference, and the
+/// model reaches some types the object does not name. A bitset's base is
+/// one: `CompleteBitsetType` has no base, its object carries the inherited
+/// bitfields itself (§7.3.4.4), and listing the base sent an object nothing
+/// references (projector arc 39, K1: the base of `bitset-inheritance` did
+/// not come back from the model rebuilt from the objects). Where the root
+/// does not form or names a strongly connected component, whose references
+/// [`crate::resolve::collect_referenced_hashes`] refuses, `candidates` stay
+/// as they are. The annotation declarations the type applies
+/// (`declarations`) are walked as well, since a parameter of one may name a
+/// type by hash; they stay dependencies whether named or not.
+fn named_from(
+    ast: &Ast,
+    type_: Id<TypeNode>,
+    object_form: TypeObjectForm,
+    candidates: Vec<CompleteTypeObject>,
+    declarations: &[CompleteTypeObject],
+) -> Vec<CompleteTypeObject> {
+    use crate::resolve::{DEFAULT_MAX_RESOLVE_DEPTH, collect_referenced_hashes};
+    let references = |object: &CompleteTypeObject| {
+        collect_referenced_hashes(
+            &TypeObject::Complete(object.clone()),
+            DEFAULT_MAX_RESOLVE_DEPTH,
+        )
+    };
+    let Ok(root) = complete_type_object_in(ast, type_, object_form) else {
+        return candidates;
+    };
+    let Ok(mut pending) = references(&root) else {
+        return candidates;
+    };
+    let hashes: Vec<Option<EquivalenceHash>> = candidates
+        .iter()
+        .map(|object| compute_complete_hash(object).ok())
+        .collect();
+    let mut named: Vec<EquivalenceHash> = Vec::new();
+    while let Some(hash) = pending.pop() {
+        if named.contains(&hash) {
+            continue;
+        }
+        named.push(hash);
+        let object = hashes
+            .iter()
+            .position(|h| *h == Some(hash))
+            .map(|position| &candidates[position])
+            .or_else(|| {
+                declarations
+                    .iter()
+                    .find(|d| compute_complete_hash(d).is_ok_and(|h| h == hash))
+            });
+        if let Some(object) = object {
+            match references(object) {
+                Ok(more) => pending.extend(more),
+                Err(_) => return candidates,
+            }
+        }
+    }
+    candidates
+        .into_iter()
+        .zip(hashes)
+        .filter(|(_, hash)| hash.is_some_and(|hash| named.contains(&hash)))
+        .map(|(object, _)| object)
+        .collect()
 }
 
 /// The key under which a model records the COMPLETE equivalence hash of

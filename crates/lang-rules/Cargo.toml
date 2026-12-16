@@ -43,6 +43,11 @@ zerodds-idl-compose = { path = "../idl-compose", version = "1.0.0-rc.7" }
 zerodds-idl-parse = { path = "../idl-parse", version = "1.0.0-rc.7" }
 zerodds-idl-lower = { path = "../idl-lower", version = "1.0.0-rc.7" }
 zerodds-wire = { path = "../wire", version = "1.0.0-rc.7" }
+# The compiler gates build their dependencies and programs once per content
+# (`tests/rust_corpus_compiles.rs`, `tests/elixir_codec.rs`). Test
+# scaffolding with `publish = false`: a path without a version, which
+# `cargo publish` drops from the dev-dependencies.
+zerodds-test-build-cache = { path = "../test-build-cache" }
 
 [lints]
 workspace = true

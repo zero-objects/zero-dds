@@ -16,12 +16,11 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::OnceLock;
 
-use zerodds_dotnet_build_lock::dotnet_build_guard;
 use zerodds_endpoint_e2e::codegen::{Language, runtime_dir, source};
 use zerodds_endpoint_e2e::{
-    RELIABLE_SAMPLES, assert_reliable_pings, bind_reliable_peer, reliable_receive,
+    DotnetProject, RELIABLE_SAMPLES, assert_reliable_pings, bind_reliable_peer,
+    build_dotnet_assembly, csharp_wire_project, read_sources, reliable_receive,
 };
 
 /// The `dotnet` binary: on PATH, else the test host's `~/.dotnet/dotnet` install.
@@ -66,10 +65,6 @@ fn endpoints_csharp() -> PathBuf {
         .expect("endpoints/csharp must exist")
 }
 
-fn work_dir(tag: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("pp_cs_rel_{tag}_{}", std::process::id()))
-}
-
 fn csproj(asm: &str) -> String {
     format!(
         r#"<Project Sdk="Microsoft.NET.Sdk">
@@ -92,37 +87,24 @@ fn csproj(asm: &str) -> String {
     )
 }
 
-/// Copies `files` (relative to `endpoints/csharp`) into `dir`, writes a minimal
-/// `.csproj` producing `<asm>.dll`, builds Release, and returns the dll path.
-/// Panics (fails the test, with the build log) on a build failure.
-fn build(dir: &Path, dotnet: &str, files: &[&str], asm: &str) -> PathBuf {
-    zerodds_endpoint_e2e::build_dotnet_assembly(
-        dir,
-        dotnet,
+/// The `ExampleReliable` app, used by the standalone and the bench tests:
+/// built once per content (`build_dotnet_assembly`).
+fn app_dll(dotnet: &str) -> PathBuf {
+    let mut files = read_sources(
         &endpoints_csharp(),
-        files,
-        asm,
-        ("build.csproj", csproj(asm)),
+        &["Zerodds.cs", "Reliable.cs", "ExampleReliable.cs"],
+    );
+    files.push(("build.csproj".to_string(), csproj("app")));
+    build_dotnet_assembly(
+        dotnet,
+        &DotnetProject {
+            label: "csharp-reliable-example",
+            files,
+            references: Vec::new(),
+            assembly: "app",
+        },
         dotnet_envs,
     )
-}
-
-/// Lazily builds (and caches for the process's lifetime) the `ExampleReliable`
-/// app -- used by every loss/baseline/bench/standalone test, so a single
-/// `dotnet build` serves all of them (tests run `--test-threads=1`).
-fn app_dll(dotnet: &str) -> PathBuf {
-    static APP_DLL: OnceLock<PathBuf> = OnceLock::new();
-    APP_DLL
-        .get_or_init(|| {
-            let dir = work_dir("app");
-            build(
-                &dir,
-                dotnet,
-                &["Zerodds.cs", "Reliable.cs", "ExampleReliable.cs"],
-                "app",
-            )
-        })
-        .clone()
 }
 
 fn spawn(dotnet: &str, dll: &Path, args: &[String]) -> Child {
@@ -225,44 +207,32 @@ fn reliable_csproj() -> String {
     )
 }
 
-/// Lays out the generated declarations, the SDK sources and the app and
-/// builds them, once per test binary.
+/// The generated declarations, the SDK sources and the app, built once per
+/// content (`build_dotnet_assembly`).
 fn reliable_app_dll(dotnet: &str) -> PathBuf {
-    static DLL: OnceLock<PathBuf> = OnceLock::new();
-    DLL.get_or_init(|| {
-        let dir = work_dir("reliable_app");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("mkdir");
-        let (types, codec) = split_generated();
-        std::fs::write(dir.join("app.csproj"), reliable_csproj()).expect("csproj");
-        std::fs::write(dir.join("Generated.cs"), &types).expect("generated");
-        for f in ["Zerodds.cs", "Reliable.cs"] {
-            std::fs::copy(endpoints_csharp().join(f), dir.join(f))
-                .unwrap_or_else(|e| panic!("copy {f}: {e}"));
-        }
-        std::fs::write(
-            dir.join("Program.cs"),
+    let (types, codec) = split_generated();
+    let mut files = vec![
+        ("app.csproj".to_string(), reliable_csproj()),
+        ("Generated.cs".to_string(), types),
+        (
+            "Program.cs".to_string(),
             RELIABLE_PROGRAM.replace("__CODEC__", &codec),
-        )
-        .expect("program");
-        let out = dir.join("out");
-        let guard = dotnet_build_guard();
-        let mut c = Command::new(dotnet);
-        c.args(["build", "-c", "Release", "--nologo", "-v", "quiet", "-o"])
-            .arg(&out)
-            .current_dir(&dir);
-        dotnet_envs(&mut c);
-        let build = c.output().expect("dotnet build spawn");
-        drop(guard);
-        assert!(
-            build.status.success(),
-            "dotnet build of the reliable app FAILED:\n--- stdout ---\n{}\n--- stderr ---\n{}",
-            String::from_utf8_lossy(&build.stdout),
-            String::from_utf8_lossy(&build.stderr),
-        );
-        out.join("reliable_app.dll")
-    })
-    .clone()
+        ),
+    ];
+    files.extend(read_sources(
+        &endpoints_csharp(),
+        &["Zerodds.cs", "Reliable.cs"],
+    ));
+    build_dotnet_assembly(
+        dotnet,
+        &DotnetProject {
+            label: "csharp-reliable-app",
+            files,
+            references: csharp_wire_project(),
+            assembly: "reliable_app",
+        },
+        dotnet_envs,
+    )
 }
 
 fn run_case(dotnet: &str, drop_every: Option<usize>, label: &str) {

@@ -6,6 +6,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), version
 
 ### Fixed
 
+- The Artemis tests (`tests/artemis_txn_e2e.rs`, `tests/bridge_artemis_e2e.rs`)
+  run `artemis create`, a JVM of its own, once per release archive,
+  `ARTEMIS_HOME` and options instead of once per test (projector arc 39,
+  K2, #15124): `tests/support/artemis.rs` keeps the instance it creates as a
+  template in `zerodds-test-build-cache` (`ZERODDS_TEST_BUILD_CACHE`, else
+  `$CARGO_TARGET_DIR/zd-test-builds`, under a file lock), and each test
+  copies it and replaces the template's instance and data paths
+  (`bin/artemis`, `etc/artemis.profile`, `etc/artemis-utility.profile`,
+  `etc/bootstrap.xml`, `etc/broker.xml`), the acceptor's port and the
+  queues, where Artemis 2.44.0's `artemis create` writes them. A copy that
+  still names the template's directory, or a `broker.xml` without exactly
+  one acceptor port and one `</addresses>`, fails the test. Not run on the
+  development host.
 - The DDS reader and writer of a topic announce the topic's `qos.history`
   in SEDP (`PID_HISTORY`, GitHub #87, projector arc 36); they announced
   KEEP_LAST 1 whatever the topic said.

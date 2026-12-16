@@ -34,9 +34,13 @@ zerodds-idl-lower = { path = "../idl-lower" }
 zerodds-ast-layout = { path = "../ast-layout" }
 zerodds-lang-cst = { path = "../lang-cst" }
 zerodds-lang-rules = { path = "../lang-rules" }
+# The apps are built once per content and kept (`build_dotnet_assembly`,
+# `codegen::elixir_ebin`, `tests/swift.rs`); a build that references the
+# C# wire runtime project takes the cross-process `dotnet build` lock.
+zerodds-test-build-cache = { path = "../test-build-cache" }
+zerodds-dotnet-build-lock = { path = "../dotnet-build-lock" }
 
 [dev-dependencies]
-zerodds-dotnet-build-lock = { path = "../dotnet-build-lock" }
 # The Rust endpoint SDK, so `tests/xrce_write_framing.rs` can hand its
 # `WRITE_DATA` frame straight to the `zerodds-xrce` decoder without a
 # subprocess — the Rust column of the same gate every other language takes.

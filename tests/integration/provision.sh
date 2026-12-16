@@ -11,6 +11,13 @@
 # archives, at the versions below. The script prints what was
 # present and what it installed, and one `PATH+=<dir>` line per directory a
 # caller has to put in front of PATH (ci/run_integration.py reads them).
+#
+# The image of the integration jobs (ci-rust, ci/Dockerfile.rust) carries
+# every Debian package this script names for the tools of
+# ci/integration_scenarios.py (projector #15110); a package dpkg lists as
+# installed is never handed to apt-get, so with that image the script runs
+# no apt-get at all. ci/test_integration_scenarios.py holds the image's
+# package list to the packages named below.
 set -euo pipefail
 
 NIM_VERSION="${NIM_VERSION:-2.2.10}"
@@ -125,6 +132,8 @@ on_path_or_opt() {
 }
 
 want_packages() { packages+=("$@"); }
+# Whether dpkg lists Debian package $1 as installed.
+installed_package() { [ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" = "install ok installed" ]; }
 
 for tool in "$@"; do
   case "$tool" in
@@ -291,7 +300,33 @@ if [ -n "${ZERODDS_APT_CACHE:-}" ] && mkdir -p "$ZERODDS_APT_CACHE/partial" 2>/d
   apt_options=(-o "Dir::Cache::Archives=$ZERODDS_APT_CACHE")
 fi
 
-if [ ${#packages[@]} -gt 0 ] || [ "$need_icu" = 1 ]; then
+# What the image carries already does not go to apt-get: a tool check above
+# fails without a missing package where the SDK comes from the host's cache
+# below (bloomrpc, dispatch, swift want their Debian packages whenever the
+# SDK is not yet under /opt), or where a check looks for more than the
+# package installs. Each package once, in the order wanted.
+wanted=("${packages[@]}")
+packages=()
+carried=()
+for package in "${wanted[@]}"; do
+  case " ${packages[*]} ${carried[*]} " in *" $package "*) continue ;; esac
+  if installed_package "$package"; then carried+=("$package"); else packages+=("$package"); fi
+done
+# The ICU of dotnet and Swift: any libicu<version> dpkg lists as installed
+# (grep -c reads all of dpkg-query's output: no SIGPIPE under pipefail).
+if [ "$need_icu" = 1 ]; then
+  icu_installed="$(dpkg-query -W -f='${Status} ${Package}\n' 'libicu[0-9]*' 2>/dev/null \
+    | grep -Ec '^install ok installed libicu[0-9]+$' || true)"
+  if [ "${icu_installed:-0}" -gt 0 ]; then need_icu=0; fi
+fi
+# The gold linker Swift on Linux links with, where the distribution
+# still ships it as a package of its own (apt-cache needs the lists).
+need_gold=0
+case " ${missing[*]} " in
+  *" swift "*) installed_package binutils-gold || need_gold=1 ;;
+esac
+
+if [ ${#packages[@]} -gt 0 ] || [ "$need_icu" = 1 ] || [ "$need_gold" = 1 ]; then
   apt_started=$SECONDS
   apt-get "${apt_options[@]}" update -qq
   apt_updated=$SECONDS
@@ -299,11 +334,9 @@ if [ ${#packages[@]} -gt 0 ] || [ "$need_icu" = 1 ]; then
     icu="$(apt-cache search --names-only '^libicu[0-9]+$' | cut -d' ' -f1 | sort -V | tail -1)"
     [ -n "$icu" ] && want_packages "$icu"
   fi
-  # The gold linker Swift on Linux links with, where the distribution
-  # still ships it as a package of its own.
-  case " ${missing[*]} " in
-    *" swift "*) apt-cache show binutils-gold >/dev/null 2>&1 && want_packages binutils-gold ;;
-  esac
+  if [ "$need_gold" = 1 ] && apt-cache show binutils-gold >/dev/null 2>&1; then
+    want_packages binutils-gold
+  fi
   echo "provision: apt-get install ${packages[*]}"
   DEBIAN_FRONTEND=noninteractive apt-get "${apt_options[@]}" install -y -qq --no-install-recommends \
     "${packages[@]}" >/dev/null
@@ -569,7 +602,7 @@ for sdk in "${missing[@]}"; do
   installed+=("$sdk")
 done
 
-echo "provision: present: ${present[*]:-none}; installed packages: ${packages[*]:-none}; installed archives: ${installed[*]:-none}; archives from the host's cache: ${cached[*]:-none}"
+echo "provision: present: ${present[*]:-none}; installed packages: ${packages[*]:-none}; packages the image carries: ${carried[*]:-none}; installed archives: ${installed[*]:-none}; archives from the host's cache: ${cached[*]:-none}"
 case " ${archives[*]} " in *" dotnet "*|*" dotnet9 "*) echo "ENV DOTNET_CLI_TELEMETRY_OPTOUT=1"; echo "ENV DOTNET_NOLOGO=1" ;; esac
 # Debian ships no unversioned `lua`: the gate and the runtime self-test take
 # the interpreter from LUA.

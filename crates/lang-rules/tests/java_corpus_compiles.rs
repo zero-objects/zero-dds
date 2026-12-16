@@ -134,48 +134,18 @@ fn on_path(tool: &str) -> bool {
         .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(tool).is_file()))
 }
 
-/// The compiled wire runtime, built once for the whole test binary, or
-/// taken from the codegen job that compiled it before the tests
-/// (`corpus_harness::precompiled_java_runtime`).
+/// The compiled wire runtime (`corpus_harness::java_wire_runtime`): built
+/// once per content and kept, looked up once per test process.
 ///
 /// Once, because it is sixteen files and every case would otherwise pay
-/// for them again; and once rather than per test, because two `javac`
-/// invocations writing one output directory is a race whose message is
-/// about the harness.
-static RUNTIME: LazyLock<Result<PathBuf, String>> = LazyLock::new(build_runtime);
+/// for them again.
+static RUNTIME: LazyLock<Result<PathBuf, String>> =
+    LazyLock::new(corpus_harness::java_wire_runtime);
 
 /// The directory the compiled runtime classes are in, or `javac`'s own
 /// message.
 fn runtime() -> Result<PathBuf, String> {
     RUNTIME.clone()
-}
-
-fn build_runtime() -> Result<PathBuf, String> {
-    let classes = std::env::temp_dir().join(format!("zd-java-runtime-{}", std::process::id()));
-    std::fs::create_dir_all(&classes).map_err(|error| error.to_string())?;
-    let wire =
-        corpus_harness::repository_root().join("runtime/java/src/main/java/org/zerodds/wire");
-    let mut sources: Vec<PathBuf> = std::fs::read_dir(&wire)
-        .map_err(|error| error.to_string())?
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.extension().is_some_and(|ext| ext == "java"))
-        .collect();
-    sources.sort();
-    if let Some(classes) = corpus_harness::precompiled_java_runtime(&sources) {
-        return Ok(classes);
-    }
-    let output = Command::new("javac")
-        .args(["-encoding", "UTF-8"])
-        .arg("-d")
-        .arg(&classes)
-        .args(&sources)
-        .output()
-        .map_err(|error| error.to_string())?;
-    if output.status.success() {
-        Ok(classes)
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).into_owned())
-    }
 }
 
 /// The compilation units of one generated text, by class: one public

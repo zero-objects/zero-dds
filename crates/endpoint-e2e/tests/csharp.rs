@@ -16,11 +16,11 @@
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-use zerodds_dotnet_build_lock::dotnet_build_guard;
-use zerodds_endpoint_e2e::codegen::{
-    Language, endpoints_dir, runtime_dir, scratch_dir, source, tool_available,
+use zerodds_endpoint_e2e::codegen::{Language, endpoints_dir, runtime_dir, source, tool_available};
+use zerodds_endpoint_e2e::{
+    DotnetProject, Peer, bind_peer, build_dotnet_assembly, csharp_wire_project, ping_pong,
+    xcdr2_reader, xcdr2_writer,
 };
-use zerodds_endpoint_e2e::{Peer, bind_peer, ping_pong, xcdr2_reader, xcdr2_writer};
 
 /// The `dotnet` binary: on PATH, else the test host's `~/.dotnet/dotnet` install.
 fn dotnet_bin() -> Option<String> {
@@ -216,48 +216,41 @@ __CODEC__
 }
 "#;
 
-/// Lays out the project + generated + SDK + app sources in `dir` and builds it,
-/// returning the path to the produced `app.dll`. Panics (fails the test, with
-/// the build log) on a build failure.
-fn build_app(dotnet: &str, dir: &Path) -> PathBuf {
+/// The project, the generated declarations, the SDK and the app, built once
+/// per content (`build_dotnet_assembly`) and the path of `app.dll`; the
+/// sync, async and raw cases run the one build.
+///
+/// Built up front (off the peer's clock) so the app starts — and sends its
+/// Ping — promptly once spawned; the first restore/build can exceed the
+/// peer's recv timeout otherwise. The project references `ZeroDds.Wire`,
+/// whose `obj/` every C# build of the tests shares, so the build takes the
+/// cross-process `dotnet build` lock (CS2012).
+fn build_app(dotnet: &str) -> PathBuf {
     let (types, codec) = split_generated();
-    let generated = format!("{types}\n{codec}");
-
-    std::fs::create_dir_all(dir).expect("mkdir");
-    std::fs::write(dir.join("app.csproj"), csproj()).expect("csproj");
-    std::fs::write(dir.join("Generated.cs"), &types).expect("generated");
-    std::fs::write(dir.join("Zerodds.cs"), endpoint_sdk_source()).expect("sdk");
-    // The codec's members go INSIDE `Program`: see `split_generated`.
-    std::fs::write(dir.join("Program.cs"), PROGRAM.replace("__CODEC__", &codec)).expect("program");
-
-    let out = dir.join("out");
-    // Build up front (off the peer's clock) so the app starts — and sends its
-    // Ping — promptly once spawned; the first restore/build can exceed the
-    // peer's recv timeout otherwise.
-    //
-    // Serialize the build: every csharp/conformance test references the SAME
-    // ZeroDDS.Cdr project, so concurrent `dotnet build`s race on its obj/ output
-    // (CS2012) — across test binaries and processes, not just this binary's
-    // threads. A cross-process advisory lock (held only around the build)
-    // removes the race; the built apps still run concurrently.
-    let guard = dotnet_build_guard();
-    let build = Command::new(dotnet)
-        .args(["build", "-c", "Release", "--nologo", "-v", "quiet", "-o"])
-        .arg(&out)
-        .current_dir(dir)
-        .env("DOTNET_NOLOGO", "1")
-        .env("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1")
-        .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
-        .output()
-        .expect("dotnet build spawn");
-    drop(guard);
-    assert!(
-        build.status.success(),
-        "dotnet build FAILED:\n--- stdout ---\n{}\n--- stderr ---\n{}\n--- generated ---\n{generated}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr),
-    );
-    out.join("app.dll")
+    build_dotnet_assembly(
+        dotnet,
+        &DotnetProject {
+            label: "csharp-pingpong-app",
+            files: vec![
+                ("app.csproj".to_string(), csproj()),
+                ("Generated.cs".to_string(), types),
+                ("Zerodds.cs".to_string(), endpoint_sdk_source()),
+                // The codec's members go INSIDE `Program`: see `split_generated`.
+                (
+                    "Program.cs".to_string(),
+                    PROGRAM.replace("__CODEC__", &codec),
+                ),
+            ],
+            references: csharp_wire_project(),
+            assembly: "app",
+        },
+        |build| {
+            build
+                .env("DOTNET_NOLOGO", "1")
+                .env("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1")
+                .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1");
+        },
+    )
 }
 
 /// Spawns the built app in `mode`, aimed at `port`.
@@ -274,10 +267,6 @@ fn spawn_app(dotnet: &str, dll: &Path, mode: &str, port: u16) -> Child {
         .expect("spawn app")
 }
 
-fn work_dir(tag: &str) -> PathBuf {
-    scratch_dir(&format!("cs_{tag}"))
-}
-
 // ---- full stack: generated types + endpoint SDK (sync/async) over XRCE ----
 
 fn endpoint_case(mode: &str) {
@@ -285,8 +274,7 @@ fn endpoint_case(mode: &str) {
         eprintln!("SKIP csharp endpoint {mode}: `dotnet` not found");
         return;
     };
-    let dir = work_dir(mode);
-    let dll = build_app(&dotnet, &dir);
+    let dll = build_app(&dotnet);
     let peer: Peer = bind_peer().expect("bind peer");
     let child = spawn_app(&dotnet, &dll, mode, peer.port);
     ping_pong(&peer, child, &format!("csharp/{mode}"));
@@ -328,8 +316,7 @@ fn endpoint_csharp_5_1_the_generated_codec_pings_without_the_xrce_frame() {
     use std::net::UdpSocket;
     use std::time::Duration;
 
-    let dir = work_dir("raw");
-    let dll = build_app(&dotnet, &dir);
+    let dll = build_app(&dotnet);
 
     // A minimal inline peer: the raw app sends a bare XCDR2 Ping (no XRCE frame).
     let sock = UdpSocket::bind("127.0.0.1:0").expect("bind");

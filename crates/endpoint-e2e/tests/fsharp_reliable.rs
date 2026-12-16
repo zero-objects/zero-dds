@@ -23,11 +23,11 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::OnceLock;
 
 use zerodds_endpoint_e2e::codegen::{Language, runtime_dir, source};
 use zerodds_endpoint_e2e::{
-    RELIABLE_SAMPLES, assert_reliable_pings, bind_reliable_peer, reliable_receive,
+    DotnetProject, RELIABLE_SAMPLES, assert_reliable_pings, bind_reliable_peer,
+    build_dotnet_assembly, read_sources, reliable_receive,
 };
 
 /// The `dotnet` binary: on PATH, else the test host's `~/.dotnet/dotnet` install.
@@ -75,10 +75,6 @@ fn endpoints_fsharp() -> PathBuf {
         .expect("endpoints/fsharp must exist")
 }
 
-fn work_dir(tag: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("pp_fs_rel_{tag}_{}", std::process::id()))
-}
-
 /// A minimal F# `.fsproj` producing `<asm>.dll`. F# compiles source files in the
 /// order the `<Compile>` items appear, so `files` MUST be in dependency order.
 fn fsproj(files: &[&str], asm: &str) -> String {
@@ -103,38 +99,22 @@ fn fsproj(files: &[&str], asm: &str) -> String {
     )
 }
 
-/// Copies `files` (relative to `endpoints/fsharp`) into `dir`, writes a minimal
-/// `.fsproj` producing `<asm>.dll` (Compile items in the given order), builds
-/// Release, and returns the dll path. Panics (fails the test, with the build log)
-/// on a build failure.
-fn build(dir: &Path, dotnet: &str, files: &[&str], asm: &str) -> PathBuf {
-    zerodds_endpoint_e2e::build_dotnet_assembly(
-        dir,
+/// The `ExampleReliable` app, used by the standalone and the bench tests:
+/// built once per content (`build_dotnet_assembly`).
+fn app_dll(dotnet: &str) -> PathBuf {
+    let order = ["zerodds.fs", "reliable.fs", "ExampleReliable.fs"];
+    let mut files = read_sources(&endpoints_fsharp(), &order);
+    files.push(("build.fsproj".to_string(), fsproj(&order, "app")));
+    build_dotnet_assembly(
         dotnet,
-        &endpoints_fsharp(),
-        files,
-        asm,
-        ("build.fsproj", fsproj(files, asm)),
+        &DotnetProject {
+            label: "fsharp-reliable-example",
+            files,
+            references: Vec::new(),
+            assembly: "app",
+        },
         dotnet_envs,
     )
-}
-
-/// Lazily builds (and caches for the process's lifetime) the `ExampleReliable`
-/// app -- used by every loss/baseline/bench/standalone test, so a single
-/// `dotnet build` serves all of them (tests run `--test-threads=1`).
-fn app_dll(dotnet: &str) -> PathBuf {
-    static APP_DLL: OnceLock<PathBuf> = OnceLock::new();
-    APP_DLL
-        .get_or_init(|| {
-            let dir = work_dir("app");
-            build(
-                &dir,
-                dotnet,
-                &["zerodds.fs", "reliable.fs", "ExampleReliable.fs"],
-                "app",
-            )
-        })
-        .clone()
 }
 
 fn spawn(dotnet: &str, dll: &Path, args: &[String]) -> Child {
@@ -187,51 +167,30 @@ let main argv =
     0
 "#;
 
-/// Lays out the wire runtime, the generated module, the SDK's reliable
-/// module and the app (in F#'s compile order) and builds them, once per test
-/// binary.
+/// The wire runtime, the generated module, the SDK's reliable module and the
+/// app, in F#'s compile order, built once per content
+/// (`build_dotnet_assembly`).
 fn reliable_app_dll(dotnet: &str) -> PathBuf {
-    static DLL: OnceLock<PathBuf> = OnceLock::new();
-    DLL.get_or_init(|| {
-        let dir = work_dir("reliable_app");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("mkdir");
-        std::fs::copy(
-            runtime_dir("fsharp").join("ZdWire.fs"),
-            dir.join("ZdWire.fs"),
-        )
-        .expect("copy ZdWire.fs");
-        // A file of a multi-file project opens with its module (FS0222).
-        std::fs::write(
-            dir.join("Gen.fs"),
-            format!("module ZdTypes\n\n{}", source(Language::FSharp)),
-        )
-        .expect("write Gen.fs");
-        std::fs::copy(
-            endpoints_fsharp().join("reliable.fs"),
-            dir.join("reliable.fs"),
-        )
-        .expect("copy reliable.fs");
-        std::fs::write(dir.join("App.fs"), RELIABLE_APP_FS).expect("write App.fs");
-        let files = ["ZdWire.fs", "Gen.fs", "reliable.fs", "App.fs"];
-        std::fs::write(dir.join("build.fsproj"), fsproj(&files, "reliable_app"))
-            .expect("write fsproj");
-        let out = dir.join("out");
-        let mut c = Command::new(dotnet);
-        c.args(["build", "-c", "Release", "--nologo", "-v", "quiet", "-o"])
-            .arg(&out)
-            .current_dir(&dir);
-        dotnet_envs(&mut c);
-        let build = c.output().expect("dotnet build spawn");
-        assert!(
-            build.status.success(),
-            "dotnet build of the reliable app FAILED:\n--- stdout ---\n{}\n--- stderr ---\n{}",
-            String::from_utf8_lossy(&build.stdout),
-            String::from_utf8_lossy(&build.stderr),
-        );
-        out.join("reliable_app.dll")
-    })
-    .clone()
+    let order = ["ZdWire.fs", "Gen.fs", "reliable.fs", "App.fs"];
+    let mut files = read_sources(&runtime_dir("fsharp"), &["ZdWire.fs"]);
+    // A file of a multi-file project opens with its module (FS0222).
+    files.push((
+        "Gen.fs".to_string(),
+        format!("module ZdTypes\n\n{}", source(Language::FSharp)),
+    ));
+    files.extend(read_sources(&endpoints_fsharp(), &["reliable.fs"]));
+    files.push(("App.fs".to_string(), RELIABLE_APP_FS.to_string()));
+    files.push(("build.fsproj".to_string(), fsproj(&order, "reliable_app")));
+    build_dotnet_assembly(
+        dotnet,
+        &DotnetProject {
+            label: "fsharp-reliable-app",
+            files,
+            references: Vec::new(),
+            assembly: "reliable_app",
+        },
+        dotnet_envs,
+    )
 }
 
 fn run_case(dotnet: &str, drop_every: Option<usize>, label: &str) {

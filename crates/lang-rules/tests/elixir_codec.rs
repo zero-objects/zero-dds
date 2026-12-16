@@ -14,8 +14,9 @@
 //! **Warnings are failures here**, exactly as in the materialiser's
 //! gate: an unused variable, an unused import and a clause that can
 //! never match are each a defect in what this column generated. The
-//! wire runtime is compiled once and put on the code path, because a
-//! call to a module `elixirc` cannot find is itself a warning.
+//! wire runtime is compiled once per content, kept, and put on the code
+//! path, because a call to a module `elixirc` cannot find is itself a
+//! warning.
 //!
 //! The byte-level truth is not here — it is the probe's, measured with
 //! `wireprobe-compare` against the Rust column's recorded octets. This
@@ -39,6 +40,7 @@ use zerodds_lang_rules::emit::elixir::Elixir;
 use zerodds_lang_rules::emit::encode::{CodecOptions, codec_from};
 use zerodds_lang_rules::rule;
 use zerodds_lang_rules::{ModelGraph, apply};
+use zerodds_test_build_cache::{Key, build_once, run};
 
 /// IDL in, one model out.
 fn model(idl: &str) -> Ast {
@@ -132,28 +134,10 @@ fn on_path(tool: &str) -> bool {
 /// 25 s and `elixirc` exited without a word (pipeline 8693, job 228220).
 const ELIXIR_ERL_OPTIONS: &str = "+S 2:2 +sbwt none +sbwtdcpu none +sbwtdio none";
 
-/// The wire runtime as `tests/integration/elixir_runtime.sh` compiled it
-/// once for a codegen job: its ebin directory, when `complete` is there and
-/// the sources it compiled are `sources`, file for file.
-fn precompiled_runtime(sources: &[std::path::PathBuf]) -> Option<String> {
-    let dir = std::env::temp_dir().join("zd-elixir-runtime");
-    if !dir.join("complete").is_file() {
-        return None;
-    }
-    if std::fs::read_dir(dir.join("src")).ok()?.count() != sources.len() {
-        return None;
-    }
-    for source in sources {
-        let copy = dir.join("src").join(source.file_name()?);
-        if std::fs::read(source).ok()? != std::fs::read(copy).ok()? {
-            return None;
-        }
-    }
-    Some(dir.join("ebin").display().to_string())
-}
-
-/// The compiled wire runtime, once per test process, or once per codegen
-/// job (`precompiled_runtime`).
+/// The compiled wire runtime: its ebin directory, built once per content
+/// (`zerodds_test_build_cache::build_once`) and kept, so the test processes
+/// of a run and the runs after it use one `elixirc` of it. The key is
+/// `elixir --version` and every source.
 ///
 /// On the code path rather than left out: a call into a module the
 /// compiler cannot find is a warning, and warnings are failures.
@@ -162,49 +146,49 @@ fn runtime_ebin() -> &'static str {
     EBIN.get_or_init(|| {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let runtime = root.join("runtime/elixir/lib");
-        let out = std::env::temp_dir().join(format!("zd-elixir-rt-{}", std::process::id()));
-        std::fs::create_dir_all(&out).expect("the runtime ebin directory");
-        let mut sources = vec![runtime.join("zerodds_wire.ex")];
+        let mut modules = Vec::new();
         for entry in std::fs::read_dir(runtime.join("zerodds_wire")).expect("the runtime modules") {
-            sources.push(entry.expect("a runtime module").path());
+            modules.push(entry.expect("a runtime module").path());
         }
-        if let Some(ebin) = precompiled_runtime(&sources) {
-            return ebin;
-        }
-        let output = Command::new("elixirc")
+        modules.sort();
+        let mut sources = vec![runtime.join("zerodds_wire.ex")];
+        sources.extend(modules);
+        let mut version = Command::new("elixir");
+        version
             .env("ELIXIR_ERL_OPTIONS", ELIXIR_ERL_OPTIONS)
-            .arg("--ignore-module-conflict")
-            .arg("-o")
-            .arg(&out)
-            .args(&sources)
-            .output()
-            .expect("elixirc runs");
-        // Both streams, and the version. `elixirc` puts a compile
-        // error on standard output as readily as on standard error, and
-        // printing only the latter produced exactly this in CI:
+            .arg("--version");
+        let mut key = Key::new("elixir-wire-runtime");
+        key.tool(&mut version);
+        for source in &sources {
+            key.file(source);
+        }
+        // Both streams, and the version. `elixirc` puts a compile error on
+        // standard output as readily as on standard error, and printing only
+        // the latter produced exactly this in CI:
         //
         //     the wire runtime does not compile:
         //
-        // with nothing after the colon — a failure that names no cause,
-        // on a machine nobody is sitting at. The version is here for the
-        // same reason: this runtime compiles on 1.20.2 and on 1.18.3,
-        // and the CI image carries what Debian bookworm ships.
-        assert!(
-            output.status.success(),
-            "the wire runtime does not compile under {}:\nstdout: {}\nstderr: {}",
-            String::from_utf8_lossy(
-                &Command::new("elixir")
-                    .env("ELIXIR_ERL_OPTIONS", ELIXIR_ERL_OPTIONS)
-                    .arg("--version")
-                    .output()
-                    .map(|v| v.stdout)
-                    .unwrap_or_default()
+        // with nothing after the colon — a failure that names no cause, on a
+        // machine nobody is sitting at. The version is here for the same
+        // reason: this runtime compiles on 1.20.2 and on 1.18.3, and the CI
+        // image carries what Debian bookworm ships.
+        let entry = build_once(&key, |dir| {
+            run(Command::new("elixirc")
+                .env("ELIXIR_ERL_OPTIONS", ELIXIR_ERL_OPTIONS)
+                .arg("--ignore-module-conflict")
+                .arg("-o")
+                .arg(dir)
+                .args(&sources))
+            .map(drop)
+        })
+        .unwrap_or_else(|why| {
+            panic!(
+                "the wire runtime does not compile under {}:\n{why}",
+                String::from_utf8_lossy(&version.output().map(|v| v.stdout).unwrap_or_default())
+                    .trim()
             )
-            .trim(),
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        out.display().to_string()
+        });
+        entry.display().to_string()
     })
 }
 

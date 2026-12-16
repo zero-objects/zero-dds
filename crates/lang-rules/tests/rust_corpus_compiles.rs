@@ -10,9 +10,23 @@
 //!
 //! `--emit=metadata` and not `cargo check`: what is in question is the
 //! generated file, and a scratch crate per case would spend a second in
-//! Cargo before `rustc` saw a line. `rustc` answers a corpus case in
-//! about fifty milliseconds, which makes this the cheapest of the six
-//! gates rather than the most expensive.
+//! Cargo before `rustc` saw a line.
+//!
+//! ## One `rustc` per share
+//!
+//! The cases of a share go through one `rustc` as the modules of one crate
+//! (`rust_compiles_together`), each case a file of its own behind
+//! [`PREAMBLE`], where a share started `rustc` once per case, some 210
+//! times (projector arc 39, K2, #15124). A case the crate's errors name is
+//! compiled again alone, and its verdict is that compile's.
+//!
+//! ## Built once per content
+//!
+//! `zerodds-float128`, `zerodds-wire` and the programs of the union, the
+//! derived structure and the map are built once per content and kept
+//! (`zerodds_test_build_cache::build_once`): under nextest every test is a
+//! process of its own, and a `LazyLock` alone built them in each of them
+//! (projector arc 39, K2, #15124).
 //!
 //! ## What a generated file needs around it
 //!
@@ -30,8 +44,8 @@
 //!    rlib built by another toolchain is an `E0514` about the harness
 //!    rather than about the generated code.
 //!
-//! Both `rustc` invocations run with the repository as their working
-//! directory, so `rust-toolchain.toml` decides which compiler answers.
+//! Every `rustc` runs with the repository as its working directory, so
+//! `rust-toolchain.toml` decides which compiler answers.
 //!
 //! `print_stderr` is allowed here on purpose: a skipped compiler check
 //! and a frontend refusal both have to be *said*, and standard error is
@@ -46,11 +60,13 @@
 #[path = "support/corpus_frontend.rs"]
 mod corpus_frontend;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::LazyLock;
 
 use zerodds_lang_cst::Language;
+use zerodds_test_build_cache::{Key, Scratch, build_once, run};
 
 #[path = "support/corpus.rs"]
 mod corpus_harness;
@@ -94,18 +110,73 @@ fn rustc_available() -> bool {
         .is_ok_and(|output| output.status.success())
 }
 
-/// Where the scratch artefacts go.
-fn work() -> PathBuf {
-    std::env::temp_dir().join(format!("zd-rust-corpus-{}", std::process::id()))
+/// A `rustc` in the repository, so `rust-toolchain.toml` decides which
+/// compiler answers.
+fn rustc() -> Command {
+    let mut rustc = Command::new("rustc");
+    rustc.current_dir(corpus_harness::repository_root());
+    rustc
 }
 
-/// `zerodds-float128`, compiled once for the whole test binary.
+/// The name of the cache entry `artefact` is in, which names its content.
+fn entry_of(artefact: &Path) -> String {
+    artefact
+        .parent()
+        .and_then(Path::file_name)
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// The rlib of the crate in `directory`, compiled by the same `rustc` that
+/// compiles the cases, against `externs`; once per content
+/// (`zerodds_test_build_cache::build_once`), the key being `rustc -vV`, the
+/// options, the crate's `src` and the entries of `externs`. The rlib, or
+/// the compiler's own message.
 ///
-/// Once, because two tests calling `rustc` into one output directory at
-/// the same time is a race the compiler answers with `failed to open
-/// object file` — a message about the harness and not about the
-/// generated code.
-static DEPENDENCY: LazyLock<Result<PathBuf, String>> = LazyLock::new(build_dependency);
+/// Not the artefact Cargo left in `target/debug/deps`: that one was
+/// built by whichever toolchain last ran there, and `rustc` answers
+/// `E0514` for an rlib from another — again a message about the harness
+/// and not about the generated code.
+fn build_rlib(
+    crate_name: &str,
+    directory: &str,
+    externs: &[(&str, &Path)],
+) -> Result<PathBuf, String> {
+    let source = corpus_harness::repository_root()
+        .join(directory)
+        .join("src");
+    let options = [
+        "--edition",
+        "2024",
+        "--crate-type=lib",
+        "--crate-name",
+        crate_name,
+    ];
+    let mut key = Key::new(&format!("rust-{crate_name}"));
+    key.tool(rustc().arg("-vV"))
+        .text("options", options.join(" "))
+        .tree(&source);
+    for (name, rlib) in externs {
+        key.text(name, entry_of(rlib));
+    }
+    let entry = build_once(&key, |dir| {
+        let mut command = rustc();
+        command.args(options);
+        for (name, rlib) in externs {
+            command
+                .arg("--extern")
+                .arg(format!("{name}={}", rlib.display()));
+        }
+        run(command.arg("--out-dir").arg(dir).arg(source.join("lib.rs"))).map(drop)
+    })?;
+    Ok(entry.join(format!("lib{crate_name}.rlib")))
+}
+
+/// `zerodds-float128`: an IDL `long double` is a
+/// `zerodds_float128::Float128`. Looked up once per process; built once per
+/// content.
+static DEPENDENCY: LazyLock<Result<PathBuf, String>> =
+    LazyLock::new(|| build_rlib("zerodds_float128", "crates/float128", &[]));
 
 /// The rlib every case is compiled against, or the compiler's own
 /// message.
@@ -113,78 +184,165 @@ fn dependency() -> Result<PathBuf, String> {
     DEPENDENCY.clone()
 }
 
-/// `zerodds-float128`, compiled by the same `rustc` that compiles the
-/// cases.
-///
-/// Not the artefact Cargo left in `target/debug/deps`: that one was
-/// built by whichever toolchain last ran there, and `rustc` answers
-/// `E0514` for an rlib from another — again a message about the harness
-/// and not about the generated code.
-fn build_dependency() -> Result<PathBuf, String> {
-    let directory = work().join("deps");
-    let rlib = directory.join("libzerodds_float128.rlib");
-    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    let output = Command::new("rustc")
-        .current_dir(corpus_harness::repository_root())
-        .args([
-            "--edition",
-            "2024",
-            "--crate-type=lib",
-            "--crate-name",
-            "zerodds_float128",
-        ])
-        .arg("--out-dir")
-        .arg(&directory)
-        .arg(corpus_harness::repository_root().join("crates/float128/src/lib.rs"))
-        .output()
-        .map_err(|error| error.to_string())?;
-    if output.status.success() {
-        Ok(rlib)
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).into_owned())
-    }
-}
-
-/// `zerodds-wire`, compiled once for the whole test binary, for the reason [`DEPENDENCY`] is.
+/// `zerodds-wire`, for the reason [`DEPENDENCY`] is.
 ///
 /// A generated map member is a `Vec<zerodds_wire::MapEntry<K, V>>` (XTypes 1.3 §7.5.1.3.6).
-static WIRE: LazyLock<Result<PathBuf, String>> = LazyLock::new(|| build_wire(&dependency()?));
+static WIRE: LazyLock<Result<PathBuf, String>> = LazyLock::new(|| {
+    let float128 = dependency()?;
+    build_rlib(
+        "zerodds_wire",
+        "crates/wire",
+        &[("zerodds_float128", &float128)],
+    )
+});
 
 /// The `zerodds-wire` rlib, or the compiler's own message.
 fn wire() -> Result<PathBuf, String> {
     WIRE.clone()
 }
 
+/// A `rustc` with `zerodds-float128` and `zerodds-wire` to compile against.
+fn rustc_against(float128: &Path, wire: &Path) -> Command {
+    let mut rustc = rustc();
+    for (name, rlib) in [("zerodds_float128", float128), ("zerodds_wire", wire)] {
+        rustc
+            .arg("--extern")
+            .arg(format!("{name}={}", rlib.display()))
+            .arg("-L")
+            .arg(rlib.parent().unwrap_or(Path::new(".")));
+    }
+    rustc
+}
+
 /// One generated file through `rustc`, behind [`PREAMBLE`].
-fn rust_compiles(dependency: &Path, source: &str, tag: &str) -> Result<(), String> {
+fn rust_compiles(source: &str) -> Result<(), String> {
+    let float128 = dependency()?;
     let wire = wire()?;
-    let directory = work().join(tag);
-    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    let file = directory.join("zd_types.rs");
+    let scratch = Scratch::new("rust-corpus")?;
+    let file = scratch.path().join("zd_types.rs");
     std::fs::write(&file, format!("{PREAMBLE}{source}")).map_err(|error| error.to_string())?;
-    let output = Command::new("rustc")
-        .current_dir(corpus_harness::repository_root())
+    let output = rustc_against(&float128, &wire)
         .args(["--edition", "2024", "--crate-type=lib", "--emit=metadata"])
-        .arg("--extern")
-        .arg(format!("zerodds_float128={}", dependency.display()))
-        .arg("--extern")
-        .arg(format!("zerodds_wire={}", wire.display()))
-        .arg("-L")
-        .arg(dependency.parent().unwrap_or(Path::new(".")))
-        .arg("-L")
-        .arg(wire.parent().unwrap_or(Path::new(".")))
         .arg("-o")
-        .arg(directory.join("zd_types.rmeta"))
+        .arg(scratch.path().join("zd_types.rmeta"))
         .arg(&file)
         .output()
         .map_err(|error| error.to_string())?;
-    let result = if output.status.success() {
+    if output.status.success() {
         Ok(())
     } else {
         Err(String::from_utf8_lossy(&output.stderr).into_owned())
-    };
-    let _ = std::fs::remove_dir_all(&directory);
-    result
+    }
+}
+
+/// The cases `sources` through one `rustc`; the cases that do not compile,
+/// by their index, each with what `rustc` said of it alone.
+///
+/// The crate's root declares each case as a module of its own,
+/// `#[path = "case_<n>.rs"] mod case_<n>;`, every file behind [`PREAMBLE`].
+/// The modules share nothing — a case's names are in its own module, the
+/// two extern crates in every module's prelude — so a case compiles in the
+/// crate as it does alone. The verdict is still [`rust_compiles`]'s: a case
+/// an error of the crate names, by the file of the error's primary span
+/// (`--error-format=json`), is compiled alone, and its verdict and its words
+/// are that compile's; the other cases go through the crate again, since an
+/// error in one module can stop `rustc` before it checks the next. An error
+/// that names no case sends every remaining case through [`rust_compiles`].
+fn rust_compiles_together(sources: &[String]) -> Result<BTreeMap<usize, String>, String> {
+    let float128 = dependency()?;
+    let wire = wire()?;
+    let mut failed = BTreeMap::new();
+    let mut remaining: Vec<usize> = (0..sources.len()).collect();
+    while !remaining.is_empty() {
+        let Some(named) = crate_errors(&float128, &wire, sources, &remaining)? else {
+            break;
+        };
+        let alone: Vec<usize> = if remaining.iter().any(|index| named.contains(index)) {
+            remaining
+                .iter()
+                .copied()
+                .filter(|index| named.contains(index))
+                .collect()
+        } else {
+            remaining.clone()
+        };
+        for &index in &alone {
+            if let Err(why) = rust_compiles(&sources[index]) {
+                failed.insert(index, why);
+            }
+        }
+        remaining.retain(|index| !alone.contains(index));
+    }
+    Ok(failed)
+}
+
+/// The crate of the cases `which` of `sources` through `rustc`: `None` when
+/// it compiles, else the cases its errors name.
+fn crate_errors(
+    float128: &Path,
+    wire: &Path,
+    sources: &[String],
+    which: &[usize],
+) -> Result<Option<BTreeSet<usize>>, String> {
+    let scratch = Scratch::new("rust-corpus-crate")?;
+    let mut root = String::new();
+    for &index in which {
+        let file = format!("case_{index}.rs");
+        std::fs::write(
+            scratch.path().join(&file),
+            format!("{PREAMBLE}{}", sources[index]),
+        )
+        .map_err(|error| error.to_string())?;
+        root.push_str(&format!("#[path = \"{file}\"]\nmod case_{index};\n"));
+    }
+    let lib = scratch.path().join("lib.rs");
+    std::fs::write(&lib, root).map_err(|error| error.to_string())?;
+    let output = rustc_against(float128, wire)
+        .args([
+            "--edition",
+            "2024",
+            "--crate-type=lib",
+            "--crate-name",
+            "zd_corpus",
+            "--emit=metadata",
+            "--error-format=json",
+        ])
+        .arg("-o")
+        .arg(scratch.path().join("zd_corpus.rmeta"))
+        .arg(&lib)
+        .output()
+        .map_err(|error| error.to_string())?;
+    if output.status.success() {
+        return Ok(None);
+    }
+    let mut named = BTreeSet::new();
+    for line in String::from_utf8_lossy(&output.stderr).lines() {
+        let Ok(diagnostic) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        if !diagnostic["level"]
+            .as_str()
+            .is_some_and(|level| level.starts_with("error"))
+        {
+            continue;
+        }
+        for span in diagnostic["spans"].as_array().into_iter().flatten() {
+            if span["is_primary"].as_bool() != Some(true) {
+                continue;
+            }
+            let index = span["file_name"].as_str().and_then(|name| {
+                Path::new(name)
+                    .file_name()?
+                    .to_str()?
+                    .strip_prefix("case_")?
+                    .strip_suffix(".rs")?
+                    .parse::<usize>()
+                    .ok()
+            });
+            named.extend(index);
+        }
+    }
+    Ok(Some(named))
 }
 
 #[test]
@@ -195,50 +353,65 @@ fn the_compiler_check_catches_a_deliberate_error() {
         eprintln!("SKIPPED: `rustc` is not usable.");
         return;
     }
-    let dependency = dependency().expect("zerodds-float128 compiles");
     let bad = "pub struct S {\n    pub x: NoSuchTypeExists,\n}\n";
-    let why = rust_compiles(&dependency, bad, "deliberate").expect_err("rustc accepted a bad file");
+    let why = rust_compiles(bad).expect_err("rustc accepted a bad file");
     assert!(why.contains("NoSuchTypeExists"), "{why}");
     // And a good one passes, so the check is not simply always red — and
     // it names the two things the preamble and the `--extern` are here
     // for, so a gate that lost either goes red at this test rather than
     // over a third of the corpus.
-    rust_compiles(
-        &dependency,
-        "pub struct S {\n    pub table: BTreeMap<i32, i32>,\n    \
-         pub wide: zerodds_float128::Float128,\n}\n",
-        "control",
-    )
-    .expect("rustc rejected a good file");
+    let good = "pub struct S {\n    pub table: BTreeMap<i32, i32>,\n    \
+                pub wide: zerodds_float128::Float128,\n}\n";
+    rust_compiles(good).expect("rustc rejected a good file");
+    // And through one crate, the way the corpus goes: the bad case is named
+    // with its own error, and the good ones beside it, which declare the
+    // same `S`, are not.
+    let together = rust_compiles_together(&[good.to_string(), bad.to_string(), good.to_string()])
+        .expect("zerodds-float128 and zerodds-wire compile");
+    assert_eq!(
+        together.keys().copied().collect::<Vec<_>>(),
+        [1],
+        "{together:#?}"
+    );
+    assert!(together[&1].contains("NoSuchTypeExists"), "{together:#?}");
 }
 
 // -- a union's discriminator, compiled and run -------------------------
 
-/// `zerodds-wire`, compiled by the same `rustc` as the program below.
-fn build_wire(float128: &Path) -> Result<PathBuf, String> {
-    let directory = work().join("wire");
-    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    let output = Command::new("rustc")
-        .current_dir(corpus_harness::repository_root())
-        .args([
-            "--edition",
-            "2024",
-            "--crate-type=lib",
-            "--crate-name",
-            "zerodds_wire",
-        ])
-        .arg("--extern")
-        .arg(format!("zerodds_float128={}", float128.display()))
-        .arg("--out-dir")
-        .arg(&directory)
-        .arg(corpus_harness::repository_root().join("crates/wire/src/lib.rs"))
+/// A program of generated Rust and a `main`, compiled against
+/// `zerodds-wire` and `zerodds-float128` once per content
+/// (`zerodds_test_build_cache::build_once`), and run; `what` names the
+/// generated types and `run` the program in the failure. `source` is the
+/// generated body, shown when it does not compile.
+fn compile_and_run(label: &str, text: &str, source: &str, what: &str, ran: &str) {
+    let float128 = dependency().expect("zerodds-float128 compiles");
+    let wire = wire().expect("zerodds-wire compiles");
+    let options = ["--edition", "2024", "--crate-type=bin"];
+    let mut key = Key::new(label);
+    key.tool(rustc().arg("-vV"))
+        .text("options", options.join(" "))
+        .text("zerodds_float128", entry_of(&float128))
+        .text("zerodds_wire", entry_of(&wire))
+        .text("main.rs", text);
+    let entry = build_once(&key, |dir| {
+        let file = dir.join("main.rs");
+        std::fs::write(&file, text).map_err(|error| error.to_string())?;
+        run(rustc_against(&float128, &wire)
+            .args(options)
+            .arg("-o")
+            .arg(dir.join("program"))
+            .arg(&file))
+        .map(drop)
+    })
+    .unwrap_or_else(|why| panic!("the generated {what} do not compile:\n{why}\n{source}"));
+    let run = Command::new(entry.join("program"))
         .output()
-        .map_err(|error| error.to_string())?;
-    if output.status.success() {
-        Ok(directory.join("libzerodds_wire.rlib"))
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).into_owned())
-    }
+        .expect("the program runs");
+    assert!(
+        run.status.success(),
+        "{ran} failed:\n{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
 }
 
 /// IDL 4.2 §7.4.1.4.4.4: a union's value is its discriminator and the
@@ -323,8 +496,6 @@ fn xtypes_7_2_2_4_4_3_a_union_keeps_its_discriminator_through_rustc_and_back() {
         eprintln!("SKIPPED: `rustc` is not usable.");
         return;
     }
-    let float128 = dependency().expect("zerodds-float128 compiles");
-    let wire = wire().expect("zerodds-wire compiles");
     let parsed = zerodds_idl_parse::parse(UNION_IDL);
     assert!(
         parsed.diagnostics().is_empty(),
@@ -342,40 +513,14 @@ fn xtypes_7_2_2_4_4_3_a_union_keeps_its_discriminator_through_rustc_and_back() {
     let source =
         zerodds_lang_rules::generate::source(&ast, Language::Rust, key).expect("generates");
 
-    let directory = work().join("unions");
-    std::fs::create_dir_all(&directory).expect("scratch directory");
-    let file = directory.join("main.rs");
     // `generate::source` is the body; the `use` line and the byte order
     // are the preamble `idlc` puts in front (`tools/idlc/src/generate.rs`).
-    std::fs::write(&file, format!("{UNION_PREAMBLE}{source}\n{UNION_PROGRAM}")).expect("writes");
-    let binary = directory.join("unions");
-    let output = Command::new("rustc")
-        .current_dir(corpus_harness::repository_root())
-        .args(["--edition", "2024", "--crate-type=bin"])
-        .arg("--extern")
-        .arg(format!("zerodds_wire={}", wire.display()))
-        .arg("--extern")
-        .arg(format!("zerodds_float128={}", float128.display()))
-        .arg("-L")
-        .arg(wire.parent().expect("a directory"))
-        .arg("-L")
-        .arg(float128.parent().expect("a directory"))
-        .arg("-o")
-        .arg(&binary)
-        .arg(&file)
-        .output()
-        .expect("rustc runs");
-    assert!(
-        output.status.success(),
-        "the generated unions do not compile:\n{}\n{source}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let run = Command::new(&binary).output().expect("the program runs");
-    let _ = std::fs::remove_dir_all(&directory);
-    assert!(
-        run.status.success(),
-        "a union round trip failed:\n{}",
-        String::from_utf8_lossy(&run.stderr)
+    compile_and_run(
+        "rust-unions",
+        &format!("{UNION_PREAMBLE}{source}\n{UNION_PROGRAM}"),
+        &source,
+        "unions",
+        "a union round trip",
     );
 }
 
@@ -446,8 +591,6 @@ fn xtypes_7_5_1_4_1_3_a_derived_structure_holds_its_base_as_its_first_member_par
         eprintln!("SKIPPED: `rustc` is not usable.");
         return;
     }
-    let float128 = dependency().expect("zerodds-float128 compiles");
-    let wire = wire().expect("zerodds-wire compiles");
     let parsed = zerodds_idl_parse::parse(PARENT_IDL);
     assert!(
         parsed.diagnostics().is_empty(),
@@ -465,38 +608,12 @@ fn xtypes_7_5_1_4_1_3_a_derived_structure_holds_its_base_as_its_first_member_par
     let source =
         zerodds_lang_rules::generate::source(&ast, Language::Rust, key).expect("generates");
     assert!(source.contains("pub parent: Base,"), "{source}");
-    let directory = work().join("parent");
-    std::fs::create_dir_all(&directory).expect("scratch directory");
-    let file = directory.join("main.rs");
-    std::fs::write(&file, format!("{UNION_PREAMBLE}{source}\n{PARENT_PROGRAM}")).expect("writes");
-    let binary = directory.join("parent");
-    let output = Command::new("rustc")
-        .current_dir(corpus_harness::repository_root())
-        .args(["--edition", "2024", "--crate-type=bin"])
-        .arg("--extern")
-        .arg(format!("zerodds_wire={}", wire.display()))
-        .arg("--extern")
-        .arg(format!("zerodds_float128={}", float128.display()))
-        .arg("-L")
-        .arg(wire.parent().expect("a directory"))
-        .arg("-L")
-        .arg(float128.parent().expect("a directory"))
-        .arg("-o")
-        .arg(&binary)
-        .arg(&file)
-        .output()
-        .expect("rustc runs");
-    assert!(
-        output.status.success(),
-        "the generated structures do not compile:\n{}\n{source}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let run = Command::new(&binary).output().expect("the program runs");
-    let _ = std::fs::remove_dir_all(&directory);
-    assert!(
-        run.status.success(),
-        "a derived structure failed:\n{}",
-        String::from_utf8_lossy(&run.stderr)
+    compile_and_run(
+        "rust-parent",
+        &format!("{UNION_PREAMBLE}{source}\n{PARENT_PROGRAM}"),
+        &source,
+        "structures",
+        "a derived structure",
     );
 }
 
@@ -551,8 +668,6 @@ fn xtypes_7_5_1_3_6_a_map_is_a_sequence_of_entries_that_keeps_its_order() {
         eprintln!("SKIPPED: `rustc` is not usable.");
         return;
     }
-    let float128 = dependency().expect("zerodds-float128 compiles");
-    let wire = wire().expect("zerodds-wire compiles");
     let parsed = zerodds_idl_parse::parse(MAP_IDL);
     assert!(
         parsed.diagnostics().is_empty(),
@@ -582,42 +697,17 @@ fn xtypes_7_5_1_3_6_a_map_is_a_sequence_of_entries_that_keeps_its_order() {
             zerodds_lang_rules::generate::source(&ast, Language::Rust, key).expect("generates");
         assert!(btree.contains("BTreeMap<String, i32>"), "{btree}");
     }
-    let directory = work().join("map");
-    std::fs::create_dir_all(&directory).expect("scratch directory");
-    let file = directory.join("main.rs");
-    std::fs::write(&file, format!("{MAP_PREAMBLE}{source}\n{MAP_PROGRAM}")).expect("writes");
-    let binary = directory.join("map");
-    let output = Command::new("rustc")
-        .current_dir(corpus_harness::repository_root())
-        .args(["--edition", "2024", "--crate-type=bin"])
-        .arg("--extern")
-        .arg(format!("zerodds_wire={}", wire.display()))
-        .arg("--extern")
-        .arg(format!("zerodds_float128={}", float128.display()))
-        .arg("-L")
-        .arg(wire.parent().expect("a directory"))
-        .arg("-L")
-        .arg(float128.parent().expect("a directory"))
-        .arg("-o")
-        .arg(&binary)
-        .arg(&file)
-        .output()
-        .expect("rustc runs");
-    assert!(
-        output.status.success(),
-        "the generated maps do not compile:\n{}\n{source}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let run = Command::new(&binary).output().expect("the program runs");
-    let _ = std::fs::remove_dir_all(&directory);
-    assert!(
-        run.status.success(),
-        "a map round trip failed:\n{}",
-        String::from_utf8_lossy(&run.stderr)
+    compile_and_run(
+        "rust-map",
+        &format!("{MAP_PREAMBLE}{source}\n{MAP_PROGRAM}"),
+        &source,
+        "maps",
+        "a map round trip",
     );
 }
 
-/// The whole corpus through `rustc`, one invocation per case.
+/// The whole corpus through `rustc`, the cases of a share through one
+/// invocation (`rust_compiles_together`).
 ///
 /// `share` of `shares`: every case renders in every share (the refusal
 /// lists and `MUST_RENDER` hold over the whole corpus), and only the
@@ -627,12 +717,12 @@ fn every_corpus_case_that_renders_also_compiles(share: usize, shares: usize) {
         eprintln!("SKIPPED: `rustc` is not usable.");
         return;
     }
-    let dependency = dependency().expect("zerodds-float128 compiles");
     let mut failures = Vec::new();
     let mut unexpectedly_fine = Vec::new();
     let mut frontend = Vec::new();
-    let mut checked = 0_usize;
     let mut rendered = 0_usize;
+    let mut names = Vec::new();
+    let mut texts = Vec::new();
     for (position, (name, path)) in corpus_harness::corpus().into_iter().enumerate() {
         let source = std::fs::read_to_string(&path).expect("a corpus source");
         if !corpus_frontend::accepts(&source, &path.display().to_string()) {
@@ -669,29 +759,29 @@ fn every_corpus_case_that_renders_also_compiles(share: usize, shares: usize) {
         if position % shares != share {
             continue;
         }
-        checked += 1;
-        let known = DOES_NOT_COMPILE.iter().find(|(case, _)| *case == name);
-        match (rust_compiles(&dependency, &text, &name), known) {
-            (Ok(()), None) | (Err(_), Some(_)) => {}
-            (Ok(()), Some((case, why))) => {
+        names.push(name);
+        texts.push(text);
+    }
+    let checked = texts.len();
+    let failed = rust_compiles_together(&texts).expect("zerodds-float128 and zerodds-wire compile");
+    for (index, name) in names.iter().enumerate() {
+        let known = DOES_NOT_COMPILE
+            .iter()
+            .find(|(case, _)| *case == name.as_str());
+        match (failed.get(&index), known) {
+            (None, None) | (Some(_), Some(_)) => {}
+            (None, Some((case, why))) => {
                 unexpectedly_fine.push(format!("{case}: compiles now, but is listed as {why}"));
             }
-            (Err(why), None) => failures.push(format!("{name}: {why}")),
+            (Some(why), None) => failures.push(format!("{name}: {why}")),
         }
     }
     eprintln!(
         "{checked} corpus case(s) reached rustc; {} failed unexpectedly",
         failures.len()
     );
-    // The per-case directories are gone already, each removed by the
-    // invocation that made it. What is left under `work()` is the one
-    // rlib `DEPENDENCY` built, and it is not removed here: the other test
-    // in this binary holds the same `LazyLock` and would be handed the
-    // path of a file that no longer exists. Serially — the order
-    // `--test-threads=1` gives — that is exactly what happened, and
-    // `rustc` answered `extern location for zerodds_float128 does not
-    // exist`. The Java column leaves its shared runtime classes in
-    // `std::env::temp_dir()` for the same reason.
+    // What the shares build is in the cache (`build_rlib`) and stays there;
+    // what one `rustc` writes is in a `Scratch` that is removed with it.
     if !frontend.is_empty() {
         eprintln!(
             "{} corpus case(s) the frontend refuses, so Rust never saw them:\n{frontend:#?}",
@@ -715,8 +805,9 @@ fn every_corpus_case_that_renders_also_compiles(share: usize, shares: usize) {
 ///
 /// The corpus in 2 shares, each within the 25 s a test has
 /// (projector #5601, "Crate tier"); the shares
-/// together are every case. `#[ignore]`: one `rustc` start per case is no unit
-/// test; the weekly `integration-codegen` job runs them, eight shares at a time.
+/// together are every case. `#[ignore]`: a `rustc` over half the corpus is
+/// no unit test; the weekly `integration-codegen` job runs them, eight
+/// shares at a time.
 mod every_corpus_case_that_renders_also_compiles_shares {
     #[test]
     #[ignore = "a half of the corpus through `rustc`; runs in integration-codegen"]

@@ -4,19 +4,21 @@
 //! Elixir endpoint ping-pong: raw generated codegen over UDP, plus the full
 //! stack (generated `Zdgen.*` types + `ZeroDDS.*` endpoint SDK, sync `Client`
 //! and async `AsyncReader` process/mailbox) with XRCE framing. Gated on
-//! `elixir` on PATH. The generated module (`Zdgen.Wire`/`Zdgen.Ping`/…) and the
-//! SDK (`ZeroDDS.Wire`/`ZeroDDS.Client`/…) live in disjoint namespaces, so both
-//! are loaded side by side with no clash: the SDK via `elixir -r <lib>`, the
-//! generated module inlined into the app script.
+//! `elixir` on PATH. The generated module (`Ping`/`Pong`/`ZdCodec`), the wire
+//! runtime (`ZeroddsWire.*`) and the SDK (`ZeroDDS.Wire`/`ZeroDDS.Client`/…)
+//! live in disjoint namespaces, so all three are compiled side by side with
+//! no clash, once per content (`codegen::elixir_ebin`), and the app script
+//! runs with them on the code path (`elixir -pa`).
 
 #![allow(clippy::expect_used, clippy::panic, clippy::print_stderr)]
 
 use std::process::{Child, Command, Stdio};
 
 use zerodds_endpoint_e2e::codegen::{
-    Language, endpoints_dir, runtime_dir, scratch_dir, source, tool_available,
+    Language, elixir_ebin, elixir_runtime_sources, endpoints_dir, source, tool_available,
 };
 use zerodds_endpoint_e2e::{Peer, bind_peer, ping_pong, xcdr2_reader, xcdr2_writer};
+use zerodds_test_build_cache::Scratch;
 
 fn elixir_available() -> bool {
     tool_available("elixir", "--version")
@@ -25,24 +27,6 @@ fn elixir_available() -> bool {
 /// Absolute path to the canonical Elixir endpoint SDK (`endpoints/elixir`).
 fn sdk_path() -> std::path::PathBuf {
     endpoints_dir("elixir").join("lib/zerodds.ex")
-}
-
-/// Every `.ex` of `runtime/elixir`, which `elixir -r` loads before the script.
-/// `zerodds_wire.ex` first: the sub-modules under `zerodds_wire/` are compiled
-/// in whatever order the directory yields, and the parent defines the structs
-/// they reference.
-fn runtime_sources() -> Vec<std::path::PathBuf> {
-    let lib = runtime_dir("elixir").join("lib");
-    let mut out = vec![lib.join("zerodds_wire.ex")];
-    let mut rest: Vec<_> = std::fs::read_dir(lib.join("zerodds_wire"))
-        .expect("runtime/elixir/lib/zerodds_wire")
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "ex"))
-        .collect();
-    rest.sort();
-    out.extend(rest);
-    out
 }
 
 /// The generated `Ping`/`Pong` structs and the `ZdCodec` module.
@@ -60,33 +44,34 @@ const ELIXIR_FRAMING: &str = "zd_framing = %ZeroddsWire.PlCdr1Framing{\n\
      \x20 pad_after_value: true\n\
      }\n";
 
-/// Writes `<generated> + <main>` to a temp `.exs` and spawns
-/// `elixir -r <sdk> <script> <args...>`.
-fn spawn_app(tag: &str, main: &str, args: &[&str]) -> Child {
-    let dir = scratch_dir(&format!("elixir_{tag}"));
-    // The generated structs go in their own file, required before the script:
-    // a struct cannot be used in the same compilation context that defines it,
-    // so `%Ping{}` in the script needs `Ping` to have been compiled already.
-    let gen_file = dir.join("gen.exs");
-    std::fs::write(&gen_file, gen_module()).expect("write gen.exs");
-    let script = dir.join("app.exs");
+/// The wire runtime, the SDK and the generated module, compiled once per
+/// content. The generated structs are compiled before the script runs: a
+/// struct cannot be used in the compilation context that defines it, so
+/// `%Ping{}` in the script needs `Ping` to have been compiled already.
+fn ebin() -> std::path::PathBuf {
+    let mut sources = elixir_runtime_sources();
+    sources.push(sdk_path());
+    elixir_ebin("elixir-pingpong", &sources, &[("gen.ex", gen_module())])
+}
+
+/// Writes `<main>` to a scratch `.exs` and spawns
+/// `elixir -pa <ebin> <script> <args...>`; the scratch directory lives as long
+/// as the returned value, which the caller holds until the app has ended.
+fn spawn_app(tag: &str, main: &str, args: &[&str]) -> (Child, Scratch) {
+    let ebin = ebin();
+    let scratch = Scratch::new(&format!("elixir_{tag}")).unwrap_or_else(|why| panic!("{why}"));
+    let script = scratch.path().join("app.exs");
     std::fs::write(&script, main.replace("__FRAMING__", ELIXIR_FRAMING)).expect("write app.exs");
-    let mut cmd = Command::new("elixir");
-    for rt in runtime_sources() {
-        cmd.arg("-r").arg(rt);
-    }
-    cmd.arg("-r")
-        .arg(sdk_path())
-        .arg("-r")
-        .arg(&gen_file)
-        .arg(&script);
-    for a in args {
-        cmd.arg(a);
-    }
-    cmd.stdout(Stdio::piped())
+    let child = Command::new("elixir")
+        .arg("-pa")
+        .arg(&ebin)
+        .arg(&script)
+        .args(args)
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("spawn elixir")
+        .expect("spawn elixir");
+    (child, scratch)
 }
 
 // ---- 1) raw codegen over a plain UDP socket ----
@@ -119,7 +104,7 @@ fn endpoint_elixir_5_1_the_generated_codec_pings_without_the_xrce_frame() {
     use std::time::Duration;
     let sock = UdpSocket::bind("127.0.0.1:0").expect("bind");
     let port = sock.local_addr().expect("addr").port();
-    let child = spawn_app("raw", ELIXIR_RAW_MAIN, &[&port.to_string()]);
+    let (child, _scratch) = spawn_app("raw", ELIXIR_RAW_MAIN, &[&port.to_string()]);
     sock.set_read_timeout(Some(Duration::from_secs(30)))
         .expect("timeout");
     let mut buf = [0u8; 4096];
@@ -230,7 +215,7 @@ fn endpoint_case(mode: &str) {
         return;
     }
     let peer: Peer = bind_peer().expect("bind peer");
-    let child = spawn_app(mode, ELIXIR_ENDPOINT_MAIN, &[mode, &peer.port.to_string()]);
+    let (child, _scratch) = spawn_app(mode, ELIXIR_ENDPOINT_MAIN, &[mode, &peer.port.to_string()]);
     ping_pong(&peer, child, &format!("elixir/{mode}"));
 }
 

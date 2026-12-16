@@ -10,6 +10,8 @@ members = [
     "crates/test-domains",
     # Test scaffolding: drives a DDS reader of another vendor.
     "crates/test-vendor-reader",
+    # Test scaffolding: builds a test program once per content and keeps it.
+    "crates/test-build-cache",
     # The integration pillar: ZeroDDS end to end (ci/integration_scenarios.py).
     "tests/integration",
     "crates/float128",
