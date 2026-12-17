@@ -236,6 +236,9 @@ struct PeerHandshake {
     /// `validate_remote_identity` returned `VALIDATION_OK`: authenticated
     /// without a handshake and without a shared secret.
     authenticated: bool,
+    /// The stack's clock when a duplicate of the peer was last answered
+    /// with a cached message (see `SecurityBuiltinStack::may_answer_duplicate`).
+    answered_duplicate_at: Option<Duration>,
 }
 
 #[cfg(feature = "std")]
@@ -258,6 +261,7 @@ impl PeerHandshake {
             started_at,
             retry: None,
             authenticated: false,
+            answered_duplicate_at: None,
         }
     }
 }
@@ -1616,7 +1620,10 @@ impl SecurityBuiltinStack {
         // fresh DH keys and the derived secret would diverge from the
         // initiator (silent decryption failure).
         if is_request && peer.handshake.is_some() {
-            let resend = peer.last_request.clone();
+            let resend = peer
+                .last_request
+                .clone()
+                .filter(|_| self.may_answer_duplicate(&mut peer));
             self.handshakes.insert(remote_prefix, peer);
             return match resend {
                 Some(r) => self
@@ -1641,16 +1648,36 @@ impl SecurityBuiltinStack {
         // answer with its final again, and two ZeroDDS participants traded
         // reply and final without end — 143 262 replies and 162 991 finals
         // in one secured bench cell, which crowded out their discovery.
-        let is_final = msg
-            .message_data
-            .first()
-            .is_some_and(|dh| dh.class_id.ends_with("+Final"));
+        //
+        // Which message it is follows from what it answers, not from the
+        // name of its class: §7.5.3.6.2 has every handshake message relate
+        // to the message it answers, so one whose related_message_identity
+        // is the last message this side sent answers that one — the final
+        // to the replier's reply. The test of the class name for `+Final`
+        // missed the final of the PSK handshake (`+AuthFinal`): two ZeroDDS
+        // participants that authenticated with it traded reply and final
+        // without end, about 4 000 datagrams a second each way on the Linux
+        // test host, filled each other's metatraffic receive buffer
+        // (`UdpRcvbufErrors`), and the kernel dropped the larger datagrams of
+        // the volatile channel among them (projector arc 39, K3).
+        let answers_last_sent = peer
+            .last_request
+            .as_ref()
+            .is_some_and(|last| last.message_identity == msg.related_message_identity);
+        let is_final = answers_last_sent
+            || msg
+                .message_data
+                .first()
+                .is_some_and(|dh| dh.class_id.ends_with("Final"));
         if !is_request && is_final && peer.secret.is_some() {
             self.handshakes.insert(remote_prefix, peer);
             return Ok((Vec::new(), None));
         }
         if !is_request && peer.secret.is_some() {
-            let resend = peer.last_request.clone();
+            let resend = peer
+                .last_request
+                .clone()
+                .filter(|_| self.may_answer_duplicate(&mut peer));
             self.handshakes.insert(remote_prefix, peer);
             return match resend {
                 Some(f) => self
@@ -1733,7 +1760,11 @@ impl SecurityBuiltinStack {
             Ok(outcome) => outcome,
             Err(e) => {
                 if known || !is_request {
-                    if let Some(cached) = peer.last_request.clone() {
+                    if let Some(cached) = peer
+                        .last_request
+                        .clone()
+                        .filter(|_| self.may_answer_duplicate(&mut peer))
+                    {
                         self.resend_now.insert(remote_prefix, cached);
                     }
                     self.handshakes.insert(remote_prefix, peer);
@@ -1777,6 +1808,28 @@ impl SecurityBuiltinStack {
         };
         self.handshakes.insert(remote_prefix, peer);
         Ok((datagrams, completed))
+    }
+
+    /// Whether a message of `peer` that only repeats an earlier one (a
+    /// request the replier answered, a reply the initiator answered, a
+    /// message the plugin refused) may be answered now with the cached
+    /// message, and if so notes the answer. DDS-Security 1.2 §7.4.3 makes
+    /// the ParticipantStatelessMessage best-effort and leaves its repetition
+    /// to the handshake (§9.3.2.9.1 rule 2: after a timeout); an answer per
+    /// received duplicate turned each copy into another one. One answer per
+    /// half [`Self::set_retry_timeout`] still answers every repetition the
+    /// peer makes at that timeout.
+    #[cfg(feature = "std")]
+    fn may_answer_duplicate(&self, peer: &mut PeerHandshake) -> bool {
+        let now = self.clock;
+        let spacing = self.retry_timeout / 2;
+        let due = peer
+            .answered_duplicate_at
+            .is_none_or(|at| now.saturating_sub(at) >= spacing);
+        if due {
+            peer.answered_duplicate_at = Some(now);
+        }
+        due
     }
 
     /// Secret extraction: after each step, check whether the plugin can
@@ -3008,6 +3061,151 @@ mod tests {
         assert_eq!(reply_dsign_len(AlgoNameNul::Omit, AlgoNameNul::Spec), 18);
         assert_eq!(reply_dsign_len(AlgoNameNul::Spec, AlgoNameNul::Mirror), 18);
         assert_eq!(reply_dsign_len(AlgoNameNul::Omit, AlgoNameNul::Mirror), 17);
+    }
+
+    /// Two stacks that authenticate with the PSK handshake of ZeroDDS
+    /// (`PskHandshakeAuthenticationPlugin`) under one pre-shared key, each
+    /// with the other's stateless endpoints, and the IdentityTokens they
+    /// announce. A, at the smaller GUID, is the initiator.
+    #[allow(clippy::type_complexity)]
+    fn two_psk_stacks() -> (
+        SecurityBuiltinStack,
+        SecurityBuiltinStack,
+        [GuidPrefix; 2],
+        [[u8; 16]; 2],
+        [Vec<u8>; 2],
+    ) {
+        use alloc::sync::Arc;
+        use std::sync::Mutex;
+        use zerodds_security::authentication::AuthenticationPlugin;
+        use zerodds_security_pki::PskHandshakeAuthenticationPlugin;
+        let a_prefix = GuidPrefix::from_bytes([0x11; 12]);
+        let b_prefix = GuidPrefix::from_bytes([0x22; 12]);
+        let a_guid = Guid::new(a_prefix, EntityId::PARTICIPANT).to_bytes();
+        let b_guid = Guid::new(b_prefix, EntityId::PARTICIPANT).to_bytes();
+        let stack = |prefix: GuidPrefix, guid: [u8; 16]| {
+            let psk = Arc::new(Mutex::new(PskHandshakeAuthenticationPlugin::new()));
+            let (local, token) = {
+                let mut plugin = psk.lock().unwrap();
+                plugin
+                    .register_psk("matrix".into(), alloc::vec![0x5A; 32])
+                    .unwrap();
+                let local = plugin
+                    .validate_local_psk_identity_for("matrix", guid)
+                    .unwrap();
+                let token = plugin.get_identity_token(local).unwrap();
+                (local, token)
+            };
+            let auth: Arc<Mutex<dyn AuthenticationPlugin>> = psk;
+            let mut stack =
+                SecurityBuiltinStack::with_auth(prefix, VendorId::ZERODDS, auth, local, guid);
+            stack.set_local_participant_data(pdata_of(guid));
+            (stack, token)
+        };
+        let (mut a, a_token) = stack(a_prefix, a_guid);
+        let (mut b, b_token) = stack(b_prefix, b_guid);
+        let flags = endpoint_flag::PARTICIPANT_STATELESS_MESSAGE_WRITER
+            | endpoint_flag::PARTICIPANT_STATELESS_MESSAGE_READER;
+        a.handle_remote_endpoints(&remote_with_prefix(b_prefix, flags));
+        b.handle_remote_endpoints(&remote_with_prefix(a_prefix, flags));
+        (
+            a,
+            b,
+            [a_prefix, b_prefix],
+            [a_guid, b_guid],
+            [a_token, b_token],
+        )
+    }
+
+    /// Hands the stateless datagram `bytes` from `from` to `stack` and
+    /// returns what it sends back and what it completed.
+    #[allow(clippy::type_complexity)]
+    fn deliver_stateless(
+        stack: &mut SecurityBuiltinStack,
+        from: GuidPrefix,
+        bytes: &[u8],
+    ) -> (
+        Vec<OutboundDatagram>,
+        Option<(IdentityHandle, SharedSecretHandle)>,
+    ) {
+        let msgs = stack.stateless_reader.handle_datagram(bytes).unwrap();
+        assert_eq!(msgs.len(), 1, "one generic message per datagram");
+        stack.on_stateless_message(from, &msgs[0]).unwrap()
+    }
+
+    /// DDS-Security 1.2 §7.4.3: the ParticipantStatelessMessage is
+    /// best-effort, and a handshake that completed sends nothing more but
+    /// the answer to a peer that repeats its last message, at most once per
+    /// half retry timeout. The replier took the final of the PSK handshake
+    /// (`+AuthFinal`) for a reply after completion and answered it with its
+    /// cached reply; the initiator answered that with its final, and two
+    /// ZeroDDS participants traded reply and final without end, about 4 000
+    /// datagrams a second each way on the Linux test host, until their
+    /// metatraffic receive buffers were full and the kernel dropped the
+    /// volatile token messages among them (projector arc 39, K3). Here
+    /// copies of the final and of the reply arrive for two seconds and every
+    /// answer goes straight back.
+    #[test]
+    fn security_7_4_3_a_completed_psk_handshake_sends_at_most_one_answer_per_spacing() {
+        let (mut a, mut b, [a_prefix, b_prefix], [a_guid, b_guid], [a_token, b_token]) =
+            two_psk_stacks();
+        assert!(
+            handshake_only(b.begin_handshake_with(a_prefix, a_guid, &a_token).unwrap()).is_empty(),
+            "B is the replier"
+        );
+        let req = handshake_only(a.begin_handshake_with(b_prefix, b_guid, &b_token).unwrap());
+        assert_eq!(req.len(), 1, "A sends the request");
+        let (reply, b_on_request) = deliver_stateless(&mut b, a_prefix, &req[0].bytes);
+        assert_eq!(reply.len(), 1, "B answers with the reply");
+        let (fin, a_done) = deliver_stateless(&mut a, b_prefix, &reply[0].bytes);
+        assert!(a_done.is_some(), "A completes on the reply");
+        assert_eq!(fin.len(), 1, "and sends the final");
+        let (answer, b_on_final) = deliver_stateless(&mut b, a_prefix, &fin[0].bytes);
+        assert!(
+            b_on_request.is_some() || b_on_final.is_some(),
+            "B completes"
+        );
+        assert!(answer.is_empty(), "the final is not answered");
+
+        let final_bytes = fin[0].bytes.to_vec();
+        let reply_bytes = reply[0].bytes.to_vec();
+        let (mut sent_by_a, mut sent_by_b) = (0usize, 0usize);
+        let step = Duration::from_millis(50);
+        let mut now = Duration::ZERO;
+        while now <= Duration::from_secs(2) {
+            assert!(a.poll_stateless(now).unwrap().is_empty(), "A at {now:?}");
+            assert!(b.poll_stateless(now).unwrap().is_empty(), "B at {now:?}");
+            // A copy of the final reaches B, a copy of the reply reaches A,
+            // and what either sends goes back at once, for a few hops.
+            let mut to_a = alloc::vec![reply_bytes.clone()];
+            let mut to_b = alloc::vec![final_bytes.clone()];
+            for _ in 0..8 {
+                let mut next_to_a = Vec::new();
+                for bytes in to_b.drain(..) {
+                    let (out, done) = deliver_stateless(&mut b, a_prefix, &bytes);
+                    assert!(done.is_none(), "no second completion of B");
+                    sent_by_b += out.len();
+                    next_to_a.extend(out.into_iter().map(|d| d.bytes.to_vec()));
+                }
+                let mut next_to_b = Vec::new();
+                for bytes in to_a.drain(..) {
+                    let (out, done) = deliver_stateless(&mut a, b_prefix, &bytes);
+                    assert!(done.is_none(), "no second completion of A");
+                    sent_by_a += out.len();
+                    next_to_b.extend(out.into_iter().map(|d| d.bytes.to_vec()));
+                }
+                to_a = next_to_a;
+                to_b = next_to_b;
+            }
+            now += step;
+        }
+        assert_eq!(sent_by_b, 0, "the replier answers no final");
+        // Spacing: half the default retry timeout of 500 ms, over 2 s.
+        assert!(
+            (1..=9).contains(&sent_by_a),
+            "the initiator answers a repeated reply with its final, at most once per 250 ms: \
+             {sent_by_a}"
+        );
     }
 
     #[test]

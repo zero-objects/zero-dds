@@ -24,7 +24,7 @@ use zerodds_rtps::history_cache::HistoryKind;
 use zerodds_rtps::message_builder::{DEFAULT_MTU, OutboundDatagram};
 use zerodds_rtps::reader_proxy::ReaderProxy;
 use zerodds_rtps::reliable_reader::{
-    DEFAULT_HEARTBEAT_RESPONSE_DELAY, ReliableReader, ReliableReaderConfig,
+    DEFAULT_HEARTBEAT_RESPONSE_DELAY, DeliveredSample, ReliableReader, ReliableReaderConfig,
 };
 use zerodds_rtps::reliable_writer::{DEFAULT_FRAGMENT_SIZE, ReliableWriter, ReliableWriterConfig};
 use zerodds_rtps::submessages::{
@@ -92,6 +92,11 @@ impl VolatileSecureMessageWriter {
         // without INFO_DST, cyclone resolves dst=0:0:0:ff0202c4 -> no match
         // -> wn->last_seq haengt -> maxseq-0-base-N-Deadlock (Trace-belegt).
         inner.set_emit_info_dst(true);
+        // A builtin endpoint: repairs without nackResponseDelay and an
+        // ACKNACK with the FinalFlag clear answered at once, as the SEDP
+        // writers. The crypto tokens it carries gate the match of every
+        // protected endpoint.
+        inner.use_builtin_endpoint_timing();
         Self {
             inner,
             next_message_sn: 1,
@@ -137,6 +142,25 @@ impl VolatileSecureMessageWriter {
     /// Removes a reader proxy.
     pub fn remove_reader_proxy(&mut self, guid: Guid) -> Option<ReaderProxy> {
         self.inner.remove_reader_proxy(guid)
+    }
+
+    /// Whether a message written now reaches the participant it is meant
+    /// for: `true` for one without a `destination_participant_guid`, and
+    /// for one with it when a reader of that participant is matched.
+    ///
+    /// A message written while that reader is not matched reaches it at no
+    /// later time either. DURABILITY is VOLATILE (Table 19): with no
+    /// matched reader [`Self::write`] leaves nothing to wait for, the next
+    /// write or tick removes the message from the history, and the reader
+    /// matched afterwards starts behind it (see [`Self::add_reader_proxy`]).
+    #[must_use]
+    pub fn destination_matched(&self, msg: &ParticipantGenericMessage) -> bool {
+        destination_of(msg).is_none_or(|participant| {
+            self.inner
+                .reader_proxies()
+                .iter()
+                .any(|p| p.remote_reader_guid.prefix == participant)
+        })
     }
 
     /// `message` with the `message_identity` of this writer's next message:
@@ -280,6 +304,12 @@ impl VolatileSecureMessageWriter {
         self.inner.handle_acknack(src_guid, base, requested);
     }
 
+    /// The FinalFlag of an ACKNACK from `src_guid`; with F clear a tick
+    /// answers it with a HEARTBEAT (DDSI-RTPS 2.5 §9.4.5.3).
+    pub fn note_acknack_final_flag(&mut self, src_guid: Guid, final_flag: bool) {
+        self.inner.note_acknack_final_flag(src_guid, final_flag);
+    }
+
     /// Dispatch of a NACK_FRAG from the remote reader.
     pub fn handle_nackfrag(&mut self, src_guid: Guid, nf: &NackFragSubmessage) {
         self.inner.handle_nackfrag(src_guid, nf);
@@ -315,6 +345,74 @@ pub fn is_addressed_to(msg: &ParticipantGenericMessage, local: GuidPrefix) -> bo
     to_participant && to_endpoint
 }
 
+/// Why the reader handed out no message for one or more changes of a
+/// remote volatile writer (see [`VolatileSecureMessageReader::take_undelivered`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UndeliveredReason {
+    /// The writer has no proxy at this reader. The change is not
+    /// acknowledged; the writer offers it again once the proxy exists.
+    UnmatchedWriter,
+    /// The change is known already: received before, or ruled irrelevant
+    /// or lost. The reader acknowledges it and hands nothing out.
+    AlreadyKnown {
+        /// The last change of the writer handed out, in order.
+        delivered_up_to: i64,
+    },
+    /// The change waits in the receive cache for an earlier one that is
+    /// missing.
+    Held {
+        /// The last change of the writer handed out, in order.
+        delivered_up_to: i64,
+    },
+    /// The reliable reader did not take the change: a key-only, filtered,
+    /// directed-elsewhere or oversize DATA, or a full receive cache.
+    NotTaken,
+    /// A HEARTBEAT whose `firstSN` passed the changes took them as lost
+    /// (DDSI-RTPS 2.5 §8.4.10.4.4); the reader acknowledges them.
+    PassedByHeartbeat {
+        /// The HEARTBEAT's `firstSN`.
+        first_sn: i64,
+    },
+    /// A HEARTBEAT announced the changes and the reader has not received
+    /// them: it asks for them in its next ACKNACK. Recorded for every
+    /// HEARTBEAT that leaves changes missing, so a change asked for again
+    /// and again shows as often.
+    AnnouncedMissing {
+        /// The HEARTBEAT's `lastSN`.
+        last_sn: i64,
+    },
+    /// A GAP ruled the changes irrelevant; the reader acknowledges them.
+    Gap,
+    /// The SerializedPayload is no `ParticipantGenericMessage`.
+    Undecodable(alloc::string::String),
+    /// The message is addressed to another participant or to an endpoint
+    /// of one (DDS-Security 1.2 §7.5.4.4, see [`is_addressed_to`]).
+    NotAddressed {
+        /// `destination_participant_guid` of the message.
+        participant: [u8; 16],
+        /// `destination_endpoint_guid` of the message.
+        endpoint: [u8; 16],
+    },
+}
+
+/// Changes `first..=last` of the volatile writer `writer` that the reader
+/// did not hand out as a message, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VolatileUndelivered {
+    /// The remote ParticipantVolatileMessageSecure writer.
+    pub writer: Guid,
+    /// First sequence number concerned.
+    pub first: SequenceNumber,
+    /// Last sequence number concerned.
+    pub last: SequenceNumber,
+    /// Why.
+    pub reason: UndeliveredReason,
+}
+
+/// Records kept until [`VolatileSecureMessageReader::take_undelivered`];
+/// beyond it the oldest are dropped.
+const UNDELIVERED_KEPT: usize = 256;
+
 /// Reader for `DCPSParticipantVolatileMessageSecure`.
 #[derive(Debug)]
 pub struct VolatileSecureMessageReader {
@@ -322,6 +420,9 @@ pub struct VolatileSecureMessageReader {
     /// Messages the reader received and did not take, being addressed to
     /// another participant or to an endpoint of one (see [`is_addressed_to`]).
     not_addressed: u64,
+    /// Changes the reader did not hand out, since the last
+    /// [`Self::take_undelivered`].
+    undelivered: alloc::collections::VecDeque<VolatileUndelivered>,
 }
 
 impl VolatileSecureMessageReader {
@@ -343,6 +444,7 @@ impl VolatileSecureMessageReader {
         Self {
             inner,
             not_addressed: 0,
+            undelivered: alloc::collections::VecDeque::new(),
         }
     }
 
@@ -353,24 +455,162 @@ impl VolatileSecureMessageReader {
         self.not_addressed
     }
 
-    /// The decoded messages of `payloads` that are addressed to this
-    /// reader's participant; the others are counted.
-    fn take_addressed<B, I>(
+    /// The changes the reader did not hand out as a message since the last
+    /// call, and why, in the order it met them. A change the reliable
+    /// reader counts as received or ruled out is acknowledged to its writer
+    /// and not sent again; these records are where such a change shows.
+    pub fn take_undelivered(&mut self) -> Vec<VolatileUndelivered> {
+        self.undelivered.drain(..).collect()
+    }
+
+    fn note_undelivered(
         &mut self,
-        payloads: I,
-    ) -> SecurityResult<Vec<ParticipantGenericMessage>>
-    where
-        B: AsRef<[u8]>,
-        I: IntoIterator<Item = B>,
-    {
+        writer: Guid,
+        first: SequenceNumber,
+        last: SequenceNumber,
+        reason: UndeliveredReason,
+    ) {
+        if self.undelivered.len() >= UNDELIVERED_KEPT {
+            self.undelivered.pop_front();
+        }
+        self.undelivered.push_back(VolatileUndelivered {
+            writer,
+            first,
+            last,
+            reason,
+        });
+    }
+
+    /// The state of `writer`'s change `sn` before the reliable reader takes
+    /// a DATA or DATA_FRAG for it: why it will hand nothing out, if that is
+    /// known already.
+    fn refusal_before(&self, writer: Guid, sn: SequenceNumber) -> Option<UndeliveredReason> {
+        let Some(state) = self
+            .inner
+            .writer_proxies()
+            .iter()
+            .find(|s| s.proxy.remote_writer_guid == writer)
+        else {
+            return Some(UndeliveredReason::UnmatchedWriter);
+        };
+        (state.proxy.is_known(sn) || sn <= state.delivered_up_to).then_some(
+            UndeliveredReason::AlreadyKnown {
+                delivered_up_to: state.delivered_up_to.0,
+            },
+        )
+    }
+
+    /// Records why the DATA (or completed DATA_FRAG) `sn` of `writer` is
+    /// not among `samples`, the ones the reliable reader released for it.
+    fn note_unreleased(
+        &mut self,
+        writer: Guid,
+        sn: SequenceNumber,
+        before: Option<UndeliveredReason>,
+        samples: &[DeliveredSample],
+    ) {
+        if samples
+            .iter()
+            .any(|s| s.writer_guid == writer && s.sequence_number == sn)
+        {
+            return;
+        }
+        let reason = before.unwrap_or_else(|| {
+            match self
+                .inner
+                .writer_proxies()
+                .iter()
+                .find(|s| s.proxy.remote_writer_guid == writer)
+            {
+                Some(state) if state.received_cache.get(sn).is_some() => UndeliveredReason::Held {
+                    delivered_up_to: state.delivered_up_to.0,
+                },
+                Some(_) => UndeliveredReason::NotTaken,
+                None => UndeliveredReason::UnmatchedWriter,
+            }
+        });
+        self.note_undelivered(writer, sn, sn, reason);
+    }
+
+    /// The changes of `writer` from `from` up to and including `to` that
+    /// the reader has neither received nor ruled out: what a HEARTBEAT or a
+    /// GAP that covers them takes from it. At most 1024 are looked at.
+    fn unreceived_in(
+        &self,
+        writer: Guid,
+        from: SequenceNumber,
+        to: SequenceNumber,
+    ) -> Vec<SequenceNumber> {
+        let Some(state) = self
+            .inner
+            .writer_proxies()
+            .iter()
+            .find(|s| s.proxy.remote_writer_guid == writer)
+        else {
+            return Vec::new();
+        };
+        let start = from
+            .0
+            .max(state.delivered_up_to.0.saturating_add(1))
+            .max(state.proxy.first_available_sn().0);
+        let end = to.0.min(start.saturating_add(1023));
+        (start..=end)
+            .map(SequenceNumber)
+            .filter(|sn| !state.proxy.is_known(*sn) && state.received_cache.get(*sn).is_none())
+            .collect()
+    }
+
+    /// Records `sns`, one run per call, under `reason`.
+    fn note_unreceived(&mut self, writer: Guid, sns: &[SequenceNumber], reason: UndeliveredReason) {
+        if let (Some(first), Some(last)) = (sns.first(), sns.last()) {
+            self.note_undelivered(writer, *first, *last, reason);
+        }
+    }
+
+    /// The decoded messages of `samples` that are addressed to this
+    /// reader's participant. A message addressed elsewhere is counted and
+    /// recorded, one that does not decode is recorded; neither takes the
+    /// others with it. An error only when no sample decodes and one did not.
+    fn take_addressed(
+        &mut self,
+        samples: Vec<DeliveredSample>,
+    ) -> SecurityResult<Vec<ParticipantGenericMessage>> {
         let local = self.inner.guid().prefix;
-        let mut msgs = decode_samples(payloads)?;
-        let before = msgs.len();
-        msgs.retain(|m| is_addressed_to(m, local));
-        self.not_addressed = self
-            .not_addressed
-            .saturating_add((before - msgs.len()) as u64);
-        Ok(msgs)
+        let mut msgs = Vec::with_capacity(samples.len());
+        let mut first_error = None;
+        for sample in samples {
+            let msg = match decode_generic_message(sample.payload.as_ref()) {
+                Ok(msg) => msg,
+                Err(e) => {
+                    self.note_undelivered(
+                        sample.writer_guid,
+                        sample.sequence_number,
+                        sample.sequence_number,
+                        UndeliveredReason::Undecodable(alloc::format!("{e}")),
+                    );
+                    first_error.get_or_insert(e);
+                    continue;
+                }
+            };
+            if is_addressed_to(&msg, local) {
+                msgs.push(msg);
+            } else {
+                self.not_addressed = self.not_addressed.saturating_add(1);
+                self.note_undelivered(
+                    sample.writer_guid,
+                    sample.sequence_number,
+                    sample.sequence_number,
+                    UndeliveredReason::NotAddressed {
+                        participant: msg.destination_participant_key,
+                        endpoint: msg.destination_endpoint_key,
+                    },
+                );
+            }
+        }
+        match first_error {
+            Some(e) if msgs.is_empty() => Err(e),
+            _ => Ok(msgs),
+        }
     }
 
     /// GUID of the reader.
@@ -412,11 +652,16 @@ impl VolatileSecureMessageReader {
         source_prefix: GuidPrefix,
         data: &DataSubmessage,
     ) -> SecurityResult<Vec<ParticipantGenericMessage>> {
+        let writer = Guid::new(source_prefix, data.writer_id);
+        let before = self.refusal_before(writer, data.writer_sn);
         let samples = self.inner.handle_data(source_prefix, data, None);
-        self.take_addressed(samples.into_iter().map(|s| s.payload))
+        self.note_unreleased(writer, data.writer_sn, before, &samples);
+        self.take_addressed(samples)
     }
 
-    /// Process DATA_FRAG.
+    /// Process DATA_FRAG. The fragment of a change that is not complete yet
+    /// is not recorded as undelivered; the one that completes it is, when
+    /// its change is not handed out.
     ///
     /// # Errors
     /// see [`handle_data`](Self::handle_data).
@@ -426,11 +671,23 @@ impl VolatileSecureMessageReader {
         df: &DataFragSubmessage,
         now: Duration,
     ) -> SecurityResult<Vec<ParticipantGenericMessage>> {
+        let writer = Guid::new(source_prefix, df.writer_id);
+        let before = self.refusal_before(writer, df.writer_sn);
         let samples = self.inner.handle_data_frag(source_prefix, df, now, None);
-        self.take_addressed(samples.into_iter().map(|s| s.payload))
+        let completed = self
+            .inner
+            .writer_proxies()
+            .iter()
+            .find(|s| s.proxy.remote_writer_guid == writer)
+            .is_some_and(|s| s.proxy.is_known(df.writer_sn));
+        if before.is_some() || completed {
+            self.note_unreleased(writer, df.writer_sn, before, &samples);
+        }
+        self.take_addressed(samples)
     }
 
-    /// Process GAP.
+    /// Process GAP. The changes it rules out that the reader had neither
+    /// received nor ruled out before are recorded.
     ///
     /// # Errors
     /// see [`handle_data`](Self::handle_data).
@@ -439,13 +696,20 @@ impl VolatileSecureMessageReader {
         source_prefix: GuidPrefix,
         gap: &GapSubmessage,
     ) -> SecurityResult<Vec<ParticipantGenericMessage>> {
+        let writer = Guid::new(source_prefix, gap.writer_id);
+        let below_base = SequenceNumber(gap.gap_list.bitmap_base.0.saturating_sub(1));
+        let mut ruled_out = self.unreceived_in(writer, gap.gap_start, below_base);
+        for sn in gap.gap_list.iter_set() {
+            ruled_out.extend(self.unreceived_in(writer, sn, sn));
+        }
         let samples = self.inner.handle_gap(source_prefix, gap);
-        self.take_addressed(samples.into_iter().map(|s| s.payload))
+        self.note_unreceived(writer, &ruled_out, UndeliveredReason::Gap);
+        self.take_addressed(samples)
     }
 
     /// Process a HEARTBEAT. A HEARTBEAT whose `first_sn` passes a hole
     /// releases the messages waiting behind it; they are returned like the
-    /// ones a DATA or GAP releases.
+    /// ones a DATA or GAP releases. The changes in the hole are recorded.
     ///
     /// # Errors
     /// see [`handle_data`](Self::handle_data).
@@ -455,8 +719,44 @@ impl VolatileSecureMessageReader {
         hb: &HeartbeatSubmessage,
         now: Duration,
     ) -> SecurityResult<Vec<ParticipantGenericMessage>> {
+        let writer = Guid::new(source_prefix, hb.writer_id);
+        let mut passed = self.unreceived_in(
+            writer,
+            SequenceNumber(1),
+            SequenceNumber(hb.first_sn.0.saturating_sub(1)),
+        );
         let samples = self.inner.handle_heartbeat(source_prefix, hb, now);
-        self.take_addressed(samples.into_iter().map(|s| s.payload))
+        // A HEARTBEAT the reader ignored (heartbeatSuppressionDuration)
+        // took nothing.
+        let first_available = self
+            .inner
+            .writer_proxies()
+            .iter()
+            .find(|s| s.proxy.remote_writer_guid == writer)
+            .map(|s| s.proxy.first_available_sn());
+        passed.retain(|sn| first_available.is_some_and(|first| *sn < first));
+        self.note_unreceived(
+            writer,
+            &passed,
+            UndeliveredReason::PassedByHeartbeat {
+                first_sn: hb.first_sn.0,
+            },
+        );
+        let missing = self
+            .inner
+            .writer_proxies()
+            .iter()
+            .find(|s| s.proxy.remote_writer_guid == writer)
+            .map(|s| s.proxy.missing_changes(256))
+            .unwrap_or_default();
+        self.note_unreceived(
+            writer,
+            &missing,
+            UndeliveredReason::AnnouncedMissing {
+                last_sn: hb.last_sn.0,
+            },
+        );
+        self.take_addressed(samples)
     }
 
     /// Tick (ACKNACK / NACK_FRAG outbound).
@@ -466,22 +766,6 @@ impl VolatileSecureMessageReader {
     pub fn tick_outbound(&mut self, now: Duration) -> Result<Vec<OutboundDatagram>, WireError> {
         self.inner.tick_outbound(now)
     }
-}
-
-fn decode_samples<B, I>(payloads: I) -> SecurityResult<Vec<ParticipantGenericMessage>>
-where
-    B: AsRef<[u8]>,
-    I: IntoIterator<Item = B>,
-{
-    let mut out = Vec::new();
-    for p in payloads {
-        // Propagate the original SecurityError directly — the detail string
-        // in the codec is already descriptive enough, no topic-specific
-        // wrapper needed (Spec §7.5.5 makes no per-topic distinction at the
-        // codec level).
-        out.push(decode_generic_message(p.as_ref())?);
-    }
-    Ok(out)
 }
 
 // Marker that both imports above are permanently used.
@@ -978,5 +1262,254 @@ mod tests {
             alloc::vec![msg]
         );
         assert_eq!(r.not_addressed_count(), 1);
+    }
+
+    fn volatile_data(sn: i64, payload: Vec<u8>) -> DataSubmessage {
+        DataSubmessage {
+            extra_flags: 0,
+            reader_id: EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_READER,
+            writer_id: EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_WRITER,
+            writer_sn: SequenceNumber(sn),
+            inline_qos: None,
+            data_flag: true,
+            key_flag: false,
+            non_standard_flag: false,
+            serialized_payload: payload.into(),
+        }
+    }
+
+    fn volatile_heartbeat(first: i64, last: i64) -> HeartbeatSubmessage {
+        HeartbeatSubmessage {
+            reader_id: EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_READER,
+            writer_id: EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_WRITER,
+            first_sn: SequenceNumber(first),
+            last_sn: SequenceNumber(last),
+            count: 1,
+            final_flag: false,
+            liveliness_flag: false,
+            group_info: None,
+        }
+    }
+
+    fn remote_volatile_writer() -> Guid {
+        Guid::new(
+            remote_prefix(),
+            EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_WRITER,
+        )
+    }
+
+    /// What `take_undelivered` returned, as (first, last, reason).
+    fn undelivered(r: &mut VolatileSecureMessageReader) -> Vec<(i64, i64, UndeliveredReason)> {
+        r.take_undelivered()
+            .into_iter()
+            .map(|u| {
+                assert_eq!(u.writer, remote_volatile_writer());
+                (u.first.0, u.last.0, u.reason)
+            })
+            .collect()
+    }
+
+    /// A DATA, HEARTBEAT or GAP can release several changes at once, and
+    /// the reliable reader acknowledges all of them. One whose payload does
+    /// not decode is recorded and the others are handed out; an error for
+    /// the whole release lost them without a repair.
+    #[test]
+    fn a_message_released_together_with_an_undecodable_one_is_handed_out() {
+        let mut r = VolatileSecureMessageReader::new(local_prefix(), VendorId::ZERODDS);
+        r.add_writer_proxy(WriterProxy::new(
+            remote_volatile_writer(),
+            alloc::vec![],
+            alloc::vec![],
+            true,
+        ));
+        let msg = sample_msg();
+        // SN 2 first: it waits for SN 1.
+        assert!(
+            r.handle_data(
+                remote_prefix(),
+                &volatile_data(2, encode_generic_message(&msg))
+            )
+            .unwrap()
+            .is_empty()
+        );
+        // SN 1 does not decode and releases SN 2.
+        let out = r
+            .handle_data(
+                remote_prefix(),
+                &volatile_data(1, alloc::vec![0x00, 0x99, 0, 0]),
+            )
+            .unwrap();
+        assert_eq!(out, alloc::vec![msg]);
+        let records = undelivered(&mut r);
+        assert_eq!(records.len(), 2, "{records:?}");
+        assert_eq!(
+            records[0],
+            (2, 2, UndeliveredReason::Held { delivered_up_to: 0 })
+        );
+        assert_eq!((records[1].0, records[1].1), (1, 1));
+        assert!(
+            matches!(records[1].2, UndeliveredReason::Undecodable(_)),
+            "{records:?}"
+        );
+    }
+
+    /// Every change of the remote volatile writer the reader does not hand
+    /// out as a message is recorded with the reason: a writer without a
+    /// proxy, a change known already, a message for another participant, a
+    /// HEARTBEAT that passes changes never received, a GAP.
+    #[test]
+    fn the_reader_records_why_it_hands_out_no_message() {
+        let mut r = VolatileSecureMessageReader::new(local_prefix(), VendorId::ZERODDS);
+        let msg = sample_msg();
+        let payload = encode_generic_message(&msg);
+        // No proxy yet.
+        assert!(
+            r.handle_data(remote_prefix(), &volatile_data(1, payload.clone()))
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            undelivered(&mut r),
+            alloc::vec![(1, 1, UndeliveredReason::UnmatchedWriter)]
+        );
+        r.add_writer_proxy(WriterProxy::new(
+            remote_volatile_writer(),
+            alloc::vec![],
+            alloc::vec![],
+            true,
+        ));
+        assert_eq!(
+            r.handle_data(remote_prefix(), &volatile_data(1, payload.clone()))
+                .unwrap(),
+            alloc::vec![msg.clone()]
+        );
+        assert!(r.take_undelivered().is_empty());
+        // The repair of a change handed out already.
+        assert!(
+            r.handle_data(remote_prefix(), &volatile_data(1, payload))
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            undelivered(&mut r),
+            alloc::vec![(1, 1, UndeliveredReason::AlreadyKnown { delivered_up_to: 1 })]
+        );
+        // A message for another participant.
+        let mut other = msg;
+        other.destination_participant_key = participant_guid(GuidPrefix::from_bytes([3; 12]));
+        assert!(
+            r.handle_data(
+                remote_prefix(),
+                &volatile_data(2, encode_generic_message(&other))
+            )
+            .unwrap()
+            .is_empty()
+        );
+        assert_eq!(
+            undelivered(&mut r),
+            alloc::vec![(
+                2,
+                2,
+                UndeliveredReason::NotAddressed {
+                    participant: other.destination_participant_key,
+                    endpoint: [0; 16],
+                }
+            )]
+        );
+        // 3 and 4 are announced and never arrive; a HEARTBEAT with
+        // firstSN 5 passes them.
+        assert!(
+            r.handle_heartbeat(remote_prefix(), &volatile_heartbeat(3, 5), Duration::ZERO)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            undelivered(&mut r),
+            alloc::vec![(3, 5, UndeliveredReason::AnnouncedMissing { last_sn: 5 })]
+        );
+        assert!(
+            r.handle_heartbeat(remote_prefix(), &volatile_heartbeat(5, 5), Duration::ZERO)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            undelivered(&mut r),
+            alloc::vec![
+                (3, 4, UndeliveredReason::PassedByHeartbeat { first_sn: 5 }),
+                (5, 5, UndeliveredReason::AnnouncedMissing { last_sn: 5 }),
+            ]
+        );
+        // A GAP rules out 5 and 6.
+        let gap = GapSubmessage {
+            reader_id: EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_READER,
+            writer_id: EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_WRITER,
+            gap_start: SequenceNumber(5),
+            gap_list: zerodds_rtps::submessages::SequenceNumberSet::from_missing(
+                SequenceNumber(7),
+                &[],
+            ),
+            group_info: None,
+            filtered_count: None,
+        };
+        assert!(r.handle_gap(remote_prefix(), &gap).unwrap().is_empty());
+        assert_eq!(
+            undelivered(&mut r),
+            alloc::vec![(5, 6, UndeliveredReason::Gap)]
+        );
+    }
+
+    /// DDS-Security 1.2 Table 19 (DURABILITY VOLATILE): a message for a
+    /// participant written before a reader of that participant is matched
+    /// never reaches it. The writer keeps nothing for no reader, and the
+    /// reader matched afterwards starts behind the message; asked for it,
+    /// the writer sends no DATA. `destination_matched` tells this before
+    /// the write.
+    #[test]
+    fn a_message_written_before_its_reader_is_matched_never_reaches_it() {
+        use zerodds_rtps::datagram::{ParsedSubmessage, decode_datagram};
+        let data_sns = |dgs: &[OutboundDatagram]| {
+            let mut sns = Vec::new();
+            for dg in dgs {
+                for frame in decode_datagram(&dg.bytes).unwrap().submessages {
+                    if let ParsedSubmessage::Data(d) = frame.submessage {
+                        sns.push(d.writer_sn.0);
+                    }
+                }
+            }
+            sns
+        };
+        let mut w = VolatileSecureMessageWriter::new(local_prefix(), VendorId::ZERODDS);
+        let mut msg = sample_msg();
+        msg.destination_participant_key = participant_guid(remote_prefix());
+        assert!(!w.destination_matched(&msg));
+        assert!(
+            w.write_with_heartbeat(&msg, Duration::ZERO)
+                .unwrap()
+                .is_empty()
+        );
+        let reader = Guid::new(
+            remote_prefix(),
+            EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_READER,
+        );
+        w.add_reader_proxy(ReaderProxy::new(
+            reader,
+            alloc::vec![Locator::udp_v4([127, 0, 0, 1], 7411)],
+            alloc::vec![],
+            true,
+        ));
+        assert!(w.destination_matched(&msg));
+        // The reader asks for SN 1: no DATA comes.
+        w.handle_acknack(reader, SequenceNumber(1), alloc::vec![SequenceNumber(1)]);
+        let repaired = data_sns(&w.tick(Duration::from_secs(1)).unwrap());
+        assert!(!repaired.contains(&1), "{repaired:?}");
+        // Written after the match, the message goes out.
+        let after = data_sns(
+            &w.write_with_heartbeat(&msg, Duration::from_secs(2))
+                .unwrap(),
+        );
+        assert_eq!(after, alloc::vec![2]);
+        // A message without a destination participant reaches every
+        // matched reader.
+        assert!(w.destination_matched(&sample_msg()));
     }
 }

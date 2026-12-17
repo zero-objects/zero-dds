@@ -26,6 +26,35 @@ SemVer per [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `ReliableWriter::set_answer_acknack_at_once` (`answers_acknack_at_once`):
+  with it on, a writer answers an ACKNACK with the FinalFlag clear
+  (DDSI-RTPS 2.5 §8.3.8.1, §9.4.5.3) from a reader that has not
+  acknowledged its whole history on the next `tick`, at most once per
+  `heartbeatPeriod` and reader (`ReaderProxy::heartbeat_is_asked_at_once`,
+  `heartbeat_sent_at_once`); otherwise, and with it off, the answer comes a
+  `heartbeatPeriod` after the last HEARTBEAT to that reader at the
+  earliest, as before. Such an answer leaves the periodic HEARTBEAT of the
+  writer at its time. `use_builtin_endpoint_timing` turns it on and sets
+  `nackResponseDelay` to `BUILTIN_NACK_RESPONSE_DELAY` (0); the writers of
+  the builtin endpoints use it, user writers keep the 200 ms of §8.4.7.1.
+  RTI Connext 7.7.0 drops the SEDP DATA and HEARTBEAT of a participant whose
+  SPDP it has not processed yet and sends an ACKNACK (base 0, empty set, F
+  clear) 0.7 ms later; it matched a ZeroDDS writer 296 ms after ZeroDDS
+  matched its reader, a heartbeat period (100 ms) and the nackResponseDelay
+  (200 ms) of the SEDP writer (OMG dds-rtps `Test_Lifespan_0`, capture,
+  projector #5518, arc 39 K8). Read from the sources: Cyclone DDS 11.1.0
+  answers an ACKNACK with F clear and a NACK at once (`handle_AckNack`);
+  Fast DDS 3.6.3 answers the preemptive ACKNACK at once, another one with F
+  clear with the next periodic HEARTBEAT, and repairs after 100 ms in its
+  SEDP writers and 5 ms in a user writer. Tests:
+  `a_builtin_writer_answers_an_acknack_with_the_final_flag_clear_at_once`,
+  `a_user_writer_answers_an_acknack_with_the_final_flag_clear_a_period_after_the_last_heartbeat`,
+  `an_acknack_with_the_final_flag_set_draws_no_heartbeat_at_once`,
+  `a_reader_that_holds_the_history_gets_the_spaced_answer_from_a_builtin_writer`,
+  `an_answer_at_once_leaves_the_periodic_heartbeat_of_the_other_readers_alone`,
+  `a_builtin_writer_repairs_without_the_nack_response_delay`,
+  `reader_proxy::tests::an_answer_at_once_is_allowed_once_per_spacing`. Not
+  run on the development host.
 - `PublicationBuiltinTopicData::new(key, participant_key, topic_name, type_name)`
   and `SubscriptionBuiltinTopicData::new(..)`: the announcement of an endpoint
   that names only its GUIDs, topic and type, every other field as

@@ -346,6 +346,17 @@ Every WS frame transports one sample:
   format) is answered with an error 400 and writes nothing. The connections
   of a topic share its DataWriter; the samples of two clients that write at
   the same time each go out under their own header
+- On a topic whose `idl_file` declares a key, the daemon reads the key
+  members of a client's sample in the format and byte order its header
+  names and writes the sample with the KeyHash of its instance (DDSI-RTPS
+  2.5 §9.6.4.8), the KeyHash a JSON sample frame of the same value gets.
+  The other members are stepped over where the stream gives their length
+  (DDS-XTypes 1.3 §7.6.8 step 1 needs the key members alone); what is
+  stepped over is not checked. A sample whose key members do not read as the topic's type (a
+  body that ends before them, a length or a DHEADER past its end, octets
+  left behind the sample beyond its padding) is answered with an error 422
+  (§4.4) and writes nothing. On a topic without `idl_file`, or whose type
+  has no key, the daemon writes the body as it came, without a KeyHash
 - A binary message without the magic is answered with an error 400, whatever
   it holds (§4.4)
 
@@ -406,8 +417,9 @@ topic it does not receive gets an error. The control messages are text frames
 in both modes. Error codes: 400 a message of another form, 403 the ACL (§7.3)
 does not grant it, 404 a topic not bridged in that direction (`direction`),
 415 a topic without `idl_file` in JSON mode, 422 a sample that is no sample
-of the topic's type, 500 the DDS write failed (a JSON sample frame and a
-binary frame alike). `subscribed` names each topic once.
+of the topic's type (a JSON `data`, or a binary sample of a topic with key
+whose key members do not read, §4.3), 500 the DDS write failed (a JSON
+sample frame and a binary frame alike). `subscribed` names each topic once.
 
 Standard RFC 6455 PING/PONG frames are supported in addition.
 
@@ -538,13 +550,22 @@ Close 1008 and is closed (§4.5), and what waits is not sent.
 
 The instances of KEEP_LAST(N) and of the deadline are told apart by the
 KeyHash of each sample (DDSI-RTPS 2.5 §9.6.4.8), as the writer sends it in
-line (`PID_KEY_HASH`). A topic without `idl_file` is a topic without key
-for the daemon: samples without a KeyHash are one instance. On a topic
-whose `idl_file` declares a key, a sample without a KeyHash names no
-instance: it reaches the subscribers, but it is not kept for a later
-subscriber and starts no deadline; the daemon counts it in its error
-counter (§8.2) and logs the first one of each topic. The daemon does not
-compute the KeyHash from the payload itself.
+line (`PID_KEY_HASH`). The daemon's DataWriter sends it with every sample
+of a client on a topic with key, from a JSON sample frame and from a binary
+frame alike (§4.3). A writer may leave it out: DDSI-RTPS 2.5 §8.7.10 calls
+the KeyHash a hint and says that a DataReader that does not receive it
+computes it from the data. On a topic whose `idl_file` declares a key the
+daemon's DataReader does so with the topic's type, once per sample that
+arrives without a KeyHash, and takes the key of a dispose or an unregister
+without one from its serialized key. A topic without `idl_file` is a topic
+without key for the daemon: samples without a KeyHash are one instance, and
+no error. On a topic with key, a sample whose KeyHash neither came with it
+nor could be computed (its key members do not read as the topic's type, or
+the DataReader has no type for the key, logged at the start as
+`key_support_unavailable`, §8.1) names no instance: it reaches the
+subscribers, but it is not kept for a later subscriber and starts no
+deadline; the daemon counts it in its error counter (§8.2) and logs the
+first one of each topic.
 
 ## §7 Security
 
@@ -632,6 +653,7 @@ numbers.
 | `tls_handshake_failed` | warn | `connection_id`, `peer`, `reason` |
 | `connection_failed` | warn | `connection_id`, `peer`, `code` (the status code of the Close frame, §4.5), `reason` |
 | `send_queue_overflow` | warn | `connection_id`, `peer`, `queued_controls` (the bound of §6; the Close 1008 follows) |
+| `key_support_unavailable` | warn | `topic`, `reason`: the DataReader of a topic with key gets no type to compute the KeyHash of a sample without one (§6) |
 | `sample_without_key_hash` | warn | `topic`, `reason` (the first of each topic, §6) |
 | `reload` | info | `applied` |
 | `reload_refused` | warn | `reason` (the reload changes nothing) |
@@ -691,8 +713,9 @@ zerodds_ws_bridge_errors_total           counter
   handshakes, refused handshakes (§4.1, origin), the `404` and `501` of
   `/schema` (§5.2), the error frames of §4.4
   the daemon answers a client message with (each once), and the samples of
-  a topic with key without a key hash (§6). A refusal of the
-  authentication or of the ACL is counted in `auth_failures_total` only.
+  a topic with key whose key hash neither came with them nor could be
+  computed (§6). A refusal of the authentication or of the ACL is counted
+  in `auth_failures_total` only.
 
 ### §8.3 OTLP spans (optional)
 

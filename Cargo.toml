@@ -126,6 +126,9 @@ members = [
     # `crates/zerodds-build` stays out: it depends on `crates/idl-compose`,
     # which the demolition removed and nothing has rebuilt.
     "tools/bench-suite",
+    # The speed pillar's programs over the Rust API (rows zerodds-rust and
+    # zerodds-rust-loan), with the default features of zerodds-dcps.
+    "tests/perf/zerodds-perf-rust",
     # The recording decoder and the three tools built on it. What kept all
     # four out was one manifest line: `recorder-decode` named `zerodds-cdr`
     # as a dependency and used it in no source file. The crate it named is

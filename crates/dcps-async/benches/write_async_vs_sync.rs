@@ -26,14 +26,16 @@ use zerodds_dcps_async::AsyncDomainParticipantFactory;
 /// a criterion loop reaches the limit inside the warm-up. RELIABLE then
 /// does what it is supposed to do: it blocks for `max_blocking_time`
 /// and answers `Timeout`, which is how this bench failed before a
-/// single sample was timed. `0` is the code's own spelling for "no
-/// limit" (`if max_samples > 0 && ...`), and the loop drains in batches
-/// so the queue does not grow without bound either.
+/// single sample was timed. `LENGTH_UNLIMITED` is no limit (DDS 1.4
+/// §2.2.3.19); `0`, which this bench took for it, is refused with
+/// `BadParameter` since check_history_and_limits holds every limit to at
+/// least 1 (projector arc 37, weekly run 10304, job 243468). The loop
+/// drains in batches so the queue does not grow without bound either.
 ///
 /// What is measured does not change: the call path of `write`.
 fn bench_writer_qos() -> DataWriterQos {
     let mut qos = DataWriterQos::default();
-    qos.resource_limits.max_samples = 0;
+    qos.resource_limits.max_samples = zerodds_qos::policies::resource_limits::LENGTH_UNLIMITED;
     qos
 }
 

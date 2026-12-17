@@ -177,6 +177,7 @@ enum Auth {
     Psk,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn start_secured(
     auth: Auth,
     cert: Vec<u8>,
@@ -185,6 +186,7 @@ fn start_secured(
     prefix: GuidPrefix,
     gov: &str,
     suite: Suite,
+    events: &Arc<zerodds_foundation::observability::VecSink>,
 ) -> (common::ShutsDown, Arc<SharedSecurityGate>) {
     let domain = gov_domain(gov);
     let (gate, auth_plugin, local) = match auth {
@@ -230,6 +232,7 @@ fn start_secured(
                 // #11 §9.3.3 guard: security_guid_prefix must equal the prefix passed
                 // to start(), else DcpsRuntime::start rejects the secured runtime.
                 security_guid_prefix: Some(prefix),
+                observability: events.clone(),
                 ..RuntimeConfig::default()
             },
         )
@@ -296,8 +299,18 @@ fn run_combo_with(
     let b_prefix = bound_prefix(&b_cert, 0x4B);
     let a_guid = Guid::new(a_prefix, EntityId::PARTICIPANT).to_bytes();
     let b_guid = Guid::new(b_prefix, EntityId::PARTICIPANT).to_bytes();
-    let (rt_a, gate_a) = start_secured(auth, a_cert, a_key, a_guid, a_prefix, gov, suite);
-    let (rt_b, gate_b) = start_secured(auth, b_cert, b_key, b_guid, b_prefix, gov, suite);
+    // The security events of both participants: a combination that fails
+    // names the crypto tokens sent and installed and the payloads refused,
+    // so that a failure on the CI runner says where the key material went
+    // (projector arc 39, K3: the PSK case once never installed the writer's
+    // key, 1 in 370 runs on the Linux test host, not reproduced with the
+    // events on).
+    let events = Arc::new(zerodds_foundation::observability::VecSink::new());
+    // About when the runtimes start: the times of the volatile state below
+    // count from their start.
+    let started = Instant::now();
+    let (rt_a, gate_a) = start_secured(auth, a_cert, a_key, a_guid, a_prefix, gov, suite, &events);
+    let (rt_b, gate_b) = start_secured(auth, b_cert, b_key, b_guid, b_prefix, gov, suite, &events);
 
     let res = (|| -> Result<(), String> {
         if !wait_handshake(
@@ -350,11 +363,100 @@ fn run_combo_with(
         }
         Err("no sample received".into())
     })();
+    let ended = started.elapsed();
 
     rt_a.shutdown();
     rt_b.shutdown();
     std::thread::sleep(Duration::from_millis(300)); // settle before the next combo
-    res
+    res.map_err(|error| {
+        let mut counted: std::collections::BTreeMap<String, usize> = Default::default();
+        for event in events.snapshot() {
+            if !event.name.starts_with("security.") {
+                continue;
+            }
+            let attrs: Vec<String> = event
+                .attrs
+                .iter()
+                .filter(|a| a.key != "peer")
+                .map(|a| format!("{}={}", a.key, a.value))
+                .collect();
+            *counted
+                .entry(format!("{} {}", event.name, attrs.join(" ")))
+                .or_default() += 1;
+        }
+        let lines: Vec<String> = counted
+            .into_iter()
+            .map(|(event, n)| format!("    {n}x {event}"))
+            .collect();
+        format!(
+            "{error}; security events:\n{}\n  volatile state:\n    {}\n    {}",
+            lines.join("\n"),
+            volatile_state("writer participant", &rt_a, ended),
+            volatile_state("reader participant", &rt_b, ended),
+        )
+    })
+}
+
+/// The ParticipantVolatileMessageSecure endpoints of `rt` as they stand: the
+/// writer's last sequence number, its history and its reader proxies
+/// (acknowledged, sent), the reader's writer proxies (handed out, announced,
+/// missing, waiting in the receive cache). A failed combination names them
+/// with its events (projector arc 39, K3: the token of the user writer
+/// never installed, no event saying where it went).
+fn volatile_state(name: &str, rt: &DcpsRuntime, ended: Duration) -> String {
+    let Some(stack) = rt.security_builtin_snapshot() else {
+        return format!("{name}: no security builtin endpoints");
+    };
+    let Ok(s) = stack.lock() else {
+        return format!("{name}: the lock of the security builtin endpoints is poisoned");
+    };
+    let w = s.volatile_writer.inner();
+    let readers: Vec<String> = w
+        .reader_proxies()
+        .iter()
+        .map(|p| {
+            format!(
+                "{:?} acked {} sent {}",
+                p.remote_reader_guid.prefix,
+                p.highest_acked_sn().0,
+                p.highest_sent_sn().0
+            )
+        })
+        .collect();
+    let writers: Vec<String> = s
+        .volatile_reader
+        .inner()
+        .writer_proxies()
+        .iter()
+        .map(|st| {
+            format!(
+                "{:?} handed out {} announced {}..{} missing {:?} cached {} last HEARTBEAT at {:?}",
+                st.proxy.remote_writer_guid.prefix,
+                st.delivered_up_to.0,
+                st.proxy.first_available_sn().0,
+                st.proxy.last_available_sn().0,
+                st.proxy
+                    .missing_changes(16)
+                    .iter()
+                    .map(|sn| sn.0)
+                    .collect::<Vec<_>>(),
+                st.received_cache.len(),
+                st.last_heartbeat_at,
+            )
+        })
+        .collect();
+    format!(
+        "{name} {:?} (the combination ended after {ended:?}): volatile writer last {} \
+         history {:?}..{:?} pending {} readers [{}]; \
+         volatile reader writers [{}]",
+        s.local_prefix(),
+        w.last_written_sn().0,
+        w.cache().min_sn().map(|sn| sn.0),
+        w.cache().max_sn().map(|sn| sn.0),
+        s.volatile_writer.pending_count(),
+        readers.join(", "),
+        writers.join(", "),
+    )
 }
 
 // =====================================================================

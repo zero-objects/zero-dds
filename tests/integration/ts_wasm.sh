@@ -13,6 +13,11 @@
 # wasm-bindgen crate's in Cargo.lock, or the generated glue does not match
 # the module.
 #
+# Also builds runtime/typescript (`@zerodds/wire`, dist/), which the
+# TypeScript `zerodds-idlc` generates for the scenario
+# `wsbridge_4_3_a_wasm_writer_*` of tests/integration/tests/bindings_ffi.rs
+# imports.
+#
 #     bash tests/integration/ts_wasm.sh
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -44,6 +49,8 @@ wasm-bindgen --target web --out-dir crates/ts-wasm/pkg-web "$wasm"
 # (pipeline 8856, job 229164).
 printf '{\n  "name": "zerodds-ts-wasm",\n  "type": "commonjs",\n  "main": "zerodds_ts_wasm.js"\n}\n' \
     > crates/ts-wasm/pkg-node/package.json
+
+(cd runtime/typescript && npm ci --no-audit --no-fund && npm run build)
 
 cd crates/ts-wasm
 npm ci --no-audit --no-fund

@@ -355,10 +355,8 @@ pub unsafe extern "C" fn zerodds_dyntype_type_object(
     len: *mut usize,
 ) -> *const u8 {
     // SAFETY: live per the contract.
-    hand_out(
-        unsafe { standard(t) }.map(|f| f.type_object.as_slice()),
-        len,
-    )
+    let formed = unsafe { standard(t) };
+    hand_out(formed.map(|f| f.type_object.as_slice()), len)
 }
 
 /// How many complete TypeObjects the type's own refers to, transitively, in the
@@ -384,8 +382,9 @@ pub unsafe extern "C" fn zerodds_dyntype_dependency(
     len: *mut usize,
 ) -> *const u8 {
     // SAFETY: live per the contract.
+    let formed = unsafe { standard(t) };
     hand_out(
-        unsafe { standard(t) }.and_then(|f| f.dependencies.get(i).map(Vec::as_slice)),
+        formed.and_then(|f| f.dependencies.get(i).map(Vec::as_slice)),
         len,
     )
 }
@@ -408,10 +407,8 @@ pub unsafe extern "C" fn zerodds_dyntype_type_object_in(
     len: *mut usize,
 ) -> *const u8 {
     // SAFETY: live per the contract.
-    hand_out(
-        unsafe { formed_for(t, participant) }.map(|f| f.type_object.as_slice()),
-        len,
-    )
+    let formed = unsafe { formed_for(t, participant) };
+    hand_out(formed.map(|f| f.type_object.as_slice()), len)
 }
 
 /// [`zerodds_dyntype_dependency_count`] in the TypeObject form of `participant` (see
@@ -441,9 +438,9 @@ pub unsafe extern "C" fn zerodds_dyntype_dependency_in(
     len: *mut usize,
 ) -> *const u8 {
     // SAFETY: live per the contract.
+    let formed = unsafe { formed_for(t, participant) };
     hand_out(
-        unsafe { formed_for(t, participant) }
-            .and_then(|f| f.dependencies.get(i).map(Vec::as_slice)),
+        formed.and_then(|f| f.dependencies.get(i).map(Vec::as_slice)),
         len,
     )
 }

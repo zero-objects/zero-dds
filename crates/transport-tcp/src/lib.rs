@@ -68,7 +68,9 @@
 //!   submessage; §4.2). Connections are used in both directions (§4.1):
 //!   what a peer writes on an outgoing connection is read, and a send to
 //!   the address an accepted connection came from is written on that
-//!   connection.
+//!   connection. In the dialect `zerodds` a connection that claims the
+//!   port of the peer's listener is the way to that listener, and two
+//!   transports keep one connection between them (§5.6).
 //!
 //! ## Cross-vendor interop
 //!

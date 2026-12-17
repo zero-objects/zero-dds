@@ -12,8 +12,8 @@ shm`), the same type, the same sample sizes and the same QoS:
   (`RoundtripBench::Roundtrip`, @final, a uint32 sequence number, a
   uint64 time stamp and a `sequence<octet, 65536>`); ZeroDDS runs as the same
   C++ app over its C API (row `zerodds`) and as `zerodds_perf`, the Rust API
-  (row `zerodds-rust`, crates/dcps/examples/zerodds_perf.rs; row
-  `zerodds-rust-loan` with a reader that takes with a loan);
+  (row `zerodds-rust`, tests/perf/zerodds-perf-rust/src/bin/zerodds_perf.rs;
+  row `zerodds-rust-loan` with a reader that takes with a loan);
 * `tput`: one writer writes one sample over and over for WRITE_SECS, one
   reader takes in its listener; written and received samples, rate, CPU per
   sample of each process over its own measurement window;
@@ -79,8 +79,9 @@ ROWS = {
     "zerodds-rust": {"perf": True, "settle": 1.0},
     # The same writer; the reader takes with a loan and reads a type whose
     # fields borrow from the received octets (`DataReader::take_loan`,
-    # crates/codec/examples/zerodds_perf_loan.rs), where `zerodds-rust`
-    # takes the decoded, owned sample. Throughput cells only.
+    # tests/perf/zerodds-perf-rust/src/bin/zerodds_perf_loan.rs, the
+    # program beside --perf-bin), where `zerodds-rust` takes the decoded,
+    # owned sample. Throughput cells only.
     "zerodds-rust-loan": {"perf": True, "settle": 1.0, "sub_bin": "zerodds_perf_loan"},
     "cyclone": {"app": "cyclone-roundtrip", "settle": 1.0},
     "fastdds": {"app": "fastdds-roundtrip", "settle": 1.0},
@@ -717,7 +718,7 @@ def main():
     r.add_argument("--rows", required=True, help=f"comma list of {', '.join(ROWS)}")
     r.add_argument("--kinds", default="tput,lat,ref", help="tput,lat,ref,ref-be")
     r.add_argument("--build", help="build directory of tests/perf/dds-roundtrip-bench")
-    r.add_argument("--perf-bin", help="zerodds_perf binary (row zerodds-rust)")
+    r.add_argument("--perf-bin", help="zerodds_perf binary (row zerodds-rust; zerodds_perf_loan beside it)")
     r.add_argument("--label", required=True, help="what the ZeroDDS rows were built from, e.g. rc7, main")
     r.add_argument("--commit", default="unknown")
     r.add_argument("--runs", type=int, default=1)

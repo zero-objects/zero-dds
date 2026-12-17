@@ -25,20 +25,25 @@ struct Channel {
 
 impl Channel {
     fn new(prefix: GuidPrefix, writer_id: EntityId, reader_id: EntityId) -> Self {
+        let mut writer = ReliableWriter::new(ReliableWriterConfig {
+            guid: Guid::new(prefix, writer_id),
+            vendor_id: VendorId::ZERODDS,
+            reader_proxies: Vec::new(),
+            max_samples: 1024,
+            // §7.6.3.3: the HISTORY policy of the four built-in endpoints
+            // is KEEP_ALL; a request or reply is not dropped for a newer one.
+            history_kind: HistoryKind::KeepAll,
+            heartbeat_period: DEFAULT_HEARTBEAT_PERIOD,
+            // Leave room for RPC correlation inline QoS in every fragment.
+            fragment_size: 1024,
+            mtu: DEFAULT_MTU,
+        });
+        // A builtin endpoint (XTypes 1.3 §7.6.3.3.4): repairs without
+        // nackResponseDelay and an ACKNACK with the FinalFlag clear answered
+        // at once, as the SEDP writers.
+        writer.use_builtin_endpoint_timing();
         Self {
-            writer: ReliableWriter::new(ReliableWriterConfig {
-                guid: Guid::new(prefix, writer_id),
-                vendor_id: VendorId::ZERODDS,
-                reader_proxies: Vec::new(),
-                max_samples: 1024,
-                // §7.6.3.3: the HISTORY policy of the four built-in endpoints
-                // is KEEP_ALL; a request or reply is not dropped for a newer one.
-                history_kind: HistoryKind::KeepAll,
-                heartbeat_period: DEFAULT_HEARTBEAT_PERIOD,
-                // Leave room for RPC correlation inline QoS in every fragment.
-                fragment_size: 1024,
-                mtu: DEFAULT_MTU,
-            }),
+            writer,
             reader: ReliableReader::new(ReliableReaderConfig {
                 guid: Guid::new(prefix, reader_id),
                 vendor_id: VendorId::ZERODDS,

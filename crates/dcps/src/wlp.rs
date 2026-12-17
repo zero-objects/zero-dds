@@ -194,6 +194,9 @@ fn make_writer(prefix: GuidPrefix, vendor_id: VendorId, secure: bool) -> Reliabl
     // The builtin EntityIds are fixed: a datagram names its participant, as
     // the SEDP writers do.
     writer.set_emit_info_dst(true);
+    // Repairs without nackResponseDelay and an ACKNACK with the FinalFlag
+    // clear answered at once, as the SEDP writers.
+    writer.use_builtin_endpoint_timing();
     writer
 }
 
@@ -823,9 +826,15 @@ mod tests {
     /// `e` with a reader proxy for the WLP reader of [`reader_prefix`].
     fn with_reader(mut e: WlpEndpoint) -> WlpEndpoint {
         use zerodds_rtps::participant_data::endpoint_flag;
-        // The tests drive the clock by milliseconds; the default
-        // `nackResponseDelay` is the spec's 200 ms.
-        e.writer.set_nack_response_delay(Duration::ZERO);
+        // The tests drive the clock by milliseconds: the WLP writers repair
+        // on the next tick (`use_builtin_endpoint_timing`).
+        for writer in [&e.writer, &e.secure_writer] {
+            assert_eq!(
+                writer.nack_response_delay(),
+                zerodds_rtps::reliable_writer::BUILTIN_NACK_RESPONSE_DELAY
+            );
+            assert!(writer.answers_acknack_at_once());
+        }
         e.add_peer_reader(
             reader_prefix(),
             endpoint_flag::PARTICIPANT_MESSAGE_DATA_READER

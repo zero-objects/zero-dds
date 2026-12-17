@@ -323,6 +323,36 @@ fn collect(dir: &Path, relative: &Path, files: &mut Vec<PathBuf>) -> Result<(), 
     Ok(())
 }
 
+/// Copies what [`Key::tree`] reads of `from` to `to`: every file under
+/// `from`, by its path relative to `from`; `bin`, `obj`, `target` and names
+/// starting with `.` are left out.
+///
+/// For a build whose product records the paths of its inputs and must not
+/// point into a checkout: a precompiled C++ header that Clang refuses once
+/// an input has moved or has another modification time
+/// (`crates/lang-rules/tests/cpp_corpus_compiles.rs`, projector arc 39,
+/// K2). The copy, made inside a [`build_once`], is an entry nobody writes
+/// to again.
+///
+/// # Errors
+/// When `from` cannot be read, a directory under `to` cannot be created or
+/// a file cannot be copied.
+pub fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+    let mut files = Vec::new();
+    collect(from, Path::new(""), &mut files)?;
+    fs::create_dir_all(to).map_err(at(to))?;
+    for relative in files {
+        let source = from.join(&relative);
+        let target = to.join(&relative);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(at(parent))?;
+        }
+        fs::copy(&source, &target)
+            .map_err(|error| format!("{} -> {}: {error}", source.display(), target.display()))?;
+    }
+    Ok(())
+}
+
 /// The entry of `key`, built by `build` if it is not there yet.
 ///
 /// `build` is handed an empty directory and puts what it builds there; on
@@ -652,6 +682,43 @@ mod tests {
         assert!(left.is_empty(), "{left:?}");
         let entry = build_once_in(root.path(), &key, |_| Ok(())).expect("the second build");
         assert!(entry.is_dir());
+    }
+
+    /// `copy_tree` copies the files `Key::tree` reads, by their relative
+    /// paths, and leaves out what it does not read.
+    #[test]
+    fn a_copied_tree_holds_what_the_key_of_the_tree_reads() {
+        let from = Scratch::new("test-build-cache-copy-from").expect("a scratch directory");
+        let to = Scratch::new("test-build-cache-copy-to").expect("a scratch directory");
+        for (path, text) in [
+            ("a.hpp", "a"),
+            ("dds/rpc/b.hpp", "b"),
+            (".hidden", "h"),
+            ("target/built", "t"),
+        ] {
+            let file = from.path().join(path);
+            fs::create_dir_all(file.parent().expect("a parent")).expect("a directory");
+            fs::write(&file, text).expect("a file");
+        }
+        let into = to.path().join("include");
+        copy_tree(from.path(), &into).expect("the copy");
+        assert_eq!(
+            fs::read_to_string(into.join("a.hpp")).ok().as_deref(),
+            Some("a")
+        );
+        assert_eq!(
+            fs::read_to_string(into.join("dds/rpc/b.hpp"))
+                .ok()
+                .as_deref(),
+            Some("b")
+        );
+        assert!(!into.join(".hidden").exists());
+        assert!(!into.join("target").exists());
+        let mut original = Key::new("probe");
+        original.tree(from.path());
+        let mut copied = Key::new("probe");
+        copied.tree(&into);
+        assert_eq!(original.name(), copied.name());
     }
 
     /// A new entry of a label removes the entries of that label unused for

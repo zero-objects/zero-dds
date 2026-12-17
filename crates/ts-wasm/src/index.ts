@@ -39,12 +39,15 @@ export {
   Subscriber,
   DataWriter,
   DataReader,
+  TypedDataWriter,
+  TypedDataReader,
 } from "./dcps/facade.js";
 
 // 2b. Flat DDS-TS Annex C.2 operations + sample factory (spec-conformant
 //     signature-for-signature surface).
 export {
   registerParticipant,
+  registerTypeSupport,
   deleteParticipant,
   createTopic,
   deleteTopic,
@@ -92,3 +95,13 @@ export {
   encodeFrame,
   decodeFrame,
 } from "./dcps/transport.js";
+
+// 2d. The TypeSupport a topic's header and codec come from.
+export {
+  type TypeSupport,
+  type WireForm,
+  representationIdentifier,
+  encapsulationOf,
+  representationOf,
+  decodeWithSupport,
+} from "./dcps/typesupport.js";

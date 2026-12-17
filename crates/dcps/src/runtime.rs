@@ -2482,8 +2482,10 @@ pub struct RuntimeConfig {
     /// waited this long. `writer.nack_response_delay_ms`, env
     /// `ZERODDS_NACK_RESPONSE_DELAY_MS`; default 200 ms, the spec's
     /// ([`zerodds_rtps::reliable_writer::DEFAULT_NACK_RESPONSE_DELAY`]);
-    /// 0 answers on the next tick. The built-in discovery writers keep the
-    /// default.
+    /// 0 answers on the next tick. The writers of the builtin endpoints
+    /// (SEDP, ParticipantMessage, TypeLookup, the DDS-Security builtins)
+    /// do not take this setting: they repair on the next tick
+    /// ([`zerodds_rtps::reliable_writer::BUILTIN_NACK_RESPONSE_DELAY`]).
     pub nack_response_delay: Duration,
 
     /// `W::heartbeatPeriod` of every user writer (DDSI-RTPS 2.5 §8.4.7.1):
@@ -2816,7 +2818,9 @@ pub struct RuntimeConfig {
     /// `transport.tcp_logical_port_claim`, env
     /// `ZERODDS_TCP_LOGICAL_PORT_CLAIM`: `true` (`listener`, default) has
     /// each outgoing TCP connection claim the port of this runtime's TCP
-    /// listener as its logical port (`zerodds-tcp-transport-1.0` §3.6);
+    /// listener as its logical port (`zerodds-tcp-transport-1.0` §3.6),
+    /// and a peer of the dialect `zerodds` sends to that listener on the
+    /// connection, so one connection carries both directions (§5.6);
     /// `false` (`none`) claims no port, for hosts behind one translated
     /// address.
     pub tcp_logical_port_claim: bool,
@@ -10076,6 +10080,9 @@ pub struct DcpsRuntime {
     /// Metatraffic sends to a TCP locator that failed; see
     /// [`DcpsRuntime::metatraffic_tcp_send_errors`].
     metatraffic_tcp_send_errors: AtomicU64,
+    /// The TCP transports of the user unicast leg, one per address
+    /// family; see [`DcpsRuntime::tcp_open_connections`].
+    tcp_transports: Vec<Arc<zerodds_transport_tcp::TcpTransport>>,
     /// Dispose and unregister markers of NO_KEY writers not sent, see
     /// [`DcpsRuntime::keyless_lifecycle_not_sent`].
     keyless_lifecycle_not_sent: AtomicU64,
@@ -10190,6 +10197,12 @@ pub struct DcpsRuntime {
     /// Per-token instead of per-peer, so late-matched user endpoints still
     /// get their tokens (#29).
     endpoint_tokens_sent: Arc<RwLock<alloc::collections::BTreeSet<[u8; 32]>>>,
+    /// Per-endpoint crypto tokens, per dedup key as `endpoint_tokens_sent`,
+    /// that were not written because the ParticipantVolatileMessageSecure
+    /// reader of their destination participant was not matched (see
+    /// `volatile_write_endpoint_token`); each is recorded once.
+    #[cfg(feature = "security")]
+    endpoint_tokens_held: Arc<RwLock<alloc::collections::BTreeSet<[u8; 32]>>>,
     /// The key revision that was made and sent and is not yet active
     /// (DDS-Security 1.2 §9.8.9.5 step 7): the revision and the time at which
     /// it is activated whether or not every participant acknowledged.
@@ -11440,6 +11453,7 @@ impl DcpsRuntime {
             volatile_secure_failed: AtomicU64::new(0),
             prefix_collisions: AtomicU64::new(0),
             metatraffic_tcp_send_errors: AtomicU64::new(0),
+            tcp_transports: tcp_listeners.clone(),
             keyless_lifecycle_not_sent: AtomicU64::new(0),
             foreign_domain_senders: Mutex::new(Vec::new()),
             refused_sedp_datagrams: AtomicU64::new(0),
@@ -11492,6 +11506,8 @@ impl DcpsRuntime {
             reader_departures_pending: Arc::new(AtomicUsize::new(0)),
             #[cfg(feature = "security")]
             endpoint_tokens_sent: Arc::new(RwLock::new(alloc::collections::BTreeSet::new())),
+            #[cfg(feature = "security")]
+            endpoint_tokens_held: Arc::new(RwLock::new(alloc::collections::BTreeSet::new())),
             #[cfg(feature = "security")]
             pending_key_revision: Mutex::new(None),
             #[cfg(feature = "security")]
@@ -15249,7 +15265,9 @@ impl DcpsRuntime {
                 );
                 for dg in dgs {
                     for t in dg.targets.iter() {
-                        let _ = self.send_metatraffic(t, &dg.bytes);
+                        if let Err(error) = self.send_metatraffic(t, &dg.bytes) {
+                            record_builtin_send_failed(self, t, &error);
+                        }
                     }
                 }
             }
@@ -20819,6 +20837,19 @@ impl DcpsRuntime {
         self.metatraffic_tcp_send_errors.load(Ordering::Relaxed)
     }
 
+    /// The open TCP connections of this runtime's TCP transports
+    /// (`zerodds-tcp-transport-1.0` §5.6): the outgoing ones whose reading
+    /// has not ended and the accepted ones being read. A connection
+    /// between two runtimes of one process counts on both. For tests.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn tcp_open_connections(&self) -> usize {
+        self.tcp_transports
+            .iter()
+            .map(|tcp| tcp.open_connections())
+            .sum()
+    }
+
     /// Inspect-endpoint tap dispatch for DCPS publish.
     /// Reads the topic name separately from the WriterSlot and passes
     /// a frame to the zerodds-inspect-endpoint tap registry.
@@ -24758,6 +24789,9 @@ fn recv_spdp_multicast_loop(
                 .unwrap_or_default();
             rt.liveliness_beats_received(&beats, sedp_now);
             answer_wlp_heartbeats(&rt, meta_input, Some(&dg.source));
+            if asks_a_writer(meta_input) {
+                rt.raise_tick_wake();
+            }
         }
     }
 }
@@ -24886,7 +24920,10 @@ fn dispatch_metatraffic_datagram(
         rt.liveliness_beats_received(&beats, sedp_now);
         answer_wlp_heartbeats(rt, sedp_input, Some(source));
         for dg in dispatch_security_builtin_datagram_in(rt, &clear, Some(source), sedp_now) {
-            send_discovery_datagram(rt, &dg.targets, &dg.bytes);
+            send_security_builtin_datagram(rt, &dg.targets, &dg.bytes);
+        }
+        if asks_a_writer(sedp_input) {
+            rt.raise_tick_wake();
         }
     }
 }
@@ -25196,6 +25233,60 @@ fn may_address_builtin_entity(bytes: &[u8]) -> bool {
             if ids[3] & 0xC0 == 0xC0 || ids[7] & 0xC0 == 0xC0 {
                 return true;
             }
+        }
+        // octetsToNextHeader 0 reaches to the end of the message for every
+        // submessage but PAD and INFO_TS (§9.4.5.1.3).
+        if length == 0 && !matches!(id, 0x01 | 0x09) {
+            return false;
+        }
+        at = body + length;
+    }
+    false
+}
+
+/// Whether the RTPS message `bytes` asks a writer for an answer on its next
+/// tick: an ACKNACK with the FinalFlag clear (DDSI-RTPS 2.5 §8.3.8.1: it
+/// "indicates whether a Heartbeat by the Writer is expected by the Reader")
+/// or with sequence numbers in its set, or a NACK_FRAG. The metatraffic
+/// receive paths wake the tick for it: the builtin writers answer such an
+/// ACKNACK on their next tick
+/// (`ReliableWriter::use_builtin_endpoint_timing`), and a participant
+/// without user endpoints ticks only every [`SCHEDULER_IDLE_FLOOR`]
+/// otherwise.
+fn asks_a_writer(bytes: &[u8]) -> bool {
+    const HEADER: usize = 20;
+    const ACKNACK: u8 = 0x06;
+    const NACK_FRAG: u8 = 0x12;
+    const FINAL: u8 = 0x02;
+    let mut at = HEADER;
+    while let Some(&[id, flags, l0, l1]) = bytes.get(at..at + 4).and_then(|h| h.first_chunk()) {
+        let little = flags & 0x01 != 0;
+        let length = usize::from(if little {
+            u16::from_le_bytes([l0, l1])
+        } else {
+            u16::from_be_bytes([l0, l1])
+        });
+        let body = at + 4;
+        match id {
+            NACK_FRAG => return true,
+            ACKNACK if flags & FINAL == 0 => return true,
+            ACKNACK => {
+                // readerId, writerId and bitmapBase come before numBits.
+                let num_bits = bytes
+                    .get(body + 16..body + 20)
+                    .and_then(<[u8]>::first_chunk::<4>)
+                    .map(|n| {
+                        if little {
+                            u32::from_le_bytes(*n)
+                        } else {
+                            u32::from_be_bytes(*n)
+                        }
+                    });
+                if num_bits.is_some_and(|n| n > 0) {
+                    return true;
+                }
+            }
+            _ => {}
         }
         // octetsToNextHeader 0 reaches to the end of the message for every
         // submessage but PAD and INFO_TS (§9.4.5.1.3).
@@ -25811,6 +25902,9 @@ fn run_tick_iteration(rt: Arc<DcpsRuntime>, st: &mut TickState) {
         let outbound = {
             if let Ok(mut s) = stack.lock() {
                 let mut out = s.poll_stateless(sedp_now).unwrap_or_default();
+                #[cfg(feature = "security")]
+                let volatile = poll_volatile_recorded(&rt, &mut s, sedp_now);
+                #[cfg(not(feature = "security"))]
                 let volatile = s.poll_volatile(sedp_now).unwrap_or_default();
                 // The volatile HEARTBEATs, repairs and ACKNACKs are
                 // SEC_*-protected like the first send (§7.5.4, §10.4.1.2.6:
@@ -25884,7 +25978,7 @@ fn run_tick_iteration(rt: Arc<DcpsRuntime>, st: &mut TickState) {
             }
         };
         for dg in outbound {
-            send_discovery_datagram(&rt, &dg.targets, &dg.bytes);
+            send_security_builtin_datagram(&rt, &dg.targets, &dg.bytes);
         }
     }
 
@@ -26074,7 +26168,7 @@ fn run_tick_iteration(rt: Arc<DcpsRuntime>, st: &mut TickState) {
                         Some(&dg.source),
                         sedp_now,
                     ) {
-                        send_discovery_datagram(&rt, &dg.targets, &dg.bytes);
+                        send_security_builtin_datagram(&rt, &dg.targets, &dg.bytes);
                     }
                 }
             }
@@ -30459,6 +30553,16 @@ fn handle_spdp_datagram(rt: &Arc<DcpsRuntime>, bytes: &[u8], reply_to: Option<&L
 /// [`volatile_write`] for a per-endpoint crypto token: the token counts as
 /// sent (`endpoint_tokens_sent`) once the writer took it, held back or not,
 /// and not when the writer refused it.
+///
+/// A token whose destination participant has no matched
+/// ParticipantVolatileMessageSecure reader yet is not written and not
+/// counted as sent; it is recorded as `security.token.held`, and the next
+/// pass over the pending tokens (the tick, a received volatile message)
+/// writes it once the reader is matched. Written before, it reached the
+/// reader at no later time: the VOLATILE writer drops what no matched reader
+/// waits for, a reader matched afterwards starts behind it
+/// (`VolatileSecureMessageWriter::destination_matched`), and the token was
+/// counted as sent and not written again.
 #[cfg(feature = "security")]
 fn volatile_write_endpoint_token(
     rt: &DcpsRuntime,
@@ -30467,12 +30571,64 @@ fn volatile_write_endpoint_token(
     now: Duration,
 ) -> Vec<zerodds_rtps::message_builder::OutboundDatagram> {
     use zerodds_foundation::observability::{Component, Event, Level};
+    let key = endpoint_token_key(msg);
+    if !writer.destination_matched(msg) {
+        // Recorded once per token, not on every pass that finds it held.
+        let first = rt
+            .endpoint_tokens_held
+            .write()
+            .is_ok_and(|mut held| held.insert(key));
+        if first {
+            rt.config.observability.record(
+                &Event::new(Level::Info, Component::Security, "security.token.held")
+                    .with_attr("class", msg.message_class_id.as_str())
+                    .with_attr("source", guid_hex(&msg.source_endpoint_key))
+                    .with_attr("destination", guid_hex(&msg.destination_endpoint_key))
+                    .with_attr(
+                        "reason",
+                        "no ParticipantVolatileMessageSecure reader of the destination \
+                         participant is matched",
+                    ),
+            );
+        }
+        return Vec::new();
+    }
+    let was_held = rt
+        .endpoint_tokens_held
+        .write()
+        .is_ok_and(|mut held| held.remove(&key));
     let failed_before = rt.volatile_secure_failed.load(Ordering::Relaxed);
+    let deferred_before = writer.deferred_count();
     let datagrams = volatile_write(rt, writer, msg, now);
     let taken = rt.volatile_secure_failed.load(Ordering::Relaxed) == failed_before;
     if taken && let Ok(mut set) = rt.endpoint_tokens_sent.write() {
-        set.insert(endpoint_token_key(msg));
+        set.insert(key);
     }
+    // The writer's sequence number of the token, when it went into the
+    // history now; a token held back for room gets its number later.
+    let written_now = taken && writer.deferred_count() == deferred_before;
+    let sn = if written_now {
+        alloc::format!("{}", writer.inner().last_written_sn().0)
+    } else {
+        alloc::string::String::from("-")
+    };
+    // Whether the datagrams of the write carry the DATA itself: a reader
+    // proxy that is behind gets only the HEARTBEAT, and the DATA waits for
+    // the tick.
+    let last = writer.inner().last_written_sn();
+    let with_data = written_now
+        && datagrams.iter().any(|dg| {
+            decode_datagram(&dg.bytes).is_ok_and(|parsed| {
+                parsed
+                    .submessages
+                    .iter()
+                    .any(|frame| match &frame.submessage {
+                        ParsedSubmessage::Data(d) => d.writer_sn == last,
+                        ParsedSubmessage::DataFrag(d) => d.writer_sn == last,
+                        _ => false,
+                    })
+            })
+        });
     // Which key went to which endpoint, so that a reader that cannot open a
     // writer's payload can be held against what the writer sent it.
     rt.config.observability.record(
@@ -30482,6 +30638,9 @@ fn volatile_write_endpoint_token(
             .with_attr("destination", guid_hex(&msg.destination_endpoint_key))
             .with_attr("key_ids", token_key_ids(msg))
             .with_attr("datagrams", alloc::format!("{}", datagrams.len()))
+            .with_attr("sn", sn)
+            .with_attr("with_data", if with_data { "true" } else { "false" })
+            .with_attr("held_before", if was_held { "true" } else { "false" })
             .with_attr("taken", if taken { "true" } else { "false" }),
     );
     datagrams
@@ -30503,6 +30662,22 @@ fn volatile_write(
     now: Duration,
 ) -> Vec<zerodds_rtps::message_builder::OutboundDatagram> {
     use zerodds_foundation::observability::{Component, Event, Level};
+    // Written now, a message for a participant whose volatile reader is not
+    // matched reaches it at no later time (see
+    // `VolatileSecureMessageWriter::destination_matched`). The endpoint
+    // tokens wait for the match (`volatile_write_endpoint_token`); for the
+    // others this is where they are lost.
+    if !writer.destination_matched(msg) {
+        rt.config.observability.record(
+            &Event::new(
+                Level::Warn,
+                Component::Security,
+                "security.volatile.unmatched_destination",
+            )
+            .with_attr("class", msg.message_class_id.as_str())
+            .with_attr("destination", guid_hex(&msg.destination_participant_key)),
+        );
+    }
     let deferred_before = writer.deferred_count();
     match writer.write_with_heartbeat(msg, now) {
         Ok(datagrams) => {
@@ -31471,6 +31646,9 @@ fn release_endpoint_crypto(rt: &DcpsRuntime, eid: EntityId) {
     if let Ok(mut sent) = rt.endpoint_tokens_sent.write() {
         sent.retain(|key| key[..16] != own);
     }
+    if let Ok(mut held) = rt.endpoint_tokens_held.write() {
+        held.retain(|key| key[..16] != own);
+    }
     if let Ok(mut types) = rt.endpoint_types.write() {
         types.remove(&eid);
     }
@@ -31486,6 +31664,9 @@ fn release_peer_crypto(rt: &DcpsRuntime, prefix: GuidPrefix) {
     let peer = prefix.to_bytes();
     if let Ok(mut sent) = rt.endpoint_tokens_sent.write() {
         sent.retain(|key| key[16..28] != peer);
+    }
+    if let Ok(mut held) = rt.endpoint_tokens_held.write() {
+        held.retain(|key| key[16..28] != peer);
     }
 }
 
@@ -32146,6 +32327,291 @@ fn record_unprotectable_volatile(rt: &DcpsRuntime) {
         Component::Security,
         "security.volatile.unprotectable",
     ));
+}
+
+/// Records the changes the ParticipantVolatileMessageSecure reader did not
+/// hand out as a message (`security.volatile.undelivered`), with the remote
+/// writer, the sequence numbers and the reason. A change the reliable reader
+/// counts as received or ruled out is acknowledged and not sent again; a
+/// crypto token among them is installed at no later time. Ruled out (a
+/// HEARTBEAT that passed it, an undecodable payload, a change the reader did
+/// not take) is `warn`; known already, waiting for an earlier change,
+/// addressed elsewhere, from an unmatched writer or ruled out by a GAP is
+/// `info`.
+#[cfg(feature = "security")]
+fn record_volatile_undelivered(
+    rt: &DcpsRuntime,
+    reader: &mut zerodds_discovery::security::VolatileSecureMessageReader,
+) {
+    use zerodds_discovery::security::volatile_secure::UndeliveredReason;
+    use zerodds_foundation::observability::{Component, Event, Level};
+    for u in reader.take_undelivered() {
+        let (level, reason) = match &u.reason {
+            UndeliveredReason::UnmatchedWriter => (
+                Level::Info,
+                String::from("the writer has no proxy at the reader"),
+            ),
+            UndeliveredReason::AlreadyKnown { delivered_up_to } => (
+                Level::Info,
+                alloc::format!("known already (handed out up to {delivered_up_to})"),
+            ),
+            UndeliveredReason::Held { delivered_up_to } => (
+                Level::Info,
+                alloc::format!("held for an earlier change (handed out up to {delivered_up_to})"),
+            ),
+            UndeliveredReason::NotTaken => (
+                Level::Warn,
+                String::from("the reliable reader did not take the DATA"),
+            ),
+            UndeliveredReason::PassedByHeartbeat { first_sn } => (
+                Level::Warn,
+                alloc::format!("a HEARTBEAT with firstSN {first_sn} passed it"),
+            ),
+            UndeliveredReason::AnnouncedMissing { last_sn } => (
+                Level::Info,
+                alloc::format!("announced by a HEARTBEAT with lastSN {last_sn}, not received"),
+            ),
+            UndeliveredReason::Gap => (Level::Info, String::from("a GAP ruled it out")),
+            UndeliveredReason::Undecodable(why) => (
+                Level::Warn,
+                alloc::format!("no ParticipantGenericMessage: {why}"),
+            ),
+            UndeliveredReason::NotAddressed {
+                participant,
+                endpoint,
+            } => (
+                Level::Info,
+                alloc::format!(
+                    "addressed to participant {} endpoint {}",
+                    guid_hex(participant),
+                    guid_hex(endpoint)
+                ),
+            ),
+        };
+        rt.config.observability.record(
+            &Event::new(level, Component::Security, "security.volatile.undelivered")
+                .with_attr("writer", guid_hex(&u.writer.to_bytes()))
+                .with_attr("first", alloc::format!("{}", u.first.0))
+                .with_attr("last", alloc::format!("{}", u.last.0))
+                .with_attr("reason", reason),
+        );
+    }
+}
+
+/// [`zerodds_discovery::security::SecurityBuiltinStack::poll_volatile`] with
+/// what it sends and what fails recorded. The writer's tick and the reader's
+/// are taken apart: an error of one discarded the datagrams of the other,
+/// among them repairs whose requests the writer had already taken from its
+/// reader proxy. A failed tick is recorded as `security.volatile.tick_failed`;
+/// what goes out as `security.volatile.acknack_sent` (an ACKNACK that asks
+/// for changes), `security.volatile.nackfrag_sent` and
+/// `security.volatile.resent` (a DATA, DATA_FRAG or GAP of the writer: a
+/// repair, a change a reader was behind on, or one held back for room).
+#[cfg(feature = "security")]
+fn poll_volatile_recorded(
+    rt: &DcpsRuntime,
+    s: &mut zerodds_discovery::security::SecurityBuiltinStack,
+    now: Duration,
+) -> Vec<zerodds_rtps::message_builder::OutboundDatagram> {
+    let mut out = match s.volatile_writer.tick(now) {
+        Ok(datagrams) => datagrams,
+        Err(error) => {
+            record_volatile_tick_failed(rt, "writer", &error);
+            Vec::new()
+        }
+    };
+    match s.volatile_reader.tick_outbound(now) {
+        Ok(datagrams) => out.extend(datagrams),
+        Err(error) => record_volatile_tick_failed(rt, "reader", &error),
+    }
+    record_volatile_outbound(rt, &out);
+    out
+}
+
+/// Records a tick of the volatile writer or reader that failed
+/// (`security.volatile.tick_failed`): what it would have sent is lost.
+#[cfg(feature = "security")]
+fn record_volatile_tick_failed(
+    rt: &DcpsRuntime,
+    endpoint: &'static str,
+    error: &zerodds_rtps::error::WireError,
+) {
+    use zerodds_foundation::observability::{Component, Event, Level};
+    rt.config.observability.record(
+        &Event::new(
+            Level::Error,
+            Component::Security,
+            "security.volatile.tick_failed",
+        )
+        .with_attr("endpoint", endpoint)
+        .with_attr("error", alloc::format!("{error:?}")),
+    );
+}
+
+/// A GUID prefix as 24 hex digits, for an observability event.
+#[cfg(feature = "security")]
+fn prefix_hex(prefix: &[u8; 12]) -> String {
+    prefix.iter().map(|b| alloc::format!("{b:02x}")).collect()
+}
+
+/// Sequence numbers as a comma separated list, for an observability event.
+#[cfg(feature = "security")]
+fn sn_list(sns: impl Iterator<Item = zerodds_rtps::wire_types::SequenceNumber>) -> String {
+    sns.map(|sn| alloc::format!("{}", sn.0))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Records the submessages of the ParticipantVolatileMessageSecure endpoints
+/// in `datagrams` (not yet protected) that the tick sends: ACKNACKs that ask
+/// for changes, NACK_FRAGs, and the writer's DATA, DATA_FRAG and GAP, each
+/// with the participant of the INFO_DST in front of it.
+#[cfg(feature = "security")]
+fn record_volatile_outbound(
+    rt: &DcpsRuntime,
+    datagrams: &[zerodds_rtps::message_builder::OutboundDatagram],
+) {
+    use zerodds_foundation::observability::{Component, Event, Level};
+    let volatile_writer = EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_WRITER;
+    for dg in datagrams {
+        let Ok(parsed) = decode_datagram(&dg.bytes) else {
+            continue;
+        };
+        let mut peer = String::from("-");
+        for frame in &parsed.submessages {
+            let event = match &frame.submessage {
+                ParsedSubmessage::InfoDestination(prefix) => {
+                    peer = prefix_hex(prefix);
+                    None
+                }
+                ParsedSubmessage::AckNack(a) if a.writer_id == volatile_writer => {
+                    let requested = sn_list(a.reader_sn_state.iter_set());
+                    (!requested.is_empty()).then(|| {
+                        Event::new(
+                            Level::Info,
+                            Component::Security,
+                            "security.volatile.acknack_sent",
+                        )
+                        .with_attr(
+                            "base",
+                            alloc::format!("{}", a.reader_sn_state.bitmap_base.0),
+                        )
+                        .with_attr("requested", requested)
+                        .with_attr("final", if a.final_flag { "true" } else { "false" })
+                    })
+                }
+                ParsedSubmessage::NackFrag(n) if n.writer_id == volatile_writer => Some(
+                    Event::new(
+                        Level::Info,
+                        Component::Security,
+                        "security.volatile.nackfrag_sent",
+                    )
+                    .with_attr("sn", alloc::format!("{}", n.writer_sn.0)),
+                ),
+                ParsedSubmessage::Data(d) if d.writer_id == volatile_writer => Some(
+                    Event::new(Level::Info, Component::Security, "security.volatile.resent")
+                        .with_attr("kind", "DATA")
+                        .with_attr("sn", alloc::format!("{}", d.writer_sn.0)),
+                ),
+                ParsedSubmessage::DataFrag(d) if d.writer_id == volatile_writer => Some(
+                    Event::new(Level::Info, Component::Security, "security.volatile.resent")
+                        .with_attr("kind", "DATA_FRAG")
+                        .with_attr("sn", alloc::format!("{}", d.writer_sn.0)),
+                ),
+                ParsedSubmessage::Gap(g) if g.writer_id == volatile_writer => Some(
+                    Event::new(Level::Info, Component::Security, "security.volatile.resent")
+                        .with_attr("kind", "GAP")
+                        .with_attr(
+                            "sn",
+                            alloc::format!(
+                                "{}..{}{}",
+                                g.gap_start.0,
+                                g.gap_list.bitmap_base.0.saturating_sub(1),
+                                {
+                                    let more = sn_list(g.gap_list.iter_set());
+                                    if more.is_empty() {
+                                        String::new()
+                                    } else {
+                                        alloc::format!(",{more}")
+                                    }
+                                }
+                            ),
+                        ),
+                ),
+                _ => None,
+            };
+            if let Some(event) = event {
+                rt.config
+                    .observability
+                    .record(&event.with_attr("peer", peer.clone()));
+            }
+        }
+    }
+}
+
+/// Records an ACKNACK or NACK_FRAG to the ParticipantVolatileMessageSecure
+/// writer that asks for changes (`security.volatile.nack_received`), with
+/// whether the writer has a proxy for the reader that sent it; one without
+/// is ignored by the writer.
+#[cfg(feature = "security")]
+fn record_volatile_nack_received(
+    rt: &DcpsRuntime,
+    writer: &zerodds_discovery::security::VolatileSecureMessageWriter,
+    reader: Guid,
+    base: i64,
+    requested: &str,
+) {
+    use zerodds_foundation::observability::{Component, Event, Level};
+    let matched = writer
+        .inner()
+        .reader_proxies()
+        .iter()
+        .any(|p| p.remote_reader_guid == reader);
+    rt.config.observability.record(
+        &Event::new(
+            Level::Info,
+            Component::Security,
+            "security.volatile.nack_received",
+        )
+        .with_attr("reader", guid_hex(&reader.to_bytes()))
+        .with_attr("base", alloc::format!("{base}"))
+        .with_attr("requested", requested)
+        .with_attr("matched", if matched { "true" } else { "false" }),
+    );
+}
+
+/// Records a datagram of the ParticipantVolatileMessageSecure channel that
+/// the receive path dropped before its reader saw it
+/// (`security.volatile.undelivered`, writer `-`).
+#[cfg(feature = "security")]
+fn record_volatile_datagram_dropped(rt: &DcpsRuntime, bytes: &[u8], why: &str) {
+    use zerodds_foundation::observability::{Component, Event, Level};
+    let peer = rtps_source_prefix(bytes)
+        .map_or_else(|| String::from("-"), |prefix| alloc::format!("{prefix:?}"));
+    rt.config.observability.record(
+        &Event::new(
+            Level::Warn,
+            Component::Security,
+            "security.volatile.undelivered",
+        )
+        .with_attr("peer", peer)
+        .with_attr("writer", "-")
+        .with_attr("reason", why),
+    );
+}
+
+/// Whether `sub` is for the ParticipantVolatileMessageSecure reader: a
+/// DATA, DATA_FRAG, HEARTBEAT or GAP of the volatile writer.
+#[cfg(feature = "security")]
+fn is_volatile_reader_submessage(sub: &ParsedSubmessage) -> bool {
+    let writer = match sub {
+        ParsedSubmessage::Data(d) => d.writer_id,
+        ParsedSubmessage::DataFrag(d) => d.writer_id,
+        ParsedSubmessage::Heartbeat(h) => h.writer_id,
+        ParsedSubmessage::Gap(g) => g.writer_id,
+        _ => return false,
+    };
+    writer == EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_WRITER
 }
 
 /// Protects the volatile outbound datagrams, each with the key of the peer
@@ -33147,11 +33613,42 @@ fn dispatch_security_builtin_datagram_in(
         None
     };
     #[cfg(feature = "security")]
+    let opened_volatile = unprotected.is_some();
+    #[cfg(feature = "security")]
     let bytes: &[u8] = unprotected.as_deref().unwrap_or(bytes);
     let Ok(parsed) = decode_datagram(bytes) else {
+        // The Kx key opened submessages of the volatile channel and the
+        // message they make up does not decode: its DATA, HEARTBEAT and GAP
+        // are lost here.
+        #[cfg(feature = "security")]
+        if opened_volatile {
+            record_volatile_datagram_dropped(
+                rt,
+                bytes,
+                "the message the Kx key opened does not decode",
+            );
+        }
         return outbound;
     };
+    // A rest of the opened message that did not decode: the submessages in
+    // that rest reach no reader.
+    #[cfg(feature = "security")]
+    if opened_volatile {
+        record_volatile_invalid_rest(rt, &parsed);
+    }
     let Ok(mut s) = stack.lock() else {
+        #[cfg(feature = "security")]
+        if parsed
+            .submessages
+            .iter()
+            .any(|frame| is_volatile_reader_submessage(&frame.submessage))
+        {
+            record_volatile_datagram_dropped(
+                rt,
+                bytes,
+                "the lock of the security builtin endpoints is poisoned",
+            );
+        }
         return outbound;
     };
     // A peer's grant arrived: its endpoints discovered before are matched
@@ -33251,7 +33748,10 @@ fn dispatch_security_builtin_datagram_in(
                     // FU2 S1.4: VolatileSecure carries the crypto-token
                     // exchange. Kx-decrypt the received PARTICIPANT_CRYPTO_TOKENS
                     // message + install the data key in the gate.
-                    if let Ok(msgs) = s.volatile_reader.handle_data(remote_prefix, d) {
+                    let taken = s.volatile_reader.handle_data(remote_prefix, d);
+                    #[cfg(feature = "security")]
+                    record_volatile_undelivered(rt, &mut s.volatile_reader);
+                    if let Ok(msgs) = taken {
                         on_volatile_messages(rt, &mut s, remote_prefix, &msgs, now, &mut outbound);
                     }
                 }
@@ -33329,7 +33829,10 @@ fn dispatch_security_builtin_datagram_in(
                 {
                     // What a DATA_FRAG completes, a GAP or HEARTBEAT releases,
                     // is a token message like a DATA's — handled the same.
-                    if let Ok(msgs) = s.volatile_reader.handle_data_frag(remote_prefix, df, now)
+                    let taken = s.volatile_reader.handle_data_frag(remote_prefix, df, now);
+                    #[cfg(feature = "security")]
+                    record_volatile_undelivered(rt, &mut s.volatile_reader);
+                    if let Ok(msgs) = taken
                         && !msgs.is_empty()
                     {
                         on_volatile_messages(rt, &mut s, remote_prefix, &msgs, now, &mut outbound);
@@ -33342,19 +33845,27 @@ fn dispatch_security_builtin_datagram_in(
                     || (h.reader_id == EntityId::UNKNOWN
                         && h.writer_id
                             == EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_WRITER);
-                if to_volatile_reader
-                    && let Ok(msgs) = s.volatile_reader.handle_heartbeat(remote_prefix, h, now)
-                    && !msgs.is_empty()
-                {
-                    on_volatile_messages(rt, &mut s, remote_prefix, &msgs, now, &mut outbound);
+                if to_volatile_reader {
+                    let taken = s.volatile_reader.handle_heartbeat(remote_prefix, h, now);
+                    #[cfg(feature = "security")]
+                    record_volatile_undelivered(rt, &mut s.volatile_reader);
+                    if let Ok(msgs) = taken
+                        && !msgs.is_empty()
+                    {
+                        on_volatile_messages(rt, &mut s, remote_prefix, &msgs, now, &mut outbound);
+                    }
                 }
             }
             ParsedSubmessage::Gap(g) => {
-                if g.reader_id == EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_READER
-                    && let Ok(msgs) = s.volatile_reader.handle_gap(remote_prefix, g)
-                    && !msgs.is_empty()
-                {
-                    on_volatile_messages(rt, &mut s, remote_prefix, &msgs, now, &mut outbound);
+                if g.reader_id == EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_READER {
+                    let taken = s.volatile_reader.handle_gap(remote_prefix, g);
+                    #[cfg(feature = "security")]
+                    record_volatile_undelivered(rt, &mut s.volatile_reader);
+                    if let Ok(msgs) = taken
+                        && !msgs.is_empty()
+                    {
+                        on_volatile_messages(rt, &mut s, remote_prefix, &msgs, now, &mut outbound);
+                    }
                 }
             }
             ParsedSubmessage::AckNack(ack) => {
@@ -33362,13 +33873,33 @@ fn dispatch_security_builtin_datagram_in(
                     let base = ack.reader_sn_state.bitmap_base;
                     let requested: Vec<_> = ack.reader_sn_state.iter_set().collect();
                     let src = Guid::new(remote_prefix, ack.reader_id);
+                    #[cfg(feature = "security")]
+                    if !requested.is_empty() {
+                        record_volatile_nack_received(
+                            rt,
+                            &s.volatile_writer,
+                            src,
+                            base.0,
+                            &sn_list(requested.iter().copied()),
+                        );
+                    }
                     s.volatile_writer.handle_acknack(src, base, requested);
+                    s.volatile_writer
+                        .note_acknack_final_flag(src, ack.final_flag);
                 }
             }
             ParsedSubmessage::NackFrag(nf)
                 if nf.writer_id == EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_WRITER =>
             {
                 let src = Guid::new(remote_prefix, nf.reader_id);
+                #[cfg(feature = "security")]
+                record_volatile_nack_received(
+                    rt,
+                    &s.volatile_writer,
+                    src,
+                    nf.writer_sn.0,
+                    "fragments",
+                );
                 s.volatile_writer.handle_nackfrag(src, nf);
             }
             _ => {}
@@ -33922,6 +34453,93 @@ fn send_discovery_datagram(rt: &Arc<DcpsRuntime>, targets: &[Locator], bytes: &[
         // to a port ZeroDDS does not listen on → reliable resends stay
         // out (cross-vendor). `spdp_mc_tx` stays only for SPDP multicast.
         let _ = rt.send_metatraffic(t, &secured);
+    }
+}
+
+/// [`send_discovery_datagram`] for the datagrams of the security builtin
+/// endpoints (ParticipantStatelessMessage, ParticipantVolatileMessageSecure):
+/// a send that fails is recorded as `security.builtin.send_failed`. Their
+/// HEARTBEATs, repairs and ACKNACKs went out without a trace of a failed
+/// send.
+fn send_security_builtin_datagram(rt: &Arc<DcpsRuntime>, targets: &[Locator], bytes: &[u8]) {
+    #[cfg(feature = "security")]
+    {
+        let Some(secured) = secure_outbound_bytes(rt, bytes) else {
+            record_builtin_send_failed_before_transport(rt, bytes);
+            return;
+        };
+        for t in targets {
+            if !is_routable_user_locator(t) {
+                continue;
+            }
+            if let Err(error) = rt.send_metatraffic(t, &secured) {
+                record_builtin_send_failed(rt, t, &error);
+            }
+        }
+    }
+    #[cfg(not(feature = "security"))]
+    send_discovery_datagram(rt, targets, bytes);
+}
+
+/// Records a datagram of a security builtin endpoint that the transport did
+/// not send (`security.builtin.send_failed`).
+#[cfg(feature = "security")]
+fn record_builtin_send_failed(
+    rt: &DcpsRuntime,
+    target: &Locator,
+    error: &zerodds_transport::SendError,
+) {
+    use zerodds_foundation::observability::{Component, Event, Level};
+    rt.config.observability.record(
+        &Event::new(
+            Level::Warn,
+            Component::Security,
+            "security.builtin.send_failed",
+        )
+        .with_attr("target", alloc::format!("{target:?}"))
+        .with_attr("error", alloc::format!("{error:?}")),
+    );
+}
+
+/// Records a datagram of a security builtin endpoint that
+/// `secure_outbound_bytes` refused to protect, so it was not sent
+/// (`security.builtin.send_failed`, target `-`).
+#[cfg(feature = "security")]
+fn record_builtin_send_failed_before_transport(rt: &DcpsRuntime, bytes: &[u8]) {
+    use zerodds_foundation::observability::{Component, Event, Level};
+    rt.config.observability.record(
+        &Event::new(
+            Level::Warn,
+            Component::Security,
+            "security.builtin.send_failed",
+        )
+        .with_attr("target", "-")
+        .with_attr("length", alloc::format!("{}", bytes.len()))
+        .with_attr("error", "secure_outbound_bytes refused the message"),
+    );
+}
+
+/// Records a rest of `parsed`, the message the Kx key opened, that did not
+/// decode (DDSI-RTPS 2.5 §8.3.4.1): `decode_datagram` returns the
+/// submessages in front of it without an error, and those after it reach no
+/// reader (`security.volatile.undelivered`, writer `-`).
+#[cfg(feature = "security")]
+fn record_volatile_invalid_rest(rt: &DcpsRuntime, parsed: &zerodds_rtps::datagram::ParsedDatagram) {
+    use zerodds_foundation::observability::{Component, Event, Level};
+    if let Some(rest) = &parsed.invalid_rest {
+        rt.config.observability.record(
+            &Event::new(
+                Level::Warn,
+                Component::Security,
+                "security.volatile.undelivered",
+            )
+            .with_attr("sender", prefix_hex(&parsed.header.guid_prefix.to_bytes()))
+            .with_attr("writer", "-")
+            .with_attr(
+                "reason",
+                alloc::format!("the rest of the message the Kx key opened is invalid: {rest:?}"),
+            ),
+        );
     }
 }
 
@@ -38173,6 +38791,110 @@ mod tests {
         }
         connecting.shutdown();
         listening.shutdown();
+    }
+
+    /// zerodds-tcp-transport-1.0 §5.6: two runtimes whose user transport
+    /// is TCPv4 in the dialect `zerodds` find each other by SPDP multicast
+    /// and send their metatraffic over TCP beside UDP (the default
+    /// `discovery.unicast_transports`), as in the measurement of
+    /// `roundtrip-1us`. Each sends over TCP as soon as it knows the other,
+    /// so both may connect before either has read the other's connection.
+    /// After discovery and samples in both directions, every sample in
+    /// order, the pair has one TCP connection, which each runtime counts
+    /// once, and it stays one while samples go on.
+    #[test]
+    fn tcp_5_6_two_runtimes_keep_one_tcp_connection() {
+        let lease = zerodds_test_domains::lease_domain();
+        let config = || RuntimeConfig {
+            tick_period: Duration::from_millis(10),
+            spdp_period: Duration::from_millis(100),
+            same_host_shm: false,
+            user_transport: Some(UserTransportKind::TcpV4),
+            ..RuntimeConfig::default()
+        };
+        let a = DcpsRuntime::start(lease.id(), GuidPrefix::from_bytes([0xC9; 12]), config())
+            .expect("a");
+        let b = DcpsRuntime::start(lease.id(), GuidPrefix::from_bytes([0xCA; 12]), config())
+            .expect("b");
+        assert_eq!(
+            a.config.tcp_dialect,
+            zerodds_transport_tcp::TcpDialect::ZeroDds
+        );
+        assert!(a.config.metatraffic_over_tcp && a.config.tcp_logical_port_claim);
+        let writer = |topic: &str| UserWriterConfig {
+            topic_name: topic.into(),
+            type_name: "zerodds::RawBytes".into(),
+            ..Default::default()
+        };
+        let reader = |topic: &str| UserReaderConfig {
+            topic_name: topic.into(),
+            type_name: "zerodds::RawBytes".into(),
+            reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
+            ..Default::default()
+        };
+        let a_to_b = a
+            .register_user_writer(writer("PairAtoB"))
+            .expect("writer of a");
+        let (_, at_b) = b
+            .register_user_reader(reader("PairAtoB"))
+            .expect("reader of b");
+        let b_to_a = b
+            .register_user_writer(writer("PairBtoA"))
+            .expect("writer of b");
+        let (_, at_a) = a
+            .register_user_reader(reader("PairBtoA"))
+            .expect("reader of a");
+        a.set_user_writer_history_depth(a_to_b, usize::MAX).unwrap();
+        b.set_user_writer_history_depth(b_to_a, usize::MAX).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while a.user_writer_matched_count(a_to_b) == 0 || b.user_writer_matched_count(b_to_a) == 0 {
+            assert!(Instant::now() < deadline, "no match");
+            thread::sleep(Duration::from_millis(20));
+        }
+        let exchange = |numbers: core::ops::Range<u8>| {
+            for i in numbers.clone() {
+                a.write_user_sample(a_to_b, alloc::vec![i])
+                    .expect("write of a");
+                b.write_user_sample(b_to_a, alloc::vec![i])
+                    .expect("write of b");
+            }
+            for (samples, from) in [(&at_b, "a"), (&at_a, "b")] {
+                let mut got = Vec::new();
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while got.len() < numbers.len() && Instant::now() < deadline {
+                    if let Ok(UserSample::Alive { payload, .. }) =
+                        samples.recv_timeout(Duration::from_millis(100))
+                    {
+                        got.push(payload[0]);
+                    }
+                }
+                assert_eq!(
+                    got,
+                    numbers.clone().collect::<Vec<_>>(),
+                    "samples of {from}"
+                );
+            }
+        };
+        exchange(0..20);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while a.tcp_open_connections() != 1 || b.tcp_open_connections() != 1 {
+            assert!(
+                Instant::now() < deadline,
+                "open TCP connections: a {}, b {}",
+                a.tcp_open_connections(),
+                b.tcp_open_connections()
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+        exchange(20..40);
+        assert_eq!(a.tcp_open_connections(), 1);
+        assert_eq!(b.tcp_open_connections(), 1);
+        assert_eq!(
+            a.metatraffic_tcp_send_errors() + b.metatraffic_tcp_send_errors(),
+            0
+        );
+        a.shutdown();
+        b.shutdown();
     }
 
     /// zerodds-tcp-transport-1.0 §4.3 and §4.1 against what Cyclone DDS
@@ -46121,6 +46843,211 @@ mod tests {
         rt.shutdown();
     }
 
+    /// A per-endpoint crypto token for a participant whose
+    /// ParticipantVolatileMessageSecure reader is not matched yet is not
+    /// written. Written, it reached that reader at no later time (the
+    /// VOLATILE writer keeps nothing for no reader, and the reader matched
+    /// afterwards starts behind it), and as it counted as sent it was never
+    /// written again. It is held, recorded once as `security.token.held`,
+    /// and goes out on the first pass after the match, its sequence number
+    /// in `security.token.sent`.
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_token_waits_for_the_volatile_reader_of_its_destination() {
+        use zerodds_rtps::datagram::{ParsedSubmessage, decode_datagram};
+        use zerodds_security::generic_message::{
+            MessageIdentity, ParticipantGenericMessage, class_id,
+        };
+        const GOV: &str = r#"<dds><domain_access_rules><domain_rule><domains><id>0</id></domains><allow_unauthenticated_participants>false</allow_unauthenticated_participants><enable_join_access_control>false</enable_join_access_control><topic_access_rules><topic_rule><topic_expression>*</topic_expression></topic_rule></topic_access_rules></domain_rule></domain_access_rules></dds>"#;
+        let sink = std::sync::Arc::new(zerodds_foundation::observability::VecSink::new());
+        let rt = build_runtime_with_sink(
+            GOV,
+            std::sync::Arc::new(CapturingLogger::default()),
+            sink.clone(),
+        );
+        let local = GuidPrefix::from_bytes([1; 12]);
+        let peer = GuidPrefix::from_bytes([2; 12]);
+        let mut writer =
+            zerodds_discovery::security::VolatileSecureMessageWriter::new(local, VendorId::ZERODDS);
+        let msg = ParticipantGenericMessage {
+            message_identity: MessageIdentity::default(),
+            related_message_identity: MessageIdentity::default(),
+            destination_participant_key: Guid::new(peer, EntityId::PARTICIPANT).to_bytes(),
+            destination_endpoint_key: Guid::new(peer, EntityId::user_reader_with_key([0, 1, 0x07]))
+                .to_bytes(),
+            source_endpoint_key: Guid::new(local, EntityId::user_writer_with_key([0, 1, 0x02]))
+                .to_bytes(),
+            message_class_id: class_id::DATAWRITER_CRYPTO_TOKENS.into(),
+            message_data: vec![],
+        };
+        let key = endpoint_token_key(&msg);
+        let count = |name: &str| sink.snapshot().iter().filter(|e| e.name == name).count();
+        // The reader of the destination participant is not matched: two
+        // passes write nothing, and the hold is recorded once.
+        for _ in 0..2 {
+            assert!(
+                volatile_write_endpoint_token(&rt, &mut writer, &msg, Duration::ZERO).is_empty()
+            );
+        }
+        assert_eq!(writer.inner().last_written_sn().0, 0);
+        assert!(!rt.endpoint_tokens_sent.read().unwrap().contains(&key));
+        assert_eq!(count("security.token.held"), 1);
+        assert_eq!(count("security.token.sent"), 0);
+        // Matched: the next pass writes it as the writer's first change.
+        writer.add_reader_proxy(zerodds_rtps::reader_proxy::ReaderProxy::new(
+            Guid::new(
+                peer,
+                EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_READER,
+            ),
+            vec![Locator::udp_v4([127, 0, 0, 1], 7411)],
+            vec![],
+            true,
+        ));
+        let dgs = volatile_write_endpoint_token(&rt, &mut writer, &msg, Duration::from_millis(10));
+        let data: Vec<i64> = dgs
+            .iter()
+            .flat_map(|dg| decode_datagram(&dg.bytes).unwrap().submessages)
+            .filter_map(|frame| match frame.submessage {
+                ParsedSubmessage::Data(d) => Some(d.writer_sn.0),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(data, vec![1]);
+        assert!(rt.endpoint_tokens_sent.read().unwrap().contains(&key));
+        assert!(rt.endpoint_tokens_held.read().unwrap().is_empty());
+        let sent = sink
+            .snapshot()
+            .into_iter()
+            .find(|e| e.name == "security.token.sent")
+            .expect("security.token.sent");
+        let attr = |k: &str| {
+            sent.attrs
+                .iter()
+                .find(|a| a.key == k)
+                .map(|a| a.value.clone())
+        };
+        assert_eq!(attr("sn").as_deref(), Some("1"));
+        assert_eq!(attr("held_before").as_deref(), Some("true"));
+        assert_eq!(attr("taken").as_deref(), Some("true"));
+        rt.shutdown();
+    }
+
+    /// The tick of the ParticipantVolatileMessageSecure endpoints records
+    /// what the reader asks for (`security.volatile.acknack_sent`) and what
+    /// the writer sends again (`security.volatile.resent`), each with the
+    /// participant it goes to. A token the reader misses shows on both
+    /// sides: the ACKNACK that asks for it and the repair, or their absence.
+    #[cfg(feature = "security")]
+    #[test]
+    fn the_volatile_tick_records_what_it_asks_for_and_sends_again() {
+        use zerodds_discovery::security::SecurityBuiltinStack;
+        use zerodds_rtps::datagram::{ParsedSubmessage, decode_datagram};
+        use zerodds_rtps::wire_types::SequenceNumber;
+        use zerodds_security::generic_message::{
+            MessageIdentity, ParticipantGenericMessage, class_id,
+        };
+        const GOV: &str = r#"<dds><domain_access_rules><domain_rule><domains><id>0</id></domains><allow_unauthenticated_participants>false</allow_unauthenticated_participants><enable_join_access_control>false</enable_join_access_control><topic_access_rules><topic_rule><topic_expression>*</topic_expression></topic_rule></topic_access_rules></domain_rule></domain_access_rules></dds>"#;
+        let sink = std::sync::Arc::new(zerodds_foundation::observability::VecSink::new());
+        let rt = build_runtime_with_sink(
+            GOV,
+            std::sync::Arc::new(CapturingLogger::default()),
+            sink.clone(),
+        );
+        let local = GuidPrefix::from_bytes([1; 12]);
+        let peer = GuidPrefix::from_bytes([2; 12]);
+        let mut s = SecurityBuiltinStack::new(local, VendorId::ZERODDS);
+        let peer_reader = Guid::new(
+            peer,
+            EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_READER,
+        );
+        s.volatile_writer
+            .add_reader_proxy(zerodds_rtps::reader_proxy::ReaderProxy::new(
+                peer_reader,
+                vec![Locator::udp_v4([127, 0, 0, 1], 7411)],
+                vec![],
+                true,
+            ));
+        s.volatile_reader
+            .add_writer_proxy(zerodds_rtps::writer_proxy::WriterProxy::new(
+                Guid::new(
+                    peer,
+                    EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_WRITER,
+                ),
+                vec![Locator::udp_v4([127, 0, 0, 1], 7411)],
+                vec![],
+                true,
+            ));
+        let msg = ParticipantGenericMessage {
+            message_identity: MessageIdentity::default(),
+            related_message_identity: MessageIdentity::default(),
+            destination_participant_key: Guid::new(peer, EntityId::PARTICIPANT).to_bytes(),
+            destination_endpoint_key: [0; 16],
+            source_endpoint_key: [0; 16],
+            message_class_id: class_id::DATAWRITER_CRYPTO_TOKENS.into(),
+            message_data: vec![],
+        };
+        s.volatile_writer
+            .write_with_heartbeat(&msg, Duration::ZERO)
+            .expect("write");
+        // The peer's reader misses SN 1 and asks for it.
+        s.volatile_writer
+            .handle_acknack(peer_reader, SequenceNumber(1), vec![SequenceNumber(1)]);
+        // The peer's writer announces SN 1..2 to this reader, which has none.
+        let heartbeat = zerodds_rtps::submessages::HeartbeatSubmessage {
+            reader_id: EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_READER,
+            writer_id: EntityId::BUILTIN_PARTICIPANT_VOLATILE_MESSAGE_SECURE_WRITER,
+            first_sn: SequenceNumber(1),
+            last_sn: SequenceNumber(2),
+            count: 1,
+            final_flag: false,
+            liveliness_flag: false,
+            group_info: None,
+        };
+        assert!(
+            s.volatile_reader
+                .handle_heartbeat(peer, &heartbeat, Duration::ZERO)
+                .expect("heartbeat")
+                .is_empty()
+        );
+        // Past the heartbeatResponseDelay of the reader.
+        let out = poll_volatile_recorded(&rt, &mut s, Duration::from_secs(1));
+        let resent: Vec<i64> = out
+            .iter()
+            .flat_map(|dg| decode_datagram(&dg.bytes).unwrap().submessages)
+            .filter_map(|frame| match frame.submessage {
+                ParsedSubmessage::Data(d) => Some(d.writer_sn.0),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(resent, vec![1]);
+        let events = sink.snapshot();
+        let find = |name: &str| {
+            events
+                .iter()
+                .find(|e| e.name == name)
+                .map(|e| {
+                    e.attrs
+                        .iter()
+                        .map(|a| (a.key, a.value.clone()))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_else(|| panic!("{name} missing: {events:?}"))
+        };
+        let peer_hex: String = peer.to_bytes().iter().map(|b| format!("{b:02x}")).collect();
+        let resent = find("security.volatile.resent");
+        assert!(resent.contains(&("kind", "DATA".to_string())), "{resent:?}");
+        assert!(resent.contains(&("sn", "1".to_string())), "{resent:?}");
+        assert!(resent.contains(&("peer", peer_hex.clone())), "{resent:?}");
+        let asked = find("security.volatile.acknack_sent");
+        assert!(asked.contains(&("base", "1".to_string())), "{asked:?}");
+        assert!(
+            asked.contains(&("requested", "1,2".to_string())),
+            "{asked:?}"
+        );
+        assert!(asked.contains(&("peer", peer_hex)), "{asked:?}");
+        rt.shutdown();
+    }
+
     /// DDS-Security 1.2 §9.4.2.7 Table 37, §9.5.1.8: an endpoint whose
     /// submessages and payload are both unprotected has no key material and
     /// no tokens; the key material of a deleted endpoint is released.
@@ -47460,6 +48387,199 @@ mod tests {
         assert_eq!(attr("own_domain"), alloc::format!("{own}"));
         assert_eq!(attr("from"), alloc::format!("{from:?}"));
         rt.shutdown();
+    }
+
+    /// A peer that dropped the first SEDP announcement of a writer gets it
+    /// within a round trip of its first ACKNACK. RTI Connext 7.7.0 drops the
+    /// SEDP DATA and HEARTBEAT of a participant whose SPDP it has not
+    /// processed yet and sends an ACKNACK with the FinalFlag clear 0.7 ms
+    /// later (OMG dds-rtps `Test_Lifespan_0`, projector #5518). The
+    /// HEARTBEAT that answered it came with the next periodic one, 100 ms
+    /// later, and the repair the following NACK asked for after
+    /// `nackResponseDelay`, 200 ms: Connext matched the writer 296 ms after
+    /// ZeroDDS matched its reader. The builtin writers answer both on their
+    /// next tick (`ReliableWriter::use_builtin_endpoint_timing`). The peer
+    /// here is a socket that takes neither the first DATA nor its HEARTBEAT;
+    /// each answer has to come within 50 ms, half the shorter of the two
+    /// former waits.
+    #[test]
+    fn a_peer_that_dropped_the_first_sedp_announcement_gets_it_within_a_round_trip() {
+        use zerodds_rtps::message_builder::MessageBuilder;
+        use zerodds_rtps::submessages::{AckNackSubmessage, SequenceNumberSet};
+        use zerodds_rtps::wire_types::SequenceNumber;
+        use zerodds_rtps::{RtpsHeader, SubmessageId};
+        let lease = zerodds_test_domains::lease_domain();
+        let own = GuidPrefix::from_bytes([0x2c; 12]);
+        let remote = GuidPrefix::from_bytes([0x9d; 12]);
+        let rt = ShutsDown(
+            DcpsRuntime::start(lease.id(), own, RuntimeConfig::default()).expect("start"),
+        );
+        rt.register_user_writer(UserWriterConfig {
+            topic_name: "LateJoinerTopic".into(),
+            type_name: "LateJoinerType".into(),
+            ..Default::default()
+        })
+        .expect("writer");
+        // The peer: a socket with an SEDP publications reader.
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("bind");
+        let port = socket.local_addr().expect("local addr").port();
+        let mut data = SpdpReader::new()
+            .parse_datagram(&make_remote_spdp_beacon(remote))
+            .expect("parse")
+            .data;
+        data.metatraffic_unicast_locators =
+            alloc::vec![Locator::udp_v4([127, 0, 0, 1], u32::from(port))];
+        data.builtin_endpoint_set = endpoint_flag::PARTICIPANT_ANNOUNCER
+            | endpoint_flag::PARTICIPANT_DETECTOR
+            | endpoint_flag::PUBLICATIONS_DETECTOR;
+        let beacon = SpdpBeacon::new(data).serialize().expect("serialize");
+        handle_spdp_datagram(&rt, &beacon, None);
+
+        let writer = EntityId::SEDP_BUILTIN_PUBLICATIONS_WRITER;
+        let heartbeat = |s: &ParsedSubmessage| match s {
+            ParsedSubmessage::Heartbeat(h) => h.writer_id == writer && h.last_sn.0 >= 1,
+            _ => false,
+        };
+        let announcement = |s: &ParsedSubmessage| match s {
+            ParsedSubmessage::Data(d) => d.writer_id == writer && d.writer_sn == SequenceNumber(1),
+            _ => false,
+        };
+        // When the socket receives a message with a submessage `wanted`
+        // accepts, within `window`.
+        let receive = |wanted: &dyn Fn(&ParsedSubmessage) -> bool, window: Duration| {
+            socket
+                .set_read_timeout(Some(Duration::from_millis(10)))
+                .expect("read timeout");
+            let deadline = Instant::now() + window;
+            let mut buf = [0u8; 65536];
+            while Instant::now() < deadline {
+                let Ok(n) = socket.recv(&mut buf) else {
+                    continue;
+                };
+                if decode_datagram(&buf[..n])
+                    .is_ok_and(|m| m.submessages.iter().any(|s| wanted(&s.submessage)))
+                {
+                    return Some(Instant::now());
+                }
+            }
+            None
+        };
+        // Takes what the socket holds without waiting.
+        let drain = || {
+            socket.set_nonblocking(true).expect("nonblocking");
+            let mut buf = [0u8; 65536];
+            while socket.recv(&mut buf).is_ok() {}
+            socket.set_nonblocking(false).expect("blocking");
+        };
+        let rt_port = u16::try_from(rt.spdp_unicast_locator().port).expect("port");
+        let send_acknack = |set: SequenceNumberSet, count: i32| {
+            let mut message = MessageBuilder::open(
+                RtpsHeader::new(VendorId::ZERODDS, remote),
+                Arc::new(Vec::new()),
+                1400,
+            );
+            message
+                .try_add_submessage(SubmessageId::InfoDst, 0, &own.to_bytes())
+                .expect("INFO_DST");
+            let (body, flags) = AckNackSubmessage {
+                reader_id: EntityId::SEDP_BUILTIN_PUBLICATIONS_READER,
+                writer_id: writer,
+                reader_sn_state: set,
+                count,
+                final_flag: false,
+            }
+            .write_body(true);
+            message
+                .try_add_submessage(SubmessageId::AckNack, flags, &body)
+                .expect("ACKNACK");
+            let bytes = message.finish().expect("message").bytes;
+            socket
+                .send_to(&bytes, (Ipv4Addr::LOCALHOST, rt_port))
+                .expect("send");
+        };
+
+        // The first announcement and its HEARTBEAT; the peer takes neither.
+        assert!(
+            receive(&heartbeat, Duration::from_secs(5)).is_some(),
+            "no first HEARTBEAT"
+        );
+        drain();
+        // Its first ACKNACK: nothing received, the FinalFlag clear.
+        let asked = Instant::now();
+        send_acknack(
+            SequenceNumberSet {
+                bitmap_base: SequenceNumber(1),
+                num_bits: 0,
+                bitmap: Vec::new(),
+            },
+            1,
+        );
+        let answered =
+            receive(&heartbeat, Duration::from_secs(1)).expect("no HEARTBEAT for the ACKNACK");
+        // It asks for the announcement.
+        drain();
+        let nacked = Instant::now();
+        send_acknack(
+            SequenceNumberSet::from_missing(SequenceNumber(1), &[SequenceNumber(1)]),
+            2,
+        );
+        let repaired = receive(&announcement, Duration::from_secs(1)).expect("no repair");
+        let to_heartbeat = answered.duration_since(asked);
+        let to_repair = repaired.duration_since(nacked);
+        assert!(
+            to_heartbeat < Duration::from_millis(50),
+            "the HEARTBEAT came after {to_heartbeat:?}; the heartbeat period is 100 ms"
+        );
+        assert!(
+            to_repair < Duration::from_millis(50),
+            "the repair came after {to_repair:?}; nackResponseDelay is 200 ms"
+        );
+    }
+
+    /// The metatraffic receive paths wake the tick for an ACKNACK that asks
+    /// for an answer (FinalFlag clear or sequence numbers in its set) and
+    /// for a NACK_FRAG, not for an ACKNACK with the FinalFlag set and an
+    /// empty set.
+    #[test]
+    fn asks_a_writer_finds_the_acknacks_that_want_an_answer() {
+        use zerodds_rtps::message_builder::MessageBuilder;
+        use zerodds_rtps::submessages::{AckNackSubmessage, SequenceNumberSet};
+        use zerodds_rtps::wire_types::SequenceNumber;
+        use zerodds_rtps::{RtpsHeader, SubmessageId};
+        let acknack = |set: SequenceNumberSet, final_flag: bool| {
+            let mut message = MessageBuilder::open(
+                RtpsHeader::new(VendorId::ZERODDS, GuidPrefix::from_bytes([3; 12])),
+                Arc::new(Vec::new()),
+                1400,
+            );
+            message
+                .try_add_submessage(SubmessageId::InfoDst, 0, &[4; 12])
+                .expect("INFO_DST");
+            let (body, flags) = AckNackSubmessage {
+                reader_id: EntityId::SEDP_BUILTIN_PUBLICATIONS_READER,
+                writer_id: EntityId::SEDP_BUILTIN_PUBLICATIONS_WRITER,
+                reader_sn_state: set,
+                count: 1,
+                final_flag,
+            }
+            .write_body(true);
+            message
+                .try_add_submessage(SubmessageId::AckNack, flags, &body)
+                .expect("ACKNACK");
+            message.finish().expect("message").bytes
+        };
+        let empty = || SequenceNumberSet {
+            bitmap_base: SequenceNumber(2),
+            num_bits: 0,
+            bitmap: Vec::new(),
+        };
+        let nack = || SequenceNumberSet::from_missing(SequenceNumber(1), &[SequenceNumber(1)]);
+        assert!(asks_a_writer(&acknack(empty(), false)), "F clear");
+        assert!(asks_a_writer(&acknack(nack(), true)), "a NACK");
+        assert!(!asks_a_writer(&acknack(empty(), true)), "a pure ACK");
+        assert!(!asks_a_writer(&make_remote_spdp_beacon(
+            GuidPrefix::from_bytes([5; 12])
+        )));
     }
 
     /// A socket on 127.0.0.1 and the SPDP beacon of the participant

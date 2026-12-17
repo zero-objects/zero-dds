@@ -1480,10 +1480,10 @@ fn matched_lifespans(
 
 /// §6 Lifespan: a Publish with `zerodds-lifespan-ms` writes with a
 /// DataWriter of that lifespan (DDS readers see it in the publication's
-/// LIFESPAN), one with only `grpc-timeout` with its time rounded up to
-/// whole seconds, `qos.lifespan_ms` is the lifespan of the topic's own
-/// DataWriter; a value that is no number of milliseconds is
-/// INVALID_ARGUMENT.
+/// LIFESPAN), `qos.lifespan_ms` is the lifespan of the topic's own
+/// DataWriter; one with only `grpc-timeout` writes with the topic's own
+/// DataWriter (the timeout is the deadline of the call, §4.3); a value
+/// that is no number of milliseconds is INVALID_ARGUMENT.
 #[test]
 fn grpcbridge_6_lifespan_metadata_reaches_the_writer() {
     use zerodds_dcps::runtime::UserReaderConfig;
@@ -1517,18 +1517,23 @@ fn grpcbridge_6_lifespan_metadata_reaches_the_writer() {
         zerodds_dcps::runtime::UserSample::Alive { .. }
     ));
     assert_eq!(lifespans(), [1_500, 60_000]);
-    // Without the metadata the grpc-timeout, rounded up to whole seconds.
+    // Without the metadata the topic's own DataWriter, whatever the
+    // grpc-timeout.
     c.open(3, "PublishOne", &[("grpc-timeout", "4500m")], false);
     c.message(3, &sample(b"timed"), false, true);
     assert_eq!(c.answer(3).status(), 0);
-    // The answer comes when the sample is written; the reader knows the
-    // new DataWriter once its sample arrived (it was matched before).
     let got = rx.recv_timeout(Duration::from_secs(5)).expect("the sample");
-    assert!(matches!(
-        got,
-        zerodds_dcps::runtime::UserSample::Alive { .. }
-    ));
-    assert_eq!(lifespans(), [1_500, 5_000, 60_000]);
+    let zerodds_dcps::runtime::UserSample::Alive { writer_guid, .. } = &got else {
+        panic!("not an Alive sample: {got:?}");
+    };
+    let lifespan_of_writer = rt
+        .user_reader_matched_publication_handles(reader)
+        .into_iter()
+        .filter_map(|h| rt.user_reader_matched_publication_data(reader, h))
+        .find(|p| p.key.to_bytes() == *writer_guid)
+        .map(|p| p.lifespan.duration.to_millis());
+    assert_eq!(lifespan_of_writer, Some(60_000));
+    assert_eq!(lifespans(), [1_500, 60_000]);
     c.open(5, "PublishOne", &[("zerodds-lifespan-ms", "soon")], false);
     c.message(5, &sample(b"x"), false, true);
     assert_eq!(c.answer(5).status(), 3);
@@ -1538,11 +1543,11 @@ fn grpcbridge_6_lifespan_metadata_reaches_the_writer() {
 /// §6 Lifespan: a topic has at most 8 DataWriters of other lifespans.
 /// On a VOLATILE topic a ninth lifespan takes the place of the one that
 /// wrote least recently, once its reader acknowledged its samples: ten
-/// distinct lifespans (as a client with one deadline over its calls sends
-/// them) all write, and the DDS reader sees the eight newest beside the
-/// topic's own DataWriter. On a TRANSIENT_LOCAL topic only a DataWriter
-/// whose last sample expired makes room: a ninth lifespan within the
-/// lifespans of the eight is RESOURCE_EXHAUSTED.
+/// distinct `zerodds-lifespan-ms` values all write, and the DDS reader sees
+/// the eight newest beside the topic's own DataWriter. On a
+/// TRANSIENT_LOCAL topic only a DataWriter whose last sample expired makes
+/// room: a ninth lifespan within the lifespans of the eight is
+/// RESOURCE_EXHAUSTED.
 #[test]
 fn grpcbridge_6_a_ninth_lifespan_takes_the_place_of_the_least_recently_used() {
     use zerodds_dcps::runtime::UserReaderConfig;
@@ -1572,7 +1577,7 @@ fn grpcbridge_6_a_ninth_lifespan_takes_the_place_of_the_least_recently_used() {
         c.open(
             sid,
             "PublishOne",
-            &[("grpc-timeout", &format!("{}S", 31 - i))],
+            &[("zerodds-lifespan-ms", &ms.to_string())],
             false,
         );
         c.message(sid, &sample(&i.to_le_bytes()), false, true);

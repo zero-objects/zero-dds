@@ -97,6 +97,23 @@ pub const DEFAULT_NACK_RESPONSE_DELAY: Duration = Duration::from_millis(200);
 /// [`DEFAULT_NACK_RESPONSE_DELAY`].
 pub const SPEC_NACK_RESPONSE_DELAY: Duration = DEFAULT_NACK_RESPONSE_DELAY;
 
+/// `nackResponseDelay` of the writers of the builtin endpoints (SEDP,
+/// ParticipantMessage, TypeLookup, the DDS-Security builtins; see
+/// [`ReliableWriter::use_builtin_endpoint_timing`]): zero, a repair goes out
+/// on the next tick. DDSI-RTPS 2.5 §8.4.7.1 gives 200 ms as the default "in
+/// order to facilitate 'out-of-the-box' interoperability" and names no value
+/// for the builtin endpoints; the delay is the writer's own and changes
+/// nothing a reader can rely on. Measured against RTI Connext 7.7.0 (OMG
+/// dds-rtps `Test_Lifespan_0`, capture, projector #5518): a Connext reader
+/// that dropped the first SEDP DATA of a ZeroDDS writer matched that writer
+/// 296 ms after ZeroDDS matched the reader, 200 ms of them this delay, and
+/// the user samples sent in between were repaired that much later. Cyclone
+/// DDS 11.1.0 (`handle_AckNack`) retransmits at once; Fast DDS 3.6.3 waits
+/// 100 ms in its SEDP writers (`edp_nack_response_delay`) and 5 ms in a user
+/// writer (`WriterTimes::nack_response_delay`). User writers keep
+/// [`DEFAULT_NACK_RESPONSE_DELAY`].
+pub const BUILTIN_NACK_RESPONSE_DELAY: Duration = Duration::ZERO;
+
 /// §8.4.7.1 `nackSuppressionDuration.sec = 0;
 /// nackSuppressionDuration.nanosec = 0` — the spec default: no request is
 /// discarded for arriving too soon after the change was sent.
@@ -255,6 +272,10 @@ pub struct ReliableWriter {
     nack_response_delay: Duration,
     /// DDSI-RTPS 2.5 §8.4.7.1 `nackSuppressionDuration`.
     nack_suppression_duration: Duration,
+    /// Whether an ACKNACK with the FinalFlag clear from a reader that is
+    /// behind is answered on the next tick; see
+    /// [`Self::set_answer_acknack_at_once`].
+    answer_acknack_at_once: bool,
     /// The latest time this writer was told: the `now` of the last
     /// [`Self::tick`] or [`Self::handle_acknack_at`]. What a send or a
     /// NACK without a time of its own is stamped with.
@@ -402,6 +423,7 @@ impl ReliableWriter {
             secure_group_info: false,
             nack_response_delay: DEFAULT_NACK_RESPONSE_DELAY,
             nack_suppression_duration: DEFAULT_NACK_SUPPRESSION_DURATION,
+            answer_acknack_at_once: false,
             clock: Duration::ZERO,
             sent_at: alloc::collections::BTreeMap::new(),
             unacked_window: 0,
@@ -513,8 +535,9 @@ impl ReliableWriter {
 
     /// Sets `nackResponseDelay` (DDSI-RTPS 2.5 §8.4.7.1): a repair goes
     /// out once the NACK that asked for it has waited this long. Zero —
-    /// [`DEFAULT_NACK_RESPONSE_DELAY`] — answers on the next tick; the
-    /// spec's out-of-the-box value is [`SPEC_NACK_RESPONSE_DELAY`]. The
+    /// [`BUILTIN_NACK_RESPONSE_DELAY`] — answers on the next tick; the
+    /// default [`DEFAULT_NACK_RESPONSE_DELAY`] is the spec's out-of-the-box
+    /// value [`SPEC_NACK_RESPONSE_DELAY`]. The
     /// wait is measured from the NACK's arrival when it comes through
     /// [`Self::handle_acknack_at`], and from the first tick that sees it
     /// otherwise, so it is the delay plus at most one tick period.
@@ -546,6 +569,69 @@ impl ReliableWriter {
     #[must_use]
     pub fn nack_suppression_duration(&self) -> Duration {
         self.nack_suppression_duration
+    }
+
+    /// Sets whether an ACKNACK with the FinalFlag clear from a reader that
+    /// is behind is answered with a HEARTBEAT on the next [`Self::tick`],
+    /// instead of a `heartbeatPeriod` after the last HEARTBEAT to that
+    /// reader at the earliest. Off by default; the writers of the builtin
+    /// endpoints turn it on ([`Self::use_builtin_endpoint_timing`]).
+    ///
+    /// DDSI-RTPS 2.5 §8.3.8.1: the FinalFlag "indicates whether a Heartbeat
+    /// by the Writer is expected by the Reader or if the decision is left to
+    /// the Writer"; §9.4.5.3: "F=0 means the writer must respond to the
+    /// AckNack message with a Heartbeat message". Neither says when. With
+    /// the spacing alone, a reader whose first ACKNACK follows a HEARTBEAT
+    /// it did not take waits a period for the HEARTBEAT that lets it ask for
+    /// what it misses. RTI Connext 7.7.0 drops the SEDP DATA and HEARTBEAT
+    /// of a participant whose SPDP it has not processed yet and sends its
+    /// ACKNACK (base 0, empty set, F clear) 0.7 ms after that HEARTBEAT
+    /// (capture, projector #5518): inside any spacing measured from the
+    /// last HEARTBEAT, so the bound below counts the answers at once
+    /// instead.
+    ///
+    /// Two conditions keep a reader and this writer from answering each
+    /// other at the round-trip rate:
+    /// - Only a reader that has not acknowledged every change in the
+    ///   history is answered at once. A reader asks for what it misses only
+    ///   in response to a HEARTBEAT (§8.4.2.3); one that holds everything
+    ///   gains nothing from an early one and gets the spaced answer.
+    /// - At most one such answer per `heartbeatPeriod` and reader. A reader
+    ///   that clears F in every ACKNACK and does not catch up (no room, no
+    ///   key to decode yet, the writer not matched yet) gets at most two
+    ///   HEARTBEATs per period, the periodic one and this one, instead of one
+    ///   per round trip.
+    ///
+    /// Such an answer leaves the periodic schedule of the writer
+    /// ([`Self::heartbeat_due`]) as it is, so the readers that do not ask
+    /// keep their periodic HEARTBEAT.
+    ///
+    /// Cyclone DDS 11.1.0 (`handle_AckNack`) answers every ACKNACK with F
+    /// clear at once, bounded only by the ACKNACK's count; Fast DDS 3.6.3
+    /// (`StatefulWriter::process_acknack`) answers the preemptive ACKNACK
+    /// (base 0, empty set, F clear) at once and another one with F clear
+    /// with the next periodic HEARTBEAT.
+    pub fn set_answer_acknack_at_once(&mut self, at_once: bool) {
+        self.answer_acknack_at_once = at_once;
+    }
+
+    /// Whether this writer answers an ACKNACK with the FinalFlag clear at
+    /// once ([`Self::set_answer_acknack_at_once`]).
+    #[must_use]
+    pub fn answers_acknack_at_once(&self) -> bool {
+        self.answer_acknack_at_once
+    }
+
+    /// The timing of a writer of a builtin endpoint (SEDP, ParticipantMessage,
+    /// TypeLookup, the DDS-Security builtins): repairs without delay
+    /// ([`BUILTIN_NACK_RESPONSE_DELAY`]) and an ACKNACK with the FinalFlag
+    /// clear answered at once ([`Self::set_answer_acknack_at_once`]). A
+    /// participant that joins after the first announcement of an endpoint
+    /// gets it one round trip after its first ACKNACK instead of a
+    /// `heartbeatPeriod` plus 200 ms later.
+    pub fn use_builtin_endpoint_timing(&mut self) {
+        self.set_nack_response_delay(BUILTIN_NACK_RESPONSE_DELAY);
+        self.set_answer_acknack_at_once(true);
     }
 
     /// Notes that `sn` went out at `at`, while suppression is on.
@@ -1825,11 +1911,25 @@ impl ReliableWriter {
             // at once for a reader that had none yet, else at most one per
             // period.
             let asked = self.reader_proxies[idx].heartbeat_is_asked(now, self.heartbeat_period);
+            // A writer that answers at once (`set_answer_acknack_at_once`,
+            // the builtin endpoints) answers it ahead of that spacing when
+            // the reader has not acknowledged the whole history, at most once
+            // per period and reader.
+            let at_once = !asked
+                && self.answer_acknack_at_once
+                && self
+                    .cache
+                    .max_sn()
+                    .is_some_and(|last| self.reader_proxies[idx].unacked_changes(last))
+                && self.reader_proxies[idx].heartbeat_is_asked_at_once(now, self.heartbeat_period);
+            let scheduled = announcing || handshake_hb || chained || group_hb || asked;
             // §8.4.9.1: none for a best-effort reader.
-            if self.reader_proxies[idx].is_reliable
-                && (announcing || handshake_hb || chained || group_hb || asked)
-            {
-                self.reader_proxies[idx].heartbeat_sent(now);
+            if self.reader_proxies[idx].is_reliable && (scheduled || at_once) {
+                if scheduled {
+                    self.reader_proxies[idx].heartbeat_sent(now);
+                } else {
+                    self.reader_proxies[idx].heartbeat_sent_at_once(now);
+                }
                 let cache_min = self.cache.min_sn().unwrap_or(SequenceNumber(1));
                 let per_proxy_first = SequenceNumber(
                     self.reader_proxies[idx]
@@ -1847,7 +1947,10 @@ impl ReliableWriter {
                     &mut out,
                     &targets,
                 )?;
-                hb_emitted_any = true;
+                // An answer at once leaves the periodic schedule alone: one
+                // reader that asks does not push back the periodic
+                // HEARTBEAT of the others.
+                hb_emitted_any |= scheduled;
             }
 
             if let Some(dg) = builder.finish() {
@@ -2026,7 +2129,9 @@ impl ReliableWriter {
     /// writer. F=0 means the writer must respond to the AckNack message with
     /// a Heartbeat message." With F clear the next [`Self::tick`] sends that
     /// reader a HEARTBEAT, whatever it acknowledged: at once when it had
-    /// none yet, else a period after the last one at the earliest.
+    /// none yet, else a period after the last one at the earliest. A writer
+    /// that answers at once ([`Self::set_answer_acknack_at_once`]) answers a
+    /// reader that is behind on the next tick, once per period.
     pub fn note_acknack_final_flag(&mut self, src_guid: Guid, final_flag: bool) {
         if final_flag {
             return;
@@ -3977,8 +4082,8 @@ mod tests {
         assert_eq!(data_for(&w.tick(again).expect("tick"), 1), 1);
     }
 
-    /// Zero, the default, answers on the tick that follows the NACK, as
-    /// before the delay was settable.
+    /// Zero (the test writers' value and [`BUILTIN_NACK_RESPONSE_DELAY`])
+    /// answers on the tick that follows the NACK.
     #[test]
     fn a_zero_nack_response_delay_repairs_on_the_next_tick() {
         let mut w = make_writer(10, Duration::from_secs(60));
@@ -5124,6 +5229,200 @@ mod tests {
                 assert_eq!(answer.len(), 1, "F clear: one HEARTBEAT");
             }
         }
+    }
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    /// A second reader, for the tests that need two.
+    fn second_reader_guid() -> Guid {
+        Guid::new(
+            GuidPrefix::from_bytes([3; 12]),
+            EntityId::user_reader_with_key([0xA1, 0xB1, 0xC1]),
+        )
+    }
+
+    /// The HEARTBEATs in `dgs` to the reader `reader`, as (first, last).
+    fn heartbeats_to(dgs: &[OutboundDatagram], reader: Guid) -> Vec<(i64, i64)> {
+        let mut out = Vec::new();
+        for dg in dgs {
+            for s in decode_datagram(&dg.bytes).unwrap().contents() {
+                if let ParsedSubmessage::Heartbeat(h) = s
+                    && h.reader_id == reader.entity_id
+                {
+                    out.push((h.first_sn.0, h.last_sn.0));
+                }
+            }
+        }
+        out
+    }
+
+    /// A writer with the timing of a builtin endpoint answers an ACKNACK
+    /// with F clear from a reader that holds nothing on the next tick, also
+    /// right after the HEARTBEAT that went with the change. RTI Connext
+    /// 7.7.0 drops the first SEDP DATA and HEARTBEAT of a participant whose
+    /// SPDP it has not processed yet and sends this ACKNACK (base 0, empty
+    /// set, F clear) 0.7 ms later (projector #5518); the spaced answer came a
+    /// period after the first HEARTBEAT. A second such ACKNACK within the
+    /// period gets no answer at once; the periodic HEARTBEAT answers it at
+    /// its usual time.
+    #[test]
+    fn a_builtin_writer_answers_an_acknack_with_the_final_flag_clear_at_once() {
+        let period = ms(100);
+        let mut w = make_writer(10, period);
+        w.use_builtin_endpoint_timing();
+        assert!(w.answers_acknack_at_once());
+        w.write(&[1]).unwrap();
+        let t0 = Duration::from_secs(2);
+        assert_eq!(heartbeats(&w.tick(t0).unwrap()), alloc::vec![(1, 1)]);
+        w.handle_acknack_at(t0 + ms(1), reader_guid(), sn(0), alloc::vec![]);
+        w.note_acknack_final_flag(reader_guid(), false);
+        assert_eq!(
+            heartbeats(&w.tick(t0 + ms(2)).unwrap()),
+            alloc::vec![(1, 1)],
+            "answered on the next tick"
+        );
+        w.handle_acknack_at(t0 + ms(3), reader_guid(), sn(0), alloc::vec![]);
+        w.note_acknack_final_flag(reader_guid(), false);
+        assert!(
+            heartbeats(&w.tick(t0 + ms(4)).unwrap()).is_empty(),
+            "one answer at once per period"
+        );
+        assert!(heartbeats(&w.tick(t0 + ms(99)).unwrap()).is_empty());
+        assert_eq!(
+            heartbeats(&w.tick(t0 + period).unwrap()),
+            alloc::vec![(1, 1)],
+            "the periodic HEARTBEAT keeps its time"
+        );
+    }
+
+    /// The same ACKNACK to a writer with the default timing, a user writer,
+    /// is answered a period after the last HEARTBEAT, as before.
+    #[test]
+    fn a_user_writer_answers_an_acknack_with_the_final_flag_clear_a_period_after_the_last_heartbeat()
+     {
+        let period = ms(100);
+        let mut w = make_writer(10, period);
+        assert!(!w.answers_acknack_at_once());
+        w.write(&[1]).unwrap();
+        let t0 = Duration::from_secs(2);
+        assert_eq!(heartbeats(&w.tick(t0).unwrap()), alloc::vec![(1, 1)]);
+        w.handle_acknack_at(t0 + ms(1), reader_guid(), sn(0), alloc::vec![]);
+        w.note_acknack_final_flag(reader_guid(), false);
+        assert!(heartbeats(&w.tick(t0 + ms(2)).unwrap()).is_empty());
+        assert_eq!(
+            heartbeats(&w.tick(t0 + period).unwrap()),
+            alloc::vec![(1, 1)]
+        );
+    }
+
+    /// An ACKNACK with F set asks for no HEARTBEAT (DDSI-RTPS 2.5 §9.4.5.3):
+    /// a writer of a builtin endpoint sends none at once, also to a reader
+    /// that holds nothing.
+    #[test]
+    fn an_acknack_with_the_final_flag_set_draws_no_heartbeat_at_once() {
+        let mut w = make_writer(10, ms(100));
+        w.use_builtin_endpoint_timing();
+        w.write(&[1]).unwrap();
+        let t0 = Duration::from_secs(2);
+        assert_eq!(heartbeats(&w.tick(t0).unwrap()), alloc::vec![(1, 1)]);
+        w.handle_acknack_at(t0 + ms(1), reader_guid(), sn(1), alloc::vec![]);
+        w.note_acknack_final_flag(reader_guid(), true);
+        assert!(heartbeats(&w.tick(t0 + ms(2)).unwrap()).is_empty());
+    }
+
+    /// A reader that acknowledged the whole history and clears F gets the
+    /// spaced answer, a period after the last HEARTBEAT, from a writer of a
+    /// builtin endpoint too: an early HEARTBEAT tells it nothing new, and
+    /// answering each of its ACKNACKs at once would let the two exchange
+    /// HEARTBEAT and ACKNACK at the round-trip rate.
+    #[test]
+    fn a_reader_that_holds_the_history_gets_the_spaced_answer_from_a_builtin_writer() {
+        let period = ms(100);
+        let mut w = make_writer(10, period);
+        w.use_builtin_endpoint_timing();
+        w.write(&[1]).unwrap();
+        let t0 = Duration::from_secs(2);
+        assert_eq!(heartbeats(&w.tick(t0).unwrap()), alloc::vec![(1, 1)]);
+        w.handle_acknack_at(t0 + ms(1), reader_guid(), sn(2), alloc::vec![]);
+        w.note_acknack_final_flag(reader_guid(), false);
+        assert!(heartbeats(&w.tick(t0 + ms(2)).unwrap()).is_empty());
+        assert_eq!(
+            heartbeats(&w.tick(t0 + period).unwrap()),
+            alloc::vec![(2, 1)]
+        );
+    }
+
+    /// An answer at once to one reader leaves the periodic HEARTBEAT of the
+    /// other readers at its time.
+    #[test]
+    fn an_answer_at_once_leaves_the_periodic_heartbeat_of_the_other_readers_alone() {
+        let period = ms(100);
+        let mut w = make_writer(10, period);
+        w.use_builtin_endpoint_timing();
+        w.add_reader_proxy(ReaderProxy::new(
+            second_reader_guid(),
+            alloc::vec![Locator::udp_v4([127, 0, 0, 1], 7411)],
+            alloc::vec![],
+            true,
+        ));
+        w.write(&[1]).unwrap();
+        let t0 = Duration::from_secs(2);
+        let first = w.tick(t0).unwrap();
+        assert_eq!(heartbeats_to(&first, reader_guid()), alloc::vec![(1, 1)]);
+        assert_eq!(
+            heartbeats_to(&first, second_reader_guid()),
+            alloc::vec![(1, 1)]
+        );
+        w.handle_acknack_at(t0 + ms(50), reader_guid(), sn(0), alloc::vec![]);
+        w.note_acknack_final_flag(reader_guid(), false);
+        let answer = w.tick(t0 + ms(51)).unwrap();
+        assert_eq!(heartbeats_to(&answer, reader_guid()), alloc::vec![(1, 1)]);
+        assert!(heartbeats_to(&answer, second_reader_guid()).is_empty());
+        assert_eq!(
+            heartbeats_to(&w.tick(t0 + period).unwrap(), second_reader_guid()),
+            alloc::vec![(1, 1)],
+            "a period after the last periodic HEARTBEAT, not after the answer"
+        );
+    }
+
+    /// A writer of a builtin endpoint repairs on the tick after the NACK
+    /// (`BUILTIN_NACK_RESPONSE_DELAY`); a writer with the default timing,
+    /// a user writer, waits the spec's 200 ms.
+    #[test]
+    fn a_builtin_writer_repairs_without_the_nack_response_delay() {
+        let config = || ReliableWriterConfig {
+            guid: Guid::new(
+                GuidPrefix::from_bytes([1; 12]),
+                EntityId::user_writer_with_key([0x10, 0x20, 0x30]),
+            ),
+            vendor_id: VendorId::ZERODDS,
+            reader_proxies: alloc::vec![ReaderProxy::new(
+                reader_guid(),
+                alloc::vec![Locator::udp_v4([127, 0, 0, 1], 7410)],
+                alloc::vec![],
+                true,
+            )],
+            max_samples: 10,
+            history_kind: HistoryKind::KeepAll,
+            heartbeat_period: ms(100),
+            fragment_size: DEFAULT_FRAGMENT_SIZE,
+            mtu: DEFAULT_MTU,
+        };
+        let mut user = ReliableWriter::new(config());
+        assert_eq!(user.nack_response_delay(), DEFAULT_NACK_RESPONSE_DELAY);
+        let mut builtin = ReliableWriter::new(config());
+        builtin.use_builtin_endpoint_timing();
+        assert_eq!(builtin.nack_response_delay(), BUILTIN_NACK_RESPONSE_DELAY);
+        let t0 = Duration::from_secs(10);
+        for w in [&mut user, &mut builtin] {
+            let _ = w.write(&[1, 2, 3, 4]).unwrap();
+            w.handle_acknack_at(t0, reader_guid(), sn(1), [sn(1)]);
+        }
+        assert_eq!(data_for(&builtin.tick(t0 + ms(1)).unwrap(), 1), 1);
+        assert_eq!(data_for(&user.tick(t0 + ms(1)).unwrap(), 1), 0);
+        assert_eq!(data_for(&user.tick(t0 + ms(200)).unwrap(), 1), 1);
     }
 
     /// A reader that holds the whole cache but has not answered a HEARTBEAT

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 // zerodds-lint: allow no_dyn_in_safe (the error type of an example binary's main and run functions)
-//! The subscriber of `zerodds_perf` (crates/dcps/examples) with a loaned
+//! The subscriber of `zerodds_perf` (src/bin/zerodds_perf.rs) with a loaned
 //! take: `zerodds_perf_loan sub <runtime_secs>`.
 //!
 //! It reads the stream `zerodds_perf pub` writes on the topic `PerfTest`.

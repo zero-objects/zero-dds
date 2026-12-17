@@ -23,6 +23,13 @@
 //! - Connections are used in both directions (§4.1): a thread reads each
 //!   outgoing connection, and a send to the address an accepted
 //!   connection came from is written on that connection.
+//! - One connection per pair of transports of the dialect `zerodds`
+//!   (§5.6): an accepted connection that claims the port of the peer's
+//!   listener is the way to that listener, and a send there is written on
+//!   it instead of connecting. When both sides have connected before
+//!   either has read the other's connection, both keep the one opened by
+//!   the side with the smaller listener; the other side lets its own run
+//!   out without losing a frame or changing their order.
 //! - ZeroDDS handshake from [`handshake`] (BindConnection request/
 //!   response), mandatory in the dialect `zerodds`. The listener answers
 //!   Reject for a vendor that is not on its list (§3.3), a reserved flag
@@ -388,6 +395,15 @@ const LISTEN_BACKLOG: i32 = 128;
 /// Bound of a write to a peer that takes no bytes.
 const PEER_WRITE_STALL: Duration = Duration::from_secs(5);
 
+/// How long a side that gives its outgoing connection up for the claimed
+/// connection of the same peer (§5.6) waits for the peer to close it: the
+/// peer reads the connection to its end and closes it then, about one
+/// round trip after the last frame. The budget of a handshake (§3.8): a
+/// send waits at most this long for a connection as well. After it the
+/// frames go on the kept connection without the order across the change
+/// being sure; that is counted.
+const RETIRE_BUDGET: Duration = Duration::from_secs(2);
+
 /// Pause of [`TcpTransport::serve`] after a failed `accept` (out of
 /// descriptors, for one): the condition lasts, so an immediate retry
 /// would only spin.
@@ -503,19 +519,25 @@ impl AckModeRefresh {
 }
 
 /// §5.5: puts the receiving side of `stream` into delayed-ACK mode
-/// (`TCP_QUICKACK` 0). A connection of this transport carries its
-/// messages one way; the receiving side sends no data after the
-/// handshake, so an acknowledgement never rides on data. Linux leaves the
+/// (`TCP_QUICKACK` 0). On a connection that carries messages one way (one
+/// without a claim, one of the dialects `rtps` and `cyclone` to a peer
+/// with a listener of its own, the two that stand when §5.6 does not join
+/// them, a phase in which one side alone writes) the receiving side sends
+/// no data, so an acknowledgement never rides on data. Linux leaves the
 /// delayed-ACK mode of a connection ("pingpong") when a delayed ACK falls
 /// due, and a side that sends no data does not enter it again; out of it,
 /// the read that empties the receive buffer sends an ACK for each message
 /// before it returns. In it, the receiving side acknowledges every second
-/// full-sized segment, as TCP does in a stream. The option does not hold:
-/// "subsequent operation of the TCP protocol will once again enter/leave
-/// quickack mode depending on internal protocol processing" (tcp(7)), so
-/// the reads set it again ([`AckModeRefresh`]). A failure is counted
-/// (`TcpTransport::delayed_ack_errors`) and the read goes on. Other
-/// platforms have no such option; there this does nothing.
+/// full-sized segment, as TCP does in a stream. On a connection that
+/// carries data both ways (§5.6) Linux enters the mode by itself when a
+/// side sends soon after it received (`tcp_event_data_sent`, read in the
+/// kernel source, not measured); the reads put it there from the first
+/// one on and after each time the kernel left it. The option does
+/// not hold: "subsequent operation of the TCP protocol will once again
+/// enter/leave quickack mode depending on internal protocol processing"
+/// (tcp(7)), so the reads set it again ([`AckModeRefresh`]). A failure is
+/// counted (`TcpTransport::delayed_ack_errors`) and the read goes on.
+/// Other platforms have no such option; there this does nothing.
 #[cfg(any(target_os = "linux", target_os = "android"))]
 fn delay_acks(stream: &TcpStream, inbound: &Inbound) {
     if socket2::SockRef::from(stream).set_quickack(false).is_err() {
@@ -774,6 +796,67 @@ fn reject_message(reason: RejectReason) -> &'static str {
 // PeerConn
 // ---------------------------------------------------------------------
 
+/// Whether the thread that reads an outgoing connection has ended, and a
+/// wait for that end (§5.1, §5.6). The thread sets it when the peer has
+/// closed the connection or the reading failed.
+#[derive(Debug, Default)]
+struct ReadEnd {
+    ended: AtomicBool,
+    lock: Mutex<()>,
+    cv: Condvar,
+}
+
+impl ReadEnd {
+    fn set(&self) {
+        // Under the lock: a wait between its look at the flag and its
+        // wait on the condvar would otherwise miss the notification.
+        let _held = self.lock.lock();
+        self.ended.store(true, Ordering::Release);
+        self.cv.notify_all();
+    }
+
+    fn is_set(&self) -> bool {
+        self.ended.load(Ordering::Acquire)
+    }
+
+    /// Waits until the reading has ended or `deadline` has passed; whether
+    /// it has ended.
+    fn wait_until(&self, deadline: Instant) -> bool {
+        let Ok(mut held) = self.lock.lock() else {
+            return self.is_set();
+        };
+        while !self.is_set() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            held = match self.cv.wait_timeout(held, left) {
+                Ok((held, _)) => held,
+                Err(_) => return self.is_set(),
+            };
+        }
+        true
+    }
+}
+
+/// §5.6: whether a side keeps its outgoing connection, whose request
+/// claimed `own_claim` and which leaves this host from `own_address`,
+/// against the claimed connection the peer whose listener is `peer`
+/// opened to it. Both sides keep the connection opened by the side with
+/// the smaller listener; listeners are ordered by their port, then by
+/// their address. Each side knows the same four values: its own port is
+/// its claim and the peer's the claim of the peer's connection, its own
+/// address the source of its outgoing connection and the peer's the
+/// source of the accepted one. The port is in the request and the same
+/// on both sides behind a translated address too, so the address decides
+/// only between equal ports. An outgoing connection without a claim is
+/// no way to this side's listener for the peer (§3.6) and is not kept.
+/// On equal listeners each side keeps its own: two connections, one way
+/// each, is the outcome without this rule.
+fn keeps_own_connection(own_claim: u32, own_address: IpAddr, peer: SocketAddr) -> bool {
+    own_claim != 0 && (own_claim, own_address) <= (u32::from(peer.port()), peer.ip())
+}
+
 /// Peer connection: writer side. Wrapped per peer in its own mutex so
 /// that `send()` does not hold the pool lock across blocking I/O.
 struct PeerConn {
@@ -795,7 +878,16 @@ struct PeerConn {
     reading: Option<(Arc<Inbound>, TcpKindSet)>,
     /// Set by the thread that reads this connection when the peer has
     /// closed it or the reading failed; a new connection has a new flag.
-    read_ended: Arc<AtomicBool>,
+    read_ended: Arc<ReadEnd>,
+    /// §5.6: the connection is kept against a claimed connection of the
+    /// peer whatever [`keeps_own_connection`] says. Set when this side gave
+    /// a connection up for the peer's and found that one ended as well:
+    /// the two sides see their addresses differently and each took the
+    /// other's connection. Holds for the next connection, until it ends.
+    keep_against_claim: bool,
+    /// The address the connection leaves this host from, as the peer sees
+    /// it without a translated address (§5.6); read once per connection.
+    source: Option<IpAddr>,
     /// What this side is in the dialect `fastdds` (§6.1): its logical
     /// ports, its listener, its vendor id.
     rtcp_own: Option<rtcp::Own>,
@@ -834,7 +926,9 @@ impl PeerConn {
             dialect: TcpDialect::ZeroDds,
             last_reject: None,
             reading: None,
-            read_ended: Arc::new(AtomicBool::new(false)),
+            read_ended: Arc::new(ReadEnd::default()),
+            keep_against_claim: false,
+            source: None,
             rtcp_own: None,
             link: None,
             wan: None,
@@ -873,7 +967,7 @@ impl PeerConn {
         let read_side = stream.try_clone()?;
         let dialect = self.dialect;
         let source = socket_locator(self.addr, kinds);
-        let ended = Arc::new(AtomicBool::new(false));
+        let ended = Arc::new(ReadEnd::default());
         self.read_ended = Arc::clone(&ended);
         std::thread::Builder::new()
             .name(String::from("zdds-tcp-conn"))
@@ -886,7 +980,7 @@ impl PeerConn {
                 if inbound.pump(&mut reader, dialect, source, None).is_err() {
                     inbound.connection_errors.fetch_add(1, Ordering::Relaxed);
                 }
-                ended.store(true, Ordering::Release);
+                ended.set();
             })?;
         Ok(())
     }
@@ -905,7 +999,7 @@ impl PeerConn {
         let reading = self.reading.clone();
         let physical = self.addr;
         let link = Arc::clone(link);
-        let ended = Arc::new(AtomicBool::new(false));
+        let ended = Arc::new(ReadEnd::default());
         self.read_ended = Arc::clone(&ended);
         std::thread::Builder::new()
             .name(String::from("zdds-tcp-conn"))
@@ -925,7 +1019,7 @@ impl PeerConn {
                 {
                     inbound.connection_errors.fetch_add(1, Ordering::Relaxed);
                 }
-                ended.store(true, Ordering::Release);
+                ended.set();
             })?;
         Ok(())
     }
@@ -935,9 +1029,7 @@ impl PeerConn {
     /// flag is set; the look at the socket sees a close that thread has
     /// not come to yet.
     fn closed_by_peer(&self, writer: &BufWriter<TcpStream>) -> bool {
-        if self.read_ended.load(Ordering::Acquire)
-            || self.link.as_ref().is_some_and(|link| link.is_closed())
-        {
+        if self.read_ended.is_set() || self.link.as_ref().is_some_and(|link| link.is_closed()) {
             return true;
         }
         // Where the look switches the mode of the socket, it would fail
@@ -989,6 +1081,7 @@ impl PeerConn {
             match connected {
                 Ok(stream) => {
                     stream.set_nodelay(true)?;
+                    self.source = stream.local_addr().ok().map(|own| own.ip());
                     // Bounded as on the accepting side: a listener that
                     // takes the connection and never answers held the
                     // sending thread for ever, and one that answers octet
@@ -1096,11 +1189,35 @@ impl PeerConn {
             link.shutdown();
         }
         if let Some(w) = self.writer.take() {
+            // §5.6: the hold lasts as long as the connection it was set for.
+            self.keep_against_claim = false;
             // Signal FIN quickly instead of waiting for Drop.
             if let Ok(stream) = w.into_inner() {
                 let _ = stream.shutdown(std::net::Shutdown::Both);
             }
         }
+    }
+
+    /// §5.6: gives the outgoing connection up for the claimed connection
+    /// of the same peer without losing a frame or changing their order.
+    /// The sending direction is shut down, so the peer reads the end of
+    /// the connection behind the last frame; the peer reads an accepted
+    /// connection to its end and closes it then, and its close ends the
+    /// thread that reads this side. Once that thread has ended, every frame
+    /// of this connection is in the peer's inbound queue, ahead of any frame
+    /// written on the kept connection after this call. Waits for it until
+    /// `deadline` at most and returns whether the end came in time; the
+    /// connection is dropped either way.
+    fn retire(&mut self, deadline: Instant) -> bool {
+        let Some(writer) = self.writer.as_mut() else {
+            return true;
+        };
+        // Each send flushes, so nothing waits in the buffer.
+        let flushed = writer.flush().is_ok();
+        let _ = writer.get_ref().shutdown(std::net::Shutdown::Write);
+        let ended = flushed && self.reading.is_some() && self.read_ended.wait_until(deadline);
+        self.drop_writer();
+        ended
     }
 
     /// Writes one frame, over a new connection if there is none or the
@@ -1324,6 +1441,50 @@ impl Drop for AnswerGuard<'_> {
     }
 }
 
+/// An accepted connection of the dialect `zerodds` whose request claimed
+/// the port of the peer's listener (§3.6): the way to that listener while
+/// it is read (§5.6).
+#[derive(Debug)]
+struct ClaimedRoute {
+    /// The side a `send` writes on.
+    conn: Mutex<AnswerConn>,
+    /// Another handle of the connection, which shuts it down without
+    /// waiting for a write that holds `conn`.
+    stream: TcpStream,
+    /// Set when the reading of the connection has ended.
+    ended: AtomicBool,
+}
+
+/// The claimed connections by the listener they are the way to, the
+/// peer's address with the claimed port, each with its connection number.
+type RouteTable = Mutex<BTreeMap<SocketAddr, (u64, Arc<ClaimedRoute>)>>;
+
+/// The entry of one claimed connection in the [`RouteTable`]. When the
+/// connection's reading ends, whichever way, the entry is removed and the
+/// connection shut down: a peer that gives its own connection up for this
+/// one waits for that close (§5.6), and a connection whose reading ended
+/// takes no more sends.
+struct RouteGuard<'a> {
+    table: &'a RouteTable,
+    addr: SocketAddr,
+    connection: u64,
+    route: Arc<ClaimedRoute>,
+}
+
+impl Drop for RouteGuard<'_> {
+    fn drop(&mut self) {
+        self.route.ended.store(true, Ordering::Release);
+        if let Ok(mut table) = self.table.lock()
+            && table
+                .get(&self.addr)
+                .is_some_and(|(id, _)| *id == self.connection)
+        {
+            table.remove(&self.addr);
+        }
+        let _ = self.route.stream.shutdown(std::net::Shutdown::Both);
+    }
+}
+
 // ---------------------------------------------------------------------
 // TcpTransport
 // ---------------------------------------------------------------------
@@ -1360,6 +1521,15 @@ pub struct TcpTransport {
     /// The accepted connections a `send` to their source writes on
     /// (§4.1).
     answering: AnswerTable,
+    /// The accepted connections of the dialect `zerodds` with a claim, by
+    /// the peer's listener they are the way to (§5.6).
+    routes: RouteTable,
+    /// Outgoing connections given up for the claimed connection of the
+    /// same peer (§5.6).
+    retired_connections: AtomicU64,
+    /// Those of `retired_connections` whose close by the peer was not seen
+    /// within [`RETIRE_BUDGET`].
+    unconfirmed_retirements: AtomicU64,
     inbound: Arc<Inbound>,
     /// Set by [`close`](Self::close).
     closed: AtomicBool,
@@ -1369,7 +1539,7 @@ pub struct TcpTransport {
     next_connection: AtomicU64,
     refused_connections: AtomicU64,
     refused_unanswered: AtomicU64,
-    /// Sends written on an accepted connection (§4.1).
+    /// Sends written on an accepted connection (§4.1, §5.6).
     answered_on_accepted: AtomicU64,
     pool_counters: PoolCounters,
     /// The logical ports of this transport in the dialect `fastdds`
@@ -1480,6 +1650,9 @@ impl TcpTransport {
             claims: Mutex::new(BTreeMap::new()),
             peers: Mutex::new(BTreeMap::new()),
             answering: Mutex::new(BTreeMap::new()),
+            routes: Mutex::new(BTreeMap::new()),
+            retired_connections: AtomicU64::new(0),
+            unconfirmed_retirements: AtomicU64::new(0),
             inbound: Arc::new(Inbound::default()),
             closed: AtomicBool::new(false),
             accepted: Mutex::new(BTreeMap::new()),
@@ -1659,7 +1832,9 @@ impl TcpTransport {
 
     /// The dialect a `send` to `dest` is written in now: the one of the
     /// live accepted connection `dest` is the source of (§4.1), otherwise
-    /// [`dialect`](Self::dialect). A layer above that puts something into
+    /// [`dialect`](Self::dialect); a claimed connection that is the way to
+    /// `dest` (§5.6) is of the dialect `zerodds`, and only a transport of
+    /// that dialect writes on it. A layer above that puts something into
     /// the message for one dialect (the HeaderExtension with the
     /// messageLength of the dialect `rtps`, §2.5) asks here per
     /// destination. The connection may end between this call and the
@@ -2056,8 +2231,9 @@ impl TcpTransport {
         self.inbound.delayed_ack_errors.load(Ordering::Relaxed)
     }
 
-    /// Sends that were written on an accepted connection (§4.1): the
-    /// destination was the address a live accepted connection came from.
+    /// Sends that were written on an accepted connection: the destination
+    /// was the address a live accepted connection came from (§4.1), or the
+    /// listener a live claimed connection is the way to (§5.6).
     #[must_use]
     pub fn answered_on_accepted(&self) -> u64 {
         self.answered_on_accepted.load(Ordering::Relaxed)
@@ -2111,6 +2287,49 @@ impl TcpTransport {
     #[must_use]
     pub fn peer_closed_connections(&self) -> u64 {
         self.pool_counters.closed_by_peer.load(Ordering::Relaxed)
+    }
+
+    /// Outgoing connections this transport gave up for the claimed
+    /// connection of the same peer (§5.6): both sides had connected before
+    /// either had read the other's connection, and the peer's is the one
+    /// both keep.
+    #[must_use]
+    pub fn retired_connections(&self) -> u64 {
+        self.retired_connections.load(Ordering::Relaxed)
+    }
+
+    /// Those of [`retired_connections`](Self::retired_connections) whose
+    /// close by the peer this transport did not see within 2 s. The peer
+    /// still reads the given-up connection to its end, but frames written
+    /// on the kept connection after it may reach the peer's inbound queue
+    /// ahead of frames of the given-up one.
+    #[must_use]
+    pub fn unconfirmed_retirements(&self) -> u64 {
+        self.unconfirmed_retirements.load(Ordering::Relaxed)
+    }
+
+    /// The TCP connections of this transport that are open: the outgoing
+    /// ones of the pool whose reading has not ended, and the accepted ones
+    /// [`serve`](Self::serve) reads. A connection between two transports
+    /// of one process counts on both. For tests of §5.6; it waits for a
+    /// send that holds a connection.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn open_connections(&self) -> usize {
+        let pool: Vec<Arc<Mutex<PeerConn>>> = self
+            .peers
+            .lock()
+            .map(|pool| pool.values().cloned().collect())
+            .unwrap_or_default();
+        let outgoing = pool
+            .iter()
+            .filter(|conn| {
+                conn.lock()
+                    .is_ok_and(|conn| conn.writer.is_some() && !conn.read_ended.is_set())
+            })
+            .count();
+        let accepted = self.accepted.lock().map_or(0, |open| open.len());
+        outgoing + accepted
     }
 
     /// Ends [`serve`](Self::serve) and every connection of this
@@ -2303,16 +2522,23 @@ impl TcpTransport {
             .map_err(TcpTransportError::Accept)?;
         // §3.6: the connection is the claimed port's. Its frames carry the
         // peer's address with that port as their source, the locator of
-        // the peer's listener; a send to it connects to that listener.
-        // Without a claim the port is the ephemeral one the peer connected
-        // from: nothing listens there, and a send to it is written on
-        // this connection (§4.1).
-        let (source_port, _answering) = if request.logical_port != 0 {
-            (request.logical_port, None)
+        // the peer's listener, and the connection is the way to that
+        // listener (§5.6). Without a claim the port is the ephemeral one
+        // the peer connected from: nothing listens there, and a send to it
+        // is written on this connection (§4.1). Either is in place before
+        // the first frame is handed on: whoever reads it may answer at
+        // once.
+        let (source_port, _answering, route) = if request.logical_port != 0 {
+            (
+                request.logical_port,
+                None,
+                Some(self.route_on(&stream, peer, request.logical_port, id)?),
+            )
         } else {
             (
                 u32::from(peer.port()),
                 Some(self.answer_on(&stream, peer, TcpDialect::ZeroDds, id)?),
+                None,
             )
         };
         let source_locator = match peer.ip() {
@@ -2321,8 +2547,15 @@ impl TcpTransport {
         }
         .with_tcp_kind_set(self.locator_kinds);
         let mut reader = BufReader::new(UntilClosed::new(stream, &self.closed, &self.inbound));
-        self.inbound
-            .pump(&mut reader, TcpDialect::ZeroDds, source_locator, None)
+        let read = self
+            .inbound
+            .pump(&mut reader, TcpDialect::ZeroDds, source_locator, None);
+        // The claim is free before the route shuts the connection down: a
+        // peer that connects again once it reads the close finds its port
+        // free (§3.6, §5.6).
+        drop(held);
+        drop(route);
+        read
     }
 
     /// Reads a connection that began with `RTPS` (§4.2): no handshake,
@@ -2509,6 +2742,156 @@ impl TcpTransport {
         })
     }
 
+    /// Makes the accepted connection `stream`, whose request claimed
+    /// `claim` (§3.6), the way to the listener of the peer, at the address
+    /// of `peer` with that port (§5.6), until the returned guard is
+    /// dropped. A write on it that makes no progress for
+    /// [`PEER_WRITE_STALL`] fails.
+    fn route_on(
+        &self,
+        stream: &TcpStream,
+        peer: SocketAddr,
+        claim: u32,
+        id: u64,
+    ) -> Result<RouteGuard<'_>, TcpTransportError> {
+        // `decide` refuses a claim above 65535 (§3.6).
+        let port = u16::try_from(claim).map_err(|_| {
+            TcpTransportError::Handshake(HandshakeError::Rejected {
+                reason: RejectReason::LogicalPortConflict,
+            })
+        })?;
+        let write_side = stream.try_clone().map_err(TcpTransportError::Accept)?;
+        write_side
+            .set_write_timeout(Some(PEER_WRITE_STALL))
+            .map_err(TcpTransportError::SetTimeout)?;
+        let route = Arc::new(ClaimedRoute {
+            conn: Mutex::new(AnswerConn {
+                stream: write_side,
+                dialect: TcpDialect::ZeroDds,
+                link: None,
+            }),
+            stream: stream.try_clone().map_err(TcpTransportError::Accept)?,
+            ended: AtomicBool::new(false),
+        });
+        let addr = pool_address(SocketAddr::new(peer.ip(), port));
+        self.routes
+            .lock()
+            .map_err(|_| TcpTransportError::Accept(std::io::Error::other("route table poisoned")))?
+            .insert(addr, (id, Arc::clone(&route)));
+        Ok(RouteGuard {
+            table: &self.routes,
+            addr,
+            connection: id,
+            route,
+        })
+    }
+
+    /// The live claimed connection that is the way to the listener at
+    /// `addr` (§5.6).
+    fn route_to(&self, addr: SocketAddr) -> Option<Arc<ClaimedRoute>> {
+        self.routes
+            .lock()
+            .ok()?
+            .get(&addr)
+            .map(|(_, route)| Arc::clone(route))
+            .filter(|route| !route.ended.load(Ordering::Acquire))
+    }
+
+    /// A send to `addr`, the listener of a peer whose claimed connection
+    /// `route` is read (§5.6); `None` leaves it to the pool.
+    ///
+    /// Without a live outgoing connection to `addr` the frame goes on
+    /// `route`, and no connection is made. With one, both sides had
+    /// connected before either had read the other's connection, and both
+    /// keep the same one ([`keeps_own_connection`]). When it is the own,
+    /// the pool writes on it, and the peer gives its own up. Otherwise this
+    /// side gives the outgoing one up ([`PeerConn::retire`]) and writes on
+    /// `route` once the peer has read the given-up connection to its end.
+    /// A send to `addr` that finds a pool entry takes its lock, and one
+    /// that connects looks for a claimed connection again under that lock
+    /// (`Transport::send`), so the way of two sends of one thread changes
+    /// only from the own connection to `route`, here. If `route` has ended
+    /// meanwhile, the peer took this side's connection as well: the pool
+    /// connects anew, and the new connection is kept against a claimed
+    /// connection of the peer until it ends.
+    fn send_by_route(
+        &self,
+        addr: SocketAddr,
+        route: &ClaimedRoute,
+        data: &[u8],
+    ) -> Option<Result<(), SendError>> {
+        let entry = match self.peers.lock() {
+            Ok(pool) => pool.get(&addr).cloned(),
+            Err(_) => {
+                return Some(Err(SendError::Io {
+                    message: "peer pool poisoned",
+                }));
+            }
+        };
+        let Some(entry) = entry else {
+            return Some(self.send_on_accepted(&route.conn, data, None));
+        };
+        let Ok(mut conn) = entry.lock() else {
+            return Some(Err(SendError::Io {
+                message: "peer conn poisoned",
+            }));
+        };
+        // An entry for a Fast DDS locator at this address (§6.1) carries
+        // messages for a logical port only.
+        if conn.dialect == TcpDialect::FastDds {
+            return Some(self.send_on_accepted(&route.conn, data, None));
+        }
+        // §5.1: a connection the peer has closed is no way; what was
+        // written into it before its close arrived may be lost.
+        if conn
+            .writer
+            .as_ref()
+            .is_some_and(|writer| conn.closed_by_peer(writer))
+        {
+            self.pool_counters
+                .closed_by_peer
+                .fetch_add(1, Ordering::Relaxed);
+            conn.drop_writer();
+        }
+        if conn.writer.is_none() {
+            return Some(self.send_on_accepted(&route.conn, data, None));
+        }
+        let claims = conn.dialect == TcpDialect::ZeroDds && conn.claim != 0;
+        // A source address that could not be read keeps the own
+        // connection: when both sides keep theirs, two connections stand,
+        // as without this rule.
+        let kept = conn.keep_against_claim
+            || (claims
+                && conn
+                    .source
+                    .is_none_or(|own| keeps_own_connection(conn.claim, own, addr)));
+        if kept {
+            return None;
+        }
+        let confirmed = conn.retire(Instant::now() + RETIRE_BUDGET);
+        self.retired_connections.fetch_add(1, Ordering::Relaxed);
+        if !confirmed {
+            self.unconfirmed_retirements.fetch_add(1, Ordering::Relaxed);
+        }
+        if route.ended.load(Ordering::Acquire) {
+            // Both sides gave their connection up for the other's: they
+            // see their addresses differently. A claimed connection of the
+            // peer is not taken for this side's next one.
+            conn.keep_against_claim = claims;
+            return None;
+        }
+        // The entry holds no connection any more; the claimed one is the
+        // way, as for a peer this side never connected to.
+        if let Ok(mut pool) = self.peers.lock()
+            && pool
+                .get(&addr)
+                .is_some_and(|known| Arc::ptr_eq(known, &entry))
+        {
+            pool.remove(&addr);
+        }
+        Some(self.send_on_accepted(&route.conn, data, None))
+    }
+
     /// Writes `data` on the accepted connection `conn` (§4.1). A message
     /// the dialect of the connection cannot carry is refused before an
     /// octet is written; a failed write shuts the connection down, since
@@ -2676,6 +3059,18 @@ impl Transport for TcpTransport {
         if let Some(conn) = answering {
             return self.send_on_accepted(&conn, data, logical_port);
         }
+        // §5.6: in the dialect `zerodds` the listener a live claimed
+        // connection came from is reached on that connection, unless both
+        // sides keep this side's outgoing one. A Fast DDS locator (§6.1)
+        // names a logical port, which no such connection carries; a
+        // transport of another dialect connects in its own as before.
+        if logical_port.is_none()
+            && self.dialect == TcpDialect::ZeroDds
+            && let Some(route) = self.route_to(addr)
+            && let Some(sent) = self.send_by_route(addr, &route, data)
+        {
+            return sent;
+        }
         // §6.1: a locator that names a logical port is one of Fast DDS's
         // TCP transport, reached in its dialect. One without a logical
         // port cannot be addressed in that dialect.
@@ -2714,6 +3109,18 @@ impl Transport for TcpTransport {
         let mut conn = peer_arc.lock().map_err(|_| SendError::Io {
             message: "peer conn poisoned",
         })?;
+        // §5.6: a claimed connection of the peer that came in after this
+        // send looked for one is the way, not a connection made now. A send
+        // of another thread that found no pool entry has written on it
+        // already; a connection made here would carry this side's frames a
+        // second way and leave their order to two reading threads.
+        if logical_port.is_none()
+            && self.dialect == TcpDialect::ZeroDds
+            && conn.writer.is_none()
+            && let Some(route) = self.route_to(addr)
+        {
+            return self.send_on_accepted(&route.conn, data, None);
+        }
         match conn.send(data, logical_port, &self.pool_counters) {
             Ok(()) => Ok(()),
             Err(FramingError::FrameTooLarge { announced }) => Err(SendError::PayloadTooLarge {
@@ -5980,31 +6387,376 @@ mod tests {
             .expect("serve returns after close");
     }
 
-    /// §4.1: with a claim (§3.6) the source of a connection's frames is
-    /// the peer's listener, and a send to it connects there as before; the
-    /// accepted connection takes no answers.
+    // ---- §5.6: one connection per pair of transports ----
+
+    /// Closes `transports` and waits for their `serve` to return.
+    fn close_served(transports: &[&Arc<TcpTransport>], served: Vec<std::sync::mpsc::Receiver<()>>) {
+        for t in transports {
+            t.close();
+        }
+        for done in served {
+            done.recv_timeout(Duration::from_secs(5))
+                .expect("serve returns after close");
+        }
+    }
+
+    /// §5.6 and §4.1: with a claim (§3.6) the source of a connection's
+    /// frames is the peer's listener, and a send there is written on that
+    /// connection. The answering side opens none: its pool stays empty,
+    /// and one connection carries both directions, frame after frame.
+    /// Without a claim the connection is no way to the peer's listener: the
+    /// answer goes over a connection of the answering side, and the side
+    /// that claims nothing gives its own connection up on its next send.
     #[test]
-    fn tcp_4_1_a_claimed_connection_is_answered_at_the_claimed_listener() {
+    fn tcp_5_6_a_claimed_connection_is_the_way_to_the_peers_listener() {
         let server = Arc::new(TcpTransport::bind_v4(Ipv4Addr::LOCALHOST, 0).unwrap());
         let client = Arc::new(TcpTransport::bind_v4(Ipv4Addr::LOCALHOST, 0).unwrap());
-        let server_done = serve_in_background(&server);
-        let client_done = serve_in_background(&client);
+        let served = vec![serve_in_background(&server), serve_in_background(&client)];
         Transport::send(&*client, &server.local_locator(), b"ping").unwrap();
         let dg = datagram_within(&server, Duration::from_secs(5)).unwrap();
         assert_eq!(dg.source, client.local_locator());
         assert!(server.answering.lock().unwrap().is_empty());
-        Transport::send(&*server, &dg.source, b"pong").unwrap();
+        assert_eq!(server.routes.lock().unwrap().len(), 1);
+        assert_eq!(server.dialect_towards(&dg.source), TcpDialect::ZeroDds);
+        for round in 0..3u8 {
+            Transport::send(&*server, &dg.source, &[b'a', round]).unwrap();
+            let back = datagram_within(&client, Duration::from_secs(5)).unwrap();
+            assert_eq!(&back.data[..], &[b'a', round]);
+            assert_eq!(back.source, server.local_locator());
+            Transport::send(&*client, &server.local_locator(), &[b'b', round]).unwrap();
+            let there = datagram_within(&server, Duration::from_secs(5)).unwrap();
+            assert_eq!(&there.data[..], &[b'b', round]);
+        }
+        assert_eq!(server.answered_on_accepted(), 3);
+        assert!(
+            server.peers.lock().unwrap().is_empty(),
+            "the answering side connected"
+        );
+        assert!(client.accepted.lock().unwrap().is_empty());
+        assert_eq!(server.open_connections(), 1);
+        assert_eq!(client.open_connections(), 1);
+        assert_eq!(
+            server.retired_connections() + client.retired_connections(),
+            0
+        );
+        close_served(&[&client, &server], served);
+
+        let server = Arc::new(TcpTransport::bind_v4(Ipv4Addr::LOCALHOST, 0).unwrap());
+        let client = Arc::new(
+            TcpTransport::bind_v4(Ipv4Addr::LOCALHOST, 0)
+                .unwrap()
+                .with_logical_port_claim(false),
+        );
+        let served = vec![serve_in_background(&server), serve_in_background(&client)];
+        Transport::send(&*client, &server.local_locator(), b"ping").unwrap();
+        let dg = datagram_within(&server, Duration::from_secs(5)).unwrap();
+        assert_ne!(dg.source, client.local_locator());
+        assert!(server.routes.lock().unwrap().is_empty());
+        Transport::send(&*server, &client.local_locator(), b"pong").unwrap();
         let back = datagram_within(&client, Duration::from_secs(5)).unwrap();
         assert_eq!(&back.data[..], b"pong");
         assert_eq!(back.source, server.local_locator());
         assert_eq!(server.answered_on_accepted(), 0);
         assert_eq!(server.peers.lock().unwrap().len(), 1);
-        client.close();
-        server.close();
-        for done in [server_done, client_done] {
-            done.recv_timeout(Duration::from_secs(5))
-                .expect("serve returns after close");
+        wait_for("two connections, one way each", || {
+            server.open_connections() == 2 && client.open_connections() == 2
+        });
+        // The server's connection claims its listener and is the way there;
+        // the client's claims nothing and is given up.
+        Transport::send(&*client, &server.local_locator(), b"again").unwrap();
+        assert_eq!(
+            recv_within(&server, Duration::from_secs(5)).as_deref(),
+            Some(&b"again"[..])
+        );
+        assert_eq!(client.retired_connections(), 1);
+        assert_eq!(client.unconfirmed_retirements(), 0);
+        assert!(client.peers.lock().unwrap().is_empty());
+        wait_for("one connection", || {
+            server.open_connections() == 1 && client.open_connections() == 1
+        });
+        close_served(&[&client, &server], served);
+    }
+
+    /// §5.6: of two connections between the same listeners, both sides
+    /// keep the one opened by the side with the smaller listener: by port
+    /// first, by address between equal ports. Exactly one side keeps its
+    /// own unless the listeners are equal; then both do. A connection
+    /// without a claim is not kept.
+    #[test]
+    fn tcp_5_6_the_connection_of_the_smaller_listener_is_kept() {
+        let low = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1));
+        let high = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 9));
+        let at = |address: IpAddr, port: u16| SocketAddr::new(address, port);
+        for ((x_port, x_address), (y_port, y_address)) in [
+            ((7400, high), (7410, low)),
+            ((7400, low), (7400, high)),
+            ((7410, low), (7400, low)),
+        ] {
+            let x_keeps = keeps_own_connection(u32::from(x_port), x_address, at(y_address, y_port));
+            let y_keeps = keeps_own_connection(u32::from(y_port), y_address, at(x_address, x_port));
+            assert_ne!(
+                x_keeps, y_keeps,
+                "{x_port} {x_address} / {y_port} {y_address}"
+            );
         }
+        // The port decides before the address.
+        assert!(keeps_own_connection(7400, high, at(low, 7410)));
+        assert!(!keeps_own_connection(7410, low, at(high, 7400)));
+        // Between equal ports the address decides.
+        assert!(keeps_own_connection(7400, low, at(high, 7400)));
+        assert!(!keeps_own_connection(7400, high, at(low, 7400)));
+        // Equal listeners: each side keeps its own.
+        assert!(keeps_own_connection(7400, low, at(low, 7400)));
+        // A connection without a claim is not kept.
+        assert!(!keeps_own_connection(0, low, at(high, 7400)));
+    }
+
+    /// The number a frame of the §5.6 tests carries.
+    fn number_of(dg: &ReceivedDatagram) -> u32 {
+        u32::from_be_bytes(dg.data[..].try_into().expect("a numbered frame"))
+    }
+
+    /// §5.6: two transports whose first sends to each other both connect
+    /// before either has read the other's connection: neither serves until
+    /// both connections wait for the response of their handshake, so each
+    /// side has its own connection and the peer's. Both keep the connection
+    /// of the side with the smaller listener port, and the other side gives
+    /// its own up. Frames sent at the same time in both directions all
+    /// arrive, each direction in the order sent; one connection stays and
+    /// carries both.
+    #[test]
+    fn tcp_5_6_two_transports_that_connect_at_once_keep_one_connection() {
+        const FRAMES: u32 = 200;
+        let a = Arc::new(TcpTransport::bind_v4(Ipv4Addr::LOCALHOST, 0).unwrap());
+        let b = Arc::new(TcpTransport::bind_v4(Ipv4Addr::LOCALHOST, 0).unwrap());
+        let sending = |from: &Arc<TcpTransport>, to: &Arc<TcpTransport>, numbers| {
+            let (from, to) = (Arc::clone(from), to.local_locator());
+            std::thread::spawn(move || {
+                for n in numbers {
+                    Transport::send(&*from, &to, &u32::to_be_bytes(n)).unwrap();
+                }
+            })
+        };
+        let first_a = sending(&a, &b, 0..=0);
+        let first_b = sending(&b, &a, 0..=0);
+        // The listeners take both connections into their backlog; each
+        // send waits for the response until its listener serves.
+        std::thread::sleep(Duration::from_millis(200));
+        let served = vec![serve_in_background(&a), serve_in_background(&b)];
+        first_a.join().unwrap();
+        first_b.join().unwrap();
+        wait_for("each side reads the other's connection", || {
+            a.routes.lock().unwrap().len() == 1 && b.routes.lock().unwrap().len() == 1
+        });
+        assert_eq!(a.open_connections(), 2);
+        assert_eq!(b.open_connections(), 2);
+
+        let rest_a = sending(&a, &b, 1..=FRAMES);
+        let rest_b = sending(&b, &a, 1..=FRAMES);
+        let numbers_at = |t: &TcpTransport, from: &TcpTransport| {
+            (0..=FRAMES)
+                .map(|_| {
+                    let dg = datagram_within(t, Duration::from_secs(5)).expect("a frame");
+                    assert_eq!(dg.source, from.local_locator());
+                    number_of(&dg)
+                })
+                .collect::<Vec<u32>>()
+        };
+        let at_b = numbers_at(&b, &a);
+        let at_a = numbers_at(&a, &b);
+        rest_a.join().unwrap();
+        rest_b.join().unwrap();
+        let sent: Vec<u32> = (0..=FRAMES).collect();
+        assert_eq!(at_b, sent, "from a to b");
+        assert_eq!(at_a, sent, "from b to a");
+
+        let (keeper, giver) = if a.listener_port() < b.listener_port() {
+            (&a, &b)
+        } else {
+            (&b, &a)
+        };
+        wait_for("one connection is open", || {
+            a.open_connections() == 1 && b.open_connections() == 1
+        });
+        assert_eq!(keeper.retired_connections(), 0);
+        assert_eq!(giver.retired_connections(), 1);
+        assert_eq!(giver.unconfirmed_retirements(), 0);
+        // The kept connection is the keeper's outgoing one and the giver's
+        // accepted one; the claim of the given-up connection is free.
+        assert_eq!(keeper.peers.lock().unwrap().len(), 1);
+        assert!(giver.peers.lock().unwrap().is_empty());
+        assert!(keeper.routes.lock().unwrap().is_empty());
+        assert_eq!(giver.routes.lock().unwrap().len(), 1);
+        assert!(keeper.claimed_logical_ports().is_empty());
+        assert_eq!(
+            giver.claimed_logical_ports(),
+            vec![(IpAddr::V4(Ipv4Addr::LOCALHOST), keeper.local_locator().port)]
+        );
+        assert_eq!(a.connection_errors() + b.connection_errors(), 0);
+        assert_eq!(a.peer_closed_connections() + b.peer_closed_connections(), 0);
+
+        let more_a = sending(&a, &b, FRAMES + 1..=FRAMES + 3);
+        let more_b = sending(&b, &a, FRAMES + 1..=FRAMES + 3);
+        more_a.join().unwrap();
+        more_b.join().unwrap();
+        for t in [&a, &b] {
+            let more: Vec<u32> = (0..3)
+                .map(|_| number_of(&datagram_within(t, Duration::from_secs(5)).unwrap()))
+                .collect();
+            assert_eq!(more, vec![FRAMES + 1, FRAMES + 2, FRAMES + 3]);
+        }
+        assert_eq!(a.open_connections(), 1);
+        assert_eq!(b.open_connections(), 1);
+        close_served(&[&a, &b], served);
+    }
+
+    /// §5.6: when the connection that carries a pair ends, the side that
+    /// sends next connects itself, and the claim of the ended connection is
+    /// free (§3.6). The side that made the connection shuts it down here;
+    /// the other side sends first afterwards and connects, and the first
+    /// side then writes on that connection: again one connection, now made
+    /// by the other side.
+    #[test]
+    fn tcp_5_6_after_the_end_of_the_connection_one_is_made_again() {
+        let a = Arc::new(TcpTransport::bind_v4(Ipv4Addr::LOCALHOST, 0).unwrap());
+        let b = Arc::new(TcpTransport::bind_v4(Ipv4Addr::LOCALHOST, 0).unwrap());
+        let served = vec![serve_in_background(&a), serve_in_background(&b)];
+        Transport::send(&*a, &b.local_locator(), b"one").unwrap();
+        assert_eq!(
+            recv_within(&b, Duration::from_secs(5)).as_deref(),
+            Some(&b"one"[..])
+        );
+        Transport::send(&*b, &a.local_locator(), b"two").unwrap();
+        assert_eq!(
+            recv_within(&a, Duration::from_secs(5)).as_deref(),
+            Some(&b"two"[..])
+        );
+        assert_eq!((a.open_connections(), b.open_connections()), (1, 1));
+        assert!(b.peers.lock().unwrap().is_empty());
+
+        {
+            let pool = a.peers.lock().unwrap();
+            let conn = pool.values().next().unwrap().lock().unwrap();
+            conn.writer
+                .as_ref()
+                .unwrap()
+                .get_ref()
+                .shutdown(std::net::Shutdown::Both)
+                .unwrap();
+        }
+        wait_for("both sides have read the end", || {
+            a.open_connections() == 0
+                && b.open_connections() == 0
+                && b.routes.lock().unwrap().is_empty()
+                && b.claimed_logical_ports().is_empty()
+        });
+
+        Transport::send(&*b, &a.local_locator(), b"three").unwrap();
+        let dg = datagram_within(&a, Duration::from_secs(5)).unwrap();
+        assert_eq!(&dg.data[..], b"three");
+        assert_eq!(dg.source, b.local_locator());
+        assert_eq!(b.peers.lock().unwrap().len(), 1);
+        // `a` writes on that connection; its own, closed, is counted
+        // (§5.1) and not made again.
+        Transport::send(&*a, &b.local_locator(), b"four").unwrap();
+        assert_eq!(
+            recv_within(&b, Duration::from_secs(5)).as_deref(),
+            Some(&b"four"[..])
+        );
+        assert_eq!(a.peer_closed_connections(), 1);
+        assert_eq!(a.retired_connections() + b.retired_connections(), 0);
+        wait_for("one connection again", || {
+            a.open_connections() == 1 && b.open_connections() == 1
+        });
+        assert_eq!(
+            a.claimed_logical_ports(),
+            vec![(IpAddr::V4(Ipv4Addr::LOCALHOST), b.local_locator().port)]
+        );
+        assert!(b.claimed_logical_ports().is_empty());
+        close_served(&[&a, &b], served);
+    }
+
+    /// §5.6: a side that gave its connection up and finds the peer's
+    /// claimed connection ended as well (both sides took the other's, as
+    /// when they see their addresses differently) connects anew, and keeps
+    /// that connection against a claimed connection of the peer. A raw peer
+    /// whose listener has the smaller port plays the other side: when it
+    /// reads the end of the transport's connection, it gives its own
+    /// claimed connection up as the transport does, and closes the
+    /// transport's once it has read the end of its own.
+    #[test]
+    fn tcp_5_6_a_side_whose_way_ended_as_well_connects_and_keeps_its_own() {
+        let (listener, peer_port) = raw_listener();
+        let t = (0..64)
+            .map(|_| Arc::new(TcpTransport::bind_v4(Ipv4Addr::LOCALHOST, 0).unwrap()))
+            .find(|t| t.listener_port() > peer_port)
+            .expect("a listener port above the raw peer's");
+        let served = vec![serve_in_background(&t)];
+        let t_port = t.listener_port();
+        let dest = Locator::tcp_v4([127, 0, 0, 1], u32::from(peer_port));
+        // A connection of the raw peer to the transport's listener that
+        // claims the raw peer's listener port.
+        let claimed = || {
+            let mut s = TcpStream::connect(SocketAddrV4::new(Ipv4Addr::LOCALHOST, t_port)).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            crate::handshake::client_handshake(&mut s, u32::from(peer_port)).unwrap();
+            s
+        };
+        // A connection of the transport to the raw listener, read up to
+        // its first frame.
+        let accepted = |listener: &TcpListener| {
+            let (mut s, _) = listener.accept().unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            server_handshake(&mut s).unwrap();
+            let first = read_frame(&mut s).unwrap();
+            (s, first)
+        };
+
+        let zero = {
+            let t = Arc::clone(&t);
+            std::thread::spawn(move || Transport::send(&*t, &dest, b"zero"))
+        };
+        let (mut given_up, first) = accepted(&listener);
+        zero.join().unwrap().unwrap();
+        assert_eq!(first, b"zero");
+        let mut own = claimed();
+        wait_for("the transport reads the peer's connection", || {
+            t.routes.lock().unwrap().len() == 1
+        });
+
+        // The listener port of the transport is the larger: its next send
+        // gives its connection up and waits for the peer to close it.
+        let sending = {
+            let t = Arc::clone(&t);
+            std::thread::spawn(move || Transport::send(&*t, &dest, b"one"))
+        };
+        assert!(matches!(
+            read_frame(&mut given_up),
+            Err(FramingError::Closed)
+        ));
+        // The peer gives its own connection up as well and waits for the
+        // transport to close it.
+        own.shutdown(std::net::Shutdown::Write).unwrap();
+        assert!(matches!(read_frame(&mut own), Err(FramingError::Closed)));
+        drop(given_up);
+        drop(own);
+        // The transport finds the peer's connection ended and connects
+        // anew.
+        let (mut again, frame) = accepted(&listener);
+        assert_eq!(frame, b"one");
+        sending.join().unwrap().unwrap();
+        assert_eq!(t.retired_connections(), 1);
+        assert_eq!(t.unconfirmed_retirements(), 0);
+        // A new claimed connection of the peer is not taken for the
+        // transport's.
+        let _own_again = claimed();
+        wait_for("the transport reads the peer's new connection", || {
+            t.routes.lock().unwrap().len() == 1
+        });
+        Transport::send(&*t, &dest, b"two").unwrap();
+        assert_eq!(read_frame(&mut again).unwrap(), b"two");
+        assert_eq!(t.retired_connections(), 1);
+        close_served(&[&t], served);
     }
 
     /// §4.1: what the peer writes on a connection this transport opened

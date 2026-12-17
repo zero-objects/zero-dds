@@ -75,7 +75,11 @@ build)
         "$SRC/tests/perf/speed/build.sh" "$SRC" "$STORE/build"
     # The round trip gate's bins, in a cargo invocation of their own as the
     # release job on the CI runner built them: one with zerodds-c-api would
-    # unify their features into the library speed.py measures.
+    # unify their features into the library speed.py measures, one with
+    # zerodds-perf-rust would give zerodds_perf the `rt` and `same-host-shm`
+    # of zerodds-dcps that zerodds-c-api, a dependency of the bench suite,
+    # turns on. zerodds-dcps and the crates below it are those of the C API's
+    # build (the same features), and cargo builds them once for both.
     (cd "$SRC" && CARGO_TARGET_DIR="$STORE/build/target" CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$(nproc)} \
         cargo build --locked --release -p zerodds-bench-suite --bin regression --bin roundtrip-1us)
     git -C "$SRC" rev-parse HEAD >"$WORK/commit"
@@ -91,7 +95,7 @@ measure)
     fi
     python3 "$SRC/tests/perf/speed/speed.py" run --rows "$rows" \
         --build "$STORE/build/bench" \
-        --perf-bin "$STORE/build/target/release/examples/zerodds_perf" \
+        --perf-bin "$STORE/build/bench/zerodds_perf" \
         --label head --commit "$(cat "$WORK/commit")" \
         --runs 1 --run-offset $((run - 1)) \
         --out "$WORK/results.jsonl" --logs "$WORK/logs"

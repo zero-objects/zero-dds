@@ -39,6 +39,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
   `render_notification`, `SubscriptionRegistry`, `BridgeError`): the JSON
   form it read and wrote was not the spec's.
 
+### Fixed
+
+- A client's binary sample of a topic whose `idl_file` declares a key goes
+  into DDS with the KeyHash of its instance (zerodds-ws-bridge-1.0 §4.3,
+  §6; DDSI-RTPS 2.5 §9.6.4.8). The daemon reads the key members of the
+  sample in the format and byte order of the frame's header
+  (`zerodds_wire_codec::key_of_sample` with layout plans kept per topic
+  type, the other members stepped over) and hashes them with
+  `TopicType::key_hash`, the function the JSON sample frames use, so both
+  paths name the same instance for the same value. A sample whose key
+  members do not read is answered with an error frame 422 and not written.
+  Before, a binary sample went out without a KeyHash: it named no instance,
+  was not kept for later subscribers (KEEP_LAST per instance) and started
+  no deadline, and each one counted
+  in `zerodds_ws_bridge_errors_total` with the log event
+  `sample_without_key_hash`. A binary sample of a topic without key or
+  without `idl_file` is written as before and counts no error.
+  `TopicType::key_hash_of_body` and `TopicType::name` are new. The requests
+  of the key read and of the KeyHash are made once per topic type.
+- A DDS sample without `PID_KEY_HASH` on a topic whose `idl_file` declares
+  a key names its instance (zerodds-ws-bridge-1.0 §6; DDSI-RTPS 2.5
+  §8.7.10: a DataReader that receives no key hash computes it from the
+  data). The daemon gives the topic's DataReader a type support built from
+  the topic's type (`SerializedTypeSupport::create_type_support`,
+  `DcpsRuntime::set_user_reader_key_support`); the reader computes the
+  KeyHash once per sample that arrives without one, and reads the key of a
+  dispose or an unregister without one from its serialized key. Before,
+  such a sample (Eclipse Cyclone DDS 11.0.1 sends none) was not kept for
+  later subscribers, started no deadline and counted in
+  `zerodds_ws_bridge_errors_total`. A topic whose reader gets no type
+  support logs `key_support_unavailable` at the start and keeps the
+  previous behaviour.
+
 ## [1.0.0-rc.2] — 2026-05-15
 
 Hotfix for two bugs that made `zerodds-ws-bridged` unusable in

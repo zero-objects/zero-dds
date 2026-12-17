@@ -356,9 +356,11 @@ stream ends with the trailer
 .B Publish
 with the metadata
 .I zerodds-lifespan-ms
-or a
-.I grpc-timeout
-writes with a DataWriter of that lifespan; at most 8 of them per topic, a
+writes with a DataWriter of that lifespan
+.RI ( grpc-timeout
+is the deadline of the call and sets none); a change of DataWriter waits
+up to 1 s for the acknowledgements of the previous one, so that reliable
+readers receive the writes of a topic in order; at most 8 of them per topic, a
 ninth lifespan takes the place of the one that wrote least recently once
 its readers acknowledged it, on a durable topic only of one whose last
 sample expired, else RESOURCE_EXHAUSTED).

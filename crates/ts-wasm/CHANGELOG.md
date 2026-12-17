@@ -5,7 +5,38 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Typed endpoints of the DCPS facade: `DomainParticipant.createTypedTopic(name,
+  support)` takes the TypeSupport `zerodds-idlc generate --lang typescript`
+  emits (`<Type>TypeSupport`); `Publisher.createDataWriter(topic)`
+  (`TypedDataWriter`) encodes samples with it, `Subscriber.createDataReader(topic)`
+  (`TypedDataReader`) decodes them in the byte order of each sample's header
+  and throws for a sample whose header names another format than the
+  support's. `DomainParticipant.registerTypeSupport(support)` and the flat
+  `registerTypeSupport(p, support)` register a support under its type name
+  for `createTopic`. `src/dcps/typesupport.ts` exports `TypeSupport`,
+  `encapsulationOf`, `representationIdentifier`, `representationOf` and
+  `decodeWithSupport`. `QueuedSample` and `BridgeNotification` carry the
+  representation identifier of the frame's header (`identifier`),
+  `SampleInfo` the DataRepresentationId it names (`representation`, 0 XCDR1,
+  2 XCDR2).
+
 ### Fixed
+
+- `DataWriter.write` of the facade and `writeSample` (Annex C.2.3) wrote every
+  sample under `00 07 00 00` (PLAIN_CDR2 little endian), also one of an
+  `@appendable` or `@mutable` type, whose body the generated TypeSupport frames
+  with a DHEADER, resp. a DHEADER and an EMHEADER per member. The daemon
+  `zerodds-ws-bridged` refuses such a frame on a topic with `idl_file` with 400
+  (zerodds-ws-bridge-1.0 §4.3, "the writer of the topic offers 0x0008 or
+  0x0009"). A topic now carries the TypeSupport of its type, and its writers
+  write under the header that support's `extensibility` and `representation`
+  name (DDSI-RTPS 2.5 §10.5, DDS-XTypes 1.3 Table 60), little endian as the
+  body: XCDR2 `0x0007` (`@final`), `0x0009` (`@appendable`), `0x000b`
+  (`@mutable`); XCDR1 `0x0001`, `0x0001`, `0x0003`. A topic without
+  TypeSupport writes under `0x0007` as before; `BridgeTransport.publish(topic,
+  bytes, encapsulation)` still writes under the header its caller names.
 
 - The DCPS-over-WebSocket client (`src/dcps/transport.ts`) speaks the binary
   frames of zerodds-ws-bridge-1.0 §4.3 on a connection per topic (§4.2, the

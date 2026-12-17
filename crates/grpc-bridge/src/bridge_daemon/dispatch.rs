@@ -39,34 +39,28 @@ pub(crate) fn now_ns() -> u64 {
 }
 
 /// Spec §6 Lifespan of the samples of a call: the metadata
-/// `zerodds-lifespan-ms` (1 to 2^31-1 milliseconds), else the call's
-/// `grpc-timeout` rounded up to whole seconds (a client sends the time left
-/// to its deadline, which differs from call to call); `None` for neither.
+/// `zerodds-lifespan-ms` (1 to 2^31-1 milliseconds); `None` without it,
+/// the topic's `qos.lifespan_ms`. The call's `grpc-timeout` is its
+/// deadline (§4.3) and no lifespan: a client sends the time left to its
+/// deadline, which differs from call to call (grpcio sends `10S` or
+/// `10100m` for one timeout of 10 s).
 ///
 /// # Errors
 /// A `zerodds-lifespan-ms` that is not such a number.
 pub(crate) fn lifespan_of(call: &GrpcCall) -> Result<Option<u64>, String> {
-    if let Some((_, v)) = call
+    let Some((_, v)) = call
         .metadata
         .iter()
         .find(|(n, _)| n == "zerodds-lifespan-ms")
-    {
-        return match v.trim().parse::<u64>() {
-            Ok(ms) if (1..=i32::MAX as u64).contains(&ms) => Ok(Some(ms)),
-            _ => Err(format!(
-                "zerodds-lifespan-ms {v:?} is not 1 to 2147483647 milliseconds (spec §6)"
-            )),
-        };
+    else {
+        return Ok(None);
+    };
+    match v.trim().parse::<u64>() {
+        Ok(ms) if (1..=i32::MAX as u64).contains(&ms) => Ok(Some(ms)),
+        _ => Err(format!(
+            "zerodds-lifespan-ms {v:?} is not 1 to 2147483647 milliseconds (spec §6)"
+        )),
     }
-    Ok(call
-        .timeout
-        .as_deref()
-        .and_then(|t| decode_timeout(t).ok())
-        .map(|(value, unit)| {
-            let d = timeout_duration(value, unit);
-            let secs = d.as_secs() + u64::from(d.subsec_nanos() > 0);
-            (secs.max(1) * 1000).min(i32::MAX as u64)
-        }))
 }
 
 /// The DDS sample a `Publish` message names (spec §4.2 `Sample`, §4.4):
@@ -662,6 +656,82 @@ mod tests {
         assert_eq!(d("7u"), Duration::from_micros(7));
         assert_eq!(d("99999999n"), Duration::from_nanos(99_999_999));
         assert!(decode_timeout("123456789S").is_err());
+    }
+
+    /// A `PublishOne` call with the custom metadata `metadata`; a
+    /// `grpc-timeout` among it is also the call's timeout, as the server
+    /// hands both out.
+    fn publish_call(metadata: &[(&str, &str)]) -> GrpcCall {
+        GrpcCall {
+            stream_id: 1,
+            path: "/TMStream/PublishOne".into(),
+            service: "TMStream".into(),
+            method: "PublishOne".into(),
+            http_method: "POST".into(),
+            authority: None,
+            content_type: Some("application/grpc".into()),
+            encoding: None,
+            accept_encoding: None,
+            timeout: metadata
+                .iter()
+                .find(|(n, _)| *n == "grpc-timeout")
+                .map(|(_, v)| (*v).to_string()),
+            metadata: metadata
+                .iter()
+                .map(|(n, v)| ((*n).to_string(), (*v).to_string()))
+                .collect(),
+            end_stream: false,
+        }
+    }
+
+    /// Spec §6 Lifespan: `grpc-timeout` is the deadline of the call and no
+    /// lifespan — the two values grpcio sends for one timeout of 10 s
+    /// (`10S`, `10100m`) and any other leave the samples to the topic's
+    /// DataWriter (`None`).
+    #[test]
+    fn grpcbridge_6_grpc_timeout_is_no_lifespan() {
+        for timeout in ["10S", "10100m", "4500m", "1n", "2H"] {
+            assert_eq!(
+                lifespan_of(&publish_call(&[("grpc-timeout", timeout)])),
+                Ok(None),
+                "{timeout}"
+            );
+        }
+        assert_eq!(lifespan_of(&publish_call(&[])), Ok(None));
+    }
+
+    /// Spec §6 Lifespan: `zerodds-lifespan-ms` is the lifespan of the
+    /// call's samples, 1 to 2^31-1 milliseconds, beside a `grpc-timeout` as
+    /// without one; another value is refused (INVALID_ARGUMENT at the
+    /// call).
+    #[test]
+    fn grpcbridge_6_zerodds_lifespan_ms_is_the_lifespan() {
+        assert_eq!(
+            lifespan_of(&publish_call(&[("zerodds-lifespan-ms", "1500")])),
+            Ok(Some(1500))
+        );
+        assert_eq!(
+            lifespan_of(&publish_call(&[
+                ("grpc-timeout", "10100m"),
+                ("zerodds-lifespan-ms", "1500"),
+            ])),
+            Ok(Some(1500))
+        );
+        assert_eq!(
+            lifespan_of(&publish_call(&[("zerodds-lifespan-ms", "1")])),
+            Ok(Some(1))
+        );
+        assert_eq!(
+            lifespan_of(&publish_call(&[("zerodds-lifespan-ms", "2147483647")])),
+            Ok(Some(2_147_483_647))
+        );
+        for bad in ["0", "2147483648", "soon", "", "-5", "1.5"] {
+            let r = lifespan_of(&publish_call(&[
+                ("grpc-timeout", "10S"),
+                ("zerodds-lifespan-ms", bad),
+            ]));
+            assert!(r.is_err(), "{bad:?}: {r:?}");
+        }
     }
 
     /// Spec §5.1: a service name without a package that two mappings in

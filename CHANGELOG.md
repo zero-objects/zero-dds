@@ -1509,6 +1509,77 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Fixed
 
+- **DDS-Security, PSK: after the handshake the two participants no longer
+  trade reply and final without end** (projector arc 39, K3, #14827, #15157,
+  #15724, #15727, #15744). `SecurityBuiltinStack::on_stateless_message`
+  took a message after the handshake's completion for a final only when its
+  class name ended in `+Final`, as PKI's does; the final of the ZeroDDS PSK
+  handshake (`org.zerodds.auth.psk-handshake:1.0+AuthFinal`) did not, so the
+  replier answered a late final with its reply and the initiator every
+  reply with its final: about 4 000 datagrams a second each way on the
+  Linux test host. The metatraffic receive buffers of both participants
+  stayed full (`UdpRcvbufErrors` 62 620 of 65 780 datagrams in one run),
+  and the kernel dropped the larger datagrams of the
+  ParticipantVolatileMessageSecure channel: the crypto token of a user
+  writer, sent and repaired nine times, never arrived, and
+  `security_matrix_e2e::matrix_auth_methods` failed in 6 of 600 runs. Now a
+  message that relates to the last message this side sent is the final
+  (DDS-Security 1.2 §7.5.3.6.2), a class name ending in `Final` stays the
+  fallback, a final is never answered, and a duplicate is answered at most
+  once per peer and half retry timeout. Along the way: a per-endpoint token
+  for a participant whose volatile reader is not matched yet is held until
+  the match instead of being written into the void; one undecodable change
+  no longer takes the changes released with it; the volatile writer's and
+  reader's ticks run apart; the volatile channel records where it loses a
+  message (`security.volatile.undelivered`, `…acknack_sent`,
+  `…nack_received`, `…resent`, `security.builtin.send_failed`,
+  `security.token.held`). Measured on the Linux test host (board job 9462):
+  `matrix_auth_methods` 600 of 600 green, 500 to 520 datagrams per run
+  and no receive-buffer drops; `zerodds-discovery` 299 of 299,
+  `zerodds-dcps --features security` 1898 of 1898.
+
+- **`zerodds-ws-bridged`: a binary sample of a topic with a key is written
+  with its KeyHash, and a sample a DataReader of the daemon receives
+  without `PID_KEY_HASH` names its instance** (projector arc 39, K7, #15574,
+  #15585; zero/zerocollab #15554). The daemon wrote a client's binary frame
+  without a KeyHash, also on a topic whose `idl_file` type has a key: the
+  sample named no instance (history per instance, DEADLINE and `dispose`
+  did not apply), and every one counted in
+  `zerodds_ws_bridge_errors_total` (log `sample_without_key_hash`). Now
+  `TopicType::key_hash_of_body` reads the key members of the body under its
+  encapsulation and forms the KeyHash with the function of the JSON path,
+  so both paths give the same octets; a body whose key members do not read
+  is refused with the error frame 422 and nothing is written
+  (`zerodds-ws-bridge-1.0` §4.3, §4.4). The daemon's DataReaders get the
+  topic's type support (`set_user_reader_key_support`), so a sample without
+  `PID_KEY_HASH` (Cyclone DDS sends none) is given its KeyHash from the data
+  (DDSI-RTPS 2.5 §8.7.10) instead of counting as an error (§6, §8). The
+  requests of a topic's type are prepared once per topic. Tests:
+  `crates/websocket-bridge/src/daemon/json_frames.rs::tests::wsbridge_4_3_*`,
+  `crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_4_3_a_binary_sample_of_a_topic_with_key_names_its_instance`,
+  `::wsbridge_4_3_a_binary_sample_whose_key_does_not_read_is_refused_with_422`,
+  `::wsbridge_6_a_sample_of_a_writer_without_key_hash_names_its_instance`,
+  `crates/websocket-bridge/tests/contract_dcps.rs::rtps_8_7_10_the_reader_key_hash_of_a_body_is_the_one_the_bridge_gives`
+  (green on the Linux test host, board jobs 9442 and 9449).
+- **`@zerodds/wasm`: `DataWriter.write` and `writeSample` write the
+  encapsulation header of the type's extensibility** (projector arc 39, K6,
+  #15573, #15584; zero/zerocollab #15554). Both wrote `00 07` (PLAIN_CDR2
+  LE) for every type, and the WebSocket bridge refused a sample of an
+  `@appendable` or `@mutable` type with 400. The header now comes from the
+  generated `TypeSupport` (`extensibility`, `representation`): XCDR2
+  `0x0007`, `0x0009`, `0x000b`, XCDR1 `0x0001`, `0x0001`, `0x0003`, little
+  endian like the body; a topic without a `TypeSupport` writes `0x0007` as
+  before, and a header given to `BridgeTransport.publish` is kept. New:
+  `registerTypeSupport`, `createTypedTopic`, `TypedDataWriter`,
+  `TypedDataReader` (refuses a sample whose header names another format).
+  Tests: `crates/ts-wasm/test/dcps.test.ts`;
+  `tests/integration/tests/bindings_ffi.rs::wsbridge_4_3_a_wasm_writer_names_the_extensibility_of_its_type_in_the_header`
+  (a WASM writer through `zerodds-ws-bridged` to Rust DataReaders, one
+  topic each of `@final`, `@appendable` and `@mutable`; it writes probes
+  until the daemon's DataWriter delivers, since VOLATILE samples written
+  before its match go to no reader), job `integration-ts-wasm` (green on
+  the Linux test host, board job 9449).
+
 - **The producer-latency bench of the F# and C# reliable examples
   (`ExampleReliable bench`) ends after printing its figures** (projector
   arc 39, K2, #15124). Its sink sends no ACKNACK, so the 16 samples in
@@ -2687,6 +2758,119 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Changed
 
+- **TCP, dialect `zerodds`: one connection per pair of transports carries
+  both directions** (projector arc 39, K9, #15576, #15588, #15590, #15634,
+  #15668). Each side opened its own connection to the other's listener, so
+  a connection carried data one way and every acknowledgement was a segment
+  of its own. Since metatraffic goes over the TCP leg (5ca23aaf1d4, 15
+  November) Linux sent that ACK in the reading thread's `recvmsg`
+  (`__tcp_cleanup_rbuf`) instead of at the arrival of the segment, on the
+  round trip's critical path: TCPv4/4096 of the round trip gate rose to
+  +20 % against rc.7 (weekly runs 9999 to 10304; bisected on the Linux
+  test host). Now a side that sends to a peer's listener writes on the
+  connection that peer opened with a claim of that listener
+  (`zerodds-tcp-transport-1.0` §5.6); when both connected at once, the
+  connection of the side with the smaller listener stays and the other one
+  is closed after the peer read it to its end (at most 2 s). Measured on
+  the Linux test host against rc.7 (board job 9448): 2.0 TCP segments per
+  round trip instead of 3.0, TCPv4/4096 +16.8/+8.7/+7.7 % instead of
+  +19.3/+19.8 %, TCPv4/64 -7.8/-10.1/-11.1 %. Unreleased states of 15
+  November between 051a91a235c and 16599f74b80 claim a port and do not read
+  their outgoing connection; they do not work with this one. rc.7 claims
+  no port and is not affected. Tests: `tcp_5_6_*` in
+  `crates/transport-tcp/src/tcp_transport.rs` and
+  `crates/dcps/src/runtime.rs` (green on the Linux test host, board job
+  9449).
+- **The writers of the builtin endpoints answer an ACKNACK without the
+  Final flag at once and repair without `nackResponseDelay`** (projector
+  arc 39, K8, #15575, #15583). A SEDP writer answered such an ACKNACK one
+  heartbeat period later (100 ms) and repaired after 200 ms; a peer that
+  dropped the first SEDP announcement (RTI Connext 7.7.0, which had not
+  processed the SPDP yet) matched the writer about 300 ms after ZeroDDS
+  matched its reader, and the OMG case `Test_Lifespan_0` was red in 4 of 22
+  runs (projector #5518, #15397). Now SEDP, ParticipantMessage, TypeLookup
+  and ParticipantVolatileMessageSecure writers answer at once while the
+  reader has not acknowledged the whole history, at most once per
+  heartbeat period and reader (DDSI-RTPS 2.5 §8.3.8.1, §9.4.5.3), and
+  repair on the next tick; user writers keep their settings. Tests:
+  `crates/rtps/src/reliable_writer.rs::tests::a_builtin_writer_*`,
+  `crates/discovery/src/sedp/stack.rs::tests::a_peer_that_dropped_the_first_announcement_gets_it_on_the_next_ticks`,
+  `crates/dcps/src/runtime.rs::tests::a_peer_that_dropped_the_first_sedp_announcement_gets_it_within_a_round_trip`
+  (green on the Linux test host, board jobs 9442 and 9449).
+
+- **`zerodds-grpc-bridged`: `grpc-timeout` is the deadline of a call and no
+  longer the LIFESPAN of its samples; a write that changes the topic's
+  DataWriter waits for the acknowledgements of the previous one**
+  (projector arc 39, #15363, #15550). The daemon took a call's
+  `grpc-timeout`, rounded up to whole seconds, as the lifespan of its
+  samples and wrote with a DataWriter of that lifespan, one per value and
+  up to 8 per topic. grpcio sends `10S` or `10100m` for one timeout of
+  10 s, so consecutive `PublishOne` calls went to two DataWriters and the
+  DDS reader of `grpc_bridge_against_grpcio`
+  (`tests/integration/tests/bridges.rs`) received them out of order in the
+  weekly run 10304. Now the lifespan comes from `qos.lifespan_ms` or the
+  metadata `zerodds-lifespan-ms` alone (`zerodds-grpc-bridge-1.0` §4.3,
+  §6); `DEADLINE_EXCEEDED` is unchanged. A write with another DataWriter
+  than the topic's last write waits under the topic's lock until the
+  reliable readers of the last one acknowledged its samples, at most 1 s
+  (twice the default heartbeatResponseDelay of DDSI-RTPS 2.5 §8.4.10.1, the
+  limit of the other waits of §6); past it the write goes ahead and the
+  daemon logs `writer_change_unacknowledged` at `warn`. The writes of a
+  topic hold a lock of the topic instead of one lock of all topics. In
+  `tests/integration/tests/bridges.rs` `take_in` compares the samples
+  itself and names, on a difference, the `publication_handle` of each
+  sample taken. Tests (green on the Linux test host, board jobs 9442 and
+  9449; `integration-bridges` 8 of 8):
+  `crates/grpc-bridge/src/bridge_daemon/dispatch.rs::grpcbridge_6_grpc_timeout_is_no_lifespan`,
+  `::grpcbridge_6_zerodds_lifespan_ms_is_the_lifespan`,
+  `crates/grpc-bridge/src/bridge_daemon/dds_pump.rs::grpcbridge_6_a_change_of_writer_keeps_the_order_of_the_writes`,
+  `::grpcbridge_6_a_change_of_writer_past_the_limit_writes_and_says_so`;
+  `crates/grpc-bridge/tests/rpc_flows_e2e.rs::grpcbridge_6_lifespan_metadata_reaches_the_writer`
+  and `::grpcbridge_6_a_ninth_lifespan_takes_the_place_of_the_least_recently_used`
+  no longer derive a lifespan from `grpc-timeout`.
+- **CI: the speed pillar builds the programs over the Rust API in a package
+  of their own** (projector #15550 (2), #15114). `zerodds_perf` and
+  `zerodds_perf_loan` are the bins of `tests/perf/zerodds-perf-rust`
+  (`zerodds-perf-rust`, a workspace member, not published); they were
+  examples of `zerodds-dcps` and `zerodds-codec`, their sources are
+  unchanged but for a path in a doc comment. `speed-build`
+  (`tests/perf/speed/build.sh`, `pillar.sh build`) took 302 to 361 s of its
+  6 minutes since `zerodds_perf_loan` (1c2faed7ec5). It built
+  `zerodds-dcps` and the crates it uses in three feature sets, in the
+  release profile (thin LTO, one codegen unit): the C API's, which the
+  bench suite's bins share; the one of the example of `zerodds-dcps`, whose
+  dev-dependencies turn on `zerodds-security/std` and
+  `zerodds-wire-codec/serde-json`; the one of the example of
+  `zerodds-codec`, with `zerodds-wire/std`. Now the two programs are built
+  in one cargo invocation with the default features of `zerodds-dcps`,
+  `zerodds-qos` and `zerodds-codec`, and there are two feature sets
+  (`cargo build --unit-graph` for x86_64-unknown-linux-gnu: 209 compile
+  units instead of 344). Measured on the speed host (board job
+  9450), each layout in a fresh target directory: the cargo invocations of
+  build.sh and pillar.sh took 319 s before (C API 90 s, the two examples
+  106 s and 66 s, the bench suite's bins 57 s) and 223 s now (93 s, 73 s,
+  57 s), 177 instead of 303 rlibs; rows `zerodds-rust` and
+  `zerodds-rust-loan` of the new programs against the old, two runs each,
+  alternating: throughput -4.5 % to +4.1 % per cell, within the spread of
+  two runs of one program.
+  Not in one invocation with the bench suite's `regression` and
+  `roundtrip-1us`: the bench suite depends on `zerodds-c-api`, whose
+  default features turn on `rt` and `same-host-shm` of `zerodds-dcps`, and
+  `zerodds-codec` would give the bench suite `zerodds-wire/std`. What
+  changes in the measured programs: `zerodds_perf_loan` is built from the
+  same units as before; `zerodds_perf` no longer gets the features of the
+  dev-dependencies of `zerodds-dcps` (`zerodds-security` without `std`,
+  `zerodds-wire-codec` without `serde-json`) and gets `zerodds-wire/std`
+  from `zerodds-codec`; `zerodds-dcps` keeps `std` and `metrics`. The rows
+  `zerodds-rust` and `zerodds-rust-loan` may move against
+  `tests/perf/baseline/speed.json` for that. `build.sh` copies both
+  programs to `<out>/bench`, where `pillar.sh measure` passes
+  `--perf-bin`; a tree without the package (rc.7) builds them as examples,
+  as before. `tests/perf/lxc_bench_runner.sh`,
+  `tests/perf/llvm_bench_runner.sh` and `tools/perf-gate/run.sh` build the
+  bin. Tests: `ci/test_speed_pillar.py` (the package's dependencies as
+  shipped, no invocation with the C API or the bench suite, `build.sh` on a
+  tree with the package, on rc.7 and on a tree between).
 - **BREAKING (`zerodds-derive`, `zerodds-codec`, `zerodds-wire`): a `u8` of
   `derive(DdsType)` and `derive(WireRepr)` is IDL `uint8` (`TK_UINT8`,
   `0x0d`), no longer `octet` (`TK_BYTE`, `0x02`)** (GitHub #88; projector

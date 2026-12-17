@@ -7,7 +7,7 @@
 //! `--dialects` prints one block per system and encoding; the table was
 //! copied out of those blocks by hand. By arc 30 fifteen of its cells
 //! outside the Cyclone columns no longer said what the blocks said
-//! (projector #12890). [`derive`] runs the search of
+//! (projector #12890). [`derive()`] runs the search of
 //! [`crate::dialect_fit::fit`] once per column of the table, [`table`]
 //! and [`totals`] render it, and [`rewrite`] puts both into the
 //! document's text:
@@ -107,7 +107,7 @@ pub struct Column {
 /// 8 GB its reservation granted and were killed (projector #12916).
 const WORKERS: usize = 4;
 
-/// Run the search for every column of [`COLUMNS`], [`WORKERS`] at a
+/// Run the search for every column of [`COLUMNS`], `WORKERS` at a
 /// time.
 ///
 /// # Errors

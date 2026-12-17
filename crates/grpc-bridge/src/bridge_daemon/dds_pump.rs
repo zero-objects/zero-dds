@@ -73,9 +73,20 @@ pub struct Outgoing<'a> {
     /// `Sample.source_ts_ns` as the RTPS timestamp of the write.
     pub source_ts: Option<HeTimestamp>,
     /// Spec §6 Lifespan: the lifespan of the sample in milliseconds
-    /// (`zerodds-lifespan-ms`, else `grpc-timeout`); `None` is the
-    /// topic's `qos.lifespan_ms`.
+    /// (`zerodds-lifespan-ms`); `None` is the topic's `qos.lifespan_ms`.
     pub lifespan_ms: Option<u64>,
+}
+
+/// What [`BridgeDds::publish`] wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Written {
+    /// The RTPS sequence number the write took (DDSI-RTPS 2.5 §8.3.5.4).
+    pub sequence: i64,
+    /// Spec §6 Lifespan: the write went to another DataWriter of the topic
+    /// than the topic's last write, and the reliable readers of that one
+    /// had not acknowledged its samples within [`WRITER_CHANGE_WAIT`]; the
+    /// order of the two writes at those readers is not assured.
+    pub change_unacknowledged: bool,
 }
 
 /// The DataWriters of other lifespans a topic may have beside its own
@@ -91,6 +102,15 @@ pub const RETAINED_LIMIT: usize = 10_000;
 /// write; and how long a DataWriter of another lifespan that makes
 /// room for a new one waits for its readers' acknowledgements.
 const MATCH_WAIT: Duration = Duration::from_secs(1);
+
+/// Spec §6 Lifespan: how long a write of a topic that goes to another
+/// DataWriter of the topic than its last write waits for the reliable
+/// readers of that DataWriter to acknowledge its samples. A reliable
+/// reader answers the HEARTBEAT that goes with each write after its
+/// heartbeatResponseDelay, 500 ms by default (DDSI-RTPS 2.5 §8.4.10.1, and
+/// the default of a ZeroDDS reader); the limit is twice that, the 1 s of
+/// the other waits of §6 ([`MATCH_WAIT`]).
+pub const WRITER_CHANGE_WAIT: Duration = Duration::from_secs(1);
 
 /// Spec §6 TRANSIENT_LOCAL: the DataReader of the topic's durability
 /// that follows a retained topic from the start, and the depth per
@@ -264,10 +284,14 @@ pub struct BridgeDds {
     retained: HashMap<String, Retained>,
     /// The samples those DataReaders delivered (spec §6).
     store: Mutex<RetainedStore>,
-    /// The representation overrides of a writer and its write are one
-    /// step, and the sequence number of the write is read in it: the
-    /// connections write from threads of their own.
-    write_lock: Mutex<()>,
+    /// `dds_name → the DataWriter of the topic's last write`, locked over
+    /// each write of the topic. The representation overrides of a writer
+    /// and its write are one step, and the sequence number of the write is
+    /// read in it: the connections write from threads of their own. A
+    /// write with another DataWriter than the last waits in it for the
+    /// acknowledgements of the last (spec §6 Lifespan), so no other write
+    /// of the topic comes between; the writes of other topics do not wait.
+    last_writes: HashMap<String, Mutex<Option<EntityId>>>,
     /// `dds_name → the mapping` of each topic carried out of DDS
     /// (gRPC `Subscribe`).
     outbound: HashMap<String, TopicMapping>,
@@ -315,6 +339,7 @@ impl BridgeDds {
     /// The DDS side of `topics` on the running participant `rt`.
     pub fn on(rt: Arc<DcpsRuntime>, topics: &[TopicMapping]) -> Result<Self, String> {
         let mut writers = HashMap::new();
+        let mut last_writes = HashMap::new();
         let mut inbound = HashMap::new();
         let mut outbound = HashMap::new();
         let mut retained = HashMap::new();
@@ -325,6 +350,7 @@ impl BridgeDds {
             if super::bridged_into_dds(t) && !writers.contains_key(&t.dds_name) {
                 let weid = register_writer(&rt, t, None)?;
                 writers.insert(t.dds_name.clone(), weid);
+                last_writes.insert(t.dds_name.clone(), Mutex::new(None));
                 inbound.insert(t.dds_name.clone(), t.clone());
             }
             if super::bridged_out_of_dds(t) && !outbound.contains_key(&t.dds_name) {
@@ -356,7 +382,7 @@ impl BridgeDds {
             inbound,
             retained,
             store: Mutex::new(RetainedStore::new(RETAINED_LIMIT)),
-            write_lock: Mutex::new(()),
+            last_writes,
             outbound,
         })
     }
@@ -686,10 +712,19 @@ impl BridgeDds {
     /// marker of the instance (DDSI-RTPS 2.5 §9.6.4.9). Returns the RTPS
     /// sequence number the write took (DDSI-RTPS 2.5 §8.3.5.4).
     ///
+    /// Spec §6 Lifespan: a sample of a lifespan other than the topic's goes
+    /// to the topic's DataWriter of that lifespan. When the DataWriter
+    /// differs from the one of the topic's last write, the write waits
+    /// until the reliable readers of that one acknowledged its samples, up
+    /// to [`WRITER_CHANGE_WAIT`], so that they receive the samples of the
+    /// topic in the order of the writes; past the limit it writes and says
+    /// so ([`Written::change_unacknowledged`]).
+    ///
     /// # Errors
     /// `None` when the topic has no writer; the DDS error of the write.
-    pub fn publish(&self, dds_name: &str, s: Outgoing<'_>) -> Option<Result<i64, DdsError>> {
+    pub fn publish(&self, dds_name: &str, s: Outgoing<'_>) -> Option<Result<Written, DdsError>> {
         let own = *self.writers.get(dds_name)?;
+        let last_write = self.last_writes.get(dds_name)?;
         let configured = self.inbound.get(dds_name).and_then(|t| t.lifespan_ms);
         let eid = match s.lifespan_ms {
             Some(ms) if Some(ms) != configured => match self.lifespan_writer(dds_name, ms) {
@@ -698,7 +733,16 @@ impl BridgeDds {
             },
             _ => own,
         };
-        let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut last = last_write.lock().unwrap_or_else(|e| e.into_inner());
+        let change_unacknowledged = match *last {
+            // A DataWriter deleted since (one of another lifespan that made
+            // room, after its readers' acknowledgements) has nothing left
+            // to wait for: the runtime reports it acknowledged.
+            Some(previous) if previous != eid => !self
+                .rt
+                .await_user_writer_acknowledged(previous, Instant::now() + WRITER_CHANGE_WAIT),
+            _ => false,
+        };
         let ts = s.source_ts;
         let written = if s.flags != 0 {
             use zerodds_rtps::inline_qos::status_info;
@@ -728,10 +772,17 @@ impl BridgeDds {
                 (None, None) => self.rt.write_user_sample_borrowed(eid, s.body),
             }
         };
+        if written.is_ok() {
+            *last = Some(eid);
+        }
         Some(written.map(|()| {
-            self.rt
-                .user_writer_next_sequence_number(eid)
-                .map_or(0, |next| next - 1)
+            Written {
+                sequence: self
+                    .rt
+                    .user_writer_next_sequence_number(eid)
+                    .map_or(0, |next| next - 1),
+                change_unacknowledged,
+            }
         }))
     }
 
@@ -1027,8 +1078,8 @@ mod tests {
             ..Sample::default()
         };
         let write = || dds.publish("Limited::Topic", sample_to_publish(&t, &sample).unwrap());
-        assert_eq!(write().unwrap().unwrap(), 1);
-        assert_eq!(write().unwrap().unwrap(), 2);
+        assert_eq!(write().unwrap().unwrap().sequence, 1);
+        assert_eq!(write().unwrap().unwrap().sequence, 2);
         let third = write().unwrap().unwrap_err();
         assert_eq!(
             status_of_write_error(&third),
@@ -1414,6 +1465,185 @@ mod tests {
             );
             assert!(took >= Duration::from_millis(900), "{took:?}");
         });
+        rt.shutdown();
+    }
+
+    /// The payload octet and the writer GUID of each Alive sample `rx`
+    /// delivers within `wait` each, until none comes.
+    fn alive_from(
+        rx: &std::sync::mpsc::Receiver<zerodds_dcps::runtime::UserSample>,
+        wait: Duration,
+    ) -> Vec<(u8, [u8; 16])> {
+        let mut out = Vec::new();
+        while let Ok(s) = rx.recv_timeout(wait) {
+            if let zerodds_dcps::runtime::UserSample::Alive {
+                payload,
+                writer_guid,
+                ..
+            } = s
+            {
+                out.push((payload.to_vec()[0], writer_guid));
+            }
+        }
+        out
+    }
+
+    /// The `Outgoing` of `sample` on `t` with the lifespan `ms`.
+    fn with_lifespan<'s>(
+        t: &TopicMapping,
+        sample: &'s Sample,
+        ms: Option<u64>,
+    ) -> dds_pump::Outgoing<'s> {
+        let mut out = sample_to_publish(t, sample).unwrap();
+        out.lifespan_ms = ms;
+        out
+    }
+
+    /// Spec §6 Lifespan: the writes of a topic reach its reliable reader in
+    /// the order the daemon made them, while they change between the
+    /// topic's DataWriter and two DataWriters of other lifespans, each of
+    /// those made at its first write. A write with another DataWriter than
+    /// the last waits for the acknowledgements of the last; the reader here
+    /// gives them within the limit.
+    #[test]
+    fn grpcbridge_6_a_change_of_writer_keeps_the_order_of_the_writes() {
+        let lease = zerodds_test_domains::lease_domain();
+        let rt = runtime(&lease);
+        let other = peer(&lease);
+        let t = TopicMapping {
+            direction: "in".into(),
+            ..topic("Order::Topic")
+        };
+        let dds = BridgeDds::on(Arc::clone(&rt), std::slice::from_ref(&t)).unwrap();
+        let own = dds.writer_of("Order::Topic").unwrap();
+        let (_, rx) = peer_reader(&other, "Order::Topic");
+        until("matched", 1, || rt.user_writer_matched_count(own));
+        let lifespans = [
+            None,
+            Some(10_000),
+            None,
+            Some(20_000),
+            Some(10_000),
+            Some(20_000),
+            Some(20_000),
+            None,
+            Some(10_000),
+        ];
+        for (i, ms) in lifespans.iter().enumerate() {
+            let body = u8::try_from(i).unwrap();
+            let sample = Sample {
+                cdr_payload: vec![0, 1, 0, 0, body],
+                ..Sample::default()
+            };
+            let written = dds
+                .publish("Order::Topic", with_lifespan(&t, &sample, *ms))
+                .unwrap()
+                .unwrap();
+            assert!(
+                !written.change_unacknowledged,
+                "write {i} ({ms:?}): the reader did not acknowledge the last \
+                 DataWriter's samples within {WRITER_CHANGE_WAIT:?}"
+            );
+        }
+        let got = alive_from(&rx, Duration::from_millis(1500));
+        assert_eq!(
+            got.iter().map(|(b, _)| *b).collect::<Vec<_>>(),
+            (0..lifespans.len())
+                .map(|i| u8::try_from(i).unwrap())
+                .collect::<Vec<_>>(),
+            "the order of the writes, by writer: {got:?}"
+        );
+        // The samples came from three DataWriters, as the lifespans say.
+        let writer_of = |i: usize| got[i].1;
+        assert_eq!(writer_of(0), writer_of(2));
+        assert_eq!(writer_of(1), writer_of(4));
+        assert_eq!(writer_of(3), writer_of(5));
+        assert_ne!(writer_of(0), writer_of(1));
+        assert_ne!(writer_of(0), writer_of(3));
+        assert_ne!(writer_of(1), writer_of(3));
+        rt.shutdown();
+        other.shutdown();
+    }
+
+    /// Spec §6 Lifespan: a write with another DataWriter than the topic's
+    /// last waits for the acknowledgements of the last up to
+    /// `WRITER_CHANGE_WAIT`, then writes and says so; a write with the same
+    /// DataWriter does not wait. The wait holds the topic's lock: a write
+    /// of the topic that comes meanwhile is made after it (and waits in
+    /// turn for the DataWriter just used), a write of another topic does
+    /// not wait. The reader vanishes without notice, so the
+    /// acknowledgements never come.
+    #[test]
+    fn grpcbridge_6_a_change_of_writer_past_the_limit_writes_and_says_so() {
+        let lease = zerodds_test_domains::lease_domain();
+        let rt = runtime(&lease);
+        let other = peer(&lease);
+        let mapping = |name: &str| TopicMapping {
+            direction: "in".into(),
+            ..topic(name)
+        };
+        let topics = [mapping("Change::Topic"), mapping("Change::Other")];
+        let dds = BridgeDds::on(Arc::clone(&rt), &topics).unwrap();
+        let own = dds.writer_of("Change::Topic").unwrap();
+        let (_, _rx) = peer_reader(&other, "Change::Topic");
+        until("matched", 1, || rt.user_writer_matched_count(own));
+        let longer = dds.lifespan_writer("Change::Topic", 10_000).unwrap();
+        until("matched", 1, || rt.user_writer_matched_count(longer));
+        other.__vanish();
+        let sample = Sample {
+            cdr_payload: vec![0, 1, 0, 0, 1],
+            ..Sample::default()
+        };
+        let write = |topic: usize, ms: Option<u64>| {
+            let started = Instant::now();
+            let written = dds
+                .publish(
+                    &topics[topic].dds_name,
+                    with_lifespan(&topics[topic], &sample, ms),
+                )
+                .unwrap()
+                .unwrap();
+            (written.change_unacknowledged, started.elapsed())
+        };
+        // The first write of the topic has no DataWriter before it.
+        let (unacknowledged, took) = write(0, None);
+        assert!(!unacknowledged);
+        assert!(took < Duration::from_millis(300), "{took:?}");
+        std::thread::scope(|scope| {
+            let change = scope.spawn(|| write(0, Some(10_000)));
+            let bound = Instant::now() + Duration::from_secs(5);
+            while dds.last_writes["Change::Topic"].try_lock().is_ok() {
+                assert!(
+                    Instant::now() < bound,
+                    "the change of writer did not take the topic's lock"
+                );
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            let (unacknowledged, took) = write(1, None);
+            assert!(!unacknowledged);
+            assert!(
+                took < Duration::from_millis(300),
+                "a write of another topic waited {took:?}"
+            );
+            // After the change, from the topic's DataWriter again: it waits
+            // for the end of the change and then for the acknowledgements
+            // of the DataWriter of 10 s.
+            let (unacknowledged, took) = write(0, None);
+            assert!(unacknowledged);
+            assert!(took >= Duration::from_millis(900), "{took:?}");
+            let (unacknowledged, took) = change.join().unwrap();
+            assert!(unacknowledged);
+            assert!(took >= Duration::from_millis(900), "{took:?}");
+        });
+        assert_eq!(
+            *dds.last_writes["Change::Topic"].lock().unwrap(),
+            Some(own),
+            "the write that came during the change was made after it"
+        );
+        // The same DataWriter again: no wait.
+        let (unacknowledged, took) = write(0, None);
+        assert!(!unacknowledged);
+        assert!(took < Duration::from_millis(300), "{took:?}");
         rt.shutdown();
     }
 

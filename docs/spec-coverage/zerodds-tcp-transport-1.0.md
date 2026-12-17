@@ -594,8 +594,9 @@ lebenden Verbindungen eines Listeners. Der Server MUSS einen Request,
 dessen Tripel eine lebende Verbindung hält, mit `LogicalPortConflict`
 ablehnen und die Verbindung sonst dem beanspruchten Port zuordnen: ihre
 Frames tragen als Quelle die Adresse des Peers mit dem beanspruchten Port,
-also den Locator des Listeners des Peers. Ohne Claim tragen sie den Port,
-von dem aus der Peer verbunden hat. Ein Claim über 65535 nennt keinen
+also den Locator des Listeners des Peers, und die Verbindung ist der Weg
+zu diesem Listener (§5.6). Ohne Claim tragen sie den Port, von dem aus
+der Peer verbunden hat. Ein Claim über 65535 nennt keinen
 Port eines TCP-Listeners: der Server MUSS ihn mit `LogicalPortConflict`
 ablehnen, ohne die Claim-Tabelle zu befragen, denn die Frames der
 Verbindung trügen sonst eine Quelle, an die kein `send` senden kann. Der
@@ -817,8 +818,8 @@ angenommenen Verbindung schreiben, in deren Dialekt, statt zu verbinden,
 solange sie lebt. Was der Peer auf einer Verbindung schreibt, die der
 Transport geöffnet hat, MUSS gelesen und mit der Adresse des Peers als
 Quelle weitergegeben werden. Beides gilt für jeden Dialekt; im Dialekt
-`zerodds` bleibt die Quelle einer Verbindung mit Claim der Listener des
-Peers (§3.6), und ein `send` dorthin verbindet. Eine Nachricht, die der
+`zerodds` ist die Quelle einer Verbindung mit Claim der Listener des
+Peers (§3.6), und ein `send` dorthin schreibt nach §5.6 auf ihr. Eine Nachricht, die der
 Dialekt der angenommenen Verbindung nicht tragen kann, wird abgelehnt,
 bevor ein Oktett geschrieben ist; ein gescheitertes Schreiben schließt die
 Verbindung.
@@ -884,7 +885,9 @@ Peer liest die Antwort auf seiner Verbindung, der Pool bleibt leer, und
 `dialect_towards` nennt für ihre Quelle den Dialekt der Verbindung und für
 ein anderes Ziel den eigenen des Transports; nach dem Ende der Verbindung
 nennt `dialect_towards` den eigenen Dialekt, und der `send` scheitert),
-`crates/transport-tcp/src/tcp_transport.rs::tests::tcp_4_1_a_claimed_connection_is_answered_at_the_claimed_listener`,
+`crates/transport-tcp/src/tcp_transport.rs::tests::tcp_5_6_a_claimed_connection_is_the_way_to_the_peers_listener`
+(ein `send` an die Quelle einer Verbindung mit Claim schreibt auf ihr,
+§5.6),
 `crates/transport-tcp/src/tcp_transport.rs::tests::tcp_4_1_what_the_peer_writes_on_an_outgoing_connection_is_read`
 (ein roher Listener antwortet auf der angenommenen Verbindung; zwischen
 zwei Transporten in jedem Dialekt trägt eine Verbindung Hin- und
@@ -1115,7 +1118,8 @@ UDP-Socket außer den Weck-Nachrichten an die eigenen Sockets),
 
 **Spec:** §5 — pro Ziel-Socket-Adresse hält der Transport genau eine
 ausgehende Verbindung, die beim ersten `send` aufgebaut und danach
-wiederverwendet wird. Der Pool-Lock darf nicht über die blockierende I/O
+wiederverwendet wird. Ist eine angenommene Verbindung mit Claim der Weg
+zum Ziel (§5.6), verbindet ein `send` nicht. Der Pool-Lock darf nicht über die blockierende I/O
 gehalten werden. Hat der Peer die Verbindung geschlossen und ist das vor
 dem `send` angekommen, MUSS der `send` im selben Aufruf neu verbinden,
 statt in die geschlossene Verbindung zu schreiben; das Schließen zählt
@@ -1234,10 +1238,13 @@ Nummern 5 bis 1028 in Reihenfolge),
 
 ### §5.5 Verzögerte Bestätigung auf der Empfangsseite
 
-**Spec:** §5 — eine Verbindung trägt Nachrichten in eine Richtung: jede
-Seite schreibt auf ihrer eigenen ausgehenden Verbindung (§5.1), und die
-Empfangsseite einer Verbindung sendet nach dem Handshake keine Daten,
-also fährt keine Bestätigung auf Daten mit. Wo die Plattform
+**Spec:** §5 — auf einer Verbindung, die Nachrichten nur in eine Richtung
+trägt, sendet die Empfangsseite nach dem Handshake keine Daten, also
+fährt keine Bestätigung auf Daten mit. Solche Verbindungen sind eine
+Verbindung ohne Claim (§3.6), eine Verbindung der Dialekte `rtps` und
+`cyclone` zu einem Peer mit eigenem Listener, die zwei Verbindungen, die
+nach §5.6 stehen bleiben, und jede Verbindung, solange nur eine Seite
+schreibt. Wo die Plattform
 `TCP_QUICKACK` hat (Linux, Android), MÜSSEN die Lesevorgänge jeder
 Verbindung deren Empfangsseite im Delayed-ACK-Modus halten
 (`TCP_QUICKACK` 0): das erste Lesen setzt ihn, und ein Lesen, das 1 ms oder
@@ -1248,7 +1255,11 @@ einer Seite, die keine Daten sendet, nicht dorthin zurück; außerhalb
 davon sendet das Lesen, das den Empfangspuffer leert, je Nachricht ein ACK,
 bevor es zurückkehrt (tcp(7): die Option "is not permanent"). Ein
 Fehlschlag beim Setzen MUSS gezählt werden; das Lesen geht weiter. Auf
-anderen Plattformen bleibt das Lesen unverändert.
+anderen Plattformen bleibt das Lesen unverändert. Auf einer Verbindung,
+die Daten in beide Richtungen trägt (§5.6), geht Linux selbst in den
+Modus, wenn eine Seite kurz nach einem Empfang sendet (abgeleitet aus der
+Kernelquelle, `tcp_event_data_sent`; nicht gemessen); das Lesen setzt ihn
+dort vom ersten Lesen an und nach jedem Verlassen.
 
 **Repo:** `crates/transport-tcp/src/tcp_transport.rs` (`delay_acks`,
 `AckModeRefresh` mit `DELAYED_ACK_REFRESH` = 1 ms, aufgerufen aus
@@ -1267,7 +1278,124 @@ der Zähler steht auf 0),
 zurückschreibt),
 `crates/transport-tcp/src/tcp_transport.rs::tests::tcp_5_5_the_reads_set_the_mode_at_most_once_per_refresh_interval`.
 
-**Status:** done — gemessen auf dem Linux-Testhost (Kernel 7.0.14, `roundtrip-1us` über TCPv4 zwischen zwei Prozessen, 4096 Oktette): ACK-Segmente je Datensegment vorher 1,00, mit dem Modus 0,50 (`ss -ti`); der `regression`-Treiber der Speed-Säule gegen rc.7, 5 Wiederholungen: TCPv4/64 vorher +16,2 %, mit dem Modus +3,2 %; TCPv4/4096 vorher +28,0 %, mit dem Modus +18,2 %. Der Rest bei 4096 Oktetten ist nicht erklärt: die verbleibenden ACKs sendet das Lesen (`tcp_cleanup_rbuf`), mit `discovery.unicast_transports: udp` die Ankunft des Segments im sendenden Thread (`tcp_rcv_established`).
+**Status:** done — gemessen auf dem Linux-Testhost (Kernel 7.0.14, `roundtrip-1us` über TCPv4 zwischen zwei Prozessen, 4096 Oktette): ACK-Segmente je Datensegment vorher 1,00, mit dem Modus 0,50 (`ss -ti`); der `regression`-Treiber der Speed-Säule gegen rc.7, 5 Wiederholungen: TCPv4/64 vorher +16,2 %, mit dem Modus +3,2 %; TCPv4/4096 vorher +28,0 %, mit dem Modus +18,2 %. Der Rest bei 4096 Oktetten ist nicht erklärt: die verbleibenden ACKs sendet das Lesen (`tcp_cleanup_rbuf`), mit `discovery.unicast_transports: udp` die Ankunft des Segments im sendenden Thread (`tcp_rcv_established`). Diese Messungen stammen von vor §5.6, als jedes Paar zwei Verbindungen mit je einer Richtung hatte. Mit einer Verbindung je Paar nicht gemessen: ob das Setzen des Modus die Laufzeit ändert.
+
+### §5.6 Eine Verbindung je Paar von Transporten
+
+**Spec:** §5 — im Dialekt `zerodds` ist eine angenommene Verbindung,
+deren Request den Port P beansprucht (§3.6) und die von der Adresse X
+kommt, der Weg zum Listener (X, P), solange sie gelesen wird: ein `send`
+eines Transports dieses Dialekts an (X, P) MUSS auf ihr schreiben, statt
+zu verbinden. Im eingeschwungenen Zustand trägt dann eine Verbindung je
+Paar von Transporten beide Richtungen, und die Bestätigung einer
+Nachricht fährt auf den Daten der Antwort mit. Auf zwei Verbindungen mit
+je einer Richtung ist jede Bestätigung ein eigenes Segment, und wann Linux
+sie sendet, hängt an seinen Fensterheuristiken (§5.5). Ein Ziel mit
+logischem Port (§6.1) und ein Transport eines anderen Dialekts nehmen
+diesen Weg nicht; eine Verbindung ohne Claim
+(`transport.tcp_logical_port_claim: none`) ist kein Weg zum Listener
+ihres Peers.
+
+Haben beide Seiten verbunden, bevor eine die Verbindung der anderen
+gelesen hat, hat jede zwei lebende Verbindungen zum Peer: ihre ausgehende
+und die angenommene mit Claim. Beide Seiten MÜSSEN ohne Absprache
+dieselbe behalten. Behalten wird die Verbindung, die die Seite mit dem
+kleineren Listener geöffnet hat; Listener werden nach dem Port verglichen,
+bei gleichem Port nach der Adresse. Jede Seite kennt dieselben vier
+Werte: ihr eigener Port ist ihr Claim, der des Peers der Claim seiner
+Verbindung, ihre eigene Adresse die Quelladresse ihrer ausgehenden
+Verbindung, die des Peers die Quelladresse der angenommenen. Der Port
+steht im Request und ist auch hinter einer übersetzten Adresse auf beiden
+Seiten derselbe; deshalb entscheidet er vor der Adresse. Eine ausgehende
+Verbindung ohne Claim ist für den Peer kein Weg und wird nicht behalten.
+Sind beide Listener gleich, behält jede Seite ihre eigene; dann stehen
+zwei Verbindungen mit je einer Richtung, wie ohne diese Regel.
+
+Die Seite, deren ausgehende Verbindung nicht behalten wird, MUSS sie
+aufgeben, ohne dass ein Frame verloren geht oder sich die Reihenfolge
+ihrer Frames ändert: sie beendet ihre Senderichtung (FIN hinter dem
+letzten Frame), liest die Verbindung weiter und schreibt auf der
+behaltenen erst, wenn der Peer die aufgegebene geschlossen hat. Der Peer
+MUSS eine angenommene Verbindung bis zu ihrem Ende lesen und sie dann
+schließen; jeder Frame der aufgegebenen Verbindung ist damit in seiner
+Empfangs-Queue, bevor ein Frame auf der behaltenen ankommt. Die Wartezeit
+ist auf 2 s begrenzt (das Budget des Handshakes, §3.8); danach schreibt die
+Seite auf der behaltenen Verbindung, und die Reihenfolge über den Wechsel
+ist nicht gesichert. Jede aufgegebene Verbindung MUSS gezählt werden, eine
+ohne Schließen in der Frist zusätzlich. Alle `send`s an ein Ziel nehmen
+dieselbe Sperre, also wechselt der Weg zwischen zwei `send`s eines Threads
+nur an dieser Stelle. Die Seite, deren Verbindung behalten wird, wechselt
+den Weg nicht: als sie verbunden hat, gab es keine Verbindung des Peers,
+und danach schreibt sie nur auf ihrer.
+
+Endet die Verbindung, die ein Paar trägt (der Peer schließt, ein
+Fehler), verbindet die Seite, die als nächste senden will, selbst (§5.1,
+§5.2), und für die neue Verbindung gilt die Regel erneut. Der Claim der
+beendeten Verbindung ist frei, bevor ihr Schließen den Peer erreicht
+(§3.6). Findet eine Seite nach dem Aufgeben die angenommene Verbindung
+ebenfalls beendet, hat der Peer dieselbe Entscheidung getroffen; das
+geschieht, wenn beide Seiten bei gleichem Port ihre Adressen verschieden
+sehen (übersetzte Adresse). Die Seite verbindet dann neu und behält diese
+Verbindung gegen eine Verbindung des Peers mit Claim, bis sie endet;
+danach stehen höchstens zwei Verbindungen mit je einer Richtung, wie ohne
+diese Regel.
+
+Ein Peer MUSS lesen, was auf seiner ausgehenden Verbindung ankommt
+(§4.1). ZeroDDS bis 1.0.0-rc.7 liest es nicht, beansprucht aber keinen
+Port (`logical_port` 0): seine Verbindungen sind kein Weg nach diesem
+Abschnitt, ein Transport verbindet zu seinem Listener wie zuvor, und es
+geht nichts verloren. Nicht veröffentlichte Stände vom 15.11.2026 zwischen
+dem Claim auf der verbindenden Seite (§3.6) und dem Lesen ausgehender
+Verbindungen (§4.1) beanspruchen den Port und lesen nicht: was ein
+Transport nach diesem Abschnitt auf ihre Verbindung schreibt, geht
+verloren. Sie sind mit diesem Abschnitt nicht verträglich. Der Handshake
+(§3) hat kein Feld, an dem ein solcher Peer zu erkennen wäre: `flags` ist
+reserviert (§3.5), und eine andere Version lehnt jeder Stand ab (§3.3).
+
+**Repo:** `crates/transport-tcp/src/tcp_transport.rs` (`ClaimedRoute`,
+`RouteTable`, `RouteGuard` — entfernt den Weg und schließt die Verbindung,
+wenn ihr Lesen endet —, `TcpTransport::route_on`, `route_to`,
+`send_by_route`, `keeps_own_connection`, `PeerConn::retire` mit
+`RETIRE_BUDGET` = 2 s, `ReadEnd`, `PeerConn::keep_against_claim`,
+`PeerConn::source`, `read_zerodds_connection` gibt den Claim vor dem
+Schließen frei, `Transport::send`; `TcpTransport::retired_connections`,
+`unconfirmed_retirements`, `answered_on_accepted`, `open_connections`);
+`crates/dcps/src/runtime.rs` (`DcpsRuntime::tcp_open_connections`).
+
+**Tests:** `crates/transport-tcp/src/tcp_transport.rs::tests::tcp_5_6_a_claimed_connection_is_the_way_to_the_peers_listener`
+(die antwortende Seite schreibt auf der Verbindung des Peers, ihr Pool
+bleibt leer, jede Seite zählt eine Verbindung; ohne Claim verbindet die
+antwortende Seite selbst, und die Seite ohne Claim gibt ihre Verbindung
+beim nächsten `send` auf),
+`crates/transport-tcp/src/tcp_transport.rs::tests::tcp_5_6_the_connection_of_the_smaller_listener_is_kept`
+(Port vor Adresse; genau eine Seite behält ihre, bei gleichen Listenern
+beide, ohne Claim keine),
+`crates/transport-tcp/src/tcp_transport.rs::tests::tcp_5_6_two_transports_that_connect_at_once_keep_one_connection`
+(beide verbinden, bevor eine Seite liest; je 201 Frames gleichzeitig in
+beide Richtungen kommen alle an, je Richtung in Reihenfolge; danach eine
+Verbindung, die der Seite mit dem kleineren Port; die andere hat eine
+Verbindung aufgegeben, in der Frist bestätigt; der Claim der aufgegebenen
+ist frei),
+`crates/transport-tcp/src/tcp_transport.rs::tests::tcp_5_6_after_the_end_of_the_connection_one_is_made_again`
+(die Seite, die als nächste sendet, verbindet selbst; die andere schreibt
+auf dieser Verbindung, ihre beendete ist nach §5.1 gezählt; wieder eine
+Verbindung, die Claims entsprechend),
+`crates/transport-tcp/src/tcp_transport.rs::tests::tcp_5_6_a_side_whose_way_ended_as_well_connects_and_keeps_its_own`
+(ein roher Peer mit kleinerem Port gibt seine Verbindung ebenfalls auf:
+der Transport verbindet neu, sein Frame kommt auf der neuen Verbindung an,
+und gegen eine neue Verbindung des Peers mit Claim schreibt er weiter auf
+seiner),
+`crates/transport-tcp/src/tcp_transport.rs::tests::tcp_4_1_what_the_peer_writes_on_an_outgoing_connection_is_read`
+und
+`crates/transport-tcp/src/tcp_transport.rs::tests::tcp_4_1_a_send_to_the_source_of_an_accepted_connection_uses_that_connection`
+(die Dialekte `cyclone` und `rtps` und `zerodds` ohne Claim wie zuvor),
+`crates/dcps/src/runtime.rs::tests::tcp_5_6_two_runtimes_keep_one_tcp_connection`
+(zwei Runtimes mit TCPv4 im Dialekt `zerodds`, SPDP über Multicast,
+Metatraffic über UDP und TCP: nach Discovery und Samples in beide
+Richtungen, alle in Reihenfolge, zählt jede eine TCP-Verbindung, auch
+nach weiteren Samples; kein Metatraffic-Send scheitert).
+
+**Status:** done — auf dem Linux-Testrechner am 17.12.2026: `cargo nextest run --profile merge -p zerodds-transport-tcp --all-targets` 187 von 187, die fünf `tcp_5_6_`-Tests zehnmal hintereinander grün, `zerodds-dcps` 1723 grün (die TCP-Tests dreimal), `integration-dcps` 16 von 16 (Board-Job 9449). Gemessen mit `roundtrip-1us` gegen rc.7 (Board-Job 9448): eine Verbindung je Paar, 2,0 TCP-Segmente je Roundtrip statt 3,0 (10 reine ACKs in 21000 Roundtrips); TCPv4/4096 +16,8/+8,7/+7,7 % statt +19,3/+19,8 %, TCPv4/64 −7,8/−10,1/−11,1 %.
 
 ## §6 Cross-Vendor-Erweiterungspunkte
 
@@ -1451,13 +1579,13 @@ sein; der ZeroDDS-eigene Handshake aus §3 bleibt Default.
 
 ## Audit-Status
 
-23 done / 1 partial / 1 open / 0 blocked / 1 n/a (informative).
+24 done / 1 partial / 1 open / 0 blocked / 1 n/a (informative).
 
 Test-Lauf: in CI, Krate-Ebene und Säulen-Jobs; die zitierten Tests mit dem letzten Ergebnis jedes Jobs in den Pipelines 8501 bis 9053 von `main` (`python3 ci/coverage_results.py --document zerodds-tcp-transport-1.0.md`):
 
 * `cargo nextest run --profile merge -p zerodds-rtps --all-targets` (Job `merge-rust-rtps`) — 1 Test grün.
 * `cargo nextest run --profile merge -p zerodds-transport-tcp --all-targets` (Job `merge-rust-transport-tcp`) — 45 Tests grün.
 
-46 zitierte Tests grün, 0 nicht grün. Die drei Tests von §5.5 sind nicht in diesen Pipelines; auf dem Linux-Testhost sind sie grün (`cargo nextest run --profile merge -p zerodds-transport-tcp --all-targets`, 183 Tests, drei Läufe).
+46 zitierte Tests grün, 0 nicht grün. Die drei Tests von §5.5 sind nicht in diesen Pipelines; auf dem Linux-Testhost sind sie grün (`cargo nextest run --profile merge -p zerodds-transport-tcp --all-targets`, 183 Tests, drei Läufe). Die Tests von §5.6 sind nicht in diesen Pipelines und noch nicht gelaufen.
 
 Offene Punkte: `zerodds-tcp-transport-1.0.open.md`.

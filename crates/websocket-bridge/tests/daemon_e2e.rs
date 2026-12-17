@@ -2660,11 +2660,18 @@ fn wsbridge_1_l6_the_log_line_and_the_span_name_the_tenant_of_a_connection() {
 
 /// A binary-mode connection (no `+json` subprotocol) to `/topics/trade`.
 fn binary_client(addr: &str) -> Frames {
+    binary_client_at(addr, "/topics/trade")
+}
+
+/// A binary-mode connection (no `+json` subprotocol) to `path`.
+fn binary_client_at(addr: &str, path: &str) -> Frames {
     let (frames, head) = Frames::handshake(
         addr,
-        "GET /topics/trade HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\n\
-         Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
-         Sec-WebSocket-Version: 13\r\n\r\n",
+        &format!(
+            "GET {path} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\n\
+             Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
+             Sec-WebSocket-Version: 13\r\n\r\n"
+        ),
     );
     assert!(head.contains("101"), "{head}");
     frames
@@ -2878,5 +2885,307 @@ fn wsbridge_4_3_samples_of_concurrent_clients_go_out_under_their_own_header() {
     }
     assert_eq!((seen_be, seen_le), (EACH, EACH));
     drop((big, little));
+    handle.shutdown();
+}
+
+/// `ReadingK`: a type with key, `@appendable` (DELIMITED_CDR, the
+/// identifiers `00 08` big endian and `00 09` little endian, DDS-XTypes 1.3
+/// Table 60).
+const READING_IDL: &str = "@appendable struct ReadingK { @key long id; string text; };";
+
+/// [`make_test_config`] with a second topic, `ReadingK` at
+/// `/topics/reading`: of a type with key, TRANSIENT_LOCAL and KEEP_LAST 1,
+/// so that the daemon keeps the last sample of each instance for a client
+/// that subscribes later (§6). No Pings: the tests read every frame.
+fn keyed_test_config() -> (DaemonConfig, zerodds_test_domains::DomainLease) {
+    // One file per call: the tests of this file may run as threads of one
+    // process, and a file one test rewrites while the daemon of another
+    // reads it is read short.
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let idl = std::env::temp_dir().join(format!(
+        "zerodds-ws-reading-{}-{call}.idl",
+        std::process::id()
+    ));
+    std::fs::write(&idl, READING_IDL).expect("write the IDL file");
+    let (mut cfg, lease) = make_test_config(0);
+    cfg.ping_interval_ms = 0;
+    cfg.topics.push(TopicConfig {
+        name: "ReadingK".to_string(),
+        type_name: "ReadingK".to_string(),
+        direction: "bidir".to_string(),
+        ws_path: "/topics/reading".to_string(),
+        reliability: "reliable".to_string(),
+        durability: "transient_local".to_string(),
+        history_depth: 1,
+        idl_file: idl.display().to_string(),
+        ..TopicConfig::default()
+    });
+    (cfg, lease)
+}
+
+/// A `ReadingK` sample as DELIMITED_CDR (DDS-XTypes 1.3 §7.4.2): the
+/// DHEADER (the length of what follows), the id, the text's length with
+/// its NUL, the characters and the NUL.
+fn reading(id: i32, text: &str, big_endian: bool) -> Vec<u8> {
+    let word = |v: u32| {
+        if big_endian {
+            v.to_be_bytes()
+        } else {
+            v.to_le_bytes()
+        }
+    };
+    let mut members = if big_endian {
+        id.to_be_bytes()
+    } else {
+        id.to_le_bytes()
+    }
+    .to_vec();
+    members.extend_from_slice(&word(u32::try_from(text.len() + 1).unwrap()));
+    members.extend_from_slice(text.as_bytes());
+    members.push(0);
+    let mut out = word(u32::try_from(members.len()).unwrap()).to_vec();
+    out.extend_from_slice(&members);
+    out
+}
+
+/// The KeyHash of the `ReadingK` sample `data` as the JSON path computes
+/// it (`TopicType::key_hash`, the `key_hash` of a JSON sample frame), in
+/// the lowercase hexadecimal of §4.3.
+fn json_key_hash(data: &serde_json::Value) -> String {
+    use zerodds_websocket_bridge::daemon::json_frames::TopicType;
+    let ty = TopicType::from_idl(READING_IDL, "ReadingK").expect("the type");
+    ty.key_hash(data)
+        .expect("a KeyHash")
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The next sample frame of `ReadingK` a JSON client gets, as JSON.
+fn next_reading(client: &mut Frames) -> serde_json::Value {
+    let text = client
+        .next_text(Duration::from_secs(3))
+        .expect("a sample frame");
+    let frame: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(frame["topic"], "ReadingK", "{text}");
+    frame
+}
+
+/// §4.3, §6: a client's binary sample of a topic with key goes into DDS
+/// with the KeyHash of its instance, the one the JSON path gives the same
+/// value, whichever byte order the frame names. Two instances, each
+/// written twice in binary frames, are two instances of KEEP_LAST 1: a
+/// client that subscribes later gets the last sample of each, with its
+/// `key_hash`. A JSON `dispose` of instance 1 by its key members replaces
+/// the binary sample of instance 1 in what the daemon keeps, not that of
+/// instance 2. No sample counts as an error (§8.2). Before, a binary sample
+/// went out without a KeyHash: it was not kept, and each one counted in
+/// `errors_total`.
+#[test]
+fn wsbridge_4_3_a_binary_sample_of_a_topic_with_key_names_its_instance() {
+    let (cfg, _lease) = keyed_test_config();
+    let mut handle = server::start(cfg).expect("daemon start");
+    let metrics = handle.metrics.clone().expect("metrics");
+    let mut binary = binary_client_at(&handle.local_addr, "/topics/reading");
+    // Instance 1 little endian, instance 2 big endian; each body sixteen
+    // octets, so that no padding follows it.
+    let sent = [
+        (1, "aaa", false),
+        (2, "bbb", true),
+        (1, "ccc", false),
+        (2, "ddd", true),
+    ];
+    for (id, text, big) in sent {
+        let identifier = if big { [0x00, 0x08] } else { [0x00, 0x09] };
+        binary
+            .stream
+            .write_all(&client_sample(identifier, &reading(id, text, big)))
+            .unwrap();
+    }
+    // Each sample comes back through the daemon's DataReader, so the
+    // topic has routed all four when the last one is here.
+    for (id, text, big) in sent {
+        let frame = binary
+            .next_within(Duration::from_secs(3))
+            .expect("the sample back");
+        assert_eq!(&frame.payload[..5], b"ZDB1\x00", "{id} {text}");
+        assert_eq!(&frame.payload[9..], reading(id, text, big), "{id} {text}");
+    }
+
+    let mut late = json_client(&handle.local_addr, "/topics/reading");
+    let one = serde_json::json!({ "id": 1, "text": "ccc" });
+    let two = serde_json::json!({ "id": 2, "text": "ddd" });
+    for data in [&one, &two] {
+        let frame = next_reading(&mut late);
+        assert_eq!(frame["op"], "publish", "{frame}");
+        assert_eq!(&frame["data"], data, "{frame}");
+        assert_eq!(frame["key_hash"], json_key_hash(data), "{frame}");
+    }
+    assert_eq!(json_key_hash(&one), "00000001000000000000000000000000");
+    assert_eq!(late.next_text(Duration::from_millis(400)), None);
+
+    // The JSON dispose names instance 1 by its key members.
+    late.send_text(r#"{"topic":"ReadingK","op":"dispose","data":{"id":1,"text":"ccc"}}"#);
+    let disposed = next_reading(&mut late);
+    assert_eq!(disposed["op"], "dispose", "{disposed}");
+    assert_eq!(disposed["key_hash"], json_key_hash(&one), "{disposed}");
+    let marker = binary
+        .next_within(Duration::from_secs(3))
+        .expect("the dispose back");
+    assert_eq!(marker.payload[4] & 0x01, 0x01, "{:02x?}", marker.payload);
+
+    let mut later = json_client(&handle.local_addr, "/topics/reading");
+    let kept = next_reading(&mut later);
+    assert_eq!(kept["op"], "publish", "{kept}");
+    assert_eq!(kept["data"], two, "{kept}");
+    let kept = next_reading(&mut later);
+    assert_eq!(kept["op"], "dispose", "{kept}");
+    assert_eq!(kept["key_hash"], json_key_hash(&one), "{kept}");
+    assert_eq!(later.next_text(Duration::from_millis(400)), None);
+    assert_eq!(metrics.errors_total.get(), 0);
+    handle.shutdown();
+}
+
+/// §4.3, §4.4: a binary sample of a topic with key whose key members do not
+/// read as the topic's type is refused with an error frame 422, counted in
+/// `errors_total` and not written. A binary sample of a topic without key
+/// goes out without a KeyHash and counts no error (§6, §8.2).
+#[test]
+fn wsbridge_4_3_a_binary_sample_whose_key_does_not_read_is_refused_with_422() {
+    let (cfg, _lease) = keyed_test_config();
+    let mut handle = server::start(cfg).expect("daemon start");
+    let metrics = handle.metrics.clone().expect("metrics");
+    let mut keyed = binary_client_at(&handle.local_addr, "/topics/reading");
+    let whole = reading(1, "a", false);
+    let mut trailing = whole.clone();
+    trailing.extend_from_slice(&[1; 8]);
+    for body in [&whole[..6], &trailing[..], &[][..]] {
+        keyed
+            .stream
+            .write_all(&client_sample([0x00, 0x09], body))
+            .unwrap();
+        let text = keyed
+            .next_text(Duration::from_secs(3))
+            .expect("an error frame");
+        let error: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(error["op"], "error", "{text}");
+        assert_eq!(error["code"], 422, "{text}");
+        assert!(
+            error["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("ReadingK: the key members of ReadingK do not read"),
+            "{text}"
+        );
+    }
+    assert_eq!(metrics.errors_total.get(), 3);
+    assert_eq!(metrics.total(family::DDS_PUBLISHED), 0);
+    assert!(keyed.next_within(Duration::from_millis(400)).is_none());
+
+    // `TradeE2E` has no key: its sample comes back, and no error is counted
+    // (the pump counts an error before it hands the sample on).
+    let mut keyless = binary_client(&handle.local_addr);
+    let body = trade("K", 1);
+    keyless
+        .stream
+        .write_all(&client_sample([0x00, 0x07], &body))
+        .unwrap();
+    let frame = keyless
+        .next_within(Duration::from_secs(3))
+        .expect("the sample back");
+    let mut want = b"ZDB1\x00\x00\x07\x00\x00".to_vec();
+    want.extend_from_slice(&body);
+    assert_eq!(frame.payload, want);
+    assert_eq!(metrics.errors_total.get(), 3);
+    handle.shutdown();
+}
+
+/// §6, DDSI-RTPS 2.5 §8.7.10: a DDS writer may leave the KeyHash out of a
+/// sample, and the reader then computes it from the data. A keyed writer of
+/// a participant of the test that knows no type sends its samples without
+/// `PID_KEY_HASH`; the daemon's DataReader reads the key with the topic's
+/// type. Each sample reaches the client with the `key_hash` the JSON path
+/// gives its value, KEEP_LAST 1 keeps the last sample of each instance for
+/// a client that connects later, and no sample counts as an error (§8.2).
+/// Before, such a sample named no instance: it was not kept, and each one
+/// counted in `errors_total`.
+#[test]
+fn wsbridge_6_a_sample_of_a_writer_without_key_hash_names_its_instance() {
+    use zerodds_dcps::runtime::{DcpsRuntime, RuntimeConfig, UserWriterConfig};
+    use zerodds_rtps::publication_data::data_representation::XCDR2;
+    use zerodds_rtps::wire_types::GuidPrefix;
+    let (cfg, lease) = keyed_test_config();
+    let domain = lease.id();
+    let mut handle = server::start(cfg).expect("daemon start");
+    let metrics = handle.metrics.clone().expect("metrics");
+    let reader = *handle.user_readers.get("ReadingK").unwrap();
+    let mut live = json_client(&handle.local_addr, "/topics/reading");
+
+    // The test's participant: a keyed writer registered without a type, so
+    // the runtime cannot take a key from its samples and its DATA carry no
+    // `PID_KEY_HASH`. TRANSIENT_LOCAL and RELIABLE as the daemon's reader
+    // asks; the history holds every sample of the test until it is taken.
+    let mut prefix = [0u8; 12];
+    prefix[..4].copy_from_slice(&std::process::id().to_be_bytes());
+    prefix[4..8].copy_from_slice(&domain.to_be_bytes());
+    prefix[11] = 0x6b;
+    let dds = DcpsRuntime::start(
+        domain,
+        GuidPrefix::from_bytes(prefix),
+        RuntimeConfig::default(),
+    )
+    .expect("the test's participant");
+    let writer = dds
+        .register_user_writer_kind(
+            UserWriterConfig {
+                topic_name: "ReadingK".into(),
+                type_name: "ReadingK".into(),
+                reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
+                durability: zerodds_qos::DurabilityKind::TransientLocal,
+                history: zerodds_dcps::runtime::history_of_depth(8),
+                data_representation_offer: Some(vec![XCDR2]),
+                ..Default::default()
+            },
+            true,
+        )
+        .expect("writer");
+    dds.set_user_writer_representation_identifier(writer, [0x00, 0x09])
+        .expect("DELIMITED_CDR little endian");
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    while dds.user_writer_matched_count(writer) == 0
+        || handle.runtime.user_reader_matched_count(reader) == 0
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the test's writer and the daemon's reader never matched"
+        );
+        dds.wait_match_event(Duration::from_millis(200));
+    }
+
+    // One sample at a time: each reaches the client before the next is
+    // written.
+    for (id, text) in [(1, "aaa"), (2, "bbb"), (1, "ccc")] {
+        dds.write_user_sample(writer, reading(id, text, false))
+            .unwrap();
+        let data = serde_json::json!({ "id": id, "text": text });
+        let frame = next_reading(&mut live);
+        assert_eq!(frame["op"], "publish", "{frame}");
+        assert_eq!(frame["data"], data, "{frame}");
+        assert_eq!(frame["key_hash"], json_key_hash(&data), "{frame}");
+    }
+
+    let mut late = json_client(&handle.local_addr, "/topics/reading");
+    for data in [
+        serde_json::json!({ "id": 2, "text": "bbb" }),
+        serde_json::json!({ "id": 1, "text": "ccc" }),
+    ] {
+        let frame = next_reading(&mut late);
+        assert_eq!(frame["data"], data, "{frame}");
+        assert_eq!(frame["key_hash"], json_key_hash(&data), "{frame}");
+    }
+    assert_eq!(late.next_text(Duration::from_millis(400)), None);
+    assert_eq!(metrics.errors_total.get(), 0);
+    dds.shutdown();
     handle.shutdown();
 }

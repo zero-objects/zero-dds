@@ -31,14 +31,17 @@ import {
   Topic,
 } from "./facade.js";
 import { type SampleKind } from "./transport.js";
+import { type TypeSupport, representationOf } from "./typesupport.js";
 
-/// Builds a C.1.2 Sample from a buffered bridge sample (raw XCDR2 `bytes` +
-/// their wire byte order). Source info that the bridge JSON protocol does not
-/// carry (timestamps, sequence number, writer GUID) is filled with neutral
-/// defaults; `validData` is true for a real payload.
+/// Builds a C.1.2 Sample from a buffered bridge sample (raw `bytes`, their
+/// wire byte order and the representation identifier of their header).
+/// Source info that the binary frames do not carry (timestamps, sequence
+/// number, writer GUID) is filled with neutral defaults; `validData` is true
+/// for a real payload. Without `identifier` the representation is XCDR2.
 export function sampleFromBytes(s: {
   bytes: Uint8Array;
   bigEndian: boolean;
+  identifier?: number;
   kind?: SampleKind;
 }): Sample {
   const kind = s.kind ?? "alive";
@@ -59,6 +62,7 @@ export function sampleFromBytes(s: {
     publicationHandle: nullGuid(),
     instanceHandle: 0n,
     bigEndian: s.bigEndian,
+    representation: s.identifier === undefined ? 2 : representationOf(s.identifier),
   };
   return { bytes: s.bytes, info };
 }
@@ -149,6 +153,17 @@ export function registerParticipant(p: DomainParticipant): ParticipantHandle {
   return insert({ kind: "participant", obj: p }) as ParticipantHandle;
 }
 
+/// Registers `support` with the participant `p` under its `typeName` (DDS
+/// 1.4 §2.2.2.3.6 `register_type`; `DomainParticipant.registerTypeSupport`).
+/// A topic `createTopic(p, name, support.typeName)` creates afterwards
+/// carries it, and `writeSample` on a writer of that topic writes under the
+/// header its extensibility and representation name. Not an operation of
+/// Annex C.2: C.2.1's `createTopic` takes a type name, and this is where the
+/// type behind the name comes from.
+export function registerTypeSupport(p: ParticipantHandle, support: TypeSupport<unknown>): void {
+  getParticipant(p).registerTypeSupport(support);
+}
+
 // ---- C.2.1 Participant and Topic ----
 
 export function deleteParticipant(p: ParticipantHandle): void {
@@ -166,6 +181,8 @@ export function deleteParticipant(p: ParticipantHandle): void {
   free(p, "participant");
 }
 
+/// C.2.1: a topic of the type `typeName`, which carries the TypeSupport
+/// registered under that name (`registerTypeSupport`), if any.
 export function createTopic(
   p: ParticipantHandle,
   name: string,
@@ -229,6 +246,10 @@ export function createDataReader(
   return h as DataReaderHandle;
 }
 
+/// C.2.3: writes `xcdr2`, the body of one sample, under the header of the
+/// writer's topic: the one its TypeSupport's extensibility and
+/// representation name (`registerTypeSupport`), XCDR2 little endian for a
+/// type name without one.
 export function writeSample(w: DataWriterHandle, xcdr2: Uint8Array): void {
   getWriter(w).write(xcdr2);
 }

@@ -408,8 +408,9 @@ Request headers:
   `application/grpc+proto` (parameters after `;` allowed) are served;
   another message format is `grpc-status` 12.
 - `grpc-timeout` (gRPC over HTTP/2, "Timeout") is the deadline of the call:
-  a call still open at it ends with `DEADLINE_EXCEEDED`. A malformed value
-  is `INTERNAL` (grpc-go).
+  a call still open at it ends with `DEADLINE_EXCEEDED`. It sets no
+  LIFESPAN of the call's samples (§6). A malformed value is `INTERNAL`
+  (grpc-go).
 - `grpc-encoding`, `grpc-accept-encoding`: §4.4.
 
 **Subscribe (DDS → gRPC)**:
@@ -601,7 +602,7 @@ gRPC runs over TCP/HTTP/2 — TCP guarantees are given. Therefore:
 | Durability `VOLATILE` | live stream only |
 | Durability `TRANSIENT_LOCAL` | daemon keeps the last N samples + sends them as `initial_burst` on subscribe |
 | History `KEEP_LAST(N)` | likewise |
-| Lifespan | as `grpc-timeout` header or metadata `zerodds-lifespan-ms` |
+| Lifespan | metadata `zerodds-lifespan-ms`, else `qos.lifespan_ms`; not `grpc-timeout` |
 | Deadline | daemon emits metadata `zerodds-deadline-missed` trailer |
 | Liveliness | HTTP/2 `PING` frames per `keepalive_*` config |
 | Partition | `SubscribeReq.partition_filter` |
@@ -643,10 +644,13 @@ What the rows do in the daemon:
   `partition_filter` is `INVALID_ARGUMENT`.
 - Lifespan: `qos.lifespan_ms` is the LIFESPAN of the topic's DataWriter. A
   `Publish` or `PublishOne` with the metadata `zerodds-lifespan-ms` (1 to
-  2^31-1; another value is `INVALID_ARGUMENT`), else with `grpc-timeout`
-  (rounded up to whole seconds, at least 1 s), writes with a DataWriter of
+  2^31-1; another value is `INVALID_ARGUMENT`) writes with a DataWriter of
   that LIFESPAN, made at its first use; it waits up to 1 s to match the
-  DataReaders the topic's DataWriter matched. At most 8 such DataWriters
+  DataReaders the topic's DataWriter matched. A call without the metadata
+  writes with the topic's DataWriter. `grpc-timeout` is the deadline of the
+  call (§4.3) and sets no LIFESPAN: a client sends the time left to its
+  deadline, which differs from call to call (grpcio sends `10S` or
+  `10100m` for one timeout of 10 s). At most 8 such DataWriters
   per topic: for a ninth lifespan the one that wrote least recently is
   deleted once its reliable readers acknowledged its samples (it waits up
   to 1 s) — on a topic with a durability other than `volatile` only one
@@ -657,6 +661,26 @@ What the rows do in the daemon:
   lifespan waits for the end (at most 3 s, then `RESOURCE_EXHAUSTED`) and
   takes the DataWriter made, or the old one when it could not go; a call
   of a DataWriter that exists does not wait.
+- Order of the writes of a topic: the daemon writes the samples of a
+  topic one at a time. The samples of a `Publish` are written in the order
+  of its messages (§4.3); a call is answered after its samples are written,
+  so the samples of a call opened after that answer are written after
+  them; calls open at the same time are written in the order the daemon
+  takes their messages. Each reliable DDS reader of the topic receives the
+  samples in the order they were written, also when they go through
+  different DataWriters of the topic (its own and those of other
+  lifespans): a write with another DataWriter than the topic's last write
+  waits until the reliable readers of that last DataWriter acknowledged
+  its samples, at most 1 s. A reader answers the HEARTBEAT that goes with
+  each write after its heartbeatResponseDelay, 500 ms by default
+  (DDSI-RTPS 2.5 §8.4.10.1); 1 s is twice that, and the limit of the
+  waits for matches and acknowledgements above. The other writes of the
+  topic wait meanwhile, the writes of other topics do not. When the limit
+  passes, the write goes ahead and the daemon logs
+  `writer_change_unacknowledged` at `warn` with `stream_id`, `dds_topic`
+  and `waited_ms`; a reader that had not acknowledged may then receive the
+  samples of the two DataWriters out of order. A best-effort reader
+  acknowledges nothing and gets no such assurance.
 - Deadline: `qos.deadline_ms` is the DEADLINE the topic's DataWriter
   offers and each stream's DataReader requests. A `Subscribe` stream of
   such a topic ends with the trailer `zerodds-deadline-missed: <n>`, the

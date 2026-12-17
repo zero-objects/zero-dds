@@ -29,7 +29,8 @@ selects 4 and 8, the values of Cyclone DDS and Fast DDS (§1.1).
   `serve` (one reading thread per accepted connection) and the counters
   `dropped_frames`, `truncated_frames`, `connection_errors`,
   `refused_connections`, `refused_unanswered`, `connect_rejections`,
-  `peer_closed_connections`; the settings `with_locator_kinds`,
+  `peer_closed_connections`, `retired_connections`,
+  `unconfirmed_retirements`; the settings `with_locator_kinds`,
   `with_accepted_vendors`, `with_accept_limit`, `with_logical_port_claim`
 - `TcpTransportError`: typed errors
 - `framing`: length-prefix frame encoder and decoder (§2)
@@ -45,6 +46,11 @@ selects 4 and 8, the values of Cyclone DDS and Fast DDS (§1.1).
   directions: a send to the address an accepted connection came from is
   written on that connection, and what a peer writes on an outgoing
   connection is read (§4.1)
+- One connection per pair of transports in the dialect `zerodds` (§5.6):
+  a connection whose request claims the port of the peer's listener is
+  the way to that listener; when both sides have connected at once, both
+  keep the one of the side with the smaller listener, and the other side
+  gives its own up without losing a frame or changing their order
 - `handshake`: BindConnection request and response (§3); the accepting
   side decides a request against a `ServerPolicy` (version, reserved
   flags, vendor id, peer limit, logical-port claim) and answers Accept or

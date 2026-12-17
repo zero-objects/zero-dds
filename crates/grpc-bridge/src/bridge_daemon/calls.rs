@@ -356,8 +356,8 @@ impl Conn<'_> {
             Ok(r) => r,
             Err((status, m)) => return self.refuse_open(&call, status, m),
         };
-        // Spec §6 Lifespan: `zerodds-lifespan-ms`, else `grpc-timeout`
-        // (rounded up to whole seconds), for the samples of a Publish.
+        // Spec §6 Lifespan: `zerodds-lifespan-ms` for the samples of a
+        // Publish; `grpc-timeout` is the deadline of the call alone.
         let lifespan_ms = match lifespan_of(&call) {
             Ok(v) => v,
             Err(m) => return self.refuse_open(&call, Status::InvalidArgument, m),
@@ -640,11 +640,23 @@ impl Conn<'_> {
                 status_of_write_error(&e),
                 format!("DDS write to {}: {e}", t.dds_name),
             )),
-            Some(Ok(sequence)) => {
+            Some(Ok(written)) => {
                 metrics.base.dds_samples_in_total.inc();
                 metrics.spec.published(&label);
+                if written.change_unacknowledged {
+                    // Spec §6 Lifespan: the write went ahead without the
+                    // acknowledgements of the topic's previous DataWriter.
+                    event(Level::Warn, "writer_change_unacknowledged")
+                        .num("stream_id", u64::from(id))
+                        .text("dds_topic", &label)
+                        .num(
+                            "waited_ms",
+                            u64::try_from(WRITER_CHANGE_WAIT.as_millis()).unwrap_or(u64::MAX),
+                        )
+                        .emit();
+                }
                 if let Some(c) = self.calls.get_mut(&id) {
-                    c.last_sequence = sequence;
+                    c.last_sequence = written.sequence;
                     c.dds_written(write_start, unix_ns());
                 }
                 Ok(())

@@ -22,6 +22,40 @@
 //! with. `-fsyntax-only` and no link step, because what is in question is
 //! the header and not a program.
 //!
+//! ## One invocation per share, behind a precompiled prelude
+//!
+//! The cases of a share go through one compiler invocation, each case a
+//! translation unit of its own whose only line includes its header
+//! (`support/c_family_together.rs`), where a share started the compiler
+//! once per case: about 0.4 s a case on the Linux test host, 162 s for the
+//! corpus. In the weekly run 10304 five shares and
+//! `every_rpc_corpus_case_compiles` ran into the 25 s of a test (projector
+//! arc 39, K2, #15348). A case the compiler's output names is compiled
+//! again alone, and its verdict is that compile's.
+//!
+//! Every generated header begins, after its `#pragma once`, with the same
+//! include lines, `adapter::cpp::includes()`: seven standard headers,
+//! `zerodds/map.hpp` and `zerodds/wire.hpp`, parsed again for every case.
+//! Those lines are the prelude ([`prelude`]). It is precompiled once per
+//! content (`zerodds_test_build_cache::build_once`; the key is the
+//! compiler's version text and installation, [`FLAGS`], the prelude and
+//! `runtime/cpp/include`), and every unit is compiled behind it. The
+//! header's own include lines then find the guards of those headers
+//! defined and add nothing, so a unit sees the same declarations in the
+//! same order as before. A header that does not begin with the prelude is
+//! a failure of its own ([`begins_with_prelude`]): the precompiled lines
+//! would stand in for includes it does not have.
+//!
+//! The `#include <dds/rpc.hpp>` of an RPC header stands after its data
+//! declarations and is not part of the prelude; each unit reads it where
+//! the header puts it.
+//!
+//! The prelude is compiled against a copy of `runtime/cpp/include` in the
+//! cache (`zerodds_test_build_cache::copy_tree`), and the units use that
+//! copy: Clang records the paths and modification times of a precompiled
+//! header's inputs and refuses the header once one of them changes, which
+//! a checkout's files do on every `git checkout`.
+//!
 //! `print_stderr` is allowed here on purpose: a skipped compiler check
 //! and a frontend refusal both have to be *said*, and standard error is
 //! the channel a passing test does not otherwise use.
@@ -35,15 +69,22 @@
 #[path = "support/corpus_frontend.rs"]
 mod corpus_frontend;
 
+use std::ffi::OsString;
+use std::path::Path;
 use std::process::Command;
 
 use zerodds_ast::Ast;
 use zerodds_lang_rules::adapter::interface::ServiceMapping;
 use zerodds_lang_rules::rule::cpp;
 use zerodds_lang_rules::{ModelGraph, apply};
+use zerodds_test_build_cache::{Key, build_once, copy_tree, run};
 
+#[path = "support/c_family_together.rs"]
+mod c_family_together;
 #[path = "support/corpus.rs"]
 mod corpus_harness;
+
+use c_family_together::{Toolchain, compiles, compiles_together};
 
 /// IDL in, one C++ header out — naming the layer that refused instead of
 /// panicking.
@@ -152,36 +193,121 @@ fn compiler() -> Option<String> {
         .map(|found| (*found).to_string())
 }
 
-/// One generated header through the compiler, as a consumer includes it.
+/// The flag set `tools/wireprobe/wireprobe-zerodds-cpp` compiles the
+/// measured C++ column with, minus the link step; the prelude is
+/// precompiled under the same set.
+const FLAGS: [&str; 4] = ["-std=c++20", "-Wall", "-Wextra", "-Werror"];
+
+/// The file name of the prelude, in the cache entry of its sources and in
+/// the entry of its precompiled form, beside `zd_prelude.hpp.gch`.
+const PRELUDE: &str = "zd_prelude.hpp";
+
+/// What GCC reads in place of the precompiled prelude when it cannot use
+/// `zd_prelude.hpp.gch`: an error and not the prelude's lines, so a gate
+/// whose precompiled header goes unused fails, `-Winvalid-pch` naming why,
+/// rather than turning slow unseen.
+const NOT_PRECOMPILED: &str = "#error \"zd_prelude.hpp.gch beside this file was not used \
+                               (-Winvalid-pch above says why)\"\n";
+
+/// The include lines every generated header begins with after its
+/// `#pragma once`, written by the renderer that writes the header:
+/// `adapter::cpp::includes()`.
+fn prelude() -> String {
+    zerodds_lang_render::cpp::file(&zerodds_lang_cst::cpp::File {
+        doc: zerodds_lang_cst::common::Doc::none(),
+        pragma_once: false,
+        includes: zerodds_lang_rules::adapter::cpp::includes(),
+        decls: Vec::new(),
+    })
+}
+
+/// Whether `header` is `#pragma once` and then the lines of `prelude`, so
+/// that the precompiled prelude stands for the header's own first lines.
+fn begins_with_prelude(header: &str, prelude: &str) -> bool {
+    header
+        .strip_prefix("#pragma once\n\n")
+        .and_then(|rest| rest.strip_prefix(prelude.trim_end()))
+        .is_some_and(|after| after.is_empty() || after.starts_with('\n'))
+}
+
+/// The name of the cache entry `entry` is, which names its content.
+fn entry_name(entry: &Path) -> String {
+    entry
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// The C++ compiler `cxx` with [`FLAGS`], `-fsyntax-only` and the
+/// precompiled prelude; a case is the header `zd_types.hpp` and the unit
+/// `tu.cpp` that includes it, as a consumer includes it. The unit finds
+/// `zd_types.hpp` in its own directory.
 ///
-/// A translation unit of one `#include` and not the header on the
-/// command line: a header compiled as a main file warns about its own
+/// A translation unit of one `#include` and not the header on the command
+/// line: a header compiled as a main file warns about its own
 /// `#pragma once`, which under `-Werror` is an error about the harness
 /// rather than about the generated code.
-fn cpp_compiles(cxx: &str, source: &str, tag: &str) -> Result<(), String> {
-    let dir = std::env::temp_dir().join(format!("zd-cpp-corpus-{}-{tag}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    let header = dir.join("zd_types.hpp");
-    let unit = dir.join("tu.cpp");
-    std::fs::write(&header, source).map_err(|error| error.to_string())?;
-    std::fs::write(&unit, "#include \"zd_types.hpp\"\n").map_err(|error| error.to_string())?;
+///
+/// The prelude and its precompiled form are built once per content
+/// (`build_once`): first `runtime/cpp/include` copied beside the prelude,
+/// keyed by the prelude and the tree; then the prelude compiled with
+/// `-x c++-header` against that copy, keyed by `cxx --version`, the
+/// installation of `cxx`, [`FLAGS`] and the first entry. GCC takes it by
+/// `-include <entry>/zd_prelude.hpp`, finding `zd_prelude.hpp.gch` beside
+/// it ([`NOT_PRECOMPILED`] when it does not use it); Clang by
+/// `-include-pch`, and refuses one it cannot use.
+///
+/// # Errors
+/// When `cxx --version` fails, the copy cannot be made or the prelude does
+/// not compile: the command and what it said.
+fn toolchain(cxx: &str) -> Result<Toolchain, String> {
     let runtime = corpus_harness::repository_root().join("runtime/cpp/include");
-    // The flag set `tools/wireprobe/wireprobe-zerodds-cpp` compiles the
-    // measured C++ column with, minus the link step.
-    let output = Command::new(cxx)
-        .args(["-std=c++20", "-fsyntax-only", "-Wall", "-Wextra", "-Werror"])
-        .arg(format!("-I{}", dir.display()))
-        .arg(format!("-I{}", runtime.display()))
-        .arg(&unit)
-        .output()
-        .map_err(|error| error.to_string())?;
-    let result = if output.status.success() {
-        Ok(())
+    let text = prelude();
+    let mut key = Key::new("cpp-corpus-prelude");
+    key.text(PRELUDE, &text).tree(&runtime);
+    let sources = build_once(&key, |dir| {
+        copy_tree(&runtime, &dir.join("include"))?;
+        std::fs::write(dir.join(PRELUDE), &text).map_err(|error| error.to_string())
+    })?;
+    let mut include = OsString::from("-I");
+    include.push(sources.join("include"));
+
+    let version = run(Command::new(cxx).arg("--version"))?.stdout;
+    let clang = String::from_utf8_lossy(&version).contains("clang");
+    let mut key = Key::new("cpp-corpus-pch");
+    key.text(&format!("{cxx} --version"), &version)
+        .program(cxx)
+        .text("flags", FLAGS.join(" "))
+        .text("sources", entry_name(&sources));
+    let precompiled = build_once(&key, |dir| {
+        run(Command::new(cxx)
+            .args(FLAGS)
+            .arg(&include)
+            .args(["-x", "c++-header"])
+            .arg(sources.join(PRELUDE))
+            .arg("-o")
+            .arg(dir.join(format!("{PRELUDE}.gch"))))?;
+        std::fs::write(dir.join(PRELUDE), NOT_PRECOMPILED).map_err(|error| error.to_string())
+    })?;
+
+    let mut args: Vec<OsString> = FLAGS.iter().map(OsString::from).collect();
+    args.push("-fsyntax-only".into());
+    args.push(include);
+    if clang {
+        args.push("-include-pch".into());
+        args.push(precompiled.join(format!("{PRELUDE}.gch")).into_os_string());
     } else {
-        Err(String::from_utf8_lossy(&output.stderr).into_owned())
-    };
-    let _ = std::fs::remove_dir_all(&dir);
-    result
+        args.push("-Winvalid-pch".into());
+        args.push("-include".into());
+        args.push(precompiled.join(PRELUDE).into_os_string());
+    }
+    Ok(Toolchain {
+        compiler: cxx.to_string(),
+        args,
+        header: "zd_types.hpp",
+        unit: "tu.cpp",
+        label: "cpp-corpus",
+    })
 }
 
 #[test]
@@ -192,30 +318,59 @@ fn idl4cpp_2_1_the_compiler_check_catches_a_deliberate_error() {
         eprintln!("SKIPPED: no C++ compiler on the path.");
         return;
     };
+    let tool = toolchain(&cxx).expect("the prelude precompiles");
     let bad = "#pragma once\nstruct S { NoSuchTypeExists x; };\n";
-    let why =
-        cpp_compiles(&cxx, bad, "deliberate").expect_err("the compiler accepted a bad header");
+    let why = compiles(&tool, bad).expect_err("the compiler accepted a bad header");
     assert!(why.contains("NoSuchTypeExists"), "{why}");
     // And a good one passes, so the check is not simply always red.
-    cpp_compiles(&cxx, "#pragma once\nstruct S { int x; };\n", "control")
-        .expect("the compiler rejected a good header");
+    let good = "#pragma once\nstruct S { int x; };\n";
+    compiles(&tool, good).expect("the compiler rejected a good header");
+    // A header of the corpus's form, the prelude and then declarations that
+    // use what it includes, passes behind the precompiled prelude.
+    let prelude = prelude();
+    let shaped = format!(
+        "#pragma once\n\n{prelude}struct T {{ std::optional<std::string> s; \
+         zerodds::wire::Float128 wide; }};\n"
+    );
+    assert!(begins_with_prelude(&shaped, &prelude), "{shaped}");
+    assert!(!begins_with_prelude(good, &prelude));
+    compiles(&tool, &shaped).expect("the compiler rejected a header of the corpus's form");
+    // And through one invocation, the way the corpus goes: the bad case is
+    // named with its own error, and the good ones beside it, which declare
+    // the same `S` in units of their own, are not.
+    let together = compiles_together(
+        &tool,
+        &[good.to_string(), bad.to_string(), shaped, good.to_string()],
+    )
+    .expect("the cases are written and the compiler starts");
+    assert_eq!(
+        together.keys().copied().collect::<Vec<_>>(),
+        [1],
+        "{together:#?}"
+    );
+    assert!(together[&1].contains("NoSuchTypeExists"), "{together:#?}");
 }
 
-/// The whole corpus through the C++ compiler, one invocation per case:
-/// every case renders or is refused as listed, and the cases of `share`
-/// (of `shares`) compile. One invocation costs about 0.4 s on the Linux test
-/// host, 162 s for the corpus; the shares below keep a test within its
-/// 25 s.
+/// The whole corpus through the C++ compiler: every case renders or is
+/// refused as listed, and the cases of `share` (of `shares`) compile, all
+/// through one invocation behind the precompiled prelude
+/// (`c_family_together::compiles_together`).
+///
+/// Every case renders in every share: the refusal lists and `MUST_RENDER`
+/// hold over the whole corpus.
 fn every_corpus_case_that_renders_also_compiles(share: usize, shares: usize) {
     let Some(cxx) = compiler() else {
         eprintln!("SKIPPED: no C++ compiler on the path.");
         return;
     };
+    let tool = toolchain(&cxx).expect("the prelude precompiles");
+    let prelude = prelude();
     let mut failures = Vec::new();
     let mut unexpectedly_fine = Vec::new();
     let mut frontend = Vec::new();
-    let mut checked = 0_usize;
     let mut rendered = 0_usize;
+    let mut names = Vec::new();
+    let mut texts = Vec::new();
     for (position, (name, path)) in corpus_harness::corpus().into_iter().enumerate() {
         let source = std::fs::read_to_string(&path).expect("a corpus source");
         if !corpus_frontend::accepts(&source, &path.display().to_string()) {
@@ -245,14 +400,28 @@ fn every_corpus_case_that_renders_also_compiles(share: usize, shares: usize) {
         if position % shares != share {
             continue;
         }
-        checked += 1;
-        let known = DOES_NOT_COMPILE.iter().find(|(case, _)| *case == name);
-        match (cpp_compiles(&cxx, &text, &name), known) {
-            (Ok(()), None) | (Err(_), Some(_)) => {}
-            (Ok(()), Some((case, why))) => {
+        if !begins_with_prelude(&text, &prelude) {
+            failures.push(format!(
+                "{name}: the header does not begin with the precompiled prelude\n{prelude}"
+            ));
+            continue;
+        }
+        names.push(name);
+        texts.push(text);
+    }
+    let checked = names.len();
+    let failed =
+        compiles_together(&tool, &texts).expect("the cases are written and the compiler starts");
+    for (index, name) in names.iter().enumerate() {
+        let known = DOES_NOT_COMPILE
+            .iter()
+            .find(|(case, _)| *case == name.as_str());
+        match (failed.get(&index), known) {
+            (None, None) | (Some(_), Some(_)) => {}
+            (None, Some((case, why))) => {
                 unexpectedly_fine.push(format!("{case}: compiles now, but is listed as {why}"));
             }
-            (Err(why), None) => failures.push(format!("{name}: {why}")),
+            (Some(why), None) => failures.push(format!("{name}: {why}")),
         }
     }
     eprintln!(
@@ -278,8 +447,9 @@ fn every_corpus_case_that_renders_also_compiles(share: usize, shares: usize) {
 }
 
 /// The RPC corpus — interfaces, under both service mappings — through the
-/// C++ compiler. The data corpus above has no `interface` in it, so
-/// nothing there compiles the RPC binding.
+/// C++ compiler, the cases through one invocation behind the precompiled
+/// prelude. The data corpus above has no `interface` in it, so nothing
+/// there compiles the RPC binding.
 ///
 /// Not `#[ignore]`: there are a handful of cases.
 #[test]
@@ -288,6 +458,8 @@ fn every_rpc_corpus_case_compiles() {
         eprintln!("SKIPPED: no C++ compiler on the path.");
         return;
     };
+    let tool = toolchain(&cxx).expect("the prelude precompiles");
+    let prelude = prelude();
     let cases = corpus_harness::rpc_corpus();
     assert!(
         cases.len() >= 4,
@@ -295,16 +467,25 @@ fn every_rpc_corpus_case_compiles() {
         cases.len()
     );
     let mut failures = Vec::new();
+    let mut names = Vec::new();
+    let mut texts = Vec::new();
     for (name, path, mapping) in cases {
         let source = std::fs::read_to_string(&path).expect("a corpus source");
         match try_generate_with(&source, &path.display().to_string(), mapping) {
             Err(why) => failures.push(format!("{name}: {why}")),
+            Ok(text) if !begins_with_prelude(&text, &prelude) => failures.push(format!(
+                "{name}: the header does not begin with the precompiled prelude\n{prelude}"
+            )),
             Ok(text) => {
-                if let Err(why) = cpp_compiles(&cxx, &text, &name) {
-                    failures.push(format!("{name}: {why}"));
-                }
+                names.push(name);
+                texts.push(text);
             }
         }
+    }
+    let failed =
+        compiles_together(&tool, &texts).expect("the cases are written and the compiler starts");
+    for (index, why) in failed {
+        failures.push(format!("{}: {why}", names[index]));
     }
     assert!(failures.is_empty(), "{failures:#?}");
 }

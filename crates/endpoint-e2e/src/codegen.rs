@@ -294,7 +294,7 @@ pub fn go_package(label: &str, module: &Path, package: &str) -> PathBuf {
 /// The Swift language mode of every `swiftc` here.
 const SWIFT_MODE: [&str; 2] = ["-swift-version", "5"];
 
-/// `swiftc` in [`SWIFT_MODE`], its Clang module cache in the shared directory
+/// `swiftc` in `SWIFT_MODE`, its Clang module cache in the shared directory
 /// `swift-module-cache` (`zerodds_test_build_cache::shared_dir`): the modules
 /// of Foundation and of the C library are compiled there once and not again
 /// in a fresh default directory of every run.

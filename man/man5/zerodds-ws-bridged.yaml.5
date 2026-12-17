@@ -325,9 +325,15 @@ With it the daemon sends and takes the topic's samples as the JSON text
 frames of the
 .I zerodds-ws-bridge-1.0+json
 subprotocol, and keys the topic's reader and writer when the type has a key
-member. The daemon does not start when the file does not compile or does not
-declare the type. Without it a JSON-mode client of the topic gets an error
-frame (code 415). With it a plain HTTP GET of
+member. When the type has a key member, the daemon writes a client's binary
+sample with the KeyHash of its instance, read from the key members of the
+sample, the KeyHash a JSON sample frame of the same value gets; a binary
+sample whose key members do not read is answered with an error frame (code
+422) and not written. The topic's reader computes the KeyHash of a DDS
+sample that arrives without one from the same type. The daemon does not
+start when the file does not compile or does not declare the type. Without
+it a JSON-mode client of the topic gets an error frame (code 415). With it a
+plain HTTP GET of
 .I /schema/<slug>
 or
 .I /schema/<slug>.idl

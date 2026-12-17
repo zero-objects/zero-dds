@@ -7,6 +7,47 @@ SemVer per [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `SecurityBuiltinStack`: a handshake that completed sends nothing more
+  but the answer to a peer that repeats its last message, at most once per
+  half retry timeout (DDS-Security 1.2 §7.4.3: the
+  ParticipantStatelessMessage is best-effort, its repetition is the
+  handshake's, §9.3.2.9.1 rule 2). The replier took the final of the PSK
+  handshake of ZeroDDS (`org.zerodds.auth.psk-handshake:1.0+AuthFinal`) for
+  a reply after completion, because the final was told by the class name
+  ending in `+Final`, and answered it with its cached reply; the initiator
+  answered that with its final, and two ZeroDDS participants traded reply
+  and final without end. Measured on the Linux test host (board jobs
+  9458–9461): about 4 000 datagrams a second each way to the metatraffic
+  unicast ports, receive buffers full (`skmem r2071680/rb2097152`,
+  `UdpRcvbufErrors` 62 620 in a passing run), and the larger datagrams of
+  the volatile channel dropped, among them the crypto token of a user
+  writer in 6 of about 580 runs of `matrix_auth_methods` (projector arc 39,
+  K3). A message after completion now counts as the final when its
+  `related_message_identity` is the last message this side sent
+  (§7.5.3.6.2: every handshake message relates to the one it answers), or
+  its class ends in `Final`. The final of the PKI handshake ends in
+  `+Final` and was told apart; that handshake did not trade (by the code,
+  not measured).
+  Test `security_7_4_3_a_completed_psk_handshake_sends_at_most_one_answer_per_spacing`.
+  Not run on the development host.
+- `VolatileSecureMessageReader`: a change whose payload does not decode no
+  longer takes the messages released with it. A DATA, HEARTBEAT or GAP can
+  release several changes, and the reliable reader has acknowledged all of
+  them; the error for the whole release lost the decodable ones without a
+  repair. The error remains when none decodes. Every change the reader does
+  not hand out as a message is recorded with the reason (`take_undelivered`,
+  `VolatileUndelivered`, `UndeliveredReason`: writer without proxy, known
+  already, held for an earlier change, not taken, passed by a HEARTBEAT,
+  announced by a HEARTBEAT and missing, ruled out by a GAP, undecodable,
+  addressed elsewhere).
+  `VolatileSecureMessageWriter::destination_matched` says whether a message
+  written now reaches its destination participant (DURABILITY VOLATILE: one
+  written before that participant's reader is matched never does). Projector
+  arc 39, K3. Tests
+  `a_message_released_together_with_an_undecodable_one_is_handed_out`,
+  `the_reader_records_why_it_hands_out_no_message`,
+  `a_message_written_before_its_reader_is_matched_never_reaches_it`. Not run
+  on the development host.
 - `vendor_discovery_frames.rs` no longer lists Cyclone's `PID_RESOURCE_LIMITS`
   as a parameter that is not written back (GitHub #87, projector arc 36):
   `ddsperf`'s data writer and readers announce `max_samples` 10000 and the
@@ -29,6 +70,20 @@ SemVer per [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The SEDP writers (publications, subscriptions, topics, and the secure
+  ones) and the ParticipantVolatileMessageSecure writer run
+  `ReliableWriter::use_builtin_endpoint_timing` (`zerodds-rtps`): a repair
+  goes out on the next tick instead of after the 200 ms `nackResponseDelay`
+  of DDSI-RTPS 2.5 §8.4.7.1, and an ACKNACK with the FinalFlag clear from a
+  reader that has not acknowledged the writer's history is answered with a
+  HEARTBEAT on the next tick, at most once per heartbeat period and reader.
+  A participant that missed the first announcement of an endpoint gets it
+  one round trip after its first ACKNACK; RTI Connext 7.7.0 got it 296 ms
+  later (OMG dds-rtps `Test_Lifespan_0`, projector #5518, arc 39 K8).
+  `VolatileSecureMessageWriter::note_acknack_final_flag` passes the
+  FinalFlag on; the volatile writer did not take it. Test
+  `a_peer_that_dropped_the_first_announcement_gets_it_on_the_next_ticks`.
+  Not run on the development host.
 - The SEDP subscriptions reader reads the PID 0x0074 of a participant in the
   numbering its SPDP announcement names (DDS-XTypes 1.3 §7.6.3.4.3): an
   OpenDDS participant without bit 0x10 in `PID_OPENDDS_PARTICIPANT_FLAGS`

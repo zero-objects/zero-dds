@@ -877,7 +877,14 @@ fn build_core(
                         // §6: a sample of a topic with key without a
                         // KeyHash is delivered, but not kept and not
                         // counted for a deadline; each is an error in the
-                        // metrics, the first one a log line.
+                        // metrics, the first one a log line. The daemon's
+                        // own DataWriter sends every client sample of such
+                        // a topic with its KeyHash (§4.3), and the
+                        // DataReader computes the KeyHash of a sample of
+                        // another writer that sent none
+                        // (`give_reader_key_support`); this is a sample
+                        // whose key did not read with the topic's type, or
+                        // of a topic whose reader has no type support.
                         if route.instance_unknown() {
                             errors.inc();
                             if !unknown_logged {
@@ -992,6 +999,25 @@ fn register_topic_endpoints(
                 keyed,
             )
             .map_err(|e| ServerError::Dds(alloc_format(format_args!("reader: {e:?}"))))?;
+        // §6: a writer may leave the KeyHash out of a sample; the reader
+        // then takes it from the data. DDSI-RTPS 2.5 §8.7.10: "The Key Hash
+        // provides a hint for the key [...] When the key hash is not
+        // received by a DataReader, it should be computed from the data
+        // itself. If there is no data in the submessage, then a default
+        // zero-valued key hash should be used by the DataReader." The
+        // DataReader reads it with the topic's type, once per sample that
+        // arrives without one (§9.6.4.8), and the key of a dispose or an
+        // unregister from its serializedKey. Without that type support the
+        // samples of the topic without a KeyHash name no instance (§6), and
+        // the start says so once.
+        if let Some(ty) = ty.filter(|t| t.keyed()) {
+            if let Err(reason) = give_reader_key_support(rt, eid, ty) {
+                log::event(Level::Warn, "key_support_unavailable")
+                    .field("topic", &topic.name)
+                    .field("reason", &reason)
+                    .emit();
+            }
+        }
         Some((eid, rx))
     } else {
         None
@@ -1034,6 +1060,27 @@ fn register_topic_endpoints(
     };
 
     Ok((reader, writer))
+}
+
+/// Gives the DataReader `eid` the type its instance keys are read with
+/// (`DcpsRuntime::set_user_reader_key_support`): a type support built from
+/// the topic's type, with which the reader computes the KeyHash of a sample
+/// whose writer sent none (DDSI-RTPS 2.5 §8.7.10, §9.6.4.8).
+///
+/// # Errors
+/// The type support cannot be built from the type, or the runtime refuses
+/// it; the reason as text.
+#[cfg(feature = "daemon")]
+fn give_reader_key_support(
+    rt: &Arc<DcpsRuntime>,
+    eid: EntityId,
+    ty: &TopicType,
+) -> Result<(), String> {
+    let support = zerodds_dcps::serialized_type::SerializedTypeSupport::create_type_support(
+        ty.dynamic_type(),
+    )?;
+    rt.set_user_reader_key_support(eid, support)
+        .map_err(|e| alloc_format(format_args!("{e:?}")))
 }
 
 /// What every connection of the daemon is held to, from the configuration
@@ -2751,9 +2798,14 @@ const SUBPROTOCOL_BINARY: &str = "zerodds-ws-bridge-1.0";
 const SUBPROTOCOL_JSON: &str = "zerodds-ws-bridge-1.0+json";
 /// A binary frame from the client (§4.3) on a connection whose path names
 /// a topic (§4.2): the sample is written into DDS with the representation
-/// and byte order its header names. A client disposes or unregisters with a
-/// JSON sample frame; a binary frame with those flags, with bit 1 or with a
-/// reserved bit is refused with an error frame, not dropped.
+/// and byte order its header names. On a topic whose type has a key the
+/// daemon reads the key members of the sample and writes it with the
+/// instance's KeyHash (DDSI-RTPS 2.5 §9.6.4.8), the one a JSON sample frame
+/// of the same value gets; a sample whose key members do not read is
+/// refused with 422 and not written (§4.3, §4.4). A client disposes or
+/// unregisters with a JSON sample frame; a binary frame with those flags,
+/// with bit 1 or with a reserved bit is refused with an error frame, not
+/// dropped.
 #[cfg(feature = "daemon")]
 #[allow(clippy::too_many_arguments)]
 fn handle_binary_sample(
@@ -2804,20 +2856,44 @@ fn handle_binary_sample(
     // §4.3: the writer of a topic with `idl_file` offers XCDR2 alone, in
     // the format of the type's extensibility (DDS-XTypes 1.3 §7.6.3.1.1,
     // Table 60); a frame may name either byte order of that format.
-    if let Some(ty) = core.types.get(topic) {
-        let own = ty.identifier();
-        if identifier[0] != own[0] || identifier[1] & !0x01 != own[1] & !0x01 {
-            return refuse(
-                400,
-                alloc_format(format_args!(
-                    "{topic}: encapsulation {:#06x}: the writer of the topic offers {:#06x} or {:#06x}",
-                    u16::from_be_bytes(identifier),
-                    u16::from_be_bytes(own) & !0x01,
-                    u16::from_be_bytes(own) | 0x01
-                )),
-            );
+    let key_hash = match core.types.get(topic) {
+        None => None,
+        Some(ty) => {
+            let own = ty.identifier();
+            if identifier[0] != own[0] || identifier[1] & !0x01 != own[1] & !0x01 {
+                return refuse(
+                    400,
+                    alloc_format(format_args!(
+                        "{topic}: encapsulation {:#06x}: the writer of the topic offers {:#06x} or {:#06x}",
+                        u16::from_be_bytes(identifier),
+                        u16::from_be_bytes(own) & !0x01,
+                        u16::from_be_bytes(own) | 0x01
+                    )),
+                );
+            }
+            // §4.3, §6: the sample of a topic with key goes out with the
+            // KeyHash of its instance, read from its key members; one
+            // whose key members do not read is no sample of the type
+            // (§4.4: 422) and is not written without an instance.
+            if ty.keyed() {
+                match ty.key_hash_of_body(body, identifier) {
+                    Ok(hash) => Some(hash),
+                    Err(e) => {
+                        return refuse(
+                            422,
+                            alloc_format(format_args!(
+                                "{topic}: the key members of {} do not read from the sample under encapsulation {:#06x}: {e}",
+                                ty.name(),
+                                u16::from_be_bytes(identifier)
+                            )),
+                        );
+                    }
+                }
+            } else {
+                None
+            }
         }
-    }
+    };
     // The writer's header names what the frame's header named; the writer
     // is held from the first setter to the write.
     let (offer, extensibility, big_endian) = writer_form(identifier);
@@ -2828,9 +2904,11 @@ fn handle_binary_sample(
         .and_then(|()| runtime.set_user_writer_wire_extensibility(*eid, extensibility))
         .map(|()| unix_ns())
         .and_then(|started| {
-            runtime
-                .write_user_sample_borrowed(*eid, body)
-                .map(|()| started)
+            match key_hash {
+                Some(hash) => runtime.write_user_sample_keyed(*eid, body, hash, None),
+                None => runtime.write_user_sample_borrowed(*eid, body),
+            }
+            .map(|()| started)
         });
     drop(held);
     let started = match written {

@@ -47,6 +47,10 @@ export interface SampleInfo {
   /// little-endian, `true` = big-endian. The typed decoder dispatches its
   /// byte order on it.
   readonly bigEndian: boolean;
+  /// The DataRepresentationId the same header names (DDS-XTypes 1.3
+  /// §7.6.3.1.1): 0 XCDR1, 2 XCDR2 — the `representation` argument of a
+  /// generated TypeSupport's `decode`.
+  readonly representation: number;
 }
 
 /// C.1.2 — a taken sample. `bytes` is the XCDR2 octet sequence exactly as it

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # RELIABLE throughput gate.
 #
-# zerodds_perf (crates/dcps/examples/zerodds_perf.rs), RELIABLE, KEEP_ALL,
+# zerodds_perf (tests/perf/zerodds-perf-rust/src/bin/zerodds_perf.rs), RELIABLE, KEEP_ALL,
 # RESOURCE_LIMITS max_samples 100000, 1 kB samples, publisher and
 # subscriber as two processes on loopback, three runs of 10 s on domains of
 # their own. The gate fails when a run loses a sample (RELIABLE KEEP_ALL
@@ -18,8 +18,8 @@ cd "$(dirname "$0")/../.."
 
 MIN=${ZERODDS_PERF_GATE_MIN_KS:?set ZERODDS_PERF_GATE_MIN_KS to the floor in kS/s}
 SECS=${ZERODDS_PERF_GATE_SECS:-10}
-cargo build -q --release -p zerodds-dcps --example zerodds_perf
-BIN="${CARGO_TARGET_DIR:-target}/release/examples/zerodds_perf"
+cargo build -q --release -p zerodds-perf-rust --bin zerodds_perf
+BIN="${CARGO_TARGET_DIR:-target}/release/zerodds_perf"
 LOGS=$(mktemp -d)
 
 export ZERODDS_PERF_RELIABILITY=reliable ZERODDS_PERF_HISTORY=all \

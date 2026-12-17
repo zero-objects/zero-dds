@@ -1944,6 +1944,93 @@ mod tests {
         );
     }
 
+    /// A peer that dropped the first announcement of a publication gets the
+    /// HEARTBEAT its ACKNACK with the FinalFlag clear asks for on the next
+    /// tick, and the announcement its NACK asks for on the tick after that.
+    /// RTI Connext 7.7.0 drops the SEDP DATA and HEARTBEAT of a participant
+    /// whose SPDP it has not processed yet and sends such an ACKNACK 0.7 ms
+    /// later (OMG dds-rtps `Test_Lifespan_0`, projector #5518); the
+    /// HEARTBEAT used to wait for the heartbeat period (100 ms) and the
+    /// repair for `nackResponseDelay` (200 ms).
+    #[test]
+    fn a_peer_that_dropped_the_first_announcement_gets_it_on_the_next_ticks() {
+        use zerodds_rtps::message_builder::MessageBuilder;
+        use zerodds_rtps::submessages::{AckNackSubmessage, SequenceNumberSet};
+        use zerodds_rtps::wire_types::SequenceNumber;
+        use zerodds_rtps::{RtpsHeader, SubmessageId};
+        let local = GuidPrefix::from_bytes([1; 12]);
+        let remote = GuidPrefix::from_bytes([2; 12]);
+        let writer = EntityId::SEDP_BUILTIN_PUBLICATIONS_WRITER;
+        let mut s = SedpStack::new(local, VendorId::ZERODDS);
+        s.on_participant_discovered(&remote_participant(remote, DET));
+        s.announce_publication(&sample_pub()).unwrap();
+        // The HEARTBEATs (first, last) and the DATA sequence numbers of the
+        // publications writer in `out`.
+        let of_writer = |out: &[zerodds_rtps::message_builder::OutboundDatagram]| {
+            let (mut heartbeats, mut data) = (Vec::new(), Vec::new());
+            for od in out {
+                let parsed = zerodds_rtps::datagram::decode_datagram(&od.bytes).unwrap();
+                for sm in parsed.submessages {
+                    match sm.submessage {
+                        ParsedSubmessage::Heartbeat(h) if h.writer_id == writer => {
+                            heartbeats.push((h.first_sn.0, h.last_sn.0));
+                        }
+                        ParsedSubmessage::Data(d) if d.writer_id == writer => {
+                            data.push(d.writer_sn.0);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            (heartbeats, data)
+        };
+        let acknack = |set: SequenceNumberSet, count: i32| {
+            let mut b = MessageBuilder::open(
+                RtpsHeader::new(VendorId::ZERODDS, remote),
+                alloc::sync::Arc::new(alloc::vec![]),
+                1400,
+            );
+            b.try_add_submessage(SubmessageId::InfoDst, 0, &local.to_bytes())
+                .unwrap();
+            let (body, flags) = AckNackSubmessage {
+                reader_id: EntityId::SEDP_BUILTIN_PUBLICATIONS_READER,
+                writer_id: writer,
+                reader_sn_state: set,
+                count,
+                final_flag: false,
+            }
+            .write_body(true);
+            b.try_add_submessage(SubmessageId::AckNack, flags, &body)
+                .unwrap();
+            b.finish().map(|d| d.bytes).unwrap()
+        };
+        let ms = Duration::from_millis;
+        let t0 = Duration::from_secs(1);
+        // The announcement went out when it was made, its HEARTBEAT goes
+        // with the first tick; the peer takes neither.
+        assert_eq!(of_writer(&s.tick(t0).unwrap()).0, vec![(1, 1)]);
+        // Its ACKNACK: nothing received, the FinalFlag clear.
+        let nothing = SequenceNumberSet {
+            bitmap_base: SequenceNumber(1),
+            num_bits: 0,
+            bitmap: Vec::new(),
+        };
+        s.handle_datagram(&acknack(nothing, 1), t0 + ms(1)).unwrap();
+        assert_eq!(
+            of_writer(&s.tick(t0 + ms(2)).unwrap()).0,
+            vec![(1, 1)],
+            "the HEARTBEAT on the next tick"
+        );
+        // Its NACK for the announcement.
+        let missing = SequenceNumberSet::from_missing(SequenceNumber(1), &[SequenceNumber(1)]);
+        s.handle_datagram(&acknack(missing, 2), t0 + ms(3)).unwrap();
+        assert_eq!(
+            of_writer(&s.tick(t0 + ms(4)).unwrap()).1,
+            vec![1],
+            "the announcement on the tick after"
+        );
+    }
+
     // --- SEDP topics (DDSI-RTPS 2.5 §8.5.4.2) ---
 
     const TOPICS: u32 = endpoint_flag::TOPICS_ANNOUNCER | endpoint_flag::TOPICS_DETECTOR;

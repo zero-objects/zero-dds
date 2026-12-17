@@ -1,0 +1,43 @@
+[package]
+name = "zerodds-perf-rust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "The speed pillar's programs over the Rust API: zerodds_perf (row zerodds-rust) and zerodds_perf_loan (row zerodds-rust-loan)."
+repository.workspace = true
+homepage.workspace = true
+# Measuring programs of this workspace, not a product.
+publish = false
+
+# Not in the binary release archives (cargo-dist).
+[package.metadata.dist]
+dist = false
+
+[lints]
+workspace = true
+
+# What a user of the Rust API takes, with the default features each crate
+# ships with, and nothing else: the dependencies of these two programs.
+# tests/perf/speed/build.sh builds both in one cargo invocation of their
+# own; libzerodds (zerodds-c-api) and tools/bench-suite, which depends on
+# it, turn on `rt` and `same-host-shm` of zerodds-dcps, and one invocation
+# with either would build these programs with them.
+[dependencies]
+zerodds-dcps = { path = "../../../crates/dcps" }
+zerodds-qos = { path = "../../../crates/qos" }
+# zerodds_perf_loan: `DdsType` and `LoanExt::read_as`.
+zerodds-codec = { path = "../../../crates/codec" }
+
+# `zerodds_perf pub|sub|pingpong|pong`: the writer and the reader of rows
+# zerodds-rust (tests/perf/speed/speed.py) and of tools/perf-gate/run.sh.
+[[bin]]
+name = "zerodds_perf"
+path = "src/bin/zerodds_perf.rs"
+
+# `zerodds_perf_loan sub`: the reader of row zerodds-rust-loan, which takes
+# with a loan.
+[[bin]]
+name = "zerodds_perf_loan"
+path = "src/bin/zerodds_perf_loan.rs"

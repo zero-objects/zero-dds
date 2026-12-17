@@ -10,6 +10,23 @@
 //! codec — behind the preamble `zerodds-idlc` writes for C, and goes
 //! through the compiler with the flags `tools/wireprobe/wireprobe-zerodds-c`
 //! compiles the measured C column with, minus the link step.
+//!
+//! ## One compiler invocation per share
+//!
+//! The cases of a share go through one invocation, each case a translation
+//! unit of its own whose only line includes its header
+//! (`support/c_family_together.rs`), where a share started the compiler
+//! once per case, about 210 times, each in a directory made and removed
+//! around it. In the weekly run 10304 both shares ran into the 25 s of a
+//! test (projector arc 39, K2, #15348). A case the compiler's output names
+//! is compiled again alone, and its verdict is that compile's.
+//!
+//! Nothing is precompiled here, as `cpp_corpus_compiles.rs` precompiles its
+//! prelude: `zerodds_wire.h` includes only `<stdbool.h>`, `<stddef.h>` and
+//! `<stdint.h>`, and a case took about 20 ms, rendering included, on the
+//! Linux test host (8.2 s for the corpus, one invocation per case) where a
+//! C++ case took about 0.4 s. What a precompiled `zerodds_wire.h` would save
+//! of the 20 ms has not been measured.
 #![allow(
     clippy::expect_used,
     clippy::panic,
@@ -20,14 +37,19 @@
 #[path = "support/corpus_frontend.rs"]
 mod corpus_frontend;
 
+use std::ffi::OsString;
 use std::process::Command;
 
 use zerodds_ast::Ast;
 use zerodds_ast_layout::{Encoding, Endianness, LayoutKey};
 use zerodds_lang_cst::Language;
 
+#[path = "support/c_family_together.rs"]
+mod c_family_together;
 #[path = "support/corpus.rs"]
 mod corpus_harness;
+
+use c_family_together::{Toolchain, compiles, compiles_together};
 
 /// IDL in, one C header out — naming the layer that refused instead of
 /// panicking.
@@ -104,38 +126,34 @@ fn compiler() -> Option<String> {
         .map(|found| (*found).to_string())
 }
 
-/// One generated header through the compiler, as a consumer includes it.
-fn c_compiles(cc: &str, source: &str, tag: &str) -> Result<(), String> {
-    let dir = std::env::temp_dir().join(format!("zd-c-corpus-{}-{tag}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    let header = dir.join("gen.h");
-    let unit = dir.join("tu.c");
-    std::fs::write(&header, source).map_err(|error| error.to_string())?;
-    std::fs::write(&unit, "#include \"gen.h\"\n").map_err(|error| error.to_string())?;
-    let runtime = corpus_harness::repository_root().join("runtime/c/include");
-    let output = Command::new(cc)
-        .args([
-            "-std=c99",
-            "-fsyntax-only",
-            "-Wall",
-            "-Wextra",
-            "-Wpedantic",
-            "-Wconversion",
-            "-Wsign-conversion",
-            "-Werror",
-        ])
-        .arg(format!("-I{}", dir.display()))
-        .arg(format!("-I{}", runtime.display()))
-        .arg(&unit)
-        .output()
-        .map_err(|error| error.to_string())?;
-    let result = if output.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).into_owned())
-    };
-    let _ = std::fs::remove_dir_all(&dir);
-    result
+/// The flag set `tools/wireprobe/wireprobe-zerodds-c` compiles the measured
+/// C column with, minus the link step.
+const FLAGS: [&str; 8] = [
+    "-std=c99",
+    "-fsyntax-only",
+    "-Wall",
+    "-Wextra",
+    "-Wpedantic",
+    "-Wconversion",
+    "-Wsign-conversion",
+    "-Werror",
+];
+
+/// The C compiler `cc` with [`FLAGS`] and the C runtime on the include
+/// path; a case is the header `gen.h` and the unit `tu.c` that includes it,
+/// as a consumer includes it. The unit finds `gen.h` in its own directory.
+fn toolchain(cc: &str) -> Toolchain {
+    let mut args: Vec<OsString> = FLAGS.iter().map(OsString::from).collect();
+    let mut runtime = OsString::from("-I");
+    runtime.push(corpus_harness::repository_root().join("runtime/c/include"));
+    args.push(runtime);
+    Toolchain {
+        compiler: cc.to_string(),
+        args,
+        header: "gen.h",
+        unit: "tu.c",
+        label: "c-corpus",
+    }
 }
 
 #[test]
@@ -146,26 +164,47 @@ fn the_compiler_check_catches_a_deliberate_error() {
         eprintln!("SKIPPED: no C compiler on the path.");
         return;
     };
-    let why = c_compiles(&cc, "struct S { NoSuchTypeExists x; };\n", "deliberate")
-        .expect_err("the compiler accepted a bad header");
+    let tool = toolchain(&cc);
+    let bad = "struct S { NoSuchTypeExists x; };\n";
+    let why = compiles(&tool, bad).expect_err("the compiler accepted a bad header");
     assert!(why.contains("NoSuchTypeExists"), "{why}");
-    c_compiles(&cc, "struct S { int x; };\n", "control")
-        .expect("the compiler rejected a good header");
+    let good = "struct S { int x; };\n";
+    compiles(&tool, good).expect("the compiler rejected a good header");
+    // And through one invocation, the way the corpus goes: the bad case is
+    // named with its own error, and the good ones beside it, which declare
+    // the same `S` in units of their own, are not.
+    let together = compiles_together(
+        &tool,
+        &[good.to_string(), bad.to_string(), good.to_string()],
+    )
+    .expect("the cases are written and the compiler starts");
+    assert_eq!(
+        together.keys().copied().collect::<Vec<_>>(),
+        [1],
+        "{together:#?}"
+    );
+    assert!(together[&1].contains("NoSuchTypeExists"), "{together:#?}");
 }
 
-/// The whole corpus through the C compiler, one invocation per case: every
-/// case renders or is refused as listed, and the cases of `share` (of
-/// `shares`) compile. 8.2 s for the corpus on the Linux test host.
+/// The whole corpus through the C compiler: every case renders or is
+/// refused as listed, and the cases of `share` (of `shares`) compile, all
+/// through one invocation (`c_family_together::compiles_together`). One
+/// invocation per case took 8.2 s for the corpus on the Linux test host.
+///
+/// Every case renders in every share: the refusal list and `MUST_RENDER`
+/// hold over the whole corpus.
 fn every_corpus_case_that_renders_also_compiles(share: usize, shares: usize) {
     let Some(cc) = compiler() else {
         eprintln!("SKIPPED: no C compiler on the path.");
         return;
     };
+    let tool = toolchain(&cc);
     let mut failures = Vec::new();
     let mut unexpectedly_fine = Vec::new();
     let mut frontend = Vec::new();
-    let mut checked = 0_usize;
     let mut rendered = 0_usize;
+    let mut names = Vec::new();
+    let mut texts = Vec::new();
     for (position, (name, path)) in corpus_harness::corpus().into_iter().enumerate() {
         let source = std::fs::read_to_string(&path).expect("a corpus source");
         if !corpus_frontend::accepts(&source, &path.display().to_string()) {
@@ -201,14 +240,22 @@ fn every_corpus_case_that_renders_also_compiles(share: usize, shares: usize) {
         if position % shares != share {
             continue;
         }
-        checked += 1;
-        let known = DOES_NOT_COMPILE.iter().find(|(case, _)| *case == name);
-        match (c_compiles(&cc, &text, &name), known) {
-            (Ok(()), None) | (Err(_), Some(_)) => {}
-            (Ok(()), Some((case, why))) => {
+        names.push(name);
+        texts.push(text);
+    }
+    let checked = texts.len();
+    let failed =
+        compiles_together(&tool, &texts).expect("the cases are written and the compiler starts");
+    for (index, name) in names.iter().enumerate() {
+        let known = DOES_NOT_COMPILE
+            .iter()
+            .find(|(case, _)| *case == name.as_str());
+        match (failed.get(&index), known) {
+            (None, None) | (Some(_), Some(_)) => {}
+            (None, Some((case, why))) => {
                 unexpectedly_fine.push(format!("{case}: compiles now, but is listed as {why}"));
             }
-            (Err(why), None) => failures.push(format!("{name}: {why}")),
+            (Some(why), None) => failures.push(format!("{name}: {why}")),
         }
     }
     eprintln!(

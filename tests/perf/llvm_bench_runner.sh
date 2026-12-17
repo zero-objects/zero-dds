@@ -136,9 +136,9 @@ wait "$PUB_PID" "$SUB_PID" 2>/dev/null || true
 
 # --- Step 4b: ZeroDDS self throughput + ping/pong (CI-3b wave) ---
 echo "[llvm-bench] zerodds_perf build --release"
-cargo build --release --example zerodds_perf -p dds-dcps \
+cargo build --release -p zerodds-perf-rust --bin zerodds_perf \
     >"$OUTDIR/zerodds_perf_build.log" 2>&1
-ZD_PERF="$WORKDIR/target/release/examples/zerodds_perf"
+ZD_PERF="$WORKDIR/target/release/zerodds_perf"
 
 if [ -x "$ZD_PERF" ]; then
     # ZeroDDS self throughput (1 KB samples)

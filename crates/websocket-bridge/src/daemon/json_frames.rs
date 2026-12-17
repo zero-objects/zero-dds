@@ -32,22 +32,37 @@ use serde_json::{Map, Value};
 use zerodds_ast_layout::{Encoding, Endianness};
 use zerodds_types::dynamic::descriptor::ExtensibilityKind;
 use zerodds_types::dynamic::type_::DynamicType;
-use zerodds_wire_codec::{Emit, ProbeRequest};
+use zerodds_wire_codec::{DecodePlans, Emit, ProbeRequest};
 
 /// The type of a topic, read from its IDL file.
 #[derive(Clone)]
 pub struct TopicType {
     ty: DynamicType,
+    /// The scoped name of the type without the leading `::`, the name every
+    /// request of the codec names it by.
+    name: String,
     keyed: bool,
     /// The IDL the type was read from, its `#include`s in place (Spec
     /// §5.2: the body of `/schema/<slug>`).
     idl: String,
+    /// The XCDR2 format of the type's extensibility and its little-endian
+    /// representation identifier (DDS-XTypes 1.3 §7.4.2, Table 60).
+    form: (Encoding, [u8; 2]),
+    /// The layout plans [`Self::key_hash_of_body`] reads the key members
+    /// with: each type is planned once for all samples of the topic.
+    plans: Arc<DecodePlans>,
+    /// The requests [`Self::key_hash_of_body`] reads a sample in the type's
+    /// own format with, little endian and big endian, made once per topic.
+    key_reads: [ProbeRequest; 2],
+    /// The request of the KeyHash (DDSI-RTPS 2.5 §9.6.4.8 step 4: PLAIN_CDR2
+    /// big endian), made once per topic.
+    key_hash_request: ProbeRequest,
 }
 
 impl core::fmt::Debug for TopicType {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("TopicType")
-            .field("type", &self.ty.qualified_name())
+            .field("type", &self.name)
             .field("keyed", &self.keyed)
             .finish()
     }
@@ -113,7 +128,26 @@ impl TopicType {
             .all_members_by_name()
             .values()
             .any(|m| m.descriptor().is_ok_and(|d| d.is_key));
-        Self { ty, keyed, idl }
+        let name = ty.qualified_name();
+        let form = match ty.extensibility() {
+            Some(ExtensibilityKind::Mutable) => (Encoding::PlCdr2, [0x00, 0x0b]),
+            Some(ExtensibilityKind::Appendable) => (Encoding::DelimitedCdr, [0x00, 0x09]),
+            _ => (Encoding::PlainCdr2, [0x00, 0x07]),
+        };
+        let key_reads = [Endianness::Little, Endianness::Big]
+            .map(|endianness| ProbeRequest::new(&name, form.0, endianness));
+        let mut key_hash_request = ProbeRequest::new(&name, Encoding::PlainCdr2, Endianness::Big);
+        key_hash_request.emit = Emit::KeyHash;
+        Self {
+            name,
+            ty,
+            keyed,
+            idl,
+            form,
+            plans: Arc::new(DecodePlans::new()),
+            key_reads,
+            key_hash_request,
+        }
     }
 
     /// The IDL the type was read from, each `#include` replaced by the text
@@ -129,6 +163,12 @@ impl TopicType {
         &self.ty
     }
 
+    /// The scoped name of the type, without the leading `::`.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     /// Whether the type has a key member: its samples belong to instances.
     #[must_use]
     pub fn keyed(&self) -> bool {
@@ -136,7 +176,7 @@ impl TopicType {
     }
 
     fn request(&self, encoding: Encoding, endianness: Endianness) -> ProbeRequest {
-        ProbeRequest::new(&self.ty.qualified_name(), encoding, endianness)
+        ProbeRequest::new(&self.name, encoding, endianness)
     }
 
     /// The JSON of a DDS sample's `body`, read in the format and byte order
@@ -186,11 +226,7 @@ impl TopicType {
     /// The XCDR2 little-endian format of the type's extensibility and its
     /// representation identifier (DDS-XTypes 1.3 §7.4.2, Table 60).
     fn form(&self) -> (Encoding, [u8; 2]) {
-        match self.ty.extensibility() {
-            Some(ExtensibilityKind::Mutable) => (Encoding::PlCdr2, [0x00, 0x0b]),
-            Some(ExtensibilityKind::Appendable) => (Encoding::DelimitedCdr, [0x00, 0x09]),
-            _ => (Encoding::PlainCdr2, [0x00, 0x07]),
-        }
+        self.form
     }
 
     /// The representation identifier [`Self::encode`] gives a sample.
@@ -204,12 +240,55 @@ impl TopicType {
     /// # Errors
     /// A value that is no sample of the type.
     pub fn key_hash(&self, data: &Value) -> Result<[u8; 16], String> {
-        let mut request = self.request(Encoding::PlainCdr2, Endianness::Big);
-        request.emit = Emit::KeyHash;
-        let hash =
-            zerodds_wire_codec::encode(self.ty.ast(), &request, data).map_err(|e| e.to_string())?;
+        let hash = zerodds_wire_codec::encode(self.ty.ast(), &self.key_hash_request, data)
+            .map_err(|e| e.to_string())?;
         hash.try_into()
             .map_err(|_| "a KeyHash is sixteen octets".to_string())
+    }
+
+    /// The KeyHash of the instance a DDS sample's `body` names, read in the
+    /// format and byte order `identifier` names (zerodds-ws-bridge-1.0
+    /// §4.3: a client's binary frame on a topic with key).
+    ///
+    /// Only the key members are read, with the type's layout plans
+    /// ([`zerodds_wire_codec::key_of_sample`], DDS-XTypes 1.3 §7.6.8 step 1);
+    /// the other members are stepped over where the stream gives their
+    /// length, and what is stepped over is not checked. The hash is
+    /// [`Self::key_hash`] of the key members read, so a binary frame and a
+    /// JSON sample frame of the same value name the same instance.
+    ///
+    /// The requests of a sample in the type's own format and of the KeyHash
+    /// are made once per topic. The codec takes the key members as a value
+    /// between reading and hashing (`serde_json::Value`, the value the JSON
+    /// sample frames are hashed from): it has no path from the octets of a
+    /// sample to the octets of its key holder without one. It looks the type
+    /// up by name and plans the key holder on each call; holding those per
+    /// topic needs an interface of `zerodds-wire-codec` that takes them.
+    ///
+    /// # Errors
+    /// An identifier of no CDR form, or a body whose key members do not read
+    /// as the type in that form (too short, a length or a delimiter past its
+    /// end, octets left behind the sample).
+    pub fn key_hash_of_body(&self, body: &[u8], identifier: [u8; 2]) -> Result<[u8; 16], String> {
+        let (encoding, endianness) = form_of(identifier).ok_or_else(|| {
+            format!(
+                "encapsulation {:02x}{:02x} is no CDR representation",
+                identifier[0], identifier[1]
+            )
+        })?;
+        // The type's own format (the one `handle_binary_sample` admits)
+        // with the request made for it; any other CDR form with its own.
+        let other;
+        let request = if encoding == self.form.0 {
+            &self.key_reads[usize::from(endianness == Endianness::Big)]
+        } else {
+            other = self.request(encoding, endianness);
+            &other
+        };
+        let keys =
+            zerodds_wire_codec::key_of_sample::<Value>(self.ty.ast(), &self.plans, request, body)
+                .map_err(|e| e.to_string())?;
+        self.key_hash(&keys)
     }
 }
 
@@ -579,6 +658,85 @@ mod tests {
         assert_eq!(ty.decode(&big, [0x00, 0x08]).unwrap(), data);
         assert!(ty.decode(&big, [0x00, 0x04]).is_err(), "XML is no CDR form");
         assert!(TopicType::from_idl(IDL, "Missing").is_err());
+    }
+
+    /// zerodds-ws-bridge-1.0 §4.3, DDSI-RTPS 2.5 §9.6.4.8: the KeyHash of a
+    /// client's binary sample, read from its key members in either byte
+    /// order of the type's format, is the KeyHash a JSON sample frame of
+    /// the same value gets: the holder padded to 16 octets for `@key long`,
+    /// the MD5 of the holder for an unbounded key string, and under
+    /// PL_CDR2 a key member behind a non-key member found by its EMHEADER.
+    #[test]
+    fn wsbridge_4_3_the_key_hash_of_a_binary_sample_is_the_one_of_its_json() {
+        for (idl, name, data) in [
+            (IDL, "Reading", json!({ "id": 7, "text": "hi" })),
+            (
+                "@final struct Named { @key string name; long v; };",
+                "Named",
+                json!({ "name": "a name of more than sixteen octets", "v": 3 }),
+            ),
+            (
+                "@mutable struct Late { string text; @key long id; @key short part; };",
+                "Late",
+                json!({ "text": "x", "id": 9, "part": 2 }),
+            ),
+        ] {
+            let ty = TopicType::from_idl(idl, name).unwrap();
+            let json_hash = ty.key_hash(&data).unwrap();
+            let little = ty.encode(&data).unwrap();
+            assert_eq!(little.key_hash, Some(json_hash), "{name}");
+            assert_eq!(
+                ty.key_hash_of_body(&little.body, little.identifier),
+                Ok(json_hash),
+                "{name} little endian"
+            );
+            let (encoding, identifier) = ty.form();
+            let big = zerodds_wire_codec::encode(
+                ty.ty.ast(),
+                &ty.request(encoding, Endianness::Big),
+                &data,
+            )
+            .unwrap();
+            assert_ne!(big, little.body, "{name}");
+            assert_eq!(
+                ty.key_hash_of_body(&big, [identifier[0], identifier[1] & !0x01]),
+                Ok(json_hash),
+                "{name} big endian"
+            );
+        }
+        let ty = TopicType::from_idl(IDL, "Reading").unwrap();
+        let big = [0, 0, 0, 0x0b, 0, 0, 0, 0x07, 0, 0, 0, 0x03, b'h', b'i', 0];
+        assert_eq!(
+            ty.key_hash_of_body(&big, [0x00, 0x08]),
+            Ok([0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        );
+    }
+
+    /// zerodds-ws-bridge-1.0 §4.3: a binary sample whose key members do not
+    /// read as the type in the form its header names has no KeyHash: a
+    /// body cut short, one with octets behind the sample, a DHEADER longer
+    /// than the body, an empty body, a header of no CDR form.
+    #[test]
+    fn wsbridge_4_3_a_binary_sample_whose_key_does_not_read_has_no_key_hash() {
+        let ty = TopicType::from_idl(IDL, "Reading").unwrap();
+        let body = ty.encode(&json!({ "id": 7, "text": "hi" })).unwrap().body;
+        let mut trailing = body.clone();
+        trailing.extend_from_slice(&[1; 8]);
+        let mut long_dheader = body.clone();
+        long_dheader[0] = 0x40;
+        for (what, bytes, identifier) in [
+            ("cut short", &body[..6], [0x00, 0x09]),
+            ("octets behind the sample", &trailing[..], [0x00, 0x09]),
+            ("a DHEADER past the end", &long_dheader[..], [0x00, 0x09]),
+            ("empty", &[][..], [0x00, 0x09]),
+            ("XML", &body[..], [0x00, 0x04]),
+        ] {
+            assert!(ty.key_hash_of_body(bytes, identifier).is_err(), "{what}");
+        }
+        assert_eq!(
+            ty.key_hash_of_body(&body, [0x00, 0x09]),
+            ty.key_hash(&json!({ "id": 7, "text": "hi" }))
+        );
     }
 
     /// DDS-XTypes 1.3 Table 60: the CDR identifiers and the encoding and

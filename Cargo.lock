@@ -8623,6 +8623,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "zerodds-perf-rust"
+version = "1.0.0-rc.7"
+dependencies = [
+ "zerodds-codec",
+ "zerodds-dcps",
+ "zerodds-qos",
+]
+
+[[package]]
 name = "zerodds-proto"
 version = "1.0.0-rc.7"
 dependencies = [

@@ -105,8 +105,13 @@ impl DdsSide {
         samples
     }
 
-    /// Takes until `count` samples of [`IN`] arrived.
-    fn take_in(&self, bridge: &str, count: usize) -> Vec<Reading> {
+    /// Takes until as many samples of [`IN`] as `expected` arrived and
+    /// asserts that they are `expected`, in order (`what`). On a difference
+    /// the message names, for each sample taken, the `publication_handle`
+    /// of the DataWriter that wrote it: a bridge that writes a topic with
+    /// more than one DataWriter shows there which sample came from which.
+    fn take_in(&self, bridge: &str, what: &str, expected: &[Reading]) {
+        let count = expected.len();
         let deadline = std::time::Instant::now() + STEP;
         let mut got = Vec::new();
         while got.len() < count {
@@ -123,10 +128,20 @@ impl DdsSide {
                     .unwrap()
                     .into_iter()
                     .filter(|s| s.info.valid_data)
-                    .map(|s| s.data),
+                    .map(|s| (s.data, s.info.publication_handle)),
             );
         }
-        got
+        let readings: Vec<Reading> = got.iter().map(|(r, _)| *r).collect();
+        if readings != expected {
+            let taken: Vec<String> = got
+                .iter()
+                .map(|(r, handle)| format!("  {r:?} from publication_handle {handle:?}"))
+                .collect();
+            panic!(
+                "{what}\nexpected: {expected:?}\ntaken, in order:\n{}",
+                taken.join("\n")
+            );
+        }
     }
 }
 
@@ -286,10 +301,10 @@ topics:
         let status = Peer::spawn("mosquitto_pub", publish).wait_exit(STEP);
         assert!(status.success(), "mosquitto_pub failed");
     }
-    assert_eq!(
-        dds.take_in("mqtt", sent.len()),
-        sent,
-        "mqtt: every PUBLISH on it/in reaches DDS, in order"
+    dds.take_in(
+        "mqtt",
+        "mqtt: every PUBLISH on it/in reaches DDS, in order",
+        &sent,
     );
 
     let _ = bridge.stop();
@@ -372,11 +387,7 @@ topics:
             lines.iter().map(|l| &l.text).collect::<Vec<_>>()
         );
     }
-    assert_eq!(
-        dds.take_in("coap", sent.len()),
-        sent,
-        "coap: every POST reaches DDS, in order"
-    );
+    dds.take_in("coap", "coap: every POST reaches DDS, in order", &sent);
 
     let _ = bridge.stop();
     drop(lease);
@@ -463,10 +474,10 @@ topics:
         "websocket: one binary frame per sample, `ZDB1`, flags 0, the serialized payload \
          (zerodds-ws-bridge-1.0 §4.3)"
     );
-    assert_eq!(
-        dds.take_in("websocket", sent.len()),
-        sent,
-        "websocket: every frame reaches DDS, in order"
+    dds.take_in(
+        "websocket",
+        "websocket: every frame reaches DDS, in order",
+        &sent,
     );
     assert!(
         client.release(STEP).success(),
@@ -585,10 +596,10 @@ topics:
         "websocket json: one publish frame per sample, the sample in data, its key hash and \
          source time, then the dispose (zerodds-ws-bridge-1.0 §4.3)"
     );
-    assert_eq!(
-        dds.take_in("websocket json", sent.len()),
-        sent,
-        "websocket json: every publish frame reaches DDS as its sample, in order"
+    dds.take_in(
+        "websocket json",
+        "websocket json: every publish frame reaches DDS as its sample, in order",
+        &sent,
     );
     assert!(
         client.release(STEP).success(),
@@ -684,10 +695,10 @@ topics:
         &got,
         &written,
     );
-    assert_eq!(
-        dds.take_in("grpc", sent.len()),
-        sent,
-        "grpc: every PublishOne reaches DDS, in order"
+    dds.take_in(
+        "grpc",
+        "grpc: every PublishOne reaches DDS, in order",
+        &sent,
     );
     assert!(client.release(STEP).success(), "the grpcio client failed");
     let _ = bridge.stop();
@@ -877,10 +888,10 @@ topics:
         &bodies,
         &written,
     );
-    assert_eq!(
-        dds.take_in("amqp", sent.len()),
-        sent,
-        "amqp: every message of it.in reaches DDS, in order"
+    dds.take_in(
+        "amqp",
+        "amqp: every message of it.in reaches DDS, in order",
+        &sent,
     );
 
     assert!(client.release(STEP).success(), "the pika client failed");

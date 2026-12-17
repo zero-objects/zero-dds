@@ -117,6 +117,10 @@ pub struct ReaderProxy {
     /// Whether an ACKNACK with the FinalFlag clear waits for its HEARTBEAT.
     /// See [`Self::heartbeat_asked`].
     heartbeat_asked: bool,
+    /// When the last HEARTBEAT that answered such an ACKNACK ahead of the
+    /// spacing of [`Self::heartbeat_is_asked`] went to this reader. See
+    /// [`Self::heartbeat_is_asked_at_once`].
+    answered_at_once_at: Option<core::time::Duration>,
     /// Largest RTPS message the path to this reader carries. See
     /// [`Self::message_limit`].
     message_limit: Option<usize>,
@@ -167,6 +171,7 @@ impl ReaderProxy {
             nack_since: None,
             window_full: false,
             heartbeat_asked: false,
+            answered_at_once_at: None,
             message_limit: None,
         }
     }
@@ -333,6 +338,30 @@ impl ReaderProxy {
             && self
                 .heartbeat_at
                 .is_none_or(|at| now.saturating_sub(at) >= spacing)
+    }
+
+    /// Whether an ACKNACK with the FinalFlag clear may be answered at `now`
+    /// ahead of the spacing [`Self::heartbeat_is_asked`] keeps: one waits
+    /// for its HEARTBEAT, and no HEARTBEAT answered one this way less than
+    /// `spacing` ago. The writer decides whether the reader is behind; see
+    /// `ReliableWriter::set_answer_acknack_at_once`.
+    #[must_use]
+    pub fn heartbeat_is_asked_at_once(
+        &self,
+        now: core::time::Duration,
+        spacing: core::time::Duration,
+    ) -> bool {
+        self.heartbeat_asked
+            && self
+                .answered_at_once_at
+                .is_none_or(|at| now.saturating_sub(at) >= spacing)
+    }
+
+    /// Records that a HEARTBEAT went to this reader at `at` as the answer
+    /// [`Self::heartbeat_is_asked_at_once`] allowed.
+    pub fn heartbeat_sent_at_once(&mut self, at: core::time::Duration) {
+        self.answered_at_once_at = Some(at);
+        self.heartbeat_sent(at);
     }
 
     /// Records that a HEARTBEAT went to this reader at `at`.
@@ -827,5 +856,37 @@ mod tests {
         );
         assert_eq!(p.next_requested_fragment(), Some((sn(6), frag(4))));
         assert_eq!(p.next_requested_fragment(), None);
+    }
+
+    /// An ACKNACK with the FinalFlag clear may be answered at once even
+    /// right after a HEARTBEAT, but only once per spacing; the HEARTBEAT
+    /// that answers it closes the request.
+    #[test]
+    fn an_answer_at_once_is_allowed_once_per_spacing() {
+        use core::time::Duration;
+        let spacing = Duration::from_millis(100);
+        let mut p = proxy();
+        p.heartbeat_sent(Duration::from_millis(1_000));
+        assert!(
+            !p.heartbeat_is_asked_at_once(Duration::from_millis(1_001), spacing),
+            "nothing asked"
+        );
+        p.heartbeat_asked();
+        assert!(
+            !p.heartbeat_is_asked(Duration::from_millis(1_001), spacing),
+            "the spaced answer waits a period after the last HEARTBEAT"
+        );
+        assert!(p.heartbeat_is_asked_at_once(Duration::from_millis(1_001), spacing));
+        p.heartbeat_sent_at_once(Duration::from_millis(1_002));
+        assert!(
+            !p.heartbeat_is_asked_at_once(Duration::from_millis(1_003), spacing),
+            "answered"
+        );
+        p.heartbeat_asked();
+        assert!(
+            !p.heartbeat_is_asked_at_once(Duration::from_millis(1_101), spacing),
+            "99 ms after the last answer at once"
+        );
+        assert!(p.heartbeat_is_asked_at_once(Duration::from_millis(1_102), spacing));
     }
 }

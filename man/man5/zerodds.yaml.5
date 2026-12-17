@@ -170,7 +170,9 @@ at least one id; an empty list is refused.
 .BR listener " or " none :
 whether an outgoing TCP connection claims the port of this runtime's TCP listener as its logical port
 (ZeroDDS TCP Transport 1.0 \(sc3.6). With listener the peer names the frames of the connection by that port
-and refuses a second connection from the same address that claims it. none claims no port; it is the
+and refuses a second connection from the same address that claims it, and a peer of the dialect zerodds
+sends to this runtime's listener on that connection, so one connection carries both directions (ZeroDDS TCP
+Transport 1.0 \(sc5.6). none claims no port; it is the
 setting for hosts behind one translated address; the peer then answers on the connection (ZeroDDS TCP
 Transport 1.0 \(sc4.1). The dialects rtps and cyclone have no request and no claim. Default listener.
 .RB [ ZERODDS_TCP_LOGICAL_PORT_CLAIM ]
@@ -428,7 +430,9 @@ read it.
 .B writer.nack_response_delay_ms
 How long a reliable writer waits after a NACK before it repairs, ms,
 >= 0 (DDSI-RTPS 2.5 \(sc8.4.7.1 nackResponseDelay). Default 200, the
-specification's; 0 answers on the next tick.
+specification's; 0 answers on the next tick. The writers of the builtin
+endpoints (SEDP, ParticipantMessage, TypeLookup, the DDS-Security builtins)
+do not take this setting and repair on the next tick.
 .RB [ ZERODDS_NACK_RESPONSE_DELAY_MS ]
 .TP
 .B writer.heartbeat_period_ms

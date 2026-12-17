@@ -607,6 +607,13 @@ fn make_sedp_writer(guid: Guid, vendor_id: VendorId) -> ReliableWriter {
     // by a restarted peer that reused the predecessor's unicast port instead of
     // being applied to that peer's own same-EntityId builtin reader.
     w.set_emit_info_dst(true);
+    // A participant that missed the first announcement (it had not processed
+    // our SPDP yet) gets it one round trip after its first ACKNACK: the
+    // HEARTBEAT that lets it ask goes out on the next tick, and the repair
+    // without nackResponseDelay. RTI Connext 7.7.0 matched a ZeroDDS writer
+    // 296 ms after ZeroDDS matched its reader, a heartbeat period and 200 ms
+    // later (OMG dds-rtps `Test_Lifespan_0`, projector #5518).
+    w.use_builtin_endpoint_timing();
     w
 }
 

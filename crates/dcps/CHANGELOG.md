@@ -4,8 +4,86 @@ The format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), ver
 
 ## [Unreleased]
 
+### Removed
+
+- `examples/zerodds_perf`: it is the bin `zerodds_perf` of
+  `tests/perf/zerodds-perf-rust` (package `zerodds-perf-rust`, not
+  published), so the speed pillar builds it with the default features of
+  this crate and without its dev-dependencies (projector #15550 (2)).
+
+### Changed
+
+- TCP, dialect `zerodds`: the runtime keeps its TCP transports
+  (`tcp_transports`) and counts their connections in
+  `DcpsRuntime::tcp_open_connections` (`#[doc(hidden)]`, for the test
+  `tcp_5_6_two_runtimes_keep_one_tcp_connection`); with
+  `zerodds-transport-tcp` §5.6 two runtimes keep one connection that
+  carries both directions (projector arc 39, K9). The documentation of
+  `RuntimeConfig::tcp_logical_port_claim` says so.
+- The ParticipantMessage (WLP) and TypeLookup writers run
+  `ReliableWriter::use_builtin_endpoint_timing`, as the SEDP and the
+  ParticipantVolatileMessageSecure writers of `zerodds-discovery`: a repair
+  goes out on the next tick instead of after 200 ms, and an ACKNACK with
+  the FinalFlag clear from a reader that is behind is answered with a
+  HEARTBEAT on the next tick, at most once per heartbeat period and reader
+  (projector arc 39, K8; OMG dds-rtps `Test_Lifespan_0` against RTI Connext
+  7.7.0, projector #5518). The ACKNACK dispatch of the volatile writer
+  passes the FinalFlag on. The metatraffic receive paths wake the tick for
+  an ACKNACK with the FinalFlag clear or with sequence numbers in its set
+  and for a NACK_FRAG, so a participant without user endpoints, whose tick
+  parks up to 250 ms, answers on the next tick too.
+  `RuntimeConfig::nack_response_delay` (`writer.nack_response_delay_ms`)
+  stays the setting of the user writers, default 200 ms. Tests:
+  `a_peer_that_dropped_the_first_sedp_announcement_gets_it_within_a_round_trip`
+  (a socket as the peer: the HEARTBEAT and the repair each within 50 ms;
+  they took 100 ms and 200 ms), `asks_a_writer_finds_the_acknacks_that_want_an_answer`;
+  the WLP tests assert the timing of the writers instead of setting
+  `nackResponseDelay` 0. Not run on the development host.
+
 ### Fixed
 
+- `matrix_auth_methods` (case PSK) failed on the Linux test host in 6 of
+  about 580 runs: the reader never installed the crypto token of the user
+  writer and refused its samples (projector arc 39, K3, #14827, #15157). The
+  cause is in `zerodds-discovery`: after the PSK handshake the two
+  participants traded reply and final without end, about 4 000 datagrams a
+  second each way, their metatraffic receive buffers stayed full
+  (`UdpRcvbufErrors`), and the kernel dropped the larger datagrams of the
+  ParticipantVolatileMessageSecure channel, among them every send and repair
+  of that token, while its small HEARTBEATs got through (see the CHANGELOG
+  of `zerodds-discovery`). Changed here on the way:
+  - A per-endpoint crypto token for a participant whose
+    ParticipantVolatileMessageSecure reader is not matched is no longer
+    written and counted as sent. Written then, it reached that reader at no
+    later time: the VOLATILE writer removes what no matched reader waits
+    for, a reader matched afterwards starts behind it, and the token was
+    never written again. It is held (`security.token.held`, once per token)
+    and written on the first pass after the match. Another volatile message
+    written for a participant without a matched reader is recorded as
+    `security.volatile.unmatched_destination`.
+  - The volatile writer's and reader's ticks run apart
+    (`poll_volatile_recorded`): an error of one discarded the datagrams of
+    the other, among them repairs already taken from the writer's proxy; a
+    failed tick is recorded as `security.volatile.tick_failed`.
+  - Events where the volatile channel lost a message without a trace:
+    `security.volatile.undelivered` (a change the reader does not hand out
+    as a message, with writer, sequence numbers and reason; a datagram the
+    Kx key opened that does not decode, whose rest is invalid
+    (DDSI-RTPS 2.5 §8.3.4.1) or that meets a poisoned lock),
+    `security.volatile.acknack_sent`, `security.volatile.nack_received`,
+    `security.volatile.nackfrag_sent` and `security.volatile.resent` (an
+    ACKNACK that asks for changes, a repair), and
+    `security.builtin.send_failed` (a datagram of a security builtin
+    endpoint the transport did not send, or that `secure_outbound_bytes`
+    refused). `security.token.sent` names the writer's sequence number
+    (`sn`), whether its datagrams carry the DATA (`with_data`) and
+    `held_before`.
+  - `tests/security_matrix_e2e.rs` prints with a failure the state of both
+    volatile endpoints (with the time of the last HEARTBEAT each reader
+    took) and the `datagrams` of `security.token.sent`.
+  Tests `a_token_waits_for_the_volatile_reader_of_its_destination`,
+  `the_volatile_tick_records_what_it_asks_for_and_sends_again`. Not run on
+  the development host.
 - `security_9_8_7_an_authenticated_peer_without_a_domain_grant_is_ignored_only_where_the_domain_is_protected` (`tests/security_remote_participant_access_e2e.rs`) waits for events instead of sleeping 2 s and 3 s (projector arc 39, K2, #15124; the run took 5.3 s, 5 s of them the sleeps). Bob's AccessControl decision on alice is taken where his handshake with her completes, under the lock of his security stack that the wait for the handshake takes as well, so bob's assertions follow that wait directly. That alice matches nothing of bob is asserted once her matching has refused bob's writer by her ignore filter (`match.refused`) or matched it. The three waits end after 10 s, 5 s and 5 s (they waited 30 s each, past the 25 s of the merge lane), and every assertion names the time of each phase (certificates, domain lease, signing, creation, handshake, ignore, discard). Not run on the development host.
 - The second directed SPDP response to a newly discovered participant goes
   out in the tick that first sees it, at most `initial_announce_period` after

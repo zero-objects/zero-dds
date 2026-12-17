@@ -5399,13 +5399,17 @@ availability of data by sending a Heartbeat Message."
 parameter that allows the RTPS Writer to delay the response to a request for
 data from a negative acknowledgment."
 
-**Repo:** `crates/rtps/src/reliable_writer.rs` (`set_nack_response_delay`);
+**Repo:** `crates/rtps/src/reliable_writer.rs` (`set_nack_response_delay`,
+`use_builtin_endpoint_timing`, `BUILTIN_NACK_RESPONSE_DELAY`);
 `crates/rtps/src/reader_proxy.rs` (`repair_due`)
 
 **Tests:** `crates/rtps/src/reliable_writer.rs::tests::a_repair_waits_for_the_nack_response_delay`,
-`crates/rtps/src/reliable_writer.rs::tests::a_zero_nack_response_delay_repairs_on_the_next_tick`
+`crates/rtps/src/reliable_writer.rs::tests::a_zero_nack_response_delay_repairs_on_the_next_tick`,
+`crates/rtps/src/reliable_writer.rs::tests::a_builtin_writer_repairs_without_the_nack_response_delay`
 
-**Status:** `done`
+**Status:** `done` — the writers of the builtin endpoints (SEDP, ParticipantMessage,
+TypeLookup, ParticipantVolatileMessageSecure) run with 0 and repair on the next
+tick; user writers with the setting `writer.nack_response_delay_ms`.
 
 ### §8.4.7.1 Table 8.53 Writer nackSuppressionDuration
 
@@ -5495,7 +5499,7 @@ nackResponseDelay.nanosec = 200 * 1000 * 1000; //200 milliseconds".
 **Tests:** `crates/rtps/src/reliable_writer.rs::tests::nack_response_delay_defaults_to_the_spec_200_ms_and_suppression_to_zero`,
 `crates/dcps/tests/runtime_config_layering.rs::rtps_8_4_2_1_the_protocol_timing_parameters_are_settings`
 
-**Status:** `done` — `DEFAULT_NACK_RESPONSE_DELAY` and `RuntimeConfig::nack_response_delay` are 200 ms; a NACK is answered with the repair only after that time (test). `writer.nack_response_delay_ms: 0` answers on the next tick.
+**Status:** `done` — `DEFAULT_NACK_RESPONSE_DELAY` and `RuntimeConfig::nack_response_delay` are 200 ms; a NACK is answered with the repair only after that time (test). `writer.nack_response_delay_ms: 0` answers on the next tick. The writers of the builtin endpoints run with `BUILTIN_NACK_RESPONSE_DELAY` (0); the specification names no value for them (projector arc 39, K8).
 
 ### §8.4.7.1 Default nackResponseDelay
 
@@ -5509,7 +5513,7 @@ implementations."
 **Tests:** `crates/dcps/tests/runtime_config_layering.rs::rtps_8_4_2_1_the_protocol_timing_parameters_are_settings`,
 `crates/rtps/src/reliable_writer.rs::tests::nack_response_delay_defaults_to_the_spec_200_ms_and_suppression_to_zero`
 
-**Status:** `done` — the values of the spec are the defaults: nackResponseDelay 200 ms, nackSuppressionDuration 0 (runtime, YAML default, man page, example configuration). The former 0 ms stay reachable through `writer.nack_response_delay_ms`; tests that drive a millisecond clock set 0 explicitly.
+**Status:** `done` — the values of the spec are the defaults of the user writers: nackResponseDelay 200 ms, nackSuppressionDuration 0 (runtime, YAML default, man page, example configuration). The former 0 ms stay reachable through `writer.nack_response_delay_ms`; tests that drive a millisecond clock set 0 explicitly. The writers of the builtin endpoints repair without delay (`use_builtin_endpoint_timing`): RTI Connext 7.7.0 got a lost SEDP announcement 296 ms later, after the heartbeat period and the nackResponseDelay (OMG dds-rtps `Test_Lifespan_0`, projector #5518).
 
 ### §8.4.7.1 Default nackSuppressionDuration = 0
 
@@ -12224,15 +12228,30 @@ from the writer. F=0 means the writer must respond to the AckNack message with
 a Heartbeat message."
 
 **Repo:** `crates/rtps/src/reliable_writer.rs` (`note_acknack_final_flag`,
-`tick`); `crates/rtps/src/reader_proxy.rs` (`heartbeat_asked`,
-`heartbeat_is_asked`); calls in `crates/dcps/src/runtime.rs`,
-`crates/discovery/src/sedp/stack.rs`, `crates/dcps/src/type_lookup_transport.rs`
+`set_answer_acknack_at_once`, `use_builtin_endpoint_timing`, `tick`);
+`crates/rtps/src/reader_proxy.rs` (`heartbeat_asked`, `heartbeat_is_asked`,
+`heartbeat_is_asked_at_once`); calls in `crates/dcps/src/runtime.rs`,
+`crates/dcps/src/wlp.rs`, `crates/discovery/src/sedp/stack.rs`,
+`crates/discovery/src/security/volatile_secure.rs`,
+`crates/dcps/src/type_lookup_transport.rs`
 
-**Tests:** `crates/rtps/src/reliable_writer.rs::tests::an_acknack_with_the_final_flag_clear_is_answered_by_a_heartbeat`
+**Tests:** `crates/rtps/src/reliable_writer.rs::tests::an_acknack_with_the_final_flag_clear_is_answered_by_a_heartbeat`,
+`crates/rtps/src/reliable_writer.rs::tests::a_builtin_writer_answers_an_acknack_with_the_final_flag_clear_at_once`,
+`crates/rtps/src/reliable_writer.rs::tests::a_user_writer_answers_an_acknack_with_the_final_flag_clear_a_period_after_the_last_heartbeat`,
+`crates/rtps/src/reliable_writer.rs::tests::an_acknack_with_the_final_flag_set_draws_no_heartbeat_at_once`,
+`crates/rtps/src/reliable_writer.rs::tests::a_reader_that_holds_the_history_gets_the_spaced_answer_from_a_builtin_writer`,
+`crates/rtps/src/reliable_writer.rs::tests::an_answer_at_once_leaves_the_periodic_heartbeat_of_the_other_readers_alone`,
+`crates/rtps/src/reader_proxy.rs::tests::an_answer_at_once_is_allowed_once_per_spacing`,
+`crates/discovery/src/sedp/stack.rs::tests::a_peer_that_dropped_the_first_announcement_gets_it_on_the_next_ticks`,
+`crates/dcps/src/runtime.rs::tests::a_peer_that_dropped_the_first_sedp_announcement_gets_it_within_a_round_trip`
 
 **Status:** `done` — an ACKNACK with F = 0 is answered by a HEARTBEAT, at once
 when the reader had none yet, otherwise a period after the last one at the
-earliest; user, SEDP and TypeLookup writers.
+earliest; user, SEDP, ParticipantMessage, TypeLookup and
+ParticipantVolatileMessageSecure writers. The writers of the builtin endpoints
+answer a reader that has not acknowledged the whole history on the next tick, at
+most once per heartbeat period and reader; the specification sets no time for the
+answer.
 
 ### §9.4.5.4 Data: wire form
 

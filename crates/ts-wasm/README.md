@@ -30,6 +30,13 @@ combines the wasm codec glue with the DCPS layer).
   WebSocket connection per topic on the topic's path (§4.2). Both the
   fluent facade (`facade.ts`) and the normative flat C.2 operations
   (`operations.ts`, signature-for-signature with the spec) are exported.
+  A topic of a type with the TypeSupport `zerodds-idlc generate --lang
+  typescript` emits (`createTypedTopic(name, support)`, or
+  `registerTypeSupport` before `createTopic` with the type name) writes
+  under the encapsulation header that support's `extensibility` and
+  `representation` name (`typesupport.ts`; XCDR2 `00 07`, `00 09`, `00 0b`
+  for `@final`, `@appendable`, `@mutable`, XCDR1 `00 01`, `00 01`, `00 03`,
+  little endian); a topic without one writes under `00 07 00 00`.
 
 **Out of scope:**
 - Native UDP / multicast in the browser — WASM cannot do that; the WebSocket
@@ -66,7 +73,11 @@ npm test
 
 The codec smoke verifies the encode/decode roundtrip in LE/BE, bytes blob,
 version. The DCPS test stands up an in-process bridge and drives a full browser
-pub/sub roundtrip plus the Annex C.2 flat operations and C.5.3 handle cleanup.
+pub/sub roundtrip plus the Annex C.2 flat operations and C.5.3 handle cleanup,
+and the header a writer writes for each extensibility and representation of
+its topic's TypeSupport. Against the daemon `zerodds-ws-bridged`, with
+generated TypeSupports and Rust readers, the same headers are held in
+`tests/integration/tests/bindings_ffi.rs` (`wsbridge_4_3_a_wasm_writer_*`).
 
 ## Use-case examples
 

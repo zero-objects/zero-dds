@@ -22,6 +22,14 @@
 //!   go to the subscribed clients; `Lifecycle` and `CoherentSetEnd` are
 //!   dropped). `DcpsRuntime::test_inject_user_alive` is named in a doc
 //!   comment only.
+//! - `src/daemon/server.rs` (`give_reader_key_support`): for a topic whose
+//!   type has a key, `serialized_type::SerializedTypeSupport::
+//!   create_type_support` of the topic's `DynamicType` and
+//!   `DcpsRuntime::set_user_reader_key_support` with it, so that the
+//!   DataReader computes the KeyHash of a sample that arrives without
+//!   `PID_KEY_HASH` (DDSI-RTPS 2.5 §8.7.10). It relies on that KeyHash
+//!   (`key_material_from_body`, what the reader computes) being the one the
+//!   bridge gives the same value (`TopicType::key_hash`), checked below.
 //!
 //! What it relies on and is checked here without a socket: the layers of
 //! the daemon's own file and keys, the runtime keys in that file, the rank
@@ -277,4 +285,53 @@ fn dcps_2_2_3_the_reader_policies_the_bridge_leaves_out_are_the_dds_defaults() {
     // Not a relay reader (DDS-Security 1.2 §7.1.1.4): its payloads arrive
     // opened, with an encapsulation header the runtime read.
     assert!(!r.relay);
+}
+
+/// `SerializedTypeSupport::create_type_support` of a topic's type with key,
+/// as the daemon builds it for its DataReader (`set_user_reader_key_support`),
+/// is keyed, and the KeyHash it reads from a sample body
+/// (`key_material_from_body`: what the reader computes for a sample without
+/// `PID_KEY_HASH`, DDSI-RTPS 2.5 §8.7.10) is the KeyHash the bridge gives the
+/// same value (`TopicType::key_hash`, §9.6.4.8): for the three
+/// extensibilities, a key of four octets and an unbounded key string (MD5),
+/// in both byte orders.
+#[test]
+fn rtps_8_7_10_the_reader_key_hash_of_a_body_is_the_one_the_bridge_gives() {
+    use zerodds_ast_layout::{Encoding, Endianness};
+    use zerodds_dcps::serialized_type::SerializedTypeSupport;
+    use zerodds_websocket_bridge::daemon::json_frames::TopicType;
+    for (idl, name, encoding, data) in [
+        (
+            "@appendable struct Reading { @key long id; string text; };",
+            "Reading",
+            Encoding::DelimitedCdr,
+            serde_json::json!({ "id": 7, "text": "hi" }),
+        ),
+        (
+            "@final struct Named { @key string name; long v; };",
+            "Named",
+            Encoding::PlainCdr2,
+            serde_json::json!({ "name": "a name of more than sixteen octets", "v": 3 }),
+        ),
+        (
+            "@mutable struct Late { string text; @key long id; @key short part; };",
+            "Late",
+            Encoding::PlCdr2,
+            serde_json::json!({ "text": "x", "id": 9, "part": 2 }),
+        ),
+    ] {
+        let ty = TopicType::from_idl(idl, name).unwrap();
+        let support = SerializedTypeSupport::create_type_support(ty.dynamic_type()).unwrap();
+        assert!(support.is_keyed(), "{name}");
+        let want = ty.key_hash(&data).unwrap();
+        for (endianness, big_endian) in [(Endianness::Little, false), (Endianness::Big, true)] {
+            let request = zerodds_wire_codec::ProbeRequest::new(name, encoding, endianness);
+            let body =
+                zerodds_wire_codec::encode(ty.dynamic_type().ast(), &request, &data).unwrap();
+            let (hash, _holder) = support
+                .key_material_from_body(&body, 2, big_endian)
+                .unwrap_or_else(|e| panic!("{name} {endianness:?}: {e}"));
+            assert_eq!(hash, want, "{name} {endianness:?}");
+        }
+    }
 }

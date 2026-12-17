@@ -13,8 +13,10 @@
 //         octet (bit 0 a dispose, bit 2 an unregister), the encapsulation
 //         header the sample came under (DDSI-RTPS 2.5 §10.5) and the CDR
 //         payload byte-exact as over RTPS. A client sends samples with flags
-//         0; this transport writes them under XCDR2 little endian
-//         (`00 07 00 00`) unless the caller names another header.
+//         0; this transport writes them under the header the caller names,
+//         XCDR2 little endian (`00 07 00 00`) if it names none. The DCPS
+//         facade names the header of its topic's TypeSupport
+//         (`typesupport.ts`).
 //   §4.4  control messages are text frames; an `error` from the daemon is
 //         kept per topic (`errors`).
 //
@@ -64,8 +66,9 @@ export const FLAG_UNREGISTER = 0x04;
 
 /// The encapsulation header of XCDR2 little endian, `PLAIN_CDR2` (DDSI-RTPS
 /// 2.5 §10.5, DDS-XTypes 1.3 Table 60): what a sample of a `@final` type is
-/// written under. An `@appendable` type is `00 09 00 00`, a `@mutable` one
-/// `00 0b 00 00`.
+/// written under, and what a topic without TypeSupport writes under. An
+/// `@appendable` type is `00 09 00 00`, a `@mutable` one `00 0b 00 00`
+/// (`encapsulationOf` in `typesupport.ts`).
 export const XCDR2_LE = new Uint8Array([0x00, 0x07, 0x00, 0x00]);
 
 /// The path the daemon gives a topic by default (§4.2, the slug of §5.1):
@@ -131,12 +134,13 @@ function kindOf(flags: number): SampleKind {
   return "alive";
 }
 
-/// A delivered sample of one topic: its payload, the byte order its
-/// encapsulation header names (the identifiers of big endian are even), and
-/// what it says of its instance.
+/// A delivered sample of one topic: its payload, the representation
+/// identifier of its encapsulation header and the byte order it names (the
+/// identifiers of big endian are even), and what it says of its instance.
 export interface BridgeNotification {
   readonly topic: string;
   readonly bytes: Uint8Array;
+  readonly identifier: number;
   readonly bigEndian: boolean;
   readonly kind: SampleKind;
 }
@@ -144,6 +148,9 @@ export interface BridgeNotification {
 /// One buffered sample.
 export interface QueuedSample {
   readonly bytes: Uint8Array;
+  /// The representation identifier of the frame's header (DDSI-RTPS 2.5
+  /// §10.5), which names the framing of `bytes`.
+  readonly identifier: number;
   readonly bigEndian: boolean;
   readonly kind: SampleKind;
 }
@@ -262,6 +269,7 @@ export class BridgeTransport {
     const sample: QueuedSample = {
       // A copy: the payload is a view into the frame's buffer.
       bytes: frame.payload.slice(),
+      identifier: frame.identifier,
       bigEndian: (frame.identifier & 0x0001) === 0,
       kind: kindOf(frame.flags),
     };
@@ -287,8 +295,9 @@ export class BridgeTransport {
   }
 
   /// Writes `bytes`, the CDR payload of one sample, to `topic` under
-  /// `encapsulation` (default XCDR2 little endian). A frame written before
-  /// the topic's connection is open goes out when it opens.
+  /// `encapsulation`, the header that names the payload's framing (default
+  /// XCDR2 little endian, the header of a `@final` type). A frame written
+  /// before the topic's connection is open goes out when it opens.
   publish(topic: string, bytes: Uint8Array, encapsulation: Uint8Array = XCDR2_LE): void {
     const channel = this.channel(topic);
     const frame = encodeFrame(bytes, encapsulation);

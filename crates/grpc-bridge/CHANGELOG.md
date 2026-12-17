@@ -4,6 +4,40 @@ Format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), version
 
 ## [Unreleased]
 
+### Changed
+
+- `grpc-timeout` is the deadline of a call and no longer the LIFESPAN of
+  its samples (spec §4.3, §6; projector arc 39, #15363, #15550). A
+  `Publish` or `PublishOne` without the metadata `zerodds-lifespan-ms`
+  writes with the topic's DataWriter (`qos.lifespan_ms`). The daemon took
+  the `grpc-timeout`, rounded up to whole seconds, as the lifespan and
+  wrote with a DataWriter of that lifespan; grpcio sends `10S` or `10100m`
+  for one timeout of 10 s, so consecutive `PublishOne` calls went to two
+  DataWriters, and the DDS reader of `grpc_bridge_against_grpcio`
+  (`tests/integration/tests/bridges.rs`) received them out of order in the
+  weekly run 10304.
+- A write of a topic with another DataWriter than the topic's last write
+  (the topic's own or one of another `zerodds-lifespan-ms`) waits until the
+  reliable readers of the last one acknowledged its samples, at most 1 s
+  (`WRITER_CHANGE_WAIT`; twice the default heartbeatResponseDelay of
+  DDSI-RTPS 2.5 §8.4.10.1), so that they receive the samples of the topic
+  in the order of the writes (spec §6 "Order of the writes of a topic").
+  Past the limit the write goes ahead and the daemon logs
+  `writer_change_unacknowledged` at `warn`. A write holds a lock of its
+  topic, no longer one lock of all topics of the participant; the writes
+  of other topics do not wait. `BridgeDds::publish` returns `Written`
+  (sequence number and whether the change went unacknowledged). Tests,
+  written and not run on the development host:
+  `dispatch.rs::grpcbridge_6_grpc_timeout_is_no_lifespan`,
+  `dispatch.rs::grpcbridge_6_zerodds_lifespan_ms_is_the_lifespan`,
+  `dds_pump.rs::grpcbridge_6_a_change_of_writer_keeps_the_order_of_the_writes`,
+  `dds_pump.rs::grpcbridge_6_a_change_of_writer_past_the_limit_writes_and_says_so`;
+  `rpc_flows_e2e.rs::grpcbridge_6_lifespan_metadata_reaches_the_writer`
+  expects the topic's DataWriter for a call with only `grpc-timeout`, and
+  `grpcbridge_6_a_ninth_lifespan_takes_the_place_of_the_least_recently_used`
+  sends ten `zerodds-lifespan-ms` values instead of ten `grpc-timeout`
+  values.
+
 ### Fixed
 
 - The DDS writer and the retaining DDS reader of a topic announce the

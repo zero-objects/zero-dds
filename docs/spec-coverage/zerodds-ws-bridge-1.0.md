@@ -258,14 +258,23 @@ Coherent Set schrieb; ein Binary-Frame eines Clients mit gesetztem Flag-Bit
 bekommt einen Fehler 400. Auf einem Topic mit `idl_file` bekommt ein
 Binary-Frame unter XCDR1 oder einem anderen XCDR2-Format als dem des Typs
 einen Fehler 400. Die Samples zweier Clients, die gleichzeitig auf dasselbe
-Topic schreiben, gehen jeweils unter ihrem eigenen Header hinaus.
+Topic schreiben, gehen jeweils unter ihrem eigenen Header hinaus. Auf einem
+Topic, dessen `idl_file` einen Schlüssel deklariert, liest der Daemon die
+Schlüssel-Member eines Binärsamples in Format und Byte-Reihenfolge seines
+Headers und schreibt es mit dem KeyHash seiner Instanz (DDSI-RTPS 2.5
+§9.6.4.8), demselben, den ein JSON-Sample-Frame desselben Werts bekommt;
+die übrigen Member überspringt er, wo der Datenstrom ihre Länge angibt, und
+was er überspringt, prüft er nicht. Ein Sample, dessen Schlüssel-Member sich nicht lesen
+lassen, bekommt einen Fehler 422 und wird nicht geschrieben.
 
 **Repo:** `crates/websocket-bridge/src/daemon/server.rs`
 (`binary_sample_frame`, `split_binary_sample`, `json_sample_frames`,
 `dds_sample_of`, `handle_binary_sample`),
 `crates/websocket-bridge/src/daemon/router.rs` (`DdsSample::coherent_set`),
 `crates/websocket-bridge/src/daemon/json_frames.rs` (JSON-Textrahmen, Typ
-aus `idl_file`), `crates/websocket-bridge/src/codec.rs` (RFC-6455-Codec).
+aus `idl_file`; `TopicType::key_hash_of_body`: KeyHash eines Binärsamples
+über `zerodds_wire_codec::key_of_sample` und `TopicType::key_hash`),
+`crates/websocket-bridge/src/codec.rs` (RFC-6455-Codec).
 
 **Tests:** `crates/websocket-bridge/src/daemon/json_frames.rs::tests::wsbridge_4_3_a_sample_frame_is_topic_op_key_hash_data_and_time`,
 `crates/websocket-bridge/src/daemon/json_frames.rs::tests::xtypes_7_4_2_a_client_sample_is_the_delimited_body_of_its_type`,
@@ -289,8 +298,25 @@ Sperre schlug dieser Test auf dem Linux-Testrechner in 2 von 3 Läufen fehl.
 Vorher stellte ein Binary-Frame unter XCDR1 den Header eines typisierten
 Writers auf XCDR1, obwohl er nur XCDR2 anbietet, und Fehler der drei Setter
 wurden verworfen.
+KeyHash eines Binärsamples:
+`crates/websocket-bridge/src/daemon/json_frames.rs::tests::wsbridge_4_3_the_key_hash_of_a_binary_sample_is_the_one_of_its_json`
+(`@appendable`, `@final` mit unbeschränktem Schlüssel-String (MD5), `@mutable`
+mit Schlüssel hinter einem Nicht-Schlüssel-Member; je beide
+Byte-Reihenfolgen gegen TopicType::key_hash des JSON-Werts),
+`crates/websocket-bridge/src/daemon/json_frames.rs::tests::wsbridge_4_3_a_binary_sample_whose_key_does_not_read_has_no_key_hash`,
+`crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_4_3_a_binary_sample_of_a_topic_with_key_names_its_instance`
+(zwei Instanzen je zweimal per Binärrahmen, KEEP_LAST 1 und
+TRANSIENT_LOCAL: ein später Client bekommt das letzte Sample jeder Instanz
+mit dem key_hash des JSON-Pfads; ein JSON-`dispose` von Instanz 1 ersetzt
+deren Binärsample; errors_total bleibt 0),
+`crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_4_3_a_binary_sample_whose_key_does_not_read_is_refused_with_422`.
+Vorher schrieb der Daemon jedes Binärsample ohne KeyHash, auch auf einem
+Topic mit Schlüssel: Es nannte keine Instanz, wurde nicht für spätere
+Abonnenten gehalten, startete keine Deadline, und jedes zählte in
+`zerodds_ws_bridge_errors_total` (Log `sample_without_key_hash`).
 
-**Status:** done — die Tests liefen auf dem Linux-Testrechner grün.
+**Status:** done — die Tests liefen auf dem Linux-Testrechner grün, die vier
+Tests zum KeyHash des Binärsamples am 17.12.2026 (Board-Jobs 9442 und 9449).
 
 ### §4.4 Control-Messages subscribe/unsubscribe/ping/pong/error
 
@@ -298,7 +324,8 @@ wurden verworfen.
 Control-Messages sind Text-Frames; eine Binary-Nachricht ohne `ZDB1` bekommt
 einen Fehler 400, auch wenn sie UTF-8-JSON enthält. Ein DDS-Write, der
 fehlschlägt, bekommt das Fehler-Frame 500, für ein JSON-Sample-Frame und ein
-Binary-Frame.
+Binary-Frame. Ein Binärsample eines Topics mit Schlüssel, dessen
+Schlüssel-Member sich nicht lesen lassen, bekommt das Fehler-Frame 422 (§4.3).
 
 **Repo:** `crates/websocket-bridge/src/daemon/router.rs`,
 `crates/websocket-bridge/src/daemon/json_frames.rs` (`parse_client`,
@@ -313,9 +340,16 @@ Binary-Frame.
 (der Test entfernt den DataWriter des Daemons; Binary-Frame und JSON-Sample
 bekommen je `{"op":"error","code":500}`, der Zähler errors_total steigt um 2). Vorher
 bekam ein Binary-Frame, dessen Write fehlschlug, kein Fehler-Frame, und eine
-Binary-Nachricht mit `{"op":"ping"}` wurde mit `pong` beantwortet.
+Binary-Nachricht mit `{"op":"ping"}` wurde mit `pong` beantwortet. 422 eines
+Binärsamples:
+`crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_4_3_a_binary_sample_whose_key_does_not_read_is_refused_with_422`
+(ein Sample, das vor dem Ende seines DHEADERs endet, eines mit Oktetten
+hinter dem Sample, ein leeres; je ein Fehler-Frame 422, errors_total steigt
+um 3, nichts wird geschrieben; ein Binärsample des Topics ohne Schlüssel
+zählt keinen Fehler).
 
-**Status:** done — die Tests liefen auf dem Linux-Testrechner grün.
+**Status:** done — die Tests liefen auf dem Linux-Testrechner grün, der Test
+zu 422 eines Binärsamples am 17.12.2026 (Board-Jobs 9442 und 9449).
 
 ### §4.5 Ungültige Daten und Schließen
 
@@ -479,14 +513,17 @@ gehen an eine Verbindung beim Abonnieren vor den Live-Samples; Deadline
 (`qos.deadline_ms`): `{"op":"deadline_missed"}` je verpasster Periode;
 Liveliness: Lease der DDS-Endpoints (`qos.liveliness_lease_ms`), WebSocket-Ping
 alle `ping_interval_ms`, ohne Pong Close 1011; Partition (`qos.partition`)
-an DataReader und DataWriter.
+an DataReader und DataWriter. Die Instanzen unterscheidet der KeyHash jedes
+Samples; einem Sample, das ohne `PID_KEY_HASH` ankommt, gibt ihn der
+DataReader des Daemons aus den Daten (DDSI-RTPS 2.5 §8.7.10).
 
 **Repo:** `crates/websocket-bridge/src/daemon/qos_translation.rs` (`topic_qos`, `behavior_for`,
 `dds_qos_to_ws_behavior`: die eine Abbildung),
 `crates/websocket-bridge/src/daemon/router.rs` (`ConnQueue`, `Router::route`, `Route::deliver`,
 `Router::subscribe` mit Burst, `Router::deadlines_missed`),
 `crates/websocket-bridge/src/daemon/server.rs` (Pump, Deadline-Thread, Ping im Writer-Thread,
-`register_topic_endpoints`), `crates/websocket-bridge/src/daemon/config.rs` (Schlüssel),
+`register_topic_endpoints`, `give_reader_key_support`: Typunterstützung des
+DataReaders für den Schlüssel), `crates/websocket-bridge/src/daemon/config.rs` (Schlüssel),
 `crates/websocket-bridge/src/daemon/json_frames.rs` (`deadline_missed`).
 
 **Tests:** `crates/websocket-bridge/src/daemon/router.rs::tests::wsbridge_6_best_effort_drops_on_a_full_queue`,
@@ -517,19 +554,32 @@ unbegrenzt, und Deadline, Liveliness, Partition und der Burst fehlten. Bis
 zu dieser Änderung hatten die Control-Einträge der Warteschlange keine
 Grenze: ein Client, der nicht las und subscribe/unsubscribe wiederholte,
 legte je subscribe einen Burst ab.
+KeyHash eines Samples ohne `PID_KEY_HASH`:
+`crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_a_sample_of_a_writer_without_key_hash_names_its_instance`
+(der Writer eines zweiten Participants im Testprozess, registriert mit
+Schlüssel und ohne Typ, sendet seine Samples ohne `PID_KEY_HASH`; der Client
+bekommt jedes mit dem key_hash des JSON-Pfads, ein später Client das
+letzte Sample jeder Instanz, errors_total bleibt 0),
+`crates/websocket-bridge/tests/contract_dcps.rs::rtps_8_7_10_the_reader_key_hash_of_a_body_is_the_one_the_bridge_gives`
+(der KeyHash, den der Reader aus dem Body bildet, ist TopicType::key_hash
+desselben Werts; drei Extensibilities, beide Byte-Reihenfolgen). Ein
+Dispose oder Unregister ohne `PID_KEY_HASH` hat in diesem Crate keinen
+Test. Vorher nannte ein Sample ohne `PID_KEY_HASH` auf einem Topic mit
+Schlüssel keine Instanz, wurde nicht gehalten und zählte in errors_total.
 
-**Status:** partial — die Tests liefen auf dem Linux-Testrechner grün.
-Offen: Der Daemon berechnet den KeyHash nicht aus dem Payload. Die Reader
-eines Topics mit Schlüssel bekommen keine Typunterstützung für den Schlüssel
-(dafür fehlt in `zerodds-dcps` das Gegenstück zu
-`set_user_writer_key_support` für Reader, und der Daemon müsste aus der
-`idl_file` eine `SerializedTypeSupport` bauen). Ein Sample ohne
-`PID_KEY_HASH` auf einem solchen Topic nennt deshalb keine Instanz: Es geht
-an die Clients, wird aber nicht für spätere Abonnenten gehalten und startet
-keine Deadline; es wird in `zerodds_ws_bridge_errors_total` gezählt und
-einmal je Topic protokolliert (Spezifikation §6). Ein Topic ohne `idl_file`
-gilt als Topic ohne Schlüssel. Jeder Verlust zählt in
-`zerodds_ws_bridge_send_queue_drops_total{connection_id}` (§8.2).
+**Status:** partial — die Tests liefen auf dem Linux-Testrechner grün. Den
+KeyHash schreibt der Daemon mit jedem Sample eines Clients (§4.3); den
+eines Samples, das sein DataReader ohne `PID_KEY_HASH` bekommt, bildet der
+Reader mit dem Typ des Topics (`set_user_reader_key_support`, DDSI-RTPS 2.5
+§8.7.10); die beiden Tests dazu liefen am 17.12.2026 grün (Board-Jobs 9442
+und 9449). Ein Sample, dessen Schlüssel sich nicht lesen lässt, und eines
+Topics, für dessen Typ der Reader keine Typunterstützung bekommt (Log
+`key_support_unavailable`), nennt keine Instanz: Es geht an die Clients,
+wird aber nicht für spätere Abonnenten gehalten und startet keine Deadline;
+es wird in `zerodds_ws_bridge_errors_total` gezählt und einmal je Topic
+protokolliert (Spezifikation §6). Ein Topic ohne `idl_file` gilt als Topic
+ohne Schlüssel; seine Samples zählen nicht als Fehler. Jeder Verlust zählt
+in `zerodds_ws_bridge_send_queue_drops_total{connection_id}` (§8.2).
 
 ## §7 Security
 
@@ -691,7 +741,7 @@ JSON-Fehler-Frame dort doppelt.
 `crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_a_best_effort_drop_is_counted`
 (die Drops unter `connection_id="1"`, aus dem Prometheus-Text des Admin-Endpoints);
 `crates/websocket-bridge/tests/security_e2e.rs::wsbridge_8_2_a_refused_token_counts_as_auth_failure`
-(ACL-Ablehnung von `subscribe`, JSON- und Binär-Sample-Frame, `errors_total` 0),
+(ACL-Ablehnung von `subscribe`, JSON- und Binär-Sample-Frame, errors_total 0),
 `crates/websocket-bridge/tests/security_e2e.rs::wsbridge_8_2_a_failed_tls_handshake_counts_as_an_accepted_connection`,
 `crates/websocket-bridge/tests/security_e2e.rs::wsbridge_4_1_a_token_without_the_required_claim_is_403`;
 `crates/websocket-bridge/src/daemon/router.rs::tests::wsbridge_6_a_best_effort_sample_never_drops_a_reliable_one`.

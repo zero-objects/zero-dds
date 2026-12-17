@@ -41,11 +41,11 @@ cd "$REPO"
 # Stage 0: Builds
 # ============================================================
 echo "[bench] cargo build --release zerodds_perf + shapes_demo_{pub,sub} + spdp_demo"
-cargo build --release --example zerodds_perf -p zerodds-dcps 2>&1 | tail -3
+cargo build --release -p zerodds-perf-rust --bin zerodds_perf 2>&1 | tail -3
 cargo build --release --example shapes_demo_publisher -p zerodds-dcps 2>&1 | tail -3
 cargo build --release --example shapes_demo_subscriber -p zerodds-dcps 2>&1 | tail -3
 
-ZD_PERF="$REPO/target/release/examples/zerodds_perf"
+ZD_PERF="$REPO/target/release/zerodds_perf"
 SHAPES_PUB="$REPO/target/release/examples/shapes_demo_publisher"
 SHAPES_SUB="$REPO/target/release/examples/shapes_demo_subscriber"
 
