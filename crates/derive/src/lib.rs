@@ -512,15 +512,19 @@ fn check_scoped_name(name: &str, span: Span) -> syn::Result<()> {
     } else {
         Err(syn::Error::new(
             span,
-            "an IDL scoped name: identifiers separated by `::`, as `app::Track`",
+            "a non-empty IDL scoped name: identifiers separated by `::`, as `app::Track`",
         ))
     }
 }
 
 fn check_identifier(name: &str, span: Span) -> syn::Result<()> {
-    if name.contains("::") {
-        return Err(syn::Error::new(span, "an IDL identifier, without `::`"));
+    if name.is_empty() || name.contains("::") {
+        return Err(syn::Error::new(
+            span,
+            "a non-empty IDL identifier, without `::`",
+        ));
     }
+
     check_scoped_name(name, span)
 }
 
