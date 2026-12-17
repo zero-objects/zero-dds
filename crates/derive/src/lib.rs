@@ -524,21 +524,43 @@ fn check_identifier(name: &str, span: Span) -> syn::Result<()> {
     check_scoped_name(name, span)
 }
 
-/// `Option<…>` written as such.
-///
-/// zerodds-lint: recursion-depth 64 — one frame per `Type::Group` or
-/// `Type::Paren` around the field's type, as many as the source writes.
-fn is_option(ty: &Type) -> bool {
-    match ty {
-        Type::Path(path) => path
-            .path
-            .segments
-            .last()
-            .is_some_and(|segment| segment.ident == "Option"),
-        Type::Group(group) => is_option(&group.elem),
-        Type::Paren(paren) => is_option(&paren.elem),
-        _ => false,
+/// Returns `true` if `ty` is an [`Option`] (possibly in a [`Type::Group`] and/or [`Type::Paren`])
+/// in any of the following valid forms:
+///   - `Option<T>`
+///   - `core::option::Option<T>`
+///   - `::core::option::Option<T>`
+///   - `std::option::Option<T>`
+///   - `::std::option::Option<T>`
+fn is_option(mut ty: &Type) -> bool {
+    loop {
+        ty = match ty {
+            Type::Group(group) => &group.elem,
+            Type::Paren(paren) => &paren.elem,
+            _ => break,
+        };
     }
+
+    let Type::Path(syn::TypePath { qself: None, path }) = ty else {
+        return false;
+    };
+
+    let segments = &path.segments;
+    let segment = match segments.len() {
+        1 if path.leading_colon.is_none() && segments[0].ident == "Option" => &segments[0],
+        3 if (segments[0].ident == "core" || segments[0].ident == "std")
+            && segments[1].ident == "option"
+            && segments[2].ident == "Option" =>
+        {
+            &segments[2]
+        }
+        _ => return false,
+    };
+
+    let syn::PathArguments::AngleBracketed(bracketed) = &segment.arguments else {
+        return false;
+    };
+
+    bracketed.args.len() == 1 && matches!(bracketed.args[0], syn::GenericArgument::Type(_))
 }
 
 /// The generic parameters of the derived type, and the impl headers made
@@ -2397,9 +2419,9 @@ fn wire_repr(input: &DeriveInput) -> syn::Result<Tokens> {
 #[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::{Tokens, dds_type, wire_repr};
-    use proc_macro2::LineColumn;
-    use syn::visit::Visit;
-    use syn::{DeriveInput, parse_str};
+    use proc_macro2::{Delimiter, Group, LineColumn, TokenTree};
+    use std::assert_matches;
+    use syn::{DeriveInput, Type, parse_str, visit::Visit};
 
     fn parse(src: &str) -> DeriveInput {
         parse_str::<DeriveInput>(src).expect("a derive input")
@@ -3066,6 +3088,61 @@ mod tests {
                  default)"
             ),
             Ok(_) => panic!("expands: {src}"),
+        }
+    }
+
+    #[test]
+    fn is_option_true() {
+        for ty_str in [
+            "Option<T>",
+            "(Option<T>)",
+            "core::option::Option<T>",
+            "(core::option::Option<T>)",
+            "::core::option::Option<T>",
+            "(::core::option::Option<T>)",
+            "std::option::Option<T>",
+            "(std::option::Option<T>)",
+            "::std::option::Option<T>",
+            "(::std::option::Option<T>)",
+        ] {
+            // Type
+            let ty = syn::parse_str(ty_str).unwrap();
+            assert!(super::is_option(&ty), "{ty_str}");
+
+            // Group
+            let group = Group::new(Delimiter::None, ty_str.parse().unwrap());
+            let group = syn::parse2(TokenTree::Group(group).into()).unwrap();
+            assert_matches!(group, Type::Group(_));
+            assert!(super::is_option(&group), "{ty_str}");
+        }
+    }
+
+    #[test]
+    fn is_option_false() {
+        for ty_str in [
+            "T",
+            "Option",
+            "::Option<T>",
+            "foo::Option<T>",
+            "core::Option<T>",
+            "std::Option<T>",
+            "core::opt::Option<T>",
+            "std::opt::Option<T>",
+            "Option<T, U>",
+            "Option<'a>",
+            "&Option<T>",
+            "(Option<T>,)",
+            "<X as Y>::Option<T>",
+        ] {
+            // Type
+            let ty = syn::parse_str(ty_str).unwrap();
+            assert!(!super::is_option(&ty), "{ty_str}");
+
+            // Group
+            let group = Group::new(Delimiter::None, ty_str.parse().unwrap());
+            let group = syn::parse2(TokenTree::Group(group).into()).unwrap();
+            assert_matches!(group, Type::Group(_));
+            assert!(!super::is_option(&group), "{ty_str}");
         }
     }
 }
