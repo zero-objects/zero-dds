@@ -507,13 +507,13 @@ be changed to match the current default QoS set in the Entity’s factory."
 
 **Repo:** `crates/dcps/src/qos.rs` (`QosArg`), `crates/dcps/src/entity.rs`
 (`Entity::set_qos`), the six `set_qos`;
-`crates/zerodds-c-api/src/extra_ffi.rs::current_default`
+`crates/zerodds-c-ffi/src/extra_ffi.rs::current_default`
 
 **Tests:** `crates/dcps/tests/default_qos.rs::dcps_2_2_2_1_1_1_the_participant_factory_default`,
 `crates/dcps/tests/default_qos.rs::dcps_2_2_2_1_1_1_datawriter_default_and_use_topic_qos`,
 `crates/dcps/tests/default_qos.rs::dcps_2_2_2_1_1_1_set_qos_with_the_default_keeps_the_immutable_rule`,
 `crates/dcps/tests/default_qos.rs::dcps_2_2_2_1_1_1_set_qos_with_the_default_on_topic_subscriber_and_reader`,
-`crates/zerodds-c-api/src/extra_ffi.rs::tests::dcps_2_2_2_1_1_1_set_qos_with_null_takes_the_current_default_of_the_factory`
+`crates/zerodds-c-ffi/src/extra_ffi.rs::tests::dcps_2_2_2_1_1_1_set_qos_with_null_takes_the_current_default_of_the_factory`
 
 **Status:** `done` — `set_qos(*_QOS_DEFAULT)` takes the current default of the
 entity's factory and applies it under the rules of the same value; after
@@ -561,7 +561,7 @@ no action."
 
 **Tests:** `crates/dcps/tests/listener_integration.rs::dcps_2_2_2_1_1_3_a_nil_listener_with_a_mask_handles_the_status_by_doing_nothing`, `crates/dcps/tests/listener_integration.rs::dcps_2_2_2_1_1_3_a_nil_listener_with_an_empty_mask_is_no_listener`, `crates/dcps/tests/listener_integration.rs::dcps_2_2_2_1_1_3_a_nil_listener_for_data_on_readers_leaves_on_data_available_uncalled`, `crates/dcps/tests/nil_listener.rs::dcps_2_2_2_1_1_3_a_nil_listener_does_not_pass_the_status_up_and_does_not_reset_it`
 
-**Status:** done — `set_listener(None, mask)` with a non-empty mask installs `NilListener`: the statuses of the mask are handled by doing nothing, do not bubble up (for DATA_ON_READERS no `on_data_available` follows) and are not reset. `get_listener` returns none for it. An empty mask is no listener. The C ABI (polled listeners) takes NULL with a mask as the nil listener too: `zerodds_poll_listeners` leaves out of the publisher, subscriber and participant levels the statuses a nil listener of the writer, reader, subscriber or topic below has in its mask (`crates/zerodds-c-api/src/listener_ffi.rs::tests::poll_a_nil_listener_stops_the_level_above`).
+**Status:** done — `set_listener(None, mask)` with a non-empty mask installs `NilListener`: the statuses of the mask are handled by doing nothing, do not bubble up (for DATA_ON_READERS no `on_data_available` follows) and are not reset. `get_listener` returns none for it. An empty mask is no listener. The C ABI (polled listeners) takes NULL with a mask as the nil listener too: `zerodds_poll_listeners` leaves out of the publisher, subscriber and participant levels the statuses a nil listener of the writer, reader, subscriber or topic below has in its mask (`crates/zerodds-c-ffi/src/listener_ffi.rs::tests::poll_a_nil_listener_stops_the_level_above`).
 
 ### §2.2.2.1.1.3 set_listener — one listener per entity, replacement
 
@@ -1546,11 +1546,11 @@ it, it will return PRECONDITION_NOT_MET."
 
 **Repo:** `crates/dcps/src/participant.rs::DomainParticipant::delete_contentfilteredtopic`;
 `crates/dcps/src/subscriber.rs::Subscriber::create_datareader_with_cft`;
-`crates/zerodds-c-api/src/participant_ffi.rs::zerodds_dp_delete_contentfilteredtopic`
+`crates/zerodds-c-ffi/src/participant_ffi.rs::zerodds_dp_delete_contentfilteredtopic`
 
 **Tests:** `crates/dcps/tests/delete_description.rs::dcps_2_2_2_2_1_8_a_content_filtered_topic_with_a_reader_is_not_deleted`,
 `crates/dcps/tests/delete_description.rs::dcps_2_2_2_2_1_8_a_dropped_reader_lets_the_content_filtered_topic_go`,
-`crates/zerodds-c-api/src/subscriber_ffi.rs::tests::dcps_2_2_2_2_1_8_a_cft_with_a_reader_is_not_deleted`
+`crates/zerodds-c-ffi/src/subscriber_ffi.rs::tests::dcps_2_2_2_2_1_8_a_cft_with_a_reader_is_not_deleted`
 
 **Status:** `done` — while a DataReader on the ContentFilteredTopic exists, the delete returns `PreconditionNotMet`; once the reader is deleted (also by the end of its last handle) it is allowed. The same in the C API.
 
@@ -1642,7 +1642,7 @@ the same name already exists, it gives access to it, otherwise it waits (blocks
 the caller) until another mechanism creates it (or the specified timeout
 occurs)."
 
-**Repo:** `crates/dcps/src/participant.rs` (`DomainParticipant::find_topic`, `find_enabled_local_topic`, `find_topic_in_sedp`); `crates/dcps/src/topic.rs` (`TopicDescriptionHandle::topic`); `crates/zerodds-c-api/src/participant_ffi.rs` (`zerodds_dp_find_topic_w_timeout`)
+**Repo:** `crates/dcps/src/participant.rs` (`DomainParticipant::find_topic`, `find_enabled_local_topic`, `find_topic_in_sedp`); `crates/dcps/src/topic.rs` (`TopicDescriptionHandle::topic`); `crates/zerodds-c-ffi/src/participant_ffi.rs` (`zerodds_dp_find_topic_w_timeout`)
 
 **Tests:** `crates/dcps/tests/find_topic.rs::dcps_2_2_2_2_1_11_find_topic_gives_a_topic_that_writers_and_readers_are_created_from`, `crates/dcps/tests/find_topic.rs::dcps_2_2_2_2_1_11_find_topic_waits_for_a_topic_another_thread_creates`, `crates/dcps/src/participant.rs::tests::dcps_2_2_2_2_1_11_find_topic_returns_immediately_for_local`, `crates/dcps/src/participant.rs::tests::dcps_2_2_2_2_1_11_find_topic_resolves_after_sedp_publication`, `crates/dcps/src/participant.rs::tests::dcps_2_2_2_2_1_11_find_topic_resolves_via_sedp_subscription`, `crates/zerodds-c-api/tests/find_topic_timeout.rs::dcps_2_2_2_2_1_11_find_topic_waits_for_a_topic_and_times_out_without_one`
 
@@ -2160,11 +2160,11 @@ the time that the service uses to time-stamp data-writes and to set the
 reception-timestamp for the data-updates it receives."
 
 **Repo:** `crates/dcps/src/participant.rs::DomainParticipant::get_current_time`,
-`crates/zerodds-c-api/src/participant_ffi.rs::zerodds_dp_get_current_time`
+`crates/zerodds-c-ffi/src/participant_ffi.rs::zerodds_dp_get_current_time`
 
 **Tests:**
 `crates/dcps/tests/intra_runtime_timestamp_pairing.rs::dcps_2_2_2_2_1_32_get_current_time_is_the_clock_writes_are_stamped_with`,
-`crates/zerodds-c-api/src/participant_ffi.rs::tests::dcps_2_2_2_2_1_32_get_current_time_returns_nonzero`
+`crates/zerodds-c-ffi/src/participant_ffi.rs::tests::dcps_2_2_2_2_1_32_get_current_time_returns_nonzero`
 
 **Status:** `done` — the clock the participant stamps writes with
 (`RuntimeConfig::time_source`), offline the system clock; the same in the C API.
@@ -3123,7 +3123,7 @@ previous call to suspend_publications. Otherwise the operation will return the
 error PRECONDITION_NOT_MET."
 
 **Repo:** `crates/dcps/src/publisher.rs::Publisher::resume_publications`,
-`crates/zerodds-c-api/src/publisher_ffi.rs::zerodds_pub_resume_publications`
+`crates/zerodds-c-ffi/src/publisher_ffi.rs::zerodds_pub_resume_publications`
 
 **Tests:**
 `crates/dcps/src/publisher.rs::tests::dcps_2_2_2_4_1_9_resume_without_suspend_is_precondition_not_met`
@@ -3616,7 +3616,7 @@ does not correspond to the same instance referred by the ‘data’ parameter �
 operation shall fail and return the error-code PRECONDITION_NOT_MET. If the
 handle does not correspond to an existing instance … BAD_PARAMETER."
 
-**Repo:** `crates/dcps/src/publisher.rs` (`DataWriter::write_with_handle`, `write_w_timestamp_with_handle`, `check_write_handle`); `crates/zerodds-c-api/src/publisher_ffi.rs` (`zerodds_dw_write`, `zerodds_dw_write_w_timestamp`, `write_handle_refused`)
+**Repo:** `crates/dcps/src/publisher.rs` (`DataWriter::write_with_handle`, `write_w_timestamp_with_handle`, `check_write_handle`); `crates/zerodds-c-ffi/src/publisher_ffi.rs` (`zerodds_dw_write`, `zerodds_dw_write_w_timestamp`, `write_handle_refused`)
 
 **Tests:** `crates/dcps/tests/sample_info_lifecycle.rs::dcps_2_2_2_4_2_11_write_with_a_handle_follows_the_handle_rules`, `crates/zerodds-c-api/tests/write_handle.rs::dcps_2_2_2_4_2_11_a_write_handle_must_be_the_one_of_the_key`
 
@@ -3731,11 +3731,11 @@ dispose disposes the instance.
 
 **Repo:** `crates/dcps/src/publisher.rs` (`DataWriter::instance_key`);
 `crates/dcps/src/subscriber.rs` (`DataReader::instance_key_hash`);
-`crates/zerodds-c-api/src/subscriber_ffi.rs` (`resolve_instances_and_ownership`)
+`crates/zerodds-c-ffi/src/subscriber_ffi.rs` (`resolve_instances_and_ownership`)
 
 **Tests:** `crates/dcps/tests/keyless_instance.rs` (five),
-`crates/zerodds-c-api/src/subscriber_ffi.rs::tests::dcps_2_2_2_4_2_13_a_keyless_instance_can_be_disposed`,
-`crates/zerodds-c-api/src/publisher_ffi.rs::tests::dcps_2_2_2_4_2_13_a_keyless_writer_names_its_one_instance_by_the_zero_key`
+`crates/zerodds-c-ffi/src/subscriber_ffi.rs::tests::dcps_2_2_2_4_2_13_a_keyless_instance_can_be_disposed`,
+`crates/zerodds-c-ffi/src/publisher_ffi.rs::tests::dcps_2_2_2_4_2_13_a_keyless_writer_names_its_one_instance_by_the_zero_key`
 
 **Status:** `done` — the writer registers, looks up, disposes and unregisters the one instance of a topic without a key (KeyHash of 16 zeros, not sent); the reader tracks it in the `InstanceTracker` with a handle, NEW at the first sample, NOT_ALIVE_DISPOSED and NOT_ALIVE_NO_WRITERS, in Rust and in the C API. The invalid-data sample carries the last value received; a marker before any sample is reported (`reader.lifecycle.unknown_instance`) and not taken in. `DataWriter::get_key_value` returns `Unsupported` for a topic without a key.
 
@@ -9002,7 +9002,7 @@ communication status."
 
 **Tests:** `crates/dcps/tests/listener_integration.rs::dcps_2_2_2_1_1_3_a_nil_listener_with_a_mask_handles_the_status_by_doing_nothing`, `crates/dcps/tests/listener_integration.rs::dcps_2_2_2_1_1_3_a_nil_listener_with_an_empty_mask_is_no_listener`, `crates/dcps/tests/listener_integration.rs::dcps_2_2_2_1_1_3_a_nil_listener_for_data_on_readers_leaves_on_data_available_uncalled`, `crates/dcps/tests/nil_listener.rs::dcps_2_2_2_1_1_3_a_nil_listener_does_not_pass_the_status_up_and_does_not_reset_it`
 
-**Status:** done — `set_listener(None, mask)` with a non-empty mask installs `NilListener`: the statuses of the mask are handled by doing nothing, do not bubble up (for DATA_ON_READERS no `on_data_available` follows) and are not reset. `get_listener` returns none for it. An empty mask is no listener. The C ABI (polled listeners) takes NULL with a mask as the nil listener too: `zerodds_poll_listeners` leaves out of the publisher, subscriber and participant levels the statuses a nil listener of the writer, reader, subscriber or topic below has in its mask (`crates/zerodds-c-api/src/listener_ffi.rs::tests::poll_a_nil_listener_stops_the_level_above`).
+**Status:** done — `set_listener(None, mask)` with a non-empty mask installs `NilListener`: the statuses of the mask are handled by doing nothing, do not bubble up (for DATA_ON_READERS no `on_data_available` follows) and are not reset. `get_listener` returns none for it. An empty mask is no listener. The C ABI (polled listeners) takes NULL with a mask as the nil listener too: `zerodds_poll_listeners` leaves out of the publisher, subscriber and participant levels the statuses a nil listener of the writer, reader, subscriber or topic below has in its mask (`crates/zerodds-c-ffi/src/listener_ffi.rs::tests::poll_a_nil_listener_stops_the_level_above`).
 
 ### §2.2.4.2.1 Example REQUESTED_DEADLINE_MISSED
 
@@ -9271,7 +9271,7 @@ will be considered handled by a NO-OP operation."
 
 **Tests:** `crates/dcps/tests/listener_integration.rs::dcps_2_2_2_1_1_3_a_nil_listener_with_a_mask_handles_the_status_by_doing_nothing`, `crates/dcps/tests/listener_integration.rs::dcps_2_2_2_1_1_3_a_nil_listener_with_an_empty_mask_is_no_listener`, `crates/dcps/tests/listener_integration.rs::dcps_2_2_2_1_1_3_a_nil_listener_for_data_on_readers_leaves_on_data_available_uncalled`, `crates/dcps/tests/nil_listener.rs::dcps_2_2_2_1_1_3_a_nil_listener_does_not_pass_the_status_up_and_does_not_reset_it`
 
-**Status:** done — `set_listener(None, mask)` with a non-empty mask installs `NilListener`: the statuses of the mask are handled by doing nothing, do not bubble up (for DATA_ON_READERS no `on_data_available` follows) and are not reset. `get_listener` returns none for it. An empty mask is no listener. The C ABI (polled listeners) takes NULL with a mask as the nil listener too: `zerodds_poll_listeners` leaves out of the publisher, subscriber and participant levels the statuses a nil listener of the writer, reader, subscriber or topic below has in its mask (`crates/zerodds-c-api/src/listener_ffi.rs::tests::poll_a_nil_listener_stops_the_level_above`).
+**Status:** done — `set_listener(None, mask)` with a non-empty mask installs `NilListener`: the statuses of the mask are handled by doing nothing, do not bubble up (for DATA_ON_READERS no `on_data_available` follows) and are not reset. `get_listener` returns none for it. An empty mask is no listener. The C ABI (polled listeners) takes NULL with a mask as the nil listener too: `zerodds_poll_listeners` leaves out of the publisher, subscriber and participant levels the statuses a nil listener of the writer, reader, subscriber or topic below has in its mask (`crates/zerodds-c-ffi/src/listener_ffi.rs::tests::poll_a_nil_listener_stops_the_level_above`).
 
 ### §2.2.4.3.1 Default behaviour at the DomainParticipant
 
@@ -10786,13 +10786,13 @@ sec; unsigned long nanosec; }` (p. 151).
 
 **Repo:** `crates/dcps/src/time.rs` (`Time::new`, `Duration::new`, `is_normalized`, `from_millis`);
 `crates/dcps/src/publisher.rs` (`check_timestamp`);
-`crates/zerodds-c-api/src/extra_ffi.rs` (`*_w_timestamp`);
+`crates/zerodds-c-ffi/src/extra_ffi.rs` (`*_w_timestamp`);
 `crates/qos/src/duration.rs`
 
 **Tests:** `crates/dcps/src/time.rs::tests::dcps_2_3_2_the_constructors_keep_nanosec_below_a_second`,
 `crates/dcps/src/time.rs::tests::dcps_2_3_2_from_millis_of_a_negative_value_is_normalized`,
 `crates/dcps/tests/sample_info_lifecycle.rs::dcps_2_3_2_a_timestamp_out_of_range_is_bad_parameter`,
-`crates/zerodds-c-api/src/extra_ffi.rs::tests::dcps_2_3_2_dw_w_timestamp_calls_refuse_a_nanosec_out_of_range`
+`crates/zerodds-c-ffi/src/extra_ffi.rs::tests::dcps_2_3_2_dw_w_timestamp_calls_refuse_a_nanosec_out_of_range`
 
 **Status:** `done` — `Time::new` and `Duration::new` carry whole seconds of `nanosec` into `sec` (`TIME_INVALID`, `TIME_INFINITE` and `DURATION_INFINITE` are kept); `from_millis` floors, also for negative values. `is_normalized` reports a value built by hand through the public fields; the four `*_w_timestamp` refuse `nanosec` of 10^9 or more with BAD_PARAMETER, also in the C API. Durations of the QoS policies are stored in fractions of 2^-32 s and so normalized.
 
@@ -11870,7 +11870,7 @@ corresponding structure".
 
 **Repo:** `crates/sql-filter/src/lexer.rs` (identifiers with `.`)
 
-**Tests:** `crates/zerodds-c-api/src/subscriber_ffi.rs::tests::dcps_b_2_cft_type_with_a_dependency_filters_a_nested_member`,
+**Tests:** `crates/zerodds-c-ffi/src/subscriber_ffi.rs::tests::dcps_b_2_cft_type_with_a_dependency_filters_a_nested_member`,
 `crates/sql-filter/src/evaluator.rs::tests::unknown_field_is_error`
 
 **Status:** done

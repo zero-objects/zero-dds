@@ -17,6 +17,7 @@ use zerodds_ast_core::{Id, NodeId};
 use zerodds_lang_cst::common::{Ident, Path};
 use zerodds_lang_cst::rust;
 use zerodds_lang_rules::adapter::cst::RustTypeMapping;
+use zerodds_lang_rules::rust_runtime::{RuntimeCrate, root as runtime_root};
 
 /// One `rust_type` or `rust_type_with` call, as given.
 #[derive(Debug, Clone)]
@@ -53,6 +54,7 @@ pub(crate) fn resolve(
     ast: &Ast,
     overrides: &[RustTypeOverride],
 ) -> Result<Resolved, (String, String)> {
+    let wire = runtime_root(RuntimeCrate::Wire);
     let mut resolved = Resolved {
         found: vec![false; overrides.len()],
         ..Resolved::default()
@@ -155,7 +157,7 @@ pub(crate) fn resolve(
             None => {
                 let _ = writeln!(
                     resolved.assertions,
-                    "const _: () = zerodds_wire::repr::idl_type_is::<{type_text}, {idl}>();"
+                    "const _: () = {wire}::repr::idl_type_is::<{type_text}, {idl}>();"
                 );
             }
             Some(adapter) => {
@@ -167,7 +169,7 @@ pub(crate) fn resolve(
                     .join("::");
                 let _ = writeln!(
                     resolved.assertions,
-                    "const _: () = zerodds_wire::repr::idl_type_with_is::<{adapter_text}, \
+                    "const _: () = {wire}::repr::idl_type_with_is::<{adapter_text}, \
                      {type_text}, {idl}>();"
                 );
             }

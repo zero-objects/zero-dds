@@ -17,7 +17,7 @@ spec reference, repo path, test path and status.
 `*_create`/`*_destroy` pair." Hierarchy DPF → DP → {Topic, Publisher,
 Subscriber} → {DataWriter, DataReader}.
 
-**Repo:** `crates/zerodds-c-api/src/entities.rs` (opaque structs
+**Repo:** `crates/zerodds-c-ffi/src/entities.rs` (opaque structs
 `ZeroDdsDomainParticipant`/`ZeroDdsPublisher`/`ZeroDdsSubscriber`/
 `ZeroDdsTopic`/`ZeroDdsDataWriter`/`ZeroDdsDataReader`); factory root in
 `factory_ffi.rs`. Each type has a `*_create`/`*_delete` pair.
@@ -49,7 +49,7 @@ Status; opaque handles for entity lifecycle."
 **Spec:** §2.1 — `get_instance`, `create_participant`, `delete_participant`,
 `lookup_participant`, `get`/`set_default_participant_qos`, `get`/`set_qos`.
 
-**Repo:** `crates/zerodds-c-api/src/factory_ffi.rs`
+**Repo:** `crates/zerodds-c-ffi/src/factory_ffi.rs`
 (`zerodds_dpf_get_instance` + `_create_participant`/`_delete_participant`/
 `_lookup_participant`/`_get`/`_set_default_participant_qos`/`_get`/`_set_qos`).
 
@@ -66,7 +66,7 @@ Status; opaque handles for entity lifecycle."
 `assert_liveliness`, `get_current_time`, `get`/`set_qos`, `default_*_qos`,
 `delete_contained_entities`, `get_discovered_*`, `contains_entity`.
 
-**Repo:** `crates/zerodds-c-api/src/participant_ffi.rs` +
+**Repo:** `crates/zerodds-c-ffi/src/participant_ffi.rs` +
 `extra_ffi.rs` (QoS round-trip + `contains_entity`) + `builtin_ffi.rs`
 (`get_discovered_*`). `zerodds_dp_get_current_time` writes the wall-clock time
 via `zerodds_dcps::get_current_time()` into a `zerodds_ZeroDdsTime` out buffer.
@@ -93,9 +93,9 @@ and `DATAWRITER_QOS_USE_TOPIC_QOS` (`zerodds_datawriter_qos_default`,
 `zerodds_datawriter_qos_use_topic_qos`, macros
 `ZERODDS_DATAWRITER_QOS_DEFAULT`, `ZERODDS_DATAWRITER_QOS_USE_TOPIC_QOS`).
 
-**Repo:** `crates/zerodds-c-api/src/publisher_ffi.rs` + `extra_ffi.rs`
+**Repo:** `crates/zerodds-c-ffi/src/publisher_ffi.rs` + `extra_ffi.rs`
 (`pub_copy_from_topic_qos`, QoS conversion);
-`crates/zerodds-c-api/src/qos_ffi.rs::{zerodds_datawriter_qos_default, zerodds_datawriter_qos_use_topic_qos, dw_qos_arg}`;
+`crates/zerodds-c-ffi/src/qos_ffi.rs::{zerodds_datawriter_qos_default, zerodds_datawriter_qos_use_topic_qos, dw_qos_arg}`;
 the macros in `crates/zerodds-c-api/include/zerodds.h`.
 
 **Tests:** `publisher_ffi::tests::capi_2_3_create_delete_datawriter_roundtrip`,
@@ -136,17 +136,17 @@ without and one with `ZERODDS_ENDPOINT_QOS_FROM_TOPIC`.
 `zerodds_datareader_qos_use_topic_qos`, macros
 `ZERODDS_DATAREADER_QOS_DEFAULT`, `ZERODDS_DATAREADER_QOS_USE_TOPIC_QOS`).
 
-**Repo:** `crates/zerodds-c-api/src/subscriber_ffi.rs` + `extra_ffi.rs`
+**Repo:** `crates/zerodds-c-ffi/src/subscriber_ffi.rs` + `extra_ffi.rs`
 (`sub_copy_from_topic_qos`, QoS conversion);
-`crates/zerodds-c-api/src/qos_ffi.rs::{zerodds_datareader_qos_default, zerodds_datareader_qos_use_topic_qos, dr_qos_arg}`;
+`crates/zerodds-c-ffi/src/qos_ffi.rs::{zerodds_datareader_qos_default, zerodds_datareader_qos_use_topic_qos, dr_qos_arg}`;
 the macros in `crates/zerodds-c-api/include/zerodds.h`.
 
 **Tests:** `subscriber_ffi::tests::capi_2_4_create_delete_datareader`,
 `capi_2_4_lookup_datareader_finds_existing`;
 `crates/zerodds-c-api/tests/presentation.rs::a_group_coherent_set_spans_the_writers_and_holds_them`
 (begin_access and end_access);
-`crates/zerodds-c-api/src/listener_ffi.rs::tests::notify_datareaders_calls_on_data_available_once_per_change`,
-`crates/zerodds-c-api/src/subscriber_ffi.rs::tests::get_datareaders_lists_the_readers_with_samples_in_the_states`,
+`crates/zerodds-c-ffi/src/listener_ffi.rs::tests::notify_datareaders_calls_on_data_available_once_per_change`,
+`crates/zerodds-c-ffi/src/subscriber_ffi.rs::tests::get_datareaders_lists_the_readers_with_samples_in_the_states`,
 `sub_get_datareaders_reports_the_total`;
 `crates/zerodds-c-api/tests/endpoint_qos_from_topic_c.rs::dcps_2_2_2_4_1_5_null_and_the_default_placeholder_follow_endpoint_qos_from_topic`,
 `crates/zerodds-c-api/tests/endpoint_qos_from_topic_c.rs::dcps_2_2_2_4_1_5_the_placeholders_are_fixed_distinct_addresses`,
@@ -172,7 +172,7 @@ XCDR; a placeholder as the target is `ZERODDS_BAD_PARAMETER`.
 **Spec:** §2.5 — `get`/`set_qos`, `get_inconsistent_topic_status`, `get_name`,
 `get_type_name`, `get_participant`.
 
-**Repo:** `crates/zerodds-c-api/src/topic_ffi.rs`. `get`/`set_qos` via the
+**Repo:** `crates/zerodds-c-ffi/src/topic_ffi.rs`. `get`/`set_qos` via the
 `topic_qos_to_c`/`from_c` round-trip; `get_inconsistent_topic_status` returns
 the counter from the DCPS topic (0 unless a type mismatch is active,
 spec-conformant).
@@ -191,7 +191,7 @@ spec-conformant).
 `get_topic`, `get_publisher`, `wait_for_matched`, loan API
 (`loan_message`/`commit_loan`/`discard_loan`).
 
-**Repo:** `crates/zerodds-c-api/src/publisher_ffi.rs` (writer statuses,
+**Repo:** `crates/zerodds-c-ffi/src/publisher_ffi.rs` (writer statuses,
 `get_matched_subscriptions` from `reader_proxies`) + `extra_ffi.rs`
 (instance ops, loan hooks) + `shm_loan_ffi.rs` (zero-copy backend). The loan
 API has two transparently selected paths: heap box without activation; real
@@ -226,7 +226,7 @@ with `ZERODDS_BAD_PARAMETER`; the placeholder belongs to the creation alone.
 `wait_for_historical_data`, `get_matched_publications(_data)`,
 `get_topicdescription`, `get_subscriber`, `get`/`set_qos`, `wait_for_matched`.
 
-**Repo:** `crates/zerodds-c-api/src/subscriber_ffi.rs` (reader statuses,
+**Repo:** `crates/zerodds-c-ffi/src/subscriber_ffi.rs` (reader statuses,
 `read` non-destructive via a local `read_cache`,
 `read`/`take_instance`/`_next_instance` via `sample_array_filter_*`,
 `_w_condition` via condition state mask) + `extra_ffi.rs`
@@ -240,7 +240,7 @@ immediately, TransientLocal via `crates/dcps/src/durability_service.rs`.
 `crates/zerodds-c-api/tests/presentation.rs::the_samples_of_an_instance_are_consecutive`,
 `topic_scope_with_ordered_access_keeps_the_write_order`,
 `group_scope_with_ordered_access_takes_one_sample_at_a_time`;
-`crates/zerodds-c-api/src/subscriber_ffi.rs::tests::keep_last_keeps_the_newest_of_the_instance`,
+`crates/zerodds-c-ffi/src/subscriber_ffi.rs::tests::keep_last_keeps_the_newest_of_the_instance`,
 `a_best_effort_reader_over_its_instance_limit_evicts_the_oldest`,
 `a_reliable_reader_over_its_instance_limit_holds_the_sample_back`;
 `tests/reader_resource_limits.rs::a_reliable_c_reader_over_its_instance_limit_rejects_and_delivers_later`;
@@ -262,7 +262,7 @@ refuses `DATAREADER_QOS_USE_TOPIC_QOS` with `ZERODDS_BAD_PARAMETER`.
 (DP/DPF/Topic/Publisher/Subscriber/DataWriter/DataReader) as `#[repr(C)]` with
 exact field layout.
 
-**Repo:** `crates/zerodds-c-api/src/qos_ffi.rs` defines all 22 policy structs +
+**Repo:** `crates/zerodds-c-ffi/src/qos_ffi.rs` defines all 22 policy structs +
 the composite sets.
 
 **Tests:** `qos_ffi::tests::capi_1_2_duration_roundtrip`, `capi_3_1_duration_infinite_roundtrip`,
@@ -351,7 +351,7 @@ with `buffers + lengths + infos + count + loan_token`.
 **Spec:** §6 — Guard/Status conditions + WaitSet with
 `attach`/`detach`/`wait`/`get_conditions`.
 
-**Repo:** `crates/zerodds-c-api/src/condition_ffi.rs` (GuardCondition,
+**Repo:** `crates/zerodds-c-ffi/src/condition_ffi.rs` (GuardCondition,
 StatusCondition, ReadCondition, QueryCondition, WaitSet + `waitset_wait`).
 A StatusCondition triggers on the StatusChangedFlags of its entity
 (`status_changes_of`): a writer's and a reader's from the runtime
@@ -410,7 +410,7 @@ announcement; a handle with no match answers `ZERODDS_BAD_PARAMETER`.
 
 **Spec:** §8 — 15 status codes (`0`=OK, `-1`..`-14`).
 
-**Repo:** `crates/zerodds-c-api/src/lib.rs::ZeroDdsStatus` enum with all 15 codes.
+**Repo:** `crates/zerodds-c-ffi/src/lib.rs::ZeroDdsStatus` enum with all 15 codes.
 
 **Tests:** used across the whole suite, e.g.
 `factory_ffi::tests::capi_2_1_delete_with_null_handles_returns_bad_handle`
@@ -517,7 +517,7 @@ and split `read`/`take` via the reader read cache (§2.7).
 `zerodds_reader_*`) picks a per-endpoint delivery mode and offers real same-host
 zero-copy on both sides plus a blocking raw-readiness source.
 
-**Repo:** `crates/zerodds-c-api/src/lib.rs` + `shm_loan_ffi.rs`:
+**Repo:** `crates/zerodds-c-ffi/src/lib.rs` + `shm_loan_ffi.rs`:
 
 - `zerodds_writer_set_delivery_mode(w, mode)` — `0`=Portable (default,
   interop-safe, CDR on the wire), `1`=RawSameHost (zero-copy/zero-serialize,
@@ -549,7 +549,7 @@ zero-copy on both sides plus a blocking raw-readiness source.
 
 **Spec:** the C layer of DDS-PSM-Cxx 1.0 §7.5 (QosProvider): read a document, answer the QoS of every entity kind with inheritance and profile names.
 
-**Repo:** `crates/zerodds-c-api/src/qos_provider_ffi.rs`: `zerodds_qosprovider_create` (URIs `file:`, `data:`, `http:`, `https:` through rustls; other schemes `Unsupported`), `zerodds_qosprovider_participant_qos`/`publisher_qos`/`subscriber_qos`/`topic_qos`/`datawriter_qos`/`datareader_qos`, `zerodds_qosprovider_destroy`.
+**Repo:** `crates/zerodds-c-ffi/src/qos_provider_ffi.rs`: `zerodds_qosprovider_create` (URIs `file:`, `data:`, `http:`, `https:` through rustls; other schemes `Unsupported`), `zerodds_qosprovider_participant_qos`/`publisher_qos`/`subscriber_qos`/`topic_qos`/`datawriter_qos`/`datareader_qos`, `zerodds_qosprovider_destroy`.
 
 **Tests:** `qos_provider::capi_14_1_a_provider_answers_the_qos_of_every_entity_kind_with_inheritance`, `capi_14_1_a_data_uri_and_an_http_uri_name_the_document_too`, `capi_14_1_an_unknown_scheme_is_unsupported_and_a_missing_file_or_a_closed_https_port_is_bad_parameter`. Commits 4ed2678ac5b, 0e91cffd853, f6122bdda93.
 
@@ -559,7 +559,7 @@ zero-copy on both sides plus a blocking raw-readiness source.
 
 **Spec:** DDS-PSM-Cxx 1.0 §7.10 (TypeProvider/DynamicType) and DDS-XTypes 1.3: describe the types of a document with members, keys, enumerators, aliases and arrays.
 
-**Repo:** `crates/zerodds-c-api/src/types_ffi.rs`: `zerodds_types_load` (IDL and DDS-XML document, scoped names resolved) and `zerodds_types_describe_idl`.
+**Repo:** `crates/zerodds-c-ffi/src/types_ffi.rs`: `zerodds_types_load` (IDL and DDS-XML document, scoped names resolved) and `zerodds_types_describe_idl`.
 
 **Tests:** `types_load::capi_14_2_idl_types_are_described_with_members_keys_enumerators_and_aliases`, `capi_14_2_a_dds_xml_type_library_is_described_like_the_idl_it_stands_for`, `capi_14_2_a_document_that_cannot_be_read_and_an_unknown_scheme_are_refused`. Commits 7d5ea3d45b3, 8985c6ba21b, f6122bdda93, 360803fd054.
 
@@ -569,7 +569,7 @@ zero-copy on both sides plus a blocking raw-readiness source.
 
 **Spec:** DDS-XTypes 1.3 §7.5 (DynamicType, DynamicData) through the C layer: type from IDL, identity as for a compiled type, encode and decode a value as JSON.
 
-**Repo:** `crates/zerodds-c-api/src/dyntype_ffi.rs`: `zerodds_dyntype_from_idl`, `_name`, `_extensibility`, `_is_keyed`, `_type_object`, `_dependency_count`, `_dependency`, `_default_json`, `_encode_json`, `_decode_json`, `_bytes_free`, `_destroy`.
+**Repo:** `crates/zerodds-c-ffi/src/dyntype_ffi.rs`: `zerodds_dyntype_from_idl`, `_name`, `_extensibility`, `_is_keyed`, `_type_object`, `_dependency_count`, `_dependency`, `_default_json`, `_encode_json`, `_decode_json`, `_bytes_free`, `_destroy`.
 
 **Tests:** `dyntype::capi_14_3_a_type_from_idl_has_the_identity_of_a_compiled_one_and_a_value_round_trips`, `capi_14_3_idl_that_does_not_parse_or_a_name_it_does_not_declare_is_bad_parameter`. Commit 6909f5fe2aa.
 
@@ -579,7 +579,7 @@ zero-copy on both sides plus a blocking raw-readiness source.
 
 **Spec:** DDS 1.4 §2.2.2.5.9 (QueryCondition) and §2.2.2.5.3.8 ff. (read/take with a condition): replace expression and parameters; `read`/`take` and the instance variants apply the expression.
 
-**Repo:** `crates/zerodds-c-api/src/condition_ffi.rs`: `zerodds_querycondition_set_expression`, `zerodds_querycondition_set_parameters`; `zerodds_dr_read_w_condition`, `zerodds_dr_take_w_condition`, `zerodds_dr_read_instance_w_condition`, `zerodds_dr_take_instance_w_condition`, `zerodds_dr_read_next_instance_w_condition`, `zerodds_dr_take_next_instance_w_condition`.
+**Repo:** `crates/zerodds-c-ffi/src/condition_ffi.rs`: `zerodds_querycondition_set_expression`, `zerodds_querycondition_set_parameters`; `zerodds_dr_read_w_condition`, `zerodds_dr_take_w_condition`, `zerodds_dr_read_instance_w_condition`, `zerodds_dr_take_instance_w_condition`, `zerodds_dr_read_next_instance_w_condition`, `zerodds_dr_take_next_instance_w_condition`.
 
 **Tests:** `query_condition_update::capi_14_4_a_query_condition_takes_a_new_expression_and_new_parameters`, `query_condition_read::psmcxx_2_1_read_and_take_with_a_query_condition_return_only_the_samples_the_expression_selects`, `capi_14_4_a_query_condition_without_a_type_has_no_data_to_judge_when_empty_and_refuses_a_sample_it_cannot_read`. Commits 267fcd18f01, d7324a52745, 0ab5db250d6, f6122bdda93.
 
@@ -589,7 +589,7 @@ zero-copy on both sides plus a blocking raw-readiness source.
 
 **Spec:** DDS 1.4 §2.2.2.2.1.x (`get_listener` of the entities): return the table set last.
 
-**Repo:** `crates/zerodds-c-api/src/listener_ffi.rs`: `zerodds_pub_get_listener`, `zerodds_sub_get_listener`, `zerodds_topic_get_listener` (beside `zerodds_dp_get_listener`).
+**Repo:** `crates/zerodds-c-ffi/src/listener_ffi.rs`: `zerodds_pub_get_listener`, `zerodds_sub_get_listener`, `zerodds_topic_get_listener` (beside `zerodds_dp_get_listener`).
 
 **Tests:** `listener_ffi::tests::capi_14_5_pub_sub_topic_set_get_listener_roundtrip`, `capi_14_5_dp_set_get_listener_roundtrip`. Commits e90af94546e, 52884faab00.
 
@@ -599,7 +599,7 @@ zero-copy on both sides plus a blocking raw-readiness source.
 
 **Spec:** DDS 1.4 §2.2.2.1.1 (Entity): `enable`, `get_status_changes`, `get_instance_handle` and the factory's `autoenable_created_entities` for the C entities.
 
-**Repo:** `crates/zerodds-c-api/src/`: `zerodds_{dp,pub,sub,topic,dw,dr}_enable`, `_get_status_changes`, `_get_instance_handle`.
+**Repo:** `crates/zerodds-c-ffi/src/`: `zerodds_{dp,pub,sub,topic,dw,dr}_enable`, `_get_status_changes`, `_get_instance_handle`.
 
 **Tests:** `entity_enable::capi_14_6_entities_of_a_participant_that_does_not_autoenable_are_created_disabled`, `capi_14_6_a_writer_of_a_publisher_that_does_not_autoenable_is_not_announced_until_enabled`, `capi_14_6_instance_handles_are_the_ones_contains_entity_and_the_matched_lists_use`, `capi_14_6_status_changes_show_what_happened_and_clear_when_the_status_is_read`; `entity_enable_factory::capi_14_6_a_participant_of_a_factory_that_does_not_autoenable_is_created_disabled`. Commits 789ac482d54, e0195cfe3cd.
 
@@ -609,7 +609,7 @@ zero-copy on both sides plus a blocking raw-readiness source.
 
 **Spec:** DDS 1.4 §2.2.2.4.2.x (`lookup_instance`, `register_instance`) and DDSI-RTPS §9.6.3.8 (KeyHash): the key hash of a registered instance.
 
-**Repo:** `crates/zerodds-c-api/src/instance_ffi.rs`: `zerodds_dw_instance_key_hash` (unknown handle: `BadParameter`).
+**Repo:** `crates/zerodds-c-ffi/src/instance_ffi.rs`: `zerodds_dw_instance_key_hash` (unknown handle: `BadParameter`).
 
 **Tests:** `instance_key_hash::capi_14_7_the_key_hash_of_a_registered_instance_comes_back_and_an_unknown_handle_is_refused`; `dw_write_derives_the_key::capi_14_7_a_write_registers_the_instance_of_the_key_its_body_carries`. Commit b2ef9044822.
 
@@ -619,7 +619,7 @@ zero-copy on both sides plus a blocking raw-readiness source.
 
 **Spec:** DDS 1.4 §2.2.5 and §2.2.2.5.2.7 (`lookup_datareader`): the readers of the topics `DCPSParticipant`, `DCPSTopic`, `DCPSPublication`, `DCPSSubscription` with `read` and `take` of their samples and SampleInfo.
 
-**Repo:** `crates/zerodds-c-api/src/builtin_reader_ffi.rs`: `zerodds_builtin_subscriber_lookup_datareader`, `zerodds_builtin_reader_kind`, `zerodds_builtin_reader_read`, `zerodds_builtin_samples_free`, `zerodds_builtin_sample_free`, `zerodds_builtin_reader_destroy`.
+**Repo:** `crates/zerodds-c-ffi/src/builtin_reader_ffi.rs`: `zerodds_builtin_subscriber_lookup_datareader`, `zerodds_builtin_reader_kind`, `zerodds_builtin_reader_read`, `zerodds_builtin_samples_free`, `zerodds_builtin_sample_free`, `zerodds_builtin_reader_destroy`.
 
 **Tests:** `builtin_reader::psmcxx_2_1_the_builtin_readers_hold_the_participant_topic_publication_and_subscription_discovery_found`.
 
@@ -629,7 +629,7 @@ zero-copy on both sides plus a blocking raw-readiness source.
 
 **Spec:** DDS 1.4 §2.2.2.3.4 (MultiTopic) and Annex B.2 (expression): create, delete, replace the parameters, a reader on the MultiTopic with `read` and `take`.
 
-**Repo:** `crates/zerodds-c-api/src/multitopic_ffi.rs`: `zerodds_topic_set_type_objects`, `zerodds_dp_create_multitopic`, `zerodds_dp_delete_multitopic`, `zerodds_multitopic_set_parameters`, `zerodds_sub_create_multitopic_reader`, `zerodds_multitopic_reader_read`, `zerodds_multitopic_reader_read_ex` (by instance, with state masks, `max_samples` and a query), `zerodds_multitopic_samples_free`, `zerodds_multitopic_reader_destroy`.
+**Repo:** `crates/zerodds-c-ffi/src/multitopic_ffi.rs`: `zerodds_topic_set_type_objects`, `zerodds_dp_create_multitopic`, `zerodds_dp_delete_multitopic`, `zerodds_multitopic_set_parameters`, `zerodds_sub_create_multitopic_reader`, `zerodds_multitopic_reader_read`, `zerodds_multitopic_reader_read_ex` (by instance, with state masks, `max_samples` and a query), `zerodds_multitopic_samples_free`, `zerodds_multitopic_reader_destroy`.
 
 **Tests:** `crates/zerodds-c-api/tests/multitopic_c.rs::psmcxx_2_1_a_multitopic_joins_two_topics_and_is_not_deleted_while_a_reader_exists`.
 

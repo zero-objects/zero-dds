@@ -146,6 +146,38 @@ failures.
 - **Tests** — prefer integration-style tests in `tests/` over heavy
   mocking. Unit tests live in `#[cfg(test)] mod tests` next to source.
 
+## Dependencies
+
+- **Resolution** — the workspace resolves with resolver 3 (`Cargo.toml`):
+  `cargo update` picks dependency versions whose `rust-version` the pinned
+  toolchain covers, and a newer one only where no such version matches the
+  requirement. The Cargo projects with a `[workspace]` of their own resolve
+  the same way (edition 2024, or `resolver = "3"`).
+- **Advisories, licenses, duplicates** — `cargo deny --all-features check`
+  (`deny.toml`) runs in `.github/workflows/ci.yml` on every push to `main`,
+  every pull request and weekly, and in the maintainers' pipeline weekly
+  and on every release candidate. A RustSec advisory against `Cargo.lock`, a
+  yanked version or a second version of a crate that `deny.toml` does not
+  list fails it. An advisory that does not apply is ignored in `deny.toml`
+  with its reason; there is no automatic patching.
+- **Before every release candidate:**
+  1. `cargo update`, committed before the candidate's pipeline
+     (`RELEASE_CANDIDATE=1`). That pipeline (the weekly set and the release
+     jobs, `cargo deny` among them) and the manual tests are the full test
+     run on the updated `Cargo.lock`. A package that breaks a test is fixed
+     or held back (`cargo update -p <crate> --precise <version>`), with the
+     reason in the commit message.
+  2. `python3 ci/dependency_backlog.py` (maintainers' repository; it reads
+     `cargo metadata`, `Cargo.lock` and the crates.io index) lists the
+     direct dependencies whose newest release lies outside the requirement:
+     requirement, locked version, newest release and its `rust-version`,
+     since when, and the workspace crates that declare it. Every row gets a
+     decision before the tag: raise the requirement (a change of its own,
+     with its tests) or keep it, with the reason.
+- **SBOM** — every release carries `zerodds-<version>-sbom.tar.gz`, one
+  CycloneDX 1.6 document per workspace crate (`.github/workflows/release.yml`,
+  job `sbom`; `packaging/github-actions/cyclonedx-sbom.sh`).
+
 ## Spec Annotations
 
 Protocol crates use spec annotations to make traceability explicit:

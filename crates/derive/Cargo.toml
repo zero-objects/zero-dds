@@ -21,10 +21,19 @@ workspace = true
 proc-macro = true
 
 [dependencies]
-syn = { version = "2", features = ["full", "visit"] }
+syn = { version = "3", features = ["full", "visit"] }
 quote = "1"
 proc-macro2 = "1"
+# Reads the `#[dds(…)]` and `#[wire(…)]` attributes (GitHub #85).
+darling = "0.24"
+# Reads the manifest of the crate being compiled: whether it names
+# zerodds-codec, also renamed, or the facade zerodds (GitHub #80).
+proc-macro-crate = "3"
 
 [dev-dependencies]
 # The unit tests read the line and column of an error's span.
 proc-macro2 = { version = "1", features = ["span-locations"] }
+# The unit tests of `is_option` hold a `syn::Type` to a pattern
+# (`assert_matches!`, which prints it when it does not match); the macro
+# itself prints no syntax tree.
+syn = { version = "3", features = ["extra-traits"] }

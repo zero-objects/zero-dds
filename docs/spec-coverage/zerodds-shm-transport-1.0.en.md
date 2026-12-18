@@ -12,7 +12,7 @@ SpSc ring buffer in `core`; `crates/transport-shm/src/posix.rs` — named
 segments, locks, crash recovery; `crates/transport-shm/src/region.rs` —
 the transport over an integrator's region without an operating system
 (§6.4). The zero-copy loan path of §7 lives in
-`crates/flatdata/` and `crates/zerodds-c-api/src/shm_loan_ffi.rs`; see
+`crates/flatdata/` and `crates/zerodds-c-ffi/src/shm_loan_ffi.rs`; see
 §7.2 for the delineation.
 
 Open items: `zerodds-shm-transport-1.0.open.en.md`.
@@ -1075,7 +1075,7 @@ pointer — the bytes never cross the network and are never re-copied.
 **Repo:** `crates/flatdata/src/posix.rs` (`PosixSlotAllocator`,
 `reserve_slot`, `slot_data_ptr`, `commit_in_place`, `slot_read_ptr`,
 `next_unread_slot`, `mark_read`);
-`crates/zerodds-c-api/src/shm_loan_ffi.rs` (`try_loan`, `try_commit`,
+`crates/zerodds-c-ffi/src/shm_loan_ffi.rs` (`try_loan`, `try_commit`,
 `try_take`, `zerodds_dw_enable_shm_loan`, `zerodds_dr_enable_shm`,
 `zerodds_dr_take_shm`, `zerodds_dr_release_shm`).
 

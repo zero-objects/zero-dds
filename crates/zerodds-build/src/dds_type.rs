@@ -28,6 +28,7 @@ use zerodds_ast_layout::key::{Encoding, Endianness, LayoutKey, Purpose};
 use zerodds_types::from_ast::TypeObjectForm;
 
 use crate::{encoding_for, has_codec};
+use zerodds_lang_rules::rust_runtime::{RuntimeCrate, root as runtime_root};
 
 /// Every `impl zerodds_dcps::DdsType` the model calls for, as Rust
 /// source.
@@ -118,6 +119,7 @@ fn one_impl(
     key_for: &dyn Fn(Encoding) -> Result<LayoutKey, String>,
     object_form: TypeObjectForm,
 ) -> Result<String, String> {
+    let dcps = runtime_root(RuntimeCrate::Dcps);
     let Ok(path) = zerodds_lang_rules::adapter::cst::path_from_file_root(ast, id) else {
         return Ok(format!(
             "\n// `{}`: the model has no module chain for it, so it cannot be named \
@@ -138,8 +140,8 @@ fn one_impl(
 
     let _ = write!(
         body,
-        "    const EXTENSIBILITY: zerodds_dcps::Extensibility =\n        \
-         zerodds_dcps::Extensibility::{};\n",
+        "    const EXTENSIBILITY: {dcps}::Extensibility =\n        \
+         {dcps}::Extensibility::{};\n",
         extensibility_variant(ast.effective_extensibility(id))
     );
 
@@ -172,7 +174,7 @@ fn one_impl(
     }
     body.push_str(&field_value_item(ast, id, node));
 
-    let mut out = format!("\nimpl zerodds_dcps::DdsType for {path} {{\n{body}}}\n");
+    let mut out = format!("\nimpl {dcps}::DdsType for {path} {{\n{body}}}\n");
     if !has_xcdr1 {
         out.push_str(&format!(
             "// `{}`: no XCDR1 codec could be planned for this type, so its four \
@@ -198,6 +200,7 @@ fn key_items(
     path: &str,
     key_for: &dyn Fn(Encoding) -> Result<LayoutKey, String>,
 ) -> Result<String, String> {
+    let dcps = runtime_root(RuntimeCrate::Dcps);
     // A union's discriminator is a key without being a MemberNode
     // (`switch (@key D)`, XTypes 1.3 §7.2.2.4.4.4.8): `key_members_with`
     // answers the empty list for it, and the union is a keyed topic type
@@ -245,7 +248,7 @@ fn key_items(
          by\n    // default; the allow is narrower than asking every consumer \
          of a\n    // generated file to turn the lint off.\n    \
          #[allow(clippy::panic)]\n    \
-         fn encode_key_holder_be(&self, holder: &mut zerodds_dcps::dds_type::PlainCdr2BeKeyHolder) \
+         fn encode_key_holder_be(&self, holder: &mut {dcps}::dds_type::PlainCdr2BeKeyHolder) \
          {{\n        \
          match {path}::key_holder_be(self) {{\n            \
          Ok(bytes) => holder.write_bytes(&bytes),\n            \
@@ -292,6 +295,7 @@ fn key_items(
 /// itself. Where an identifier or an object is written, `TYPE_OBJECT_FORM`
 /// names that form ([`form_item`]).
 fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> String {
+    let types = runtime_root(RuntimeCrate::Types);
     let mut out = String::new();
 
     let identified = match zerodds_types::from_ast::type_identifier_in(
@@ -305,9 +309,9 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> S
                 out,
                 "    /// The complete equivalence hash, XTypes 1.3 \u{a7}7.3.4.6, \
                  computed\n    /// from the same model the codec was built \
-                 from.\n    const TYPE_IDENTIFIER: zerodds_types::TypeIdentifier \
-                 =\n        zerodds_types::TypeIdentifier::EquivalenceHashComplete(\n            \
-                 zerodds_types::EquivalenceHash({}),\n        );\n",
+                 from.\n    const TYPE_IDENTIFIER: {types}::TypeIdentifier \
+                 =\n        {types}::TypeIdentifier::EquivalenceHashComplete(\n            \
+                 {types}::EquivalenceHash({}),\n        );\n",
                 octet_array(&hash.0)
             );
             true
@@ -326,11 +330,11 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> S
                 "    /// The identifier of a type in a strongly connected component, XTypes \
                  1.3\n    /// \u{a7}7.3.4.9.3: the component's complete hash, its length and the \
                  type's\n    /// position in it.\n    const TYPE_IDENTIFIER: \
-                 zerodds_types::TypeIdentifier =\n        \
-                 zerodds_types::TypeIdentifier::StronglyConnectedComponent(\n            \
-                 zerodds_types::StronglyConnectedComponentId {{\n                \
+                 {types}::TypeIdentifier =\n        \
+                 {types}::TypeIdentifier::StronglyConnectedComponent(\n            \
+                 {types}::StronglyConnectedComponentId {{\n                \
                  equivalence_kind: 0x{:02X},\n                hash: \
-                 zerodds_types::EquivalenceHash({}),\n                scc_length: {},\n                \
+                 {types}::EquivalenceHash({}),\n                scc_length: {},\n                \
                  scc_index: {},\n            }},\n        );\n",
                 scc.equivalence_kind,
                 octet_array(&scc.hash.0),
@@ -380,8 +384,8 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> S
              TypeLookup\n    /// server, so a peer that asks for \
              `TYPE_IDENTIFIER` gets an answer.\n    /// XCDR2-LE, \
              XTypes 1.3 \u{a7}7.3.4.\n    fn type_object() -> \
-             Option<zerodds_types::type_object::TypeObject> {{\n        \
-             zerodds_types::type_object::TypeObject::from_bytes_le(&{})\n            \
+             Option<{types}::type_object::TypeObject> {{\n        \
+             {types}::type_object::TypeObject::from_bytes_le(&{})\n            \
              .ok()\n    }}\n",
             octet_array(&bytes)
         );
@@ -412,10 +416,10 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> S
                  aliases. Registered beside\n    /// it so the closure resolves locally \
                  and `getTypeDependencies` is\n    /// answerable. XTypes 1.3 \
                  \u{a7}7.3.4.6, \u{a7}7.6.3.3.4.\n    fn type_object_dependencies() -> \
-                 Vec<zerodds_types::type_object::TypeObject> {{\n        \
+                 Vec<{types}::type_object::TypeObject> {{\n        \
                  let blobs: &[&[u8]] = &[\n{}        ];\n        blobs\n            \
                  .iter()\n            .filter_map(|bytes| \
-                 zerodds_types::type_object::TypeObject::from_bytes_le(bytes).ok())\n            \
+                 {types}::type_object::TypeObject::from_bytes_le(bytes).ok())\n            \
                  .collect()\n    }}\n",
                 arrays.concat()
             );
@@ -434,6 +438,7 @@ fn identity_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> S
 /// spells every field, so that `create_topic` can compare it with its
 /// participant's (`type.form.mismatch`).
 fn form_item(form: TypeObjectForm) -> String {
+    let types = runtime_root(RuntimeCrate::Types);
     // Bound field by field: a setting added to the form is written here
     // too, or this does not compile.
     let TypeObjectForm {
@@ -450,11 +455,11 @@ fn form_item(form: TypeObjectForm) -> String {
         "\n    /// The form the identity above was generated in ({form}); \
          `create_topic`\n    /// reports a participant whose own form \
          differs (`type.form.mismatch`).\n    \
-         const TYPE_OBJECT_FORM: Option<zerodds_types::from_ast::TypeObjectForm> =\n        \
-         Some(zerodds_types::from_ast::TypeObjectForm {{\n            \
+         const TYPE_OBJECT_FORM: Option<{types}::from_ast::TypeObjectForm> =\n        \
+         Some({types}::from_ast::TypeObjectForm {{\n            \
          minimal_member_trailing_octet: {minimal_member_trailing_octet},\n            \
          minimal_type_flags_kept: {minimal_type_flags_kept},\n            \
-         hash_id: zerodds_types::from_ast::HashIdForm::{hash_id:?},\n            \
+         hash_id: {types}::from_ast::HashIdForm::{hash_id:?},\n            \
          key_must_understand_declared: {key_must_understand_declared},\n            \
          union_branches_from_zero: {union_branches_from_zero},\n            \
          mutable_union_branches_from_zero: {mutable_union_branches_from_zero},\n            \
@@ -473,6 +478,7 @@ fn form_item(form: TypeObjectForm) -> String {
 /// component with a member missing would put a type at an index that is
 /// not its own.
 fn component_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> String {
+    let types = runtime_root(RuntimeCrate::Types);
     let Ok(Some(component)) = zerodds_types::from_ast::type_component_in(ast, id, object_form)
     else {
         return String::from(
@@ -508,8 +514,8 @@ fn component_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> 
         "\n    /// The component this type belongs to, in both forms, XTypes 1.3 \
          \u{a7}7.3.4.9.2.\n    /// Registered whole: the hash identifies the component, not a \
          member.\n    fn type_component() -> \
-         Option<zerodds_types::resolve::TypeComponent> {{\n        \
-         use zerodds_types::type_object::TypeObject;\n        \
+         Option<{types}::resolve::TypeComponent> {{\n        \
+         use {types}::type_object::TypeObject;\n        \
          let complete_blobs: &[&[u8]] = &[\n{complete_blobs}        ];\n        \
          let minimal_blobs: &[&[u8]] = &[\n{minimal_blobs}        ];\n        \
          let complete: Vec<_> = complete_blobs\n            .iter()\n            \
@@ -522,9 +528,9 @@ fn component_items(ast: &Ast, id: Id<TypeNode>, object_form: TypeObjectForm) -> 
          }})\n            .collect();\n        \
          if complete.len() != {length} || minimal.len() != {length} {{\n            \
          return None;\n        }}\n        \
-         Some(zerodds_types::resolve::TypeComponent {{\n            complete_hash: \
-         zerodds_types::EquivalenceHash({complete_hash}),\n            minimal_hash: \
-         zerodds_types::EquivalenceHash({minimal_hash}),\n            complete,\n            \
+         Some({types}::resolve::TypeComponent {{\n            complete_hash: \
+         {types}::EquivalenceHash({complete_hash}),\n            minimal_hash: \
+         {types}::EquivalenceHash({minimal_hash}),\n            complete,\n            \
          minimal,\n        }})\n    }}\n",
         complete_blobs = arrays(&complete),
         minimal_blobs = arrays(&minimal),
@@ -622,6 +628,8 @@ fn key_members_item(
     v1_key: &LayoutKey,
     extensibility: Extensibility,
 ) -> String {
+    let dcps = runtime_root(RuntimeCrate::Dcps);
+    let wire = runtime_root(RuntimeCrate::Wire);
     let second = zerodds_lang_rules::encode::SECONDARY_SUFFIX;
     let v2 = Encoding::PlainCdr2.max_alignment();
     let v2_read = wire_settings(v2_key, false);
@@ -630,12 +638,14 @@ fn key_members_item(
         let v1_read = wire_settings(v1_key, false);
         format!(
             "if xcdr1 {{\n            \
-             let mut r = zerodds_wire::Reader::with_max_align(bytes, endianness, {v1}){v1_read};\n            \
+             let mut r = {wire}::Reader::with_max_align(bytes, endianness, {v1}){v1_read};\n            \
              return Ok({path}::decode_keys{second}(&mut r)?);\n        }}"
         )
     } else {
-        "if xcdr1 {\n            return Err(zerodds_dcps::DecodeError::Invalid { what: \"no XCDR1 plan\" });\n        }"
-            .to_string()
+        format!(
+            "if xcdr1 {{\n            \
+             return Err({dcps}::DecodeError::Invalid {{ what: \"no XCDR1 plan\" }});\n        }}"
+        )
     };
     let unsupported = if has_xcdr1 {
         String::new()
@@ -644,11 +654,11 @@ fn key_members_item(
     };
     format!(
         "\n    fn decode_key_members(\n        bytes: &[u8],\n        xcdr1: bool,\n        big_endian: bool,\n    \
-         ) -> Option<Result<Self, zerodds_dcps::DecodeError>> {{{unsupported}\n        \
-         let endianness = if big_endian {{\n            zerodds_wire::Endianness::Big\n        }} else {{\n            \
-         zerodds_wire::Endianness::Little\n        }};\n        \
-         let read = || -> Result<Self, zerodds_dcps::DecodeError> {{\n        {xcdr1}\n        \
-         let mut r = zerodds_wire::Reader::with_max_align(bytes, endianness, {v2}){v2_read};\n        \
+         ) -> Option<Result<Self, {dcps}::DecodeError>> {{{unsupported}\n        \
+         let endianness = if big_endian {{\n            {wire}::Endianness::Big\n        }} else {{\n            \
+         {wire}::Endianness::Little\n        }};\n        \
+         let read = || -> Result<Self, {dcps}::DecodeError> {{\n        {xcdr1}\n        \
+         let mut r = {wire}::Reader::with_max_align(bytes, endianness, {v2}){v2_read};\n        \
          Ok({path}::decode_keys(&mut r)?)\n        }};\n        Some(read())\n    }}\n"
     )
 }
@@ -675,49 +685,53 @@ fn continuing_fns(
     v2: (u8, &str, &str),
     v1: Option<(u8, &str, &str)>,
 ) -> String {
+    let dcps = runtime_root(RuntimeCrate::Dcps);
+    let wire = runtime_root(RuntimeCrate::Wire);
     let (v2_align, v2_write, v2_read) = v2;
     let (encode_v1, decode_v1) = match v1 {
         Some((v1_align, v1_write, v1_read)) => (
             format!(
-                "let mut w = zerodds_wire::Writer::continuing(\n                \
-                 zerodds_wire::Endianness::Little,\n                {v1_align},\n                \
+                "let mut w = {wire}::Writer::continuing(\n                \
+                 {wire}::Endianness::Little,\n                {v1_align},\n                \
                  ::core::mem::take(prefix),\n            ){v1_write};\n            \
                  let written = {path}::encode{second}(self, &mut w).and_then(|_| w.check_deferred());\n            \
                  *prefix = w.finish();\n            written"
             ),
             format!(
-                "let mut r = zerodds_wire::Reader::with_max_align(\n                bytes,\n                \
-                 zerodds_wire::Endianness::Little,\n                {v1_align},\n            ){v1_read};\n            \
+                "let mut r = {wire}::Reader::with_max_align(\n                bytes,\n                \
+                 {wire}::Endianness::Little,\n                {v1_align},\n            ){v1_read};\n            \
                  r.skip_to(offset)?;\n            \
                  Ok({path}::decode{second}(&mut r)?)"
             ),
         ),
         None => (
-            "return Err(zerodds_dcps::EncodeError::Invalid {\n                \
-             what: \"XCDR1 encoding not implemented for this type\",\n            })"
-                .to_string(),
-            "Err(zerodds_dcps::DecodeError::Invalid {\n                \
-             what: \"XCDR1 decoding not implemented for this type\",\n            })"
-                .to_string(),
+            format!(
+                "return Err({dcps}::EncodeError::Invalid {{\n                \
+                 what: \"XCDR1 encoding not implemented for this type\",\n            }})"
+            ),
+            format!(
+                "Err({dcps}::DecodeError::Invalid {{\n                \
+                 what: \"XCDR1 decoding not implemented for this type\",\n            }})"
+            ),
         ),
     };
     format!(
         "\n    fn encode_continuing(\n        &self,\n        prefix: &mut Vec<u8>,\n        xcdr1: bool,\n    \
-         ) -> Result<(), zerodds_dcps::EncodeError> {{\n        \
+         ) -> Result<(), {dcps}::EncodeError> {{\n        \
          let start = prefix.len();\n        \
          let written = if xcdr1 {{\n            {encode_v1}\n        }} else {{\n            \
-         let mut w = zerodds_wire::Writer::continuing(\n                \
-         zerodds_wire::Endianness::Little,\n                {v2_align},\n                \
+         let mut w = {wire}::Writer::continuing(\n                \
+         {wire}::Endianness::Little,\n                {v2_align},\n                \
          ::core::mem::take(prefix),\n            ){v2_write};\n            \
          let written = {path}::encode(self, &mut w).and_then(|_| w.check_deferred());\n            \
          *prefix = w.finish();\n            written\n        }};\n        \
          if written.is_err() {{\n            prefix.truncate(start);\n        }}\n        \
          written?;\n        Ok(())\n    }}\n\n    \
          fn decode_continuing(\n        bytes: &[u8],\n        offset: usize,\n        xcdr1: bool,\n    \
-         ) -> Result<Self, zerodds_dcps::DecodeError> {{\n        \
+         ) -> Result<Self, {dcps}::DecodeError> {{\n        \
          if xcdr1 {{\n            {decode_v1}\n        }} else {{\n            \
-         let mut r = zerodds_wire::Reader::with_max_align(\n                bytes,\n                \
-         zerodds_wire::Endianness::Little,\n                {v2_align},\n            ){v2_read};\n            \
+         let mut r = {wire}::Reader::with_max_align(\n                bytes,\n                \
+         {wire}::Endianness::Little,\n                {v2_align},\n            ){v2_read};\n            \
          r.skip_to(offset)?;\n            \
          Ok({path}::decode(&mut r)?)\n        }}\n    }}\n"
     )
@@ -731,6 +745,7 @@ fn continuing_fns(
 /// The PL_CDR1 values come from [`LayoutKey::pl_cdr1_framing`], the one
 /// place `zerodds-wire-codec` takes them from as well.
 fn wire_settings(key: &LayoutKey, writer: bool) -> String {
+    let wire = runtime_root(RuntimeCrate::Wire);
     use zerodds_ast_layout::key::{PidFlagPolicy, WcharFraming, WcharWidth, WstringUnitOrder};
     let default = LayoutKey::data(key.encoding, key.endianness);
     let mut out = String::new();
@@ -743,8 +758,8 @@ fn wire_settings(key: &LayoutKey, writer: bool) -> String {
         };
         let _ = write!(
             out,
-            "\n        .with_pl_cdr1_framing(zerodds_wire::PlCdr1Framing {{\n            \
-             pid_flags: zerodds_wire::PidFlagPolicy::{pid_flags},\n            \
+            "\n        .with_pl_cdr1_framing({wire}::PlCdr1Framing {{\n            \
+             pid_flags: {wire}::PidFlagPolicy::{pid_flags},\n            \
              highest_short_id: {},\n            \
              pad_declared_length: {},\n            \
              pad_declared_optional_length: {},\n            \
@@ -761,7 +776,10 @@ fn wire_settings(key: &LayoutKey, writer: bool) -> String {
     }
     // The reading is the reader's alone; a writer has no such setting.
     if !writer && key.pl_cdr1_reading != default.pl_cdr1_reading {
-        out.push_str("\n        .with_pl_cdr1_reading(zerodds_wire::PlCdr1Reading::Tolerant)");
+        let _ = write!(
+            out,
+            "\n        .with_pl_cdr1_reading({wire}::PlCdr1Reading::Tolerant)"
+        );
     }
     if key.wchar_width != default.wchar_width {
         let width = match key.wchar_width {
@@ -770,7 +788,7 @@ fn wire_settings(key: &LayoutKey, writer: bool) -> String {
         };
         let _ = write!(
             out,
-            "\n        .with_wchar_width(zerodds_wire::WcharWidth::{width})"
+            "\n        .with_wchar_width({wire}::WcharWidth::{width})"
         );
     }
     if key.wchar_framing != default.wchar_framing {
@@ -781,7 +799,7 @@ fn wire_settings(key: &LayoutKey, writer: bool) -> String {
         };
         let _ = write!(
             out,
-            "\n        .with_wchar_framing(zerodds_wire::WcharFraming::{framing})"
+            "\n        .with_wchar_framing({wire}::WcharFraming::{framing})"
         );
     }
     if key.wstring_unit_order != default.wstring_unit_order {
@@ -793,7 +811,7 @@ fn wire_settings(key: &LayoutKey, writer: bool) -> String {
         };
         let _ = write!(
             out,
-            "\n        .with_wstring_unit_order(zerodds_wire::WstringUnitOrder::{order})"
+            "\n        .with_wstring_unit_order({wire}::WstringUnitOrder::{order})"
         );
     }
     // The reader takes a length code from the stream; only the writer
@@ -825,11 +843,13 @@ fn encode_fn(
     max_align: u8,
     settings: &str,
 ) -> String {
+    let dcps = runtime_root(RuntimeCrate::Dcps);
+    let wire = runtime_root(RuntimeCrate::Wire);
     format!(
-        "\n    fn {name}(&self, out: &mut Vec<u8>) -> Result<(), zerodds_dcps::EncodeError> {{\n        \
+        "\n    fn {name}(&self, out: &mut Vec<u8>) -> Result<(), {dcps}::EncodeError> {{\n        \
          let start = out.len();\n        \
-         let mut w = zerodds_wire::Writer::appending(\n            \
-         zerodds_wire::Endianness::{order},\n            {max_align},\n            \
+         let mut w = {wire}::Writer::appending(\n            \
+         {wire}::Endianness::{order},\n            {max_align},\n            \
          ::core::mem::take(out),\n        ){settings};\n        \
          let written = {path}::{inherent}(self, &mut w).and_then(|_| w.check_deferred());\n        \
          *out = w.finish();\n        \
@@ -847,10 +867,12 @@ fn decode_fn(
     max_align: u8,
     settings: &str,
 ) -> String {
+    let dcps = runtime_root(RuntimeCrate::Dcps);
+    let wire = runtime_root(RuntimeCrate::Wire);
     format!(
-        "\n    fn {name}(bytes: &[u8]) -> Result<Self, zerodds_dcps::DecodeError> {{\n        \
-         let mut r = zerodds_wire::Reader::with_max_align(\n            bytes,\n            \
-         zerodds_wire::Endianness::{order},\n            {max_align},\n        ){settings};\n        \
+        "\n    fn {name}(bytes: &[u8]) -> Result<Self, {dcps}::DecodeError> {{\n        \
+         let mut r = {wire}::Reader::with_max_align(\n            bytes,\n            \
+         {wire}::Endianness::{order},\n            {max_align},\n        ){settings};\n        \
          Ok({path}::{inherent}(&mut r)?)\n    }}\n"
     )
 }
@@ -866,6 +888,7 @@ fn decode_fn(
 /// index and this does not carry; and an `unsigned long long`, whose
 /// range does not fit the filter's `i64`.
 fn field_value_item(ast: &Ast, id: Id<TypeNode>, node: &TypeNode) -> String {
+    let dcps = runtime_root(RuntimeCrate::Dcps);
     if matches!(node.kind, TypeKind::Union { .. }) {
         return union_filter_items(ast, id);
     }
@@ -938,9 +961,9 @@ fn field_value_item(ast: &Ast, id: Id<TypeNode>, node: &TypeNode) -> String {
                 TypeKind::Primitive(kind) => {
                     scalar_value(*kind, "v").map(|value| format!("{{ let v = {deref}; {value} }}"))
                 }
-                TypeKind::String { .. } => Some(String::from(
-                    "zerodds_dcps::FilterValue::String(String::clone(v))",
-                )),
+                TypeKind::String { .. } => {
+                    Some(format!("{dcps}::FilterValue::String(String::clone(v))",))
+                }
                 _ => None,
             };
             if let Some(present) = present {
@@ -948,7 +971,7 @@ fn field_value_item(ast: &Ast, id: Id<TypeNode>, node: &TypeNode) -> String {
                     arms,
                     "            (\"{name}\", None) => Some(match &self.{field} {{\n                \
                      Some(v) => {present},\n                \
-                     None => zerodds_dcps::FilterValue::Null,\n            }}),"
+                     None => {dcps}::FilterValue::Null,\n            }}),"
                 );
             }
             continue;
@@ -974,7 +997,7 @@ fn field_value_item(ast: &Ast, id: Id<TypeNode>, node: &TypeNode) -> String {
                 let _ = writeln!(
                     arms,
                     "            (\"{name}\", None) => \
-                     Some(zerodds_dcps::FilterValue::String({value}.clone())),"
+                     Some({dcps}::FilterValue::String({value}.clone())),"
                 );
             }
             // A nested aggregate answers for its own members: `a.b` is
@@ -984,12 +1007,12 @@ fn field_value_item(ast: &Ast, id: Id<TypeNode>, node: &TypeNode) -> String {
                 let _ = writeln!(
                     arms,
                     "            (\"{name}\", Some(rest)) => \
-                     zerodds_dcps::DdsType::field_value(&{value}, rest),"
+                     {dcps}::DdsType::field_value(&{value}, rest),"
                 );
                 let _ = writeln!(
                     unselected_arms,
                     "            Some((\"{name}\", rest)) => \
-                     zerodds_dcps::DdsType::field_unselected(&{value}, rest),"
+                     {dcps}::DdsType::field_unselected(&{value}, rest),"
                 );
             }
             // Annex B.2 ENUMERATEDVALUE: an enumerated member compares
@@ -1012,7 +1035,7 @@ fn field_value_item(ast: &Ast, id: Id<TypeNode>, node: &TypeNode) -> String {
     if !arms.is_empty() {
         let _ = write!(
             out,
-            "\n    fn field_value(&self, path: &str) -> Option<zerodds_dcps::FilterValue> {{\n        \
+            "\n    fn field_value(&self, path: &str) -> Option<{dcps}::FilterValue> {{\n        \
              let (head, rest) = match path.split_once('.') {{\n            \
              Some((head, rest)) => (head, Some(rest)),\n            \
              None => (path, None),\n        }};\n        \
@@ -1032,6 +1055,7 @@ fn field_value_item(ast: &Ast, id: Id<TypeNode>, node: &TypeNode) -> String {
 /// `FilterValue::String` of the name of the enumerator `value` holds, for
 /// the enumeration `enumeration` (DDS 1.4 Annex B.2 ENUMERATEDVALUE).
 fn enumerator_name(ast: &Ast, enumeration: Id<TypeNode>, value: &str) -> Option<String> {
+    let dcps = runtime_root(RuntimeCrate::Dcps);
     let path = zerodds_lang_rules::adapter::cst::path_from_file_root(ast, enumeration).ok()?;
     let enumeration_node = ast.type_(enumeration).ok()?;
     let mut arms = String::new();
@@ -1049,7 +1073,7 @@ fn enumerator_name(ast: &Ast, enumeration: Id<TypeNode>, value: &str) -> Option<
         );
     }
     Some(format!(
-        "zerodds_dcps::FilterValue::String(String::from(match {value} {{ {arms}}}))"
+        "{dcps}::FilterValue::String(String::from(match {value} {{ {arms}}}))"
     ))
 }
 
@@ -1061,6 +1085,7 @@ fn enumerator_name(ast: &Ast, enumeration: Id<TypeNode>, value: &str) -> Option<
 /// A branch this cannot answer for gets no arm, as a struct member does:
 /// a `rust_type` mapping, a collection, an `unsigned long long`.
 fn union_filter_items(ast: &Ast, id: Id<TypeNode>) -> String {
+    let dcps = runtime_root(RuntimeCrate::Dcps);
     let Ok(shape) = zerodds_lang_rules::union_variants(ast, id) else {
         return String::new();
     };
@@ -1071,15 +1096,15 @@ fn union_filter_items(ast: &Ast, id: Id<TypeNode>) -> String {
     // The discriminator a variant carries, `d` a reference to it.
     let carried = match &discriminator_node.kind {
         TypeKind::Primitive(PrimitiveKind::Boolean) => {
-            Some(String::from("Some(zerodds_dcps::FilterValue::Bool(*d))"))
+            Some(format!("Some({dcps}::FilterValue::Bool(*d))"))
         }
-        TypeKind::Primitive(PrimitiveKind::Char | PrimitiveKind::WChar) => Some(String::from(
-            "Some(zerodds_dcps::FilterValue::String(d.to_string()))",
-        )),
+        TypeKind::Primitive(PrimitiveKind::Char | PrimitiveKind::WChar) => {
+            Some(format!("Some({dcps}::FilterValue::String(d.to_string()))",))
+        }
         // `unsigned long long` overruns the filter's `i64`: the value
         // where it fits, none where it does not.
-        TypeKind::Primitive(PrimitiveKind::UInt64) => Some(String::from(
-            "i64::try_from(*d).ok().map(zerodds_dcps::FilterValue::Int)",
+        TypeKind::Primitive(PrimitiveKind::UInt64) => Some(format!(
+            "i64::try_from(*d).ok().map({dcps}::FilterValue::Int)",
         )),
         TypeKind::Primitive(kind) => {
             scalar_value(*kind, "*d").map(|value| format!("Some({value})"))
@@ -1093,17 +1118,17 @@ fn union_filter_items(ast: &Ast, id: Id<TypeNode>) -> String {
     let fixed = |label: i128| -> Option<String> {
         Some(match &discriminator_node.kind {
             TypeKind::Primitive(PrimitiveKind::Boolean) => {
-                format!("Some(zerodds_dcps::FilterValue::Bool({}))", label != 0)
+                format!("Some({dcps}::FilterValue::Bool({}))", label != 0)
             }
             TypeKind::Primitive(PrimitiveKind::Char | PrimitiveKind::WChar) => {
                 let character = char::from_u32(u32::try_from(label).ok()?)?;
                 format!(
-                    "Some(zerodds_dcps::FilterValue::String(String::from({:?})))",
+                    "Some({dcps}::FilterValue::String(String::from({:?})))",
                     character.to_string()
                 )
             }
             TypeKind::Primitive(_) => match i64::try_from(label) {
-                Ok(value) => format!("Some(zerodds_dcps::FilterValue::Int({value}))"),
+                Ok(value) => format!("Some({dcps}::FilterValue::Int({value}))"),
                 Err(_) => String::from("None"),
             },
             TypeKind::Enumeration { .. } => {
@@ -1113,7 +1138,7 @@ fn union_filter_items(ast: &Ast, id: Id<TypeNode>) -> String {
                     .copied()
                     .find(|e| ast.effective_enumerator_value(*e) == Some(label))?;
                 let name = &ast.enumerator(enumerator).ok()?.name;
-                format!("Some(zerodds_dcps::FilterValue::String(String::from(\"{name}\")))")
+                format!("Some({dcps}::FilterValue::String(String::from(\"{name}\")))")
             }
             _ => return None,
         })
@@ -1175,7 +1200,7 @@ fn union_filter_items(ast: &Ast, id: Id<TypeNode>) -> String {
                 let _ = writeln!(
                     value_arms,
                     "            ({bound}, \"{name}\", None) => \
-                     Some(zerodds_dcps::FilterValue::String(v.to_string())),"
+                     Some({dcps}::FilterValue::String(v.to_string())),"
                 );
             }
             TypeKind::Primitive(kind) => {
@@ -1190,7 +1215,7 @@ fn union_filter_items(ast: &Ast, id: Id<TypeNode>) -> String {
                 let _ = writeln!(
                     value_arms,
                     "            ({bound}, \"{name}\", None) => \
-                     Some(zerodds_dcps::FilterValue::String(String::clone({reference}))),"
+                     Some({dcps}::FilterValue::String(String::clone({reference}))),"
                 );
             }
             TypeKind::Enumeration { .. } => {
@@ -1205,12 +1230,12 @@ fn union_filter_items(ast: &Ast, id: Id<TypeNode>) -> String {
                 let _ = writeln!(
                     value_arms,
                     "            ({bound}, \"{name}\", Some(rest)) => \
-                     zerodds_dcps::DdsType::field_value({reference}, rest),"
+                     {dcps}::DdsType::field_value({reference}, rest),"
                 );
                 let _ = writeln!(
                     unselected_arms,
                     "            ({bound}, \"{name}\") => \
-                     rest.is_some_and(|rest| zerodds_dcps::DdsType::field_unselected({reference}, rest)),"
+                     rest.is_some_and(|rest| {dcps}::DdsType::field_unselected({reference}, rest)),"
                 );
             }
             _ => {}
@@ -1229,7 +1254,7 @@ fn union_filter_items(ast: &Ast, id: Id<TypeNode>) -> String {
         "\n    // Every variant has a discriminator arm where the type allows\n    \
          // one; the wildcard is for those it does not.\n    \
          #[allow(unreachable_patterns)]\n    \
-         fn field_value(&self, path: &str) -> Option<zerodds_dcps::FilterValue> {{\n        \
+         fn field_value(&self, path: &str) -> Option<{dcps}::FilterValue> {{\n        \
          let (head, rest) = match path.split_once('.') {{\n            \
          Some((head, rest)) => (head, Some(rest)),\n            \
          None => (path, None),\n        }};\n        \
@@ -1280,11 +1305,10 @@ fn mapped_filter_arm(
     optional: bool,
     external: bool,
 ) -> Option<String> {
+    let dcps = runtime_root(RuntimeCrate::Dcps);
+    let wire = runtime_root(RuntimeCrate::Wire);
     let (function, convert) = match idl {
-        TypeKind::String { .. } => (
-            "idl_string",
-            String::from("zerodds_dcps::FilterValue::String"),
-        ),
+        TypeKind::String { .. } => ("idl_string", format!("{dcps}::FilterValue::String")),
         TypeKind::Primitive(kind) => (
             "idl_primitive",
             format!("|v| {}", scalar_value(*kind, "v")?),
@@ -1292,7 +1316,7 @@ fn mapped_filter_arm(
         _ => return None,
     };
     let call = |value: &str| match &mapping.adapter {
-        None => format!("zerodds_wire::repr::{function}({value})"),
+        None => format!("{wire}::repr::{function}({value})"),
         Some(adapter) => {
             let adapter: Vec<&str> = adapter
                 .segments()
@@ -1300,7 +1324,7 @@ fn mapped_filter_arm(
                 .map(zerodds_lang_cst::common::Ident::as_str)
                 .collect();
             format!(
-                "zerodds_wire::repr::{function}_with(&{}, {value})",
+                "{wire}::repr::{function}_with(&{}, {value})",
                 adapter.join("::")
             )
         }
@@ -1310,7 +1334,7 @@ fn mapped_filter_arm(
         format!(
             "            (\"{name}\", None) => match &self.{field} {{\n                \
              Some(v) => {}.ok().map({convert}),\n                \
-             None => Some(zerodds_dcps::FilterValue::Null),\n            }},\n",
+             None => Some({dcps}::FilterValue::Null),\n            }},\n",
             call(value)
         )
     } else {
@@ -1329,6 +1353,7 @@ fn mapped_filter_arm(
 /// The filter value one scalar member yields, if the filter has a shape
 /// for it.
 fn scalar_value(kind: PrimitiveKind, field: &str) -> Option<String> {
+    let dcps = runtime_root(RuntimeCrate::Dcps);
     // `from` takes its argument directly: an `@external` member arrives
     // as `(*self.x)` and the wrapper parens would be an `unused_parens`
     // defect under the warnings-as-errors a consumer may compile with.
@@ -1339,7 +1364,7 @@ fn scalar_value(kind: PrimitiveKind, field: &str) -> Option<String> {
         .unwrap_or(field);
     Some(match kind {
         PrimitiveKind::Boolean => {
-            format!("zerodds_dcps::FilterValue::Bool({bare})")
+            format!("{dcps}::FilterValue::Bool({bare})")
         }
         PrimitiveKind::Octet
         | PrimitiveKind::UInt8
@@ -1349,13 +1374,13 @@ fn scalar_value(kind: PrimitiveKind, field: &str) -> Option<String> {
         | PrimitiveKind::Int32
         | PrimitiveKind::UInt32
         | PrimitiveKind::Int64 => {
-            format!("zerodds_dcps::FilterValue::Int(i64::from({bare}))")
+            format!("{dcps}::FilterValue::Int(i64::from({bare}))")
         }
         PrimitiveKind::Float32 | PrimitiveKind::Float64 => {
-            format!("zerodds_dcps::FilterValue::Float(f64::from({bare}))")
+            format!("{dcps}::FilterValue::Float(f64::from({bare}))")
         }
         PrimitiveKind::Char | PrimitiveKind::WChar => {
-            format!("zerodds_dcps::FilterValue::String({field}.to_string())")
+            format!("{dcps}::FilterValue::String({field}.to_string())")
         }
         // `unsigned long long` overruns the filter's `i64` and
         // `long double` has no Rust holder here. Both fall through to

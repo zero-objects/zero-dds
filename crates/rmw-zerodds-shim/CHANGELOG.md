@@ -5,6 +5,14 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Changed
+
+- Depends on `zerodds-c-ffi` instead of `zerodds-c-api` and writes
+  `zerodds_c_ffi::` where it wrote `zerodds::` (projector arc 39, K19,
+  GitHub #80): the Rust code of the C library is that crate now. The
+  features `security`, `flatdata-loan` and `delivery-iceoryx` forward to it;
+  the contract target is `tests/contract_c_ffi.rs`.
+
 ### Fixed
 
 - The XCDR2 codec of the spatial bridge's wrapper types caps alignment at

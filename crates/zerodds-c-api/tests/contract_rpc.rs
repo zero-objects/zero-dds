@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Contract of `zerodds-c-api` with `zerodds-rpc`
-//! (projector #5601, "Crate tier").
+//! (projector #5601, "Crate tier"). The sources named below are those of
+//! `zerodds-c-ffi` (`crates/zerodds-c-ffi/src`), which this crate links into
+//! the C library (GitHub #80).
 //!
 //! What this crate uses of `zerodds-rpc` (feature `rpc`):
 //! `src/rpc_discovery_ffi.rs` hands `discovery_ext::{

@@ -18,7 +18,7 @@
 use proc_macro2::Span;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
-use syn::{Attribute, ExprUnsafe, ItemFn, ItemImpl};
+use syn::{Attribute, ExprUnsafe, ItemFn, ItemImpl, Safety};
 
 use crate::diagnostic::Diagnostic;
 
@@ -103,7 +103,9 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_item_fn(&mut self, node: &'ast ItemFn) {
-        if let Some(unsafe_token) = node.sig.unsafety.as_ref() {
+        // syn 3: `Signature::safety`, `unsafe`, `safe` (only in an
+        // `unsafe extern` block) or neither.
+        if let Safety::Unsafe(unsafe_token) = &node.sig.safety {
             self.check_unsafe_fn(unsafe_token.span(), &node.attrs);
         }
         visit::visit_item_fn(self, node);

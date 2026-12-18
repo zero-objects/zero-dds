@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
-//! Contract of `rmw-zerodds-shim` with `zerodds-c-api`
+//! Contract of `rmw-zerodds-shim` with `zerodds-c-ffi`
 //! (projector #5601, "Crate tier").
 //!
-//! What this crate uses of `zerodds-c-api` (as `zerodds`, the crate's
-//! `[lib]` name):
+//! What this crate uses of `zerodds-c-ffi`, the Rust half of the C library
+//! `zerodds-c-api` links (until GitHub #80 the rlib of `zerodds-c-api`, as
+//! `zerodds`):
 //! - `src/lib.rs`, `rmw_zerodds_init_with_security`:
 //!   `runtime_create_ros_from_source` over the layers
 //!   `ros2_config::process_source` loaded; with the feature `security` first
@@ -112,7 +113,7 @@ use std::ffi::CString;
 use std::path::{Path, PathBuf};
 
 use rmw_zerodds::qos::Resolved;
-use zerodds::{
+use zerodds_c_ffi::{
     ZeroDdsDataCallback, ZeroDdsDataCallbackEx, ZeroDdsEndpointCallback, ZeroDdsEndpointInfo,
     ZeroDdsEndpointQos, ZeroDdsLocator, ZeroDdsReader, ZeroDdsReaderStatus, ZeroDdsRuntime,
     ZeroDdsSampleOrigin, ZeroDdsStatus, ZeroDdsTopicCallback, ZeroDdsWriter, ZeroDdsWriterStatus,
@@ -213,7 +214,7 @@ extern "C" fn on_data_ex(
 
 #[test]
 fn dcps_2_2_3_the_endpoint_qos_default_is_the_dds_default() {
-    let q = zerodds::zerodds_endpoint_qos_default();
+    let q = zerodds_c_ffi::zerodds_endpoint_qos_default();
     assert_eq!(q.reliable, 1, "§2.2.3.14: a DataWriter is RELIABLE");
     assert_eq!(q.transient_local, 0, "VOLATILE");
     assert_eq!(
@@ -239,7 +240,7 @@ fn dcps_2_2_3_the_endpoint_qos_default_is_the_dds_default() {
 fn dcps_2_2_3_a_resolved_publisher_profile_reaches_the_writer_configuration() {
     let user_data = b"typehash=RIHS01_00;".to_vec();
     let q = resolved(Some(10)).endpoint();
-    let cfg = zerodds::user_writer_config(
+    let cfg = zerodds_c_ffi::user_writer_config(
         "rt/chatter",
         "std_msgs::msg::dds_::String_",
         &q,
@@ -300,7 +301,7 @@ fn dcps_2_2_3_a_resolved_subscription_profile_reaches_the_reader_configuration()
     }
     .endpoint();
     let (cfg, keep_last) =
-        zerodds::user_reader_config("rt/chatter", "T", &q, b"ud".to_vec()).unwrap();
+        zerodds_c_ffi::user_reader_config("rt/chatter", "T", &q, b"ud".to_vec()).unwrap();
     assert!(!cfg.reliability.is_reliable(), "`0` BEST_EFFORT");
     assert_eq!(cfg.durability, DurabilityKind::Volatile);
     assert_eq!(cfg.deadline.period, DURATION_INFINITE, "`0` is infinite");
@@ -322,12 +323,17 @@ fn dcps_2_2_3_a_resolved_subscription_profile_reaches_the_reader_configuration()
 fn dcps_2_2_3_18_keep_all_and_the_largest_keep_last_depth_reach_the_reader() {
     // `resolve` caps a ROS depth at u32::MAX; with LENGTH_UNLIMITED
     // max_samples_per_instance no depth exceeds it (§2.2.3.19).
-    let (_, keep_last) =
-        zerodds::user_reader_config("t", "T", &resolved(Some(u32::MAX)).endpoint(), Vec::new())
-            .unwrap();
+    let (_, keep_last) = zerodds_c_ffi::user_reader_config(
+        "t",
+        "T",
+        &resolved(Some(u32::MAX)).endpoint(),
+        Vec::new(),
+    )
+    .unwrap();
     assert_eq!(keep_last, Some(u32::MAX as usize));
     let (_, keep_last) =
-        zerodds::user_reader_config("t", "T", &resolved(None).endpoint(), Vec::new()).unwrap();
+        zerodds_c_ffi::user_reader_config("t", "T", &resolved(None).endpoint(), Vec::new())
+            .unwrap();
     assert_eq!(keep_last, None, "KEEP_ALL");
     // `ros_discovery_info` as `rmw_zerodds_init_with_security` creates it.
     let writer_qos = ZeroDdsEndpointQos {
@@ -335,18 +341,20 @@ fn dcps_2_2_3_18_keep_all_and_the_largest_keep_last_depth_reach_the_reader() {
         transient_local: 1,
         history_keep_all: 0,
         history_depth: 1,
-        ..zerodds::zerodds_endpoint_qos_default()
+        ..zerodds_c_ffi::zerodds_endpoint_qos_default()
     };
     let reader_qos = ZeroDdsEndpointQos {
         history_keep_all: 1,
         ..writer_qos
     };
     let writer =
-        zerodds::user_writer_config("ros_discovery_info", "T", &writer_qos, Vec::new()).unwrap();
+        zerodds_c_ffi::user_writer_config("ros_discovery_info", "T", &writer_qos, Vec::new())
+            .unwrap();
     assert!(writer.reliability.is_reliable());
     assert_eq!(writer.durability, DurabilityKind::TransientLocal);
     let (reader, keep_last) =
-        zerodds::user_reader_config("ros_discovery_info", "T", &reader_qos, Vec::new()).unwrap();
+        zerodds_c_ffi::user_reader_config("ros_discovery_info", "T", &reader_qos, Vec::new())
+            .unwrap();
     assert!(reader.reliability.is_reliable());
     assert_eq!(reader.durability, DurabilityKind::TransientLocal);
     assert_eq!(keep_last, None, "every announcement reaches the callback");
@@ -354,7 +362,7 @@ fn dcps_2_2_3_18_keep_all_and_the_largest_keep_last_depth_reach_the_reader() {
 
 #[test]
 fn dcps_2_2_3_19_an_endpoint_qos_outside_its_values_is_refused_by_name() {
-    let base = zerodds::zerodds_endpoint_qos_default();
+    let base = zerodds_c_ffi::zerodds_endpoint_qos_default();
     for (q, field) in [
         (
             ZeroDdsEndpointQos {
@@ -407,8 +415,8 @@ fn dcps_2_2_3_19_an_endpoint_qos_outside_its_values_is_refused_by_name() {
             "history_depth",
         ),
     ] {
-        let writer = zerodds::user_writer_config("t", "T", &q, Vec::new()).err();
-        let reader = zerodds::user_reader_config("t", "T", &q, Vec::new()).err();
+        let writer = zerodds_c_ffi::user_writer_config("t", "T", &q, Vec::new()).err();
+        let reader = zerodds_c_ffi::user_reader_config("t", "T", &q, Vec::new()).err();
         for refusal in [writer, reader] {
             let refusal = refusal.unwrap_or_else(|| panic!("{q:?} accepted"));
             assert!(refusal.contains(field), "{refusal} does not name {field}");
@@ -427,11 +435,11 @@ fn a_configuration_that_names_an_enclave_is_refused_by_the_plain_ros_constructor
     // The refusal comes before the runtime starts; a leased domain keeps a
     // regression off another process's domain.
     let domain = u32::try_from(zerodds_test_domains::unique_domain()).unwrap();
-    let created = zerodds::runtime_create_ros_from_source(domain, &source);
+    let created = zerodds_c_ffi::runtime_create_ros_from_source(domain, &source);
     let _ = std::fs::remove_file(file);
     if let Ok(rt) = created {
         // SAFETY: a runtime this call created, destroyed once.
-        unsafe { zerodds::zerodds_runtime_destroy(rt) };
+        unsafe { zerodds_c_ffi::zerodds_runtime_destroy(rt) };
         panic!("an unsecured participant for a configuration naming an enclave");
     }
 }
@@ -440,9 +448,11 @@ fn a_configuration_that_names_an_enclave_is_refused_by_the_plain_ros_constructor
 fn rtps_9_6_2_2_a_domain_without_a_discovery_port_gives_no_ros_runtime() {
     // 7400 + 250 * domain is no 16-bit port for either domain.
     for domain in [u32::MAX, 1 << 31] {
-        if let Ok(rt) = zerodds::runtime_create_ros_from_source(domain, &ConfigSource::default()) {
+        if let Ok(rt) =
+            zerodds_c_ffi::runtime_create_ros_from_source(domain, &ConfigSource::default())
+        {
             // SAFETY: a runtime this call created, destroyed once.
-            unsafe { zerodds::zerodds_runtime_destroy(rt) };
+            unsafe { zerodds_c_ffi::zerodds_runtime_destroy(rt) };
             panic!("a runtime on domain {domain}");
         }
     }
@@ -452,8 +462,8 @@ fn rtps_9_6_2_2_a_domain_without_a_discovery_port_gives_no_ros_runtime() {
 fn the_runtime_helpers_answer_none_for_a_null_runtime() {
     // SAFETY: NULL is allowed by the rustdoc of both helpers.
     unsafe {
-        assert!(zerodds::runtime_arc(ptr::null()).is_none());
-        assert!(zerodds::runtime_config(ptr::null()).is_none());
+        assert!(zerodds_c_ffi::runtime_arc(ptr::null()).is_none());
+        assert!(zerodds_c_ffi::runtime_config(ptr::null()).is_none());
     }
 }
 
@@ -461,13 +471,13 @@ fn the_runtime_helpers_answer_none_for_a_null_runtime() {
 fn the_writer_calls_answer_a_null_writer_as_documented() {
     let topic = CString::new("rt/chatter").unwrap();
     let type_name = CString::new("T").unwrap();
-    let qos = zerodds::zerodds_endpoint_qos_default();
+    let qos = zerodds_c_ffi::zerodds_endpoint_qos_default();
     let user_data = b"typehash=RIHS01_00;";
     // SAFETY: NULL runtime, NUL-terminated strings, a live QoS and USER_DATA
     // readable for its length; the rustdoc allows a NULL argument.
     unsafe {
         assert!(
-            zerodds::zerodds_writer_create_qos(
+            zerodds_c_ffi::zerodds_writer_create_qos(
                 ptr::null_mut(),
                 topic.as_ptr(),
                 type_name.as_ptr(),
@@ -477,7 +487,7 @@ fn the_writer_calls_answer_a_null_writer_as_documented() {
             .is_null()
         );
         assert!(
-            zerodds::zerodds_writer_create_qos_user_data(
+            zerodds_c_ffi::zerodds_writer_create_qos_user_data(
                 ptr::null_mut(),
                 topic.as_ptr(),
                 type_name.as_ptr(),
@@ -494,29 +504,32 @@ fn the_writer_calls_answer_a_null_writer_as_documented() {
     // SAFETY: NULL writer, which each rustdoc allows; the out pointers are
     // locals of the sizes named there.
     unsafe {
-        assert_eq!(zerodds::zerodds_writer_matched_count(ptr::null_mut()), 0);
         assert_eq!(
-            zerodds::zerodds_writer_unicast_locators(ptr::null_mut(), ptr::null_mut(), 0),
+            zerodds_c_ffi::zerodds_writer_matched_count(ptr::null_mut()),
+            0
+        );
+        assert_eq!(
+            zerodds_c_ffi::zerodds_writer_unicast_locators(ptr::null_mut(), ptr::null_mut(), 0),
             0
         );
         assert_ne!(
-            zerodds::zerodds_writer_get_status(ptr::null_mut(), &mut status),
+            zerodds_c_ffi::zerodds_writer_get_status(ptr::null_mut(), &mut status),
             ZeroDdsStatus::Ok as c_int
         );
         assert_ne!(
-            zerodds::zerodds_writer_guid(ptr::null_mut(), guid.as_mut_ptr()),
+            zerodds_c_ffi::zerodds_writer_guid(ptr::null_mut(), guid.as_mut_ptr()),
             ZeroDdsStatus::Ok as c_int
         );
         assert_eq!(
-            zerodds::zerodds_writer_assert_liveliness(ptr::null_mut()),
+            zerodds_c_ffi::zerodds_writer_assert_liveliness(ptr::null_mut()),
             -1
         );
         // Neither `0` (acknowledged) nor `1` (timeout): the shim's error.
         assert_eq!(
-            zerodds::zerodds_writer_wait_for_acknowledgments(ptr::null_mut(), 0),
+            zerodds_c_ffi::zerodds_writer_wait_for_acknowledgments(ptr::null_mut(), 0),
             -1
         );
-        zerodds::zerodds_writer_destroy(ptr::null_mut());
+        zerodds_c_ffi::zerodds_writer_destroy(ptr::null_mut());
     }
 }
 
@@ -524,12 +537,12 @@ fn the_writer_calls_answer_a_null_writer_as_documented() {
 fn the_reader_calls_answer_a_null_reader_as_documented() {
     let topic = CString::new("rt/chatter").unwrap();
     let type_name = CString::new("T").unwrap();
-    let qos = zerodds::zerodds_endpoint_qos_default();
+    let qos = zerodds_c_ffi::zerodds_endpoint_qos_default();
     // SAFETY: NULL runtime, NUL-terminated strings, a live QoS; the rustdoc
     // allows a NULL argument (as for the writer).
     unsafe {
         assert!(
-            zerodds::zerodds_reader_create_qos(
+            zerodds_c_ffi::zerodds_reader_create_qos(
                 ptr::null_mut(),
                 topic.as_ptr(),
                 type_name.as_ptr(),
@@ -539,7 +552,7 @@ fn the_reader_calls_answer_a_null_reader_as_documented() {
             .is_null()
         );
         assert!(
-            zerodds::zerodds_reader_create_qos_user_data(
+            zerodds_c_ffi::zerodds_reader_create_qos_user_data(
                 ptr::null_mut(),
                 topic.as_ptr(),
                 type_name.as_ptr(),
@@ -556,25 +569,28 @@ fn the_reader_calls_answer_a_null_reader_as_documented() {
     // SAFETY: NULL reader, which each rustdoc allows; the out pointers are
     // locals of the sizes named there; NULL expression with no parameters.
     unsafe {
-        assert_eq!(zerodds::zerodds_reader_matched_count(ptr::null_mut()), 0);
         assert_eq!(
-            zerodds::zerodds_reader_unicast_locators(ptr::null_mut(), ptr::null_mut(), 0),
+            zerodds_c_ffi::zerodds_reader_matched_count(ptr::null_mut()),
+            0
+        );
+        assert_eq!(
+            zerodds_c_ffi::zerodds_reader_unicast_locators(ptr::null_mut(), ptr::null_mut(), 0),
             0
         );
         assert_ne!(
-            zerodds::zerodds_reader_get_status(ptr::null_mut(), &mut status),
+            zerodds_c_ffi::zerodds_reader_get_status(ptr::null_mut(), &mut status),
             ZeroDdsStatus::Ok as c_int
         );
         assert_ne!(
-            zerodds::zerodds_reader_guid(ptr::null_mut(), guid.as_mut_ptr()),
+            zerodds_c_ffi::zerodds_reader_guid(ptr::null_mut(), guid.as_mut_ptr()),
             ZeroDdsStatus::Ok as c_int
         );
         assert_eq!(
-            zerodds::zerodds_reader_set_time_based_filter_ns(ptr::null_mut(), 1_000_000),
+            zerodds_c_ffi::zerodds_reader_set_time_based_filter_ns(ptr::null_mut(), 1_000_000),
             -1
         );
         assert_ne!(
-            zerodds::zerodds_reader_set_content_filter(
+            zerodds_c_ffi::zerodds_reader_set_content_filter(
                 ptr::null_mut(),
                 ptr::null(),
                 ptr::null(),
@@ -584,8 +600,8 @@ fn the_reader_calls_answer_a_null_reader_as_documented() {
             ),
             ZeroDdsStatus::Ok as c_int
         );
-        zerodds::zerodds_reader_destroy(ptr::null_mut());
-        zerodds::zerodds_buffer_free(ptr::null_mut(), 0);
+        zerodds_c_ffi::zerodds_reader_destroy(ptr::null_mut());
+        zerodds_c_ffi::zerodds_buffer_free(ptr::null_mut(), 0);
     }
 }
 
@@ -598,32 +614,32 @@ fn the_runtime_calls_answer_a_null_runtime_without_a_callback() {
     unsafe {
         // `make_participant_gid` copies the GUID on `0` only.
         assert_ne!(
-            zerodds::zerodds_runtime_participant_guid(ptr::null_mut(), guid.as_mut_ptr()),
+            zerodds_c_ffi::zerodds_runtime_participant_guid(ptr::null_mut(), guid.as_mut_ptr()),
             ZeroDdsStatus::Ok as c_int
         );
         for rc in [
-            zerodds::zerodds_runtime_for_each_publication(
+            zerodds_c_ffi::zerodds_runtime_for_each_publication(
                 ptr::null_mut(),
                 Some(on_topic),
                 counter(&calls),
             ),
-            zerodds::zerodds_runtime_for_each_subscription(
+            zerodds_c_ffi::zerodds_runtime_for_each_subscription(
                 ptr::null_mut(),
                 Some(on_topic),
                 counter(&calls),
             ),
-            zerodds::zerodds_runtime_for_each_publication_endpoint(
+            zerodds_c_ffi::zerodds_runtime_for_each_publication_endpoint(
                 ptr::null_mut(),
                 Some(on_endpoint),
                 counter(&calls),
             ),
-            zerodds::zerodds_runtime_for_each_subscription_endpoint(
+            zerodds_c_ffi::zerodds_runtime_for_each_subscription_endpoint(
                 ptr::null_mut(),
                 Some(on_endpoint),
                 counter(&calls),
             ),
             // The shim takes its `Arc` back on anything but `0`.
-            zerodds::zerodds_runtime_add_status_callback(
+            zerodds_c_ffi::zerodds_runtime_add_status_callback(
                 ptr::null_mut(),
                 Some(on_status),
                 counter(&calls),
@@ -631,7 +647,7 @@ fn the_runtime_calls_answer_a_null_runtime_without_a_callback() {
         ] {
             assert_ne!(rc, ZeroDdsStatus::Ok as c_int);
         }
-        zerodds::zerodds_runtime_destroy(ptr::null_mut());
+        zerodds_c_ffi::zerodds_runtime_destroy(ptr::null_mut());
     }
     assert_eq!(calls.load(Ordering::Relaxed), 0);
 }
@@ -714,34 +730,34 @@ fn the_calls_that_need_a_runtime_keep_the_signatures_the_shim_calls() {
     let _: extern "C" fn(*mut c_void) = on_status;
     // Rust helpers.
     let _: fn(&DcpsRuntime, EntityId, &ZeroDdsEndpointQos) -> Result<(), String> =
-        zerodds::apply_user_writer_qos;
+        zerodds_c_ffi::apply_user_writer_qos;
     let _: fn(u32, &ConfigSource) -> Result<*mut ZeroDdsRuntime, String> =
-        zerodds::runtime_create_ros_from_source;
+        zerodds_c_ffi::runtime_create_ros_from_source;
     // C calls on a live writer or reader.
     let _: unsafe extern "C" fn(*mut ZeroDdsWriter, *const u8, usize) -> c_int =
-        zerodds::zerodds_writer_write;
+        zerodds_c_ffi::zerodds_writer_write;
     let _: unsafe extern "C" fn(*mut ZeroDdsWriter, c_int) -> c_int =
-        zerodds::zerodds_writer_set_wire_extensibility;
+        zerodds_c_ffi::zerodds_writer_set_wire_extensibility;
     let _: unsafe extern "C" fn(*mut ZeroDdsWriter, usize, *mut *mut u8, *mut usize) -> c_int =
-        zerodds::zerodds_writer_loan_message;
+        zerodds_c_ffi::zerodds_writer_loan_message;
     let _: unsafe extern "C" fn(*mut ZeroDdsWriter, *mut u8, usize) -> c_int =
-        zerodds::zerodds_writer_commit_loan;
+        zerodds_c_ffi::zerodds_writer_commit_loan;
     let _: unsafe extern "C" fn(*mut ZeroDdsWriter, *mut u8, usize) -> c_int =
-        zerodds::zerodds_writer_discard_loan;
+        zerodds_c_ffi::zerodds_writer_discard_loan;
     let _: unsafe extern "C" fn(*mut ZeroDdsWriter, *mut ZeroDdsLocator, usize) -> usize =
-        zerodds::zerodds_writer_unicast_locators;
+        zerodds_c_ffi::zerodds_writer_unicast_locators;
     let _: unsafe extern "C" fn(*mut ZeroDdsReader, *mut ZeroDdsLocator, usize) -> usize =
-        zerodds::zerodds_reader_unicast_locators;
+        zerodds_c_ffi::zerodds_reader_unicast_locators;
     let _: unsafe extern "C" fn(
         *mut ZeroDdsReader,
         Option<ZeroDdsDataCallback>,
         *mut c_void,
-    ) -> c_int = zerodds::zerodds_reader_set_data_callback;
+    ) -> c_int = zerodds_c_ffi::zerodds_reader_set_data_callback;
     let _: unsafe extern "C" fn(
         *mut ZeroDdsReader,
         Option<ZeroDdsDataCallbackEx>,
         *mut c_void,
-    ) -> c_int = zerodds::zerodds_reader_set_data_callback_ex;
+    ) -> c_int = zerodds_c_ffi::zerodds_reader_set_data_callback_ex;
     let _: unsafe extern "C" fn(
         *mut ZeroDdsReader,
         *const c_char,
@@ -749,12 +765,12 @@ fn the_calls_that_need_a_runtime_keep_the_signatures_the_shim_calls() {
         *const c_char,
         *const *const c_char,
         usize,
-    ) -> c_int = zerodds::zerodds_reader_set_content_filter;
+    ) -> c_int = zerodds_c_ffi::zerodds_reader_set_content_filter;
     let _: unsafe extern "C" fn(
         *mut ZeroDdsRuntime,
         Option<extern "C" fn(*mut c_void)>,
         *mut c_void,
-    ) -> c_int = zerodds::zerodds_runtime_add_status_callback;
+    ) -> c_int = zerodds_c_ffi::zerodds_runtime_add_status_callback;
     // The members the shim reads, with the types it copies them into.
     let w = ZeroDdsWriterStatus::default();
     let _: (u64, u64, u64, u32, u64, u64) = (
@@ -790,33 +806,33 @@ fn the_calls_that_need_a_runtime_keep_the_signatures_the_shim_calls() {
 #[cfg(feature = "flatdata-loan")]
 #[test]
 fn delivery_modes_4_raw_same_host_is_1_iceoryx_2_and_a_null_doorbell_does_not_ring() {
-    use zerodds::ZeroDdsDeliveryMode;
+    use zerodds_c_ffi::ZeroDdsDeliveryMode;
     assert_eq!(ZeroDdsDeliveryMode::Portable as c_int, 0);
     assert_eq!(ZeroDdsDeliveryMode::RawSameHost as c_int, 1);
     assert_eq!(ZeroDdsDeliveryMode::Iceoryx as c_int, 2);
     // SAFETY: NULL reader, which the rustdoc of `zerodds_reader_raw_wait`
     // allows; a timeout of 0 does not wait.
-    let rc = unsafe { zerodds::zerodds_reader_raw_wait(ptr::null_mut(), 0) };
+    let rc = unsafe { zerodds_c_ffi::zerodds_reader_raw_wait(ptr::null_mut(), 0) };
     assert_ne!(rc, ZeroDdsStatus::Ok as c_int, "the doorbell wakes on 0");
     let _: unsafe extern "C" fn(*mut ZeroDdsWriter, c_int) -> c_int =
-        zerodds::zerodds_writer_set_delivery_mode;
+        zerodds_c_ffi::zerodds_writer_set_delivery_mode;
     let _: unsafe extern "C" fn(*mut ZeroDdsWriter, *const c_char, usize, usize) -> c_int =
-        zerodds::zerodds_writer_enable_shm_loan;
+        zerodds_c_ffi::zerodds_writer_enable_shm_loan;
     let _: unsafe extern "C" fn(*mut ZeroDdsReader, *const c_char, u8) -> c_int =
-        zerodds::zerodds_reader_enable_shm;
+        zerodds_c_ffi::zerodds_reader_enable_shm;
     let _: unsafe extern "C" fn(*mut ZeroDdsReader, *mut *const u8, *mut usize, *mut u32) -> c_int =
-        zerodds::zerodds_reader_take_shm;
+        zerodds_c_ffi::zerodds_reader_take_shm;
     let _: unsafe extern "C" fn(*mut ZeroDdsReader, u32) -> c_int =
-        zerodds::zerodds_reader_release_shm;
+        zerodds_c_ffi::zerodds_reader_release_shm;
 }
 
 #[cfg(feature = "delivery-iceoryx")]
 #[test]
 fn delivery_modes_3_3_the_iceoryx_calls_keep_their_signatures() {
     let _: unsafe extern "C" fn(*mut ZeroDdsWriter, *const c_char, usize) -> c_int =
-        zerodds::zerodds_writer_enable_iceoryx;
+        zerodds_c_ffi::zerodds_writer_enable_iceoryx;
     let _: unsafe extern "C" fn(*mut ZeroDdsReader, *const c_char) -> c_int =
-        zerodds::zerodds_reader_enable_iceoryx;
+        zerodds_c_ffi::zerodds_reader_enable_iceoryx;
 }
 
 #[cfg(feature = "security")]
@@ -824,13 +840,14 @@ fn delivery_modes_3_3_the_iceoryx_calls_keep_their_signatures() {
 fn without_an_enclave_the_secured_constructor_leaves_the_plain_path() {
     let file = runtime_file("secure-none", "\n");
     let source = source_of(&file);
-    let created = zerodds::security_ffi::runtime_create_secure_ros_from_source(0, &source, None);
+    let created =
+        zerodds_c_ffi::security_ffi::runtime_create_secure_ros_from_source(0, &source, None);
     let _ = std::fs::remove_file(file);
     match created {
         Ok(None) => {}
         Ok(Some(rt)) => {
             // SAFETY: a runtime this call created, destroyed once.
-            unsafe { zerodds::zerodds_runtime_destroy(rt) };
+            unsafe { zerodds_c_ffi::zerodds_runtime_destroy(rt) };
             panic!("a secured runtime without an enclave");
         }
         Err(e) => panic!("{e}"),
@@ -844,7 +861,7 @@ fn an_enclave_that_does_not_load_is_an_error_not_a_plain_participant() {
     let file = runtime_file("secure-missing", "\n");
     let source = source_of(&file);
     // The enclave rcl passed; its profile does not load, so nothing starts.
-    let created = zerodds::security_ffi::runtime_create_secure_ros_from_source(
+    let created = zerodds_c_ffi::security_ffi::runtime_create_secure_ros_from_source(
         0,
         &source,
         Some(enclave.as_path()),
@@ -854,7 +871,7 @@ fn an_enclave_that_does_not_load_is_an_error_not_a_plain_participant() {
         Err(_) => {}
         Ok(Some(rt)) => {
             // SAFETY: a runtime this call created, destroyed once.
-            unsafe { zerodds::zerodds_runtime_destroy(rt) };
+            unsafe { zerodds_c_ffi::zerodds_runtime_destroy(rt) };
             panic!("a runtime from an enclave that does not exist");
         }
         Ok(None) => panic!("the enclave rcl named was dropped"),

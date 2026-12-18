@@ -12,9 +12,9 @@
 //!
 //! HEAD fixes this differently (see
 //! `git log -S "Keyless SHARED readers retain no identities" -- \
-//! crates/zerodds-c-api/src/subscriber_ffi.rs`, commits `2e9ce2e2f9a` and
+//! crates/zerodds-c-ffi/src/subscriber_ffi.rs`, commits `2e9ce2e2f9a` and
 //! `a0c6e3fefe8`): in
-//! `crates/zerodds-c-api/src/subscriber_ffi.rs::resolve_instances_and_ownership`,
+//! `crates/zerodds-c-ffi/src/subscriber_ffi.rs::resolve_instances_and_ownership`,
 //! a keyless (`!keyed`) SHARED (`!exclusive`) reader takes the `else { 0 }`
 //! branch of
 //! ```ignore
@@ -40,7 +40,7 @@
 //!
 //! # Observation method
 //!
-//! `ZeroDdsDataReader` (`crates/zerodds-c-api/src/entities.rs`) is a `pub`
+//! `ZeroDdsDataReader` (`crates/zerodds-c-ffi/src/entities.rs`) is a `pub`
 //! struct in the `pub mod entities`, and its `instances` field
 //! (`zerodds_dcps::instance_tracker::InstanceTracker`) is `pub`. That
 //! tracker has a `pub fn len(&self) -> usize`
@@ -95,7 +95,7 @@ use zerodds::subscriber_ffi::{
     zerodds_sub_delete_datareader,
 };
 
-// `ZeroDdsStatus` discriminants (crates/zerodds-c-api/src/lib.rs) — repeated
+// `ZeroDdsStatus` discriminants (crates/zerodds-c-ffi/src/lib.rs) — repeated
 // here as plain constants because the enum's variants are not part of this
 // crate's re-exported names used above (kept minimal, no extra import).
 const OK: i32 = 0;
@@ -179,7 +179,7 @@ fn keyed_reader_resource_limit_bounds_tracker() {
         //
         // `zerodds_dw_write_keyed` enforces its OWN writer-side limit via
         // the same `ensure_registered_limited`
-        // (crates/zerodds-c-api/src/publisher_ffi.rs), independent of the
+        // (crates/zerodds-c-ffi/src/publisher_ffi.rs), independent of the
         // reader-side tracker under test here. Set to unlimited (the
         // §2.2.3.19 default) explicitly so the writer registers all 50 keys
         // whatever the default; the cap under test is the READER's

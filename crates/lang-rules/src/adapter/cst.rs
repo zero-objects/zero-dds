@@ -1804,9 +1804,9 @@ fn type_of_at(
         // bytes CDR gives it, with the conversions to and from `f64`
         // reporting the values that do not fit. It used to take `f64`,
         // which put a value nobody wrote on the wire.
-        TypeKind::Primitive(PrimitiveKind::Float128) => {
-            rust::Type::named(Path::new(&["zerodds_float128", "Float128"]))
-        }
+        TypeKind::Primitive(PrimitiveKind::Float128) => rust::Type::named(
+            crate::rust_runtime::path(crate::rust_runtime::RuntimeCrate::Float128, &["Float128"]),
+        ),
         TypeKind::Primitive(kind) => rust::Type::Primitive(rust_primitive(*kind)),
         TypeKind::String { .. } => rust::Type::Primitive(rust::Primitive::String),
         TypeKind::Sequence { element, .. } => rust::Type::generic(
@@ -1850,7 +1850,10 @@ fn type_of_at(
                 RustMapForm::Entries => rust::Type::generic(
                     Path::new(&["Vec"]),
                     vec![rust::Type::generic(
-                        Path::new(&["zerodds_wire", "MapEntry"]),
+                        crate::rust_runtime::path(
+                            crate::rust_runtime::RuntimeCrate::Wire,
+                            &["MapEntry"],
+                        ),
                         vec![key, value],
                     )],
                 ),

@@ -12,6 +12,9 @@
 
 #![cfg(all(target_os = "linux", feature = "std"))]
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+// A test that finds participants of another process on its domain names
+// them on stdout, which nextest shows for a failing test (projector #15695).
+#![allow(clippy::print_stdout)]
 
 #[path = "common/mod.rs"]
 mod common;
@@ -136,17 +139,39 @@ fn dcps_2_2_2_1_1_7_a_participant_created_disabled_is_discovered_after_its_enabl
         .unwrap();
     let quiet = ParticipantGuard::new(quiet.expect("quiet"));
     assert!(!quiet.is_enabled());
+    // The observer's handle of `quiet` (DDS 1.4 §2.2.2.2.1.27): the test is
+    // about this one participant. It counted every participant on the
+    // domain before, and merge job 243811 found two of another process there
+    // while `quiet` was disabled (projector #15695); those are named below
+    // and decide nothing.
+    let quiet_handle = quiet.participant_handle();
+    let others = |found: &[zerodds_dcps::InstanceHandle]| -> Vec<String> {
+        found
+            .iter()
+            .filter(|h| **h != quiet_handle)
+            .map(|h| match observer.get_discovered_participant_data(*h) {
+                Ok(data) => format!("{:02x?}", data.key.to_bytes()),
+                Err(e) => format!("{h:?} ({e:?})"),
+            })
+            .collect()
+    };
 
     std::thread::sleep(Duration::from_millis(1500));
-    assert_eq!(
-        observer.discovered_participants_count(),
-        0,
+    let found = observer.get_discovered_participants();
+    let foreign = others(&found);
+    if !foreign.is_empty() {
+        println!("domain {domain}: participants of another process: {foreign:?}");
+    }
+    assert!(
+        !found.contains(&quiet_handle),
         "a disabled participant was discovered"
     );
 
     quiet.enable().unwrap();
     assert!(
-        eventually(|| observer.discovered_participants_count() == 1),
+        eventually(|| observer
+            .get_discovered_participants()
+            .contains(&quiet_handle)),
         "the enabled participant was not discovered"
     );
 
@@ -292,6 +317,9 @@ fn dcps_2_2_2_1_1_1_a_refused_set_qos_leaves_the_entity_factory_of_the_participa
     assert!(!topic.is_enabled() && !publisher.is_enabled() && !subscriber.is_enabled());
 
     let mut refused_qos = p.get_qos();
+    // The participant's own entries (`discovery.participant_system_info`)
+    // are in the QoS from its creation; the refusal keeps them.
+    let property_before = refused_qos.property.clone();
     refused_qos.entity_factory.autoenable_created_entities = false;
     refused_qos.property =
         PropertyQosPolicy::new().with_propagated("test.oversized", "x".repeat(64 * 1024 + 1));
@@ -301,7 +329,7 @@ fn dcps_2_2_2_1_1_1_a_refused_set_qos_leaves_the_entity_factory_of_the_participa
         "{refused:?}"
     );
     assert!(p.get_qos().entity_factory.autoenable_created_entities);
-    assert_eq!(p.get_qos().property, PropertyQosPolicy::default());
+    assert_eq!(p.get_qos().property, property_before);
 
     p.enable().unwrap();
     assert!(topic.is_enabled(), "the enable left the topic");

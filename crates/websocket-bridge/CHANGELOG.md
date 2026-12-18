@@ -41,6 +41,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ### Fixed
 
+- The samples of the JSON frames and the KeyHashes are in the
+  participant's `wire.codec_dialect` (`TopicType::in_dialect`), the dialect
+  the daemon's DataReader reads and hashes in (zerodds-ws-bridge-1.0 §4.3,
+  §6). Before, they were in the specification's dialect whatever the
+  runtime's was.
+- A client's `dispose` and `unregister` of a topic with key carry the
+  instance's serialized key beside the KeyHash (zerodds-ws-bridge-1.0 §6;
+  DDSI-RTPS 2.5 §9.4.5.3): the daemon's DataWriter has the topic's type
+  (`set_user_writer_key_support`). Before, the marker carried the KeyHash
+  alone, which Fast DDS, Cyclone and OpenDDS do not read as a dispose.
+- `qos.history` of a topic is also the HISTORY of the daemon's DataWriter
+  (zerodds-ws-bridge-1.0 §6; DDS 1.4 §2.2.3.4, §2.2.3.18): KEEP_LAST(N)
+  keeps N samples per instance, KEEP_ALL every sample, for a late-joining
+  TRANSIENT_LOCAL DataReader. Before, the writer kept the runtime's
+  default of one sample per instance.
 - A client's binary sample of a topic whose `idl_file` declares a key goes
   into DDS with the KeyHash of its instance (zerodds-ws-bridge-1.0 §4.3,
   §6; DDSI-RTPS 2.5 §9.6.4.8). The daemon reads the key members of the

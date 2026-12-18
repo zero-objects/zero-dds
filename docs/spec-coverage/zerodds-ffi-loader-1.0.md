@@ -27,7 +27,7 @@ pro Sprach-Anbindung, L2+L3 Pflicht pro publishable Crate.
 REVISION`; `zerodds_abi_revision()` runtime-checkbar.
 
 **Repo:** `crates/zerodds-c-api/include/zerodds.h`,
-`crates/zerodds-c-api/src/lib.rs`.
+`crates/zerodds-c-ffi/src/lib.rs`.
 
 **Tests:** `crates/zerodds-c-api/tests/abi_compat.rs::deployment_1_2_the_header_macro_and_the_exported_revision_agree`,
 `crates/zerodds-c-api/tests/abi_compat.rs::capi_10_1_abi_snapshot_matches`,
@@ -40,7 +40,7 @@ REVISION`; `zerodds_abi_revision()` runtime-checkbar.
 **Spec:** §2.2 — alle Symbole `extern "C"`, snake_case, kein C++/Rust-
 Mangling, `-fvisibility=hidden`.
 
-**Repo:** `crates/zerodds-c-api/src/{factory_ffi.rs,participant_ffi.rs,publisher_ffi.rs,subscriber_ffi.rs,topic_ffi.rs,qos_ffi.rs,condition_ffi.rs,listener_ffi.rs,builtin_ffi.rs,extra_ffi.rs,xcdr2.rs}`.
+**Repo:** `crates/zerodds-c-ffi/src/{factory_ffi.rs,participant_ffi.rs,publisher_ffi.rs,subscriber_ffi.rs,topic_ffi.rs,qos_ffi.rs,condition_ffi.rs,listener_ffi.rs,builtin_ffi.rs,extra_ffi.rs,xcdr2.rs}`.
 
 **Tests:** `crates/zerodds-c-api/tests/abi_compat.rs::ffiloader_2_1_extract_symbols_finds_known_functions`,
 `crates/zerodds-c-api/tests/abi_compat.rs::capi_10_1_abi_snapshot_matches` — die Snapshot-Datei listet jedes
@@ -69,8 +69,8 @@ strerror.
 **Spec:** §2.4 — Lifetime-Hierarchie; `*_destroy` idempotent + null-
 safe; `bytes_t.data` aus `_take` nur bis zum nächsten Call gültig.
 
-**Repo:** `crates/zerodds-c-api/src/{factory_ffi.rs,participant_ffi.rs,topic_ffi.rs,publisher_ffi.rs,subscriber_ffi.rs}`,
-`crates/zerodds-c-api/src/entities.rs`.
+**Repo:** `crates/zerodds-c-ffi/src/{factory_ffi.rs,participant_ffi.rs,topic_ffi.rs,publisher_ffi.rs,subscriber_ffi.rs}`,
+`crates/zerodds-c-ffi/src/entities.rs`.
 
 **Tests:** `crates/zerodds-c-api/tests/smoke_ffi.rs::capi_11_1_ffi_pub_sub_roundtrip`,
 `crates/zerodds-c-api/tests/smoke_ffi.rs::deployment_1_2_ffi_handles_null_safely`,
@@ -96,9 +96,9 @@ im Typsystem, gemessen ist die Nebenläufigkeit nicht.
 **Spec:** §2.6 — `zerodds_data_available_cb` + `zerodds_reader_set_
 listener` mit user_data.
 
-**Repo:** `crates/zerodds-c-api/src/listener_ffi.rs`.
+**Repo:** `crates/zerodds-c-ffi/src/listener_ffi.rs`.
 
-**Tests:** `crates/zerodds-c-api/src/listener_ffi.rs::tests::capi_14_5_dp_set_get_listener_roundtrip`,
+**Tests:** `crates/zerodds-c-ffi/src/listener_ffi.rs::tests::capi_14_5_dp_set_get_listener_roundtrip`,
 `::ffiloader_2_6_poll_listeners_returns_count_and_clears_state`,
 `::ffiloader_2_6_poll_fires_data_available_and_data_on_readers`,
 `::ffiloader_2_6_poll_fires_inconsistent_topic_for_topic_and_participant`,
@@ -239,7 +239,7 @@ Wochenjob `integration-flutter` (`tests/integration/flutter_chat.sh`).
 **Spec:** §4.1 — 6-Schritt-Lifecycle (Runtime/QoS/Topic/Writer/Loop
 encode+write/Close).
 
-**Repo:** Per-Sprach-Loader (siehe §3.x), `crates/zerodds-c-api/src/` (`zerodds_runtime_create`,
+**Repo:** Per-Sprach-Loader (siehe §3.x), `crates/zerodds-c-ffi/src/` (`zerodds_runtime_create`,
 `zerodds_writer_create`, `zerodds_reader_create`, `zerodds_writer_write`, `zerodds_reader_take`,
 `zerodds_buffer_free`).
 
@@ -422,7 +422,7 @@ trägt die Koordinaten `org.zerodds:omgdds` statt
 **Spec:** §7 — Patch=keine ABI-Änderungen, Minor=additive Symbole,
 Major=Breaking + ABI_REVISION-Bump.
 
-**Repo:** `crates/zerodds-c-api/src/lib.rs::zerodds_abi_revision`
+**Repo:** `crates/zerodds-c-ffi/src/lib.rs::zerodds_abi_revision`
 (exportierte Funktion) + `ZERODDS_ABI_REVISION` (Rust-Konstante);
 `crates/zerodds-c-api/include/zerodds.h` (`#define ZERODDS_ABI_REVISION`,
 aus dem cbindgen-Preamble in `crates/zerodds-c-api/cbindgen.toml`).
@@ -442,7 +442,7 @@ dieselbe Zahl, und `zerodds_abi_revision` steht in der Symbol-Surface),
 **Spec:** §8.1 — runtime, qos, topic, writer, reader, error, thread-safety
 je ≥ 5 Tests in `crates/zerodds-c-api/tests/`.
 
-**Repo:** `crates/zerodds-c-api/src/{factory_ffi.rs,participant_ffi.rs,publisher_ffi.rs,subscriber_ffi.rs,topic_ffi.rs,qos_ffi.rs,condition_ffi.rs,listener_ffi.rs,builtin_ffi.rs,extra_ffi.rs}`.
+**Repo:** `crates/zerodds-c-ffi/src/{factory_ffi.rs,participant_ffi.rs,publisher_ffi.rs,subscriber_ffi.rs,topic_ffi.rs,qos_ffi.rs,condition_ffi.rs,listener_ffi.rs,builtin_ffi.rs,extra_ffi.rs}`.
 
 **Tests:** `crates/zerodds-c-api/tests/smoke_ffi.rs`,
 `crates/zerodds-c-api/tests/xcdr2_c_codegen.rs`,

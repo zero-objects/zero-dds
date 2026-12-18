@@ -882,7 +882,7 @@ int32_t rmw_zerodds_return_loaned_message(struct rmw_zerodds_RmwZerodsPublisher 
 /**
  * Invokes `callback(user_data, topic, type)` once per discovered remote
  * publication on `node`'s domain (raw DDS topic/type strings). Bridges to
- * [`zerodds::zerodds_runtime_for_each_publication`] on the node's runtime — the
+ * [`zerodds_c_ffi::zerodds_runtime_for_each_publication`] on the node's runtime — the
  * C ABI cannot reach the runtime through the opaque context.
  *
  * # Safety

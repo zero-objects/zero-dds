@@ -3,8 +3,10 @@
 //! Crate `zerodds-derive`. Safety classification: **SAFE**.
 //!
 //! `derive(DdsType)` and `derive(WireRepr)` for `zerodds-codec`, which
-//! re-exports both; depend on `zerodds-codec` and write
-//! `use zerodds_codec::{DdsType, WireRepr};`.
+//! re-exports both, as the facade `zerodds` does with its feature `derive`
+//! (`use zerodds::DdsType;`). The expansion names `zerodds-codec` by the
+//! path the crate being compiled knows it by (`## The path of
+//! zerodds-codec`).
 //!
 //! ## `derive(DdsType)` on a struct
 //!
@@ -52,6 +54,23 @@
 //! `sequence<octet>` matches only the former; `idl = "uint8"` says the
 //! default, and either is refused on a field that holds no `u8`).
 //!
+//! `optional` and `key` read the field's type as it is written:
+//! `Option<T>`, `core::option::Option<T>` and `std::option::Option<T>`, the
+//! latter two also with a leading `::`, each with one type argument, are an
+//! `Option`, and no other spelling is. A proc macro runs before names are
+//! resolved, so it cannot see through an alias (`type Maybe<T> =
+//! Option<T>`), a re-export (`crate::Option<T>`) or an import under the
+//! name `Option` (`use other::Maybe as Option;`): `optional` is refused on
+//! the first two, and `key` on the third. Whether a member is `@optional`
+//! does not depend on the spelling; it comes from the type's
+//! `DdsMember::DESC`. For a type without parameters or lifetimes the
+//! expansion also holds both attributes to `DESC` when the program
+//! compiles, so `optional` on a type that is no `Option` and `key` on one
+//! that is do not compile, whatever their spelling; for a generic type or
+//! one with a lifetime the IDL front end refuses a member that is `@key`
+//! and `@optional` when the type's model is built (DDS-XTypes 1.3
+//! §7.2.2.4.4.4.8: "Key members shall never be optional").
+//!
 //! A member's IDL type comes from its Rust type: `bool` `boolean`, `u8`
 //! `uint8`, `i8` `int8`, `i16` `short`, `u16` `unsigned short`, `i32`
 //! `long`, `u32` `unsigned long`, `i64` `long long`, `u64` `unsigned long
@@ -69,6 +88,53 @@
 //! writes, as `zerodds-idlc generate --dialect cyclone` generates it for
 //! the same IDL. `DdsType::type_object()` and the other methods without a
 //! form are the specification's form.
+//!
+//! ## A struct that derives from another: `#[dds(parent)]`
+//!
+//! A field with `#[dds(parent)]` holds the struct this one derives from
+//! (GitHub #81), as DDS-XTypes 1.3 §7.5.1.4.1.3 binds inheritance in a
+//! language without its own, "as if an instance of the base type were the
+//! first member of the subtype":
+//!
+//! ```ignore
+//! #[derive(DdsType)]
+//! #[dds(name = "zoo::Animal")]
+//! struct Animal {
+//!     #[dds(key)]
+//!     id: u8,
+//!     name: String,
+//! }
+//!
+//! #[derive(DdsType)]
+//! #[dds(name = "zoo::Cat")]
+//! struct Cat {
+//!     #[dds(parent)]
+//!     animal: Animal,              // struct Cat : ::zoo::Animal {
+//!     lives: u8,                   //     uint8 lives;
+//! }                                // };
+//! ```
+//!
+//! The field is no member: the IDL is `struct Cat : ::zoo::Animal` with the
+//! struct's own members, and the `TypeObject` names the base
+//! (`CompleteStructHeader.base_type`). On the wire the base's members come
+//! first, "exactly as if all of the members had been defined, in the same
+//! order, in the most-derived type" (§7.4.1.1.5.1), wherever the field
+//! stands: one DHEADER, and under `@mutable` member ids that go on from the
+//! base's. The key is the base's. The base is a struct of
+//! `derive(DdsType)` (any of them implements `DdsBase`, which writes and
+//! reads its members inside the derived struct's), not a type parameter,
+//! with the same extensibility (§7.2.2.4.5; the derive's default
+//! `appendable` included, so a `final` or `mutable` base needs the same
+//! `extensibility` on the derived struct). A content filter reaches a
+//! base's member by its name. Refused: a second `parent`; `parent` beside
+//! another item of its field (`key`, `optional`, `id`, `hashid`, `bound`,
+//! `name`, `with`, `idl`); a `key` field in a struct with a `parent`
+//! (§7.2.2.4.5: "The derived type does not define any key fields"); a base
+//! of another extensibility or that is no such struct, when the program
+//! compiles (for a type with parameters or lifetimes when it is
+//! serialized, and by the IDL front end); a member named like one of the
+//! base's, by the IDL front end when the model is built. A `#[dds(…)]` on
+//! the field of a union branch is refused; it said nothing before.
 //!
 //! ## `derive(DdsType)` on an enum
 //!
@@ -95,8 +161,12 @@
 //!
 //! On the enum, beside `name`, `extensibility`, `autoid`, `nested` and
 //! `codec = "manual"`: `discriminator = "Type"`, the Rust type of the
-//! discriminator — an integer, `bool`, `char` or a derived field-less enum;
-//! default `i32` (`long`); `discriminator_idl = "octet"` beside
+//! discriminator — an integer, `bool`, `char` or a derived field-less enum.
+//! It is required: an IDL union names its discriminator's type
+//! (`union U switch (<switch_type_spec>)`, IDL 4.2 §7.4.1.4.4.4.2), and a
+//! union without it does not compile (GitHub #82; until then it was
+//! `i32`); `discriminator = "i32"` is `switch (long)`.
+//! `discriminator_idl = "octet"` beside
 //! `discriminator = "u8"`, the IDL type of that `u8`: `switch (octet)`
 //! (`TK_BYTE`) and not `switch (uint8)` (`TK_UINT8`), as `idl = "octet"`
 //! says it of a field, for a peer whose IDL says `switch (octet)`;
@@ -122,6 +192,35 @@
 //! again under the same label. A hand-written codec names the branch by a
 //! type-level index (`B0`, `B1`, …) and a value of exactly that branch's
 //! type: another type does not compile.
+//!
+//! Variants of one IDL name share one branch (GitHub #96): each `V(T)`
+//! with one `case = label`, of one type as written, with the same `id`,
+//! `hashid`, `bound` and `idl` or none, they are one member with the labels
+//! of all of them, in the order of the variants as IDL declares a case's
+//! labels (the IDL route and Cyclone DDS's idlc keep that order in
+//! `label_seq`), where the first of them stands:
+//!
+//! ```ignore
+//! #[derive(DdsType)]
+//! #[dds(name = "app::MyUnion", discriminator = "MyUnionDiscriminator")]
+//! enum MyUnion {
+//!     #[dds(case = MyUnionDiscriminator::A, name = "a")]
+//!     A(u8),                       // case A: uint8 a;
+//!     #[dds(case = MyUnionDiscriminator::B, name = "bcd")]
+//!     B(String),                   // case B: case C: case D: string bcd;
+//!     #[dds(case = MyUnionDiscriminator::C, name = "bcd")]
+//!     C(String),
+//!     #[dds(case = MyUnionDiscriminator::D, name = "bcd")]
+//!     D(String),
+//! }
+//! ```
+//!
+//! A variant goes out under its own label and each label reads back as
+//! the variant that names it, so a value holds no label of another case.
+//! Variants of one name that are not so — a `default` case or a `V(D, T)`
+//! among them, one with several labels or none, another type or other
+//! annotations — are refused at the first that differs. A `V(D, T)` with
+//! `case = [label, …]` stays the one variant of its branch.
 //!
 //! ## Generic types and borrowed fields
 //!
@@ -165,13 +264,49 @@
 //! each is the IDL type it names (`octet` through
 //! `dds_member_via_wire_repr!(T => octet)`).
 //!
-//! ## Attributes given twice, and the impls
+//! ## Names
 //!
-//! A meta item is given once per place (the type, a field, a variant), in
-//! one `#[dds(…)]` or across several: `#[dds(name = "a", name = "b")]`,
-//! `#[dds(key, key)]` or `#[dds(case = 1)] #[dds(case = 2)]` does not
-//! compile, and the error stands at the second occurrence. The same holds
-//! for `idl` in `#[wire(…)]`.
+//! A name is `name = "…"`, else the Rust identifier without `r#`. A
+//! type's name is an IDL scoped name (`app::Track`); the name of a member,
+//! a branch or an enumerator is one IDL identifier: an ASCII letter, then
+//! ASCII letters, digits and `_` (IDL 4.2 §7.2.3). One leading `_` is the
+//! escape of IDL 4.2 §7.2.3.2 and no part of the name, as the IDL front
+//! end reads it: a field `_reserved` is the member `reserved`, and
+//! `name = "app::_Track"` the type `app::Track`, in the description, in
+//! `TYPE_NAME`, in the `TypeObject`, in the member ID hashed from the name
+//! and in a content filter. Names collide without case and without the
+//! escape (`_x` and `X` are one name). `_` and `__x` are no identifier and
+//! are refused, at the `name` value or at the Rust identifier; `name =
+//! "…"` gives such a field another name. A name that is an IDL keyword is
+//! written with the escape in the IDL text (`r#type` is `_type` there and
+//! `type` in the `TypeObject`).
+//!
+//! ## The path of `zerodds-codec`
+//!
+//! Every name of the expansion goes through one path (GitHub #80). The
+//! manifest of the crate being compiled decides it (`CARGO_MANIFEST_DIR`,
+//! read through `proc-macro-crate`, which follows `package = "…"`, also in
+//! `[workspace.dependencies]`, and target-specific tables, not
+//! `[build-dependencies]`): `zerodds-codec` among the dependencies is
+//! `::zerodds_codec`, or the name it is renamed to; else the facade
+//! `zerodds` is `::zerodds::codec`, so a crate whose manifest names
+//! `zerodds` with the feature `derive` alone derives its types; else
+//! `::zerodds_codec`, the path before, whose error names the crate.
+//! `#[dds(crate = "…")]` and `#[wire(crate = "…")]` name the path as
+//! written, a path to `zerodds-codec` or to a module that re-exports it
+//! whole, as serde's `#[serde(crate = "…")]` does: for a crate that reaches
+//! the codec through a crate of its own, or outside Cargo.
+//!
+//! ## Unknown attributes, attributes given twice, and the impls
+//!
+//! The attributes are read with darling. An item a place does not take is
+//! refused at the item ("Unknown field: `nme`. Did you mean `name`?", or
+//! the items the place takes). A meta item is given once per place (the
+//! type, a field, a variant), in one `#[dds(…)]` or across several:
+//! `#[dds(name = "a", name = "b")]`, `#[dds(key, key)]` or `#[dds(case =
+//! 1)] #[dds(case = 2)]` does not compile ("Duplicate field `name`"), and
+//! the error stands at the second item; several labels are one `case = [a,
+//! b]`. The same holds for `idl` in `#[wire(…)]`.
 //!
 //! Every trait impl of the expansion carries `#[automatically_derived]`,
 //! the `DdsMember` and `DdsMemberRead` impls of `derive(WireRepr)` too. The
@@ -179,13 +314,15 @@
 //! there.
 #![forbid(unsafe_code)]
 
+use darling::{FromDeriveInput, FromField, FromVariant};
 use proc_macro::TokenStream;
 use proc_macro2::{Span, TokenStream as Tokens};
-use quote::{format_ident, quote};
+use quote::{ToTokens, format_ident, quote};
 use syn::{
-    Attribute, Data, DeriveInput, Expr, ExprLit, Fields, GenericParam, Lit, LitInt, LitStr, Path,
-    Type, ext::IdentExt, parse_macro_input, spanned::Spanned,
+    Data, DeriveInput, Expr, ExprLit, Fields, GenericParam, Lit, LitInt, LitStr, Path, Type,
+    ext::IdentExt, parse_macro_input, spanned::Spanned,
 };
+use written::{FieldMeta, HashIdMeta, TypeMeta, VariantMeta, WireMeta};
 
 /// `derive(DdsType)`: see the crate documentation.
 #[proc_macro_derive(DdsType, attributes(dds))]
@@ -209,8 +346,10 @@ pub fn derive_wire_repr(input: TokenStream) -> TokenStream {
 
 // --- derive(DdsType) -------------------------------------------------
 
-#[derive(Default)]
+/// What the `#[dds(…)]` items of a type say ([`type_attrs`]).
 struct TypeAttrs {
+    /// The path of `zerodds-codec` in the expansion ([`codec_root`]).
+    root: Tokens,
     name: Option<LitStr>,
     extensibility: Option<(String, Span)>,
     autoid: Option<(String, Span)>,
@@ -226,8 +365,11 @@ struct TypeAttrs {
     key: Option<Span>,
 }
 
-#[derive(Default)]
+/// What the `#[dds(…)]` items of a field say ([`field_attrs`]).
 struct FieldAttrs {
+    /// `parent`: the field holds the struct this one derives from, at the
+    /// span of the item.
+    parent: Option<Span>,
     key: bool,
     id: Option<LitInt>,
     hashid: Option<Option<LitStr>>,
@@ -239,7 +381,7 @@ struct FieldAttrs {
     u8_idl: Option<U8Idl>,
 }
 
-#[derive(Default)]
+/// What the `#[dds(…)]` items of a variant say ([`variant_attrs`]).
 struct VariantAttrs {
     name: Option<LitStr>,
     value: Option<LitInt>,
@@ -255,7 +397,7 @@ struct VariantAttrs {
 
 /// The IDL type a field or a union branch names for the `u8` it holds
 /// (`idl = "…"`).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum U8Idl {
     /// `octet` (`TK_BYTE`).
     Octet,
@@ -284,8 +426,7 @@ impl U8Idl {
 /// peer's IDL); DDS-XTypes 1.3 keeps them apart (`TK_UINT8`, `TK_BYTE`),
 /// so the choice is part of the type's identity, and a peer whose IDL says
 /// `octet`, `sequence<octet>` or `switch (octet)` matches only `"octet"`.
-fn u8_idl(meta: &syn::meta::ParseNestedMeta<'_>, attribute: &str) -> syn::Result<U8Idl> {
-    let value: LitStr = meta.value()?.parse()?;
+fn u8_idl(value: &LitStr, attribute: &str) -> syn::Result<U8Idl> {
     match value.value().as_str() {
         "octet" => Ok(U8Idl::Octet),
         "uint8" => Ok(U8Idl::UInt8),
@@ -326,219 +467,506 @@ fn is_u8(ty: &Type) -> bool {
     }
 }
 
-/// The meta items of the `#[attr(…)]` attributes of one place (a type, a
-/// field or a variant), each handed to `each` in turn. A meta item named
-/// twice on the place, in one `#[attr(…)]` or across several, is refused
-/// at its second occurrence (GitHub #83): the fields `each` fills hold one
-/// value per item, and the second would replace the first.
-fn nested_attrs(
-    attrs: &[Attribute],
-    attr_name: &str,
-    place: &str,
-    mut each: impl FnMut(syn::meta::ParseNestedMeta<'_>) -> syn::Result<()>,
-) -> syn::Result<()> {
-    let mut seen: Vec<String> = Vec::new();
-    for attr in attrs {
-        if attr.path().is_ident(attr_name) {
-            attr.parse_nested_meta(|meta| {
-                if let Some(ident) = meta.path.get_ident() {
-                    let key = ident.to_string();
-                    if seen.contains(&key) {
-                        let hint = if key == "case" {
-                            "; several labels are one `case = [a, b]`"
-                        } else {
-                            ""
-                        };
-                        return Err(meta.error(format!(
-                            "duplicate `{key}` in the `#[{attr_name}(…)]` of this {place}: \
-                             each is given once{hint}"
-                        )));
-                    }
-                    seen.push(key);
-                }
-                each(meta)
-            })?;
+/// The attributes as they are written, read by darling (GitHub #85).
+/// `TypeMeta`, `FieldMeta`, `VariantMeta` and `WireMeta` say what each
+/// place takes; darling refuses an item they do not name, and an item given
+/// twice on one place, in one `#[dds(…)]` or across several (GitHub #83),
+/// each at the item. `type_attrs`, `field_attrs` and `variant_attrs` turn
+/// what is written into what the expansion uses.
+///
+/// darling's derives expand their item extractor with a `_ =>
+/// unreachable!()` for a literal item, which the loop around it has
+/// already refused (darling_core 0.24 `codegen/field.rs`); the expansion is
+/// spanned at each field's type, so clippy counts it as this crate's code,
+/// which denies `clippy::unreachable`. The allow covers this module only.
+#[allow(clippy::unreachable)]
+mod written {
+    use darling::{FromDeriveInput, FromField, FromMeta, FromVariant, util::Flag};
+    use proc_macro2::Span;
+    use quote::ToTokens;
+    use syn::{Expr, Lit, LitInt, LitStr, Meta, spanned::Spanned};
+
+    /// An integer literal: `id = 5`, `bound = 64`, `value = -1`. darling hands
+    /// the last item of a list over as a literal and any other as an
+    /// expression, in which `-1` is a negation; syn reads both as the one
+    /// literal.
+    pub(super) struct Int(pub(super) LitInt);
+
+    impl FromMeta for Int {
+        fn from_expr(expr: &Expr) -> darling::Result<Self> {
+            syn::parse2(expr.to_token_stream())
+                .map(Self)
+                .map_err(|error| darling::Error::from(error).with_span(expr))
         }
     }
-    Ok(())
-}
 
-/// The `#[dds(…)]` meta items of one place; see [`nested_attrs`].
-fn dds_attrs(
-    attrs: &[Attribute],
-    place: &str,
-    each: impl FnMut(syn::meta::ParseNestedMeta<'_>) -> syn::Result<()>,
-) -> syn::Result<()> {
-    nested_attrs(attrs, "dds", place, each)
-}
+    /// A value with the span of the item's name, for an error about the item
+    /// and not its value (`discriminator_idl` of `discriminator_idl =
+    /// "octet"`).
+    pub(super) struct Named<T> {
+        pub(super) value: T,
+        pub(super) name: Span,
+    }
 
-fn type_attrs(input: &DeriveInput) -> syn::Result<TypeAttrs> {
-    let mut out = TypeAttrs::default();
-    dds_attrs(&input.attrs, "type", |meta| {
-        if meta.path.is_ident("name") {
-            out.name = Some(meta.value()?.parse()?);
-        } else if meta.path.is_ident("extensibility") {
-            let value: LitStr = meta.value()?.parse()?;
-            out.extensibility = Some((value.value(), value.span()));
-        } else if meta.path.is_ident("autoid") {
-            let value: LitStr = meta.value()?.parse()?;
-            out.autoid = Some((value.value(), value.span()));
-        } else if meta.path.is_ident("nested") {
-            out.nested = true;
-        } else if meta.path.is_ident("codec") {
-            let value: LitStr = meta.value()?.parse()?;
-            if value.value() != "manual" {
-                return Err(syn::Error::new(
-                    value.span(),
-                    "`codec` takes \"manual\": the codec is written by hand",
-                ));
+    impl<T: FromMeta> FromMeta for Named<T> {
+        fn from_meta(item: &Meta) -> darling::Result<Self> {
+            Ok(Self {
+                value: T::from_meta(item)?,
+                name: item.path().span(),
+            })
+        }
+    }
+
+    /// `hashid`, the member ID hashed from the member's name, or `hashid =
+    /// "text"`, hashed from the text.
+    pub(super) enum HashIdMeta {
+        Name,
+        Text(LitStr),
+    }
+
+    impl FromMeta for HashIdMeta {
+        fn from_word() -> darling::Result<Self> {
+            Ok(Self::Name)
+        }
+
+        fn from_value(value: &Lit) -> darling::Result<Self> {
+            match value {
+                Lit::Str(text) => Ok(Self::Text(text.clone())),
+                other => Err(darling::Error::unexpected_lit_type(other).with_span(other)),
             }
-            out.manual = true;
-        } else if meta.path.is_ident("bit_bound") {
-            out.bit_bound = Some(meta.value()?.parse()?);
-        } else if meta.path.is_ident("discriminator") {
-            let value: LitStr = meta.value()?.parse()?;
-            out.discriminator = Some(value.parse()?);
-        } else if meta.path.is_ident("discriminator_idl") {
-            let span = meta.path.span();
-            out.discriminator_idl = Some((u8_idl(&meta, "discriminator_idl")?, span));
-        } else if meta.path.is_ident("key") {
-            out.key = Some(meta.path.span());
-        } else {
-            return Err(meta.error(
-                "unknown `dds` attribute on a type; known: name, extensibility, autoid, nested, \
-                 codec, bit_bound, discriminator, discriminator_idl, key",
-            ));
         }
-        Ok(())
-    })?;
-    Ok(out)
+    }
+
+    impl HashIdMeta {
+        /// As `FieldAttrs` and `VariantAttrs` hold it: the text, or `None` for
+        /// the name.
+        pub(super) fn text(self) -> Option<LitStr> {
+            match self {
+                Self::Name => None,
+                Self::Text(text) => Some(text),
+            }
+        }
+    }
+
+    /// `case = label` or `case = [label, …]`: expressions of the
+    /// discriminator type, which the compiler checks where the expansion uses
+    /// them; with the span of the item, for a second `case`.
+    pub(super) struct CaseMeta {
+        pub(super) labels: Vec<Expr>,
+        pub(super) span: Span,
+    }
+
+    impl FromMeta for CaseMeta {
+        fn from_meta(item: &Meta) -> darling::Result<Self> {
+            let labels = match item {
+                Meta::NameValue(pair) => match &pair.value {
+                    Expr::Array(array) => array.elems.iter().cloned().collect(),
+                    other => vec![other.clone()],
+                },
+                Meta::Path(_) => {
+                    return Err(darling::Error::unsupported_format("word").with_span(item));
+                }
+                Meta::List(_) => {
+                    return Err(darling::Error::unsupported_format("list").with_span(item));
+                }
+            };
+            Ok(Self {
+                labels,
+                span: item.span(),
+            })
+        }
+    }
+
+    /// The `#[dds(…)]` items of a type, as written.
+    #[derive(FromDeriveInput)]
+    #[darling(attributes(dds))]
+    pub(super) struct TypeMeta {
+        /// `crate = "path"`: where the expansion finds `zerodds-codec`.
+        #[darling(rename = "crate")]
+        pub(super) krate: Option<LitStr>,
+        pub(super) name: Option<LitStr>,
+        pub(super) extensibility: Option<LitStr>,
+        pub(super) autoid: Option<LitStr>,
+        pub(super) nested: Flag,
+        pub(super) codec: Option<LitStr>,
+        pub(super) bit_bound: Option<Int>,
+        pub(super) discriminator: Option<LitStr>,
+        pub(super) discriminator_idl: Option<Named<LitStr>>,
+        pub(super) key: Flag,
+    }
+
+    /// The `#[dds(…)]` items of a field, as written.
+    #[derive(FromField)]
+    #[darling(attributes(dds))]
+    pub(super) struct FieldMeta {
+        pub(super) parent: Flag,
+        pub(super) key: Flag,
+        pub(super) id: Option<Int>,
+        pub(super) hashid: Option<HashIdMeta>,
+        pub(super) bound: Option<Int>,
+        pub(super) name: Option<LitStr>,
+        pub(super) optional: Flag,
+        pub(super) with: Option<LitStr>,
+        pub(super) idl: Option<LitStr>,
+    }
+
+    /// The `#[dds(…)]` items of a variant, an enumerator's or a union
+    /// branch's, as written. `case` is collected, so that a second one is
+    /// refused with the form for several labels.
+    #[derive(FromVariant)]
+    #[darling(attributes(dds))]
+    pub(super) struct VariantMeta {
+        pub(super) name: Option<LitStr>,
+        pub(super) value: Option<Int>,
+        #[darling(multiple)]
+        pub(super) case: Vec<CaseMeta>,
+        pub(super) default: Flag,
+        pub(super) no_member: Flag,
+        pub(super) id: Option<Int>,
+        pub(super) hashid: Option<HashIdMeta>,
+        pub(super) bound: Option<Int>,
+        pub(super) idl: Option<LitStr>,
+    }
+
+    /// The `#[wire(…)]` items of a `derive(WireRepr)` type, as written.
+    #[derive(FromDeriveInput)]
+    #[darling(attributes(wire))]
+    pub(super) struct WireMeta {
+        /// `crate = "path"`: where the expansion finds `zerodds-codec`.
+        #[darling(rename = "crate")]
+        pub(super) krate: Option<LitStr>,
+        pub(super) idl: Option<LitStr>,
+    }
 }
 
-fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
-    let mut out = FieldAttrs::default();
-    dds_attrs(attrs, "field", |meta| {
-        if meta.path.is_ident("key") {
-            out.key = true;
-        } else if meta.path.is_ident("id") {
-            out.id = Some(meta.value()?.parse()?);
-        } else if meta.path.is_ident("hashid") {
-            out.hashid = Some(if meta.input.peek(syn::Token![=]) {
-                Some(meta.value()?.parse()?)
-            } else {
-                None
-            });
-        } else if meta.path.is_ident("bound") {
-            out.bound = Some(meta.value()?.parse()?);
-        } else if meta.path.is_ident("name") {
-            out.name = Some(meta.value()?.parse()?);
-        } else if meta.path.is_ident("optional") {
-            out.optional = true;
-        } else if meta.path.is_ident("with") {
-            let value: LitStr = meta.value()?.parse()?;
-            out.with = Some(value.parse()?);
-        } else if meta.path.is_ident("idl") {
-            out.u8_idl = Some(u8_idl(&meta, "idl")?);
-        } else {
-            return Err(meta.error(
-                "unknown `dds` attribute on a field; known: key, id, hashid, bound, name, \
-                 optional, with, idl",
+/// What the `#[dds(…)]` items of a type say ([`TypeMeta`]): `codec`
+/// takes `"manual"`, `discriminator` a Rust type and `discriminator_idl`
+/// an IDL type of a `u8`, each refused at its value otherwise.
+fn type_attrs(input: &DeriveInput) -> syn::Result<TypeAttrs> {
+    let meta = TypeMeta::from_derive_input(input)?;
+    let manual = match &meta.codec {
+        None => false,
+        Some(value) if value.value() == "manual" => true,
+        Some(value) => {
+            return Err(syn::Error::new(
+                value.span(),
+                "`codec` takes \"manual\": the codec is written by hand",
             ));
         }
-        Ok(())
-    })?;
-    Ok(out)
+    };
+    let discriminator = match &meta.discriminator {
+        Some(value) => Some(value.parse::<Type>()?),
+        None => None,
+    };
+    let discriminator_idl = match &meta.discriminator_idl {
+        Some(item) => Some((u8_idl(&item.value, "discriminator_idl")?, item.name)),
+        None => None,
+    };
+    Ok(TypeAttrs {
+        root: codec_root(meta.krate.as_ref())?,
+        name: meta.name,
+        extensibility: meta
+            .extensibility
+            .map(|value| (value.value(), value.span())),
+        autoid: meta.autoid.map(|value| (value.value(), value.span())),
+        nested: meta.nested.is_present(),
+        manual,
+        bit_bound: meta.bit_bound.map(|bits| bits.0),
+        discriminator,
+        discriminator_idl,
+        key: meta.key.is_present().then_some(meta.key.span()),
+    })
 }
 
-fn variant_attrs(attrs: &[Attribute]) -> syn::Result<VariantAttrs> {
-    let mut out = VariantAttrs::default();
-    dds_attrs(attrs, "variant", |meta| {
-        if meta.path.is_ident("name") {
-            out.name = Some(meta.value()?.parse()?);
-        } else if meta.path.is_ident("value") {
-            out.value = Some(meta.value()?.parse()?);
-        } else if meta.path.is_ident("case") {
-            let expr: Expr = meta.value()?.parse()?;
-            out.labels = Some(match expr {
-                Expr::Array(array) => array.elems.into_iter().collect(),
-                other => vec![other],
-            });
-        } else if meta.path.is_ident("default") {
-            out.default = true;
-        } else if meta.path.is_ident("no_member") {
-            out.no_member = true;
-        } else if meta.path.is_ident("id") {
-            out.id = Some(meta.value()?.parse()?);
-        } else if meta.path.is_ident("hashid") {
-            out.hashid = Some(if meta.input.peek(syn::Token![=]) {
-                Some(meta.value()?.parse()?)
-            } else {
-                None
-            });
-        } else if meta.path.is_ident("bound") {
-            out.bound = Some(meta.value()?.parse()?);
-        } else if meta.path.is_ident("idl") {
-            out.u8_idl = Some(u8_idl(&meta, "idl")?);
-        } else {
-            return Err(meta.error(
-                "unknown `dds` attribute on a variant; known: name, value, case, default, \
-                 no_member, id, hashid, bound, idl",
-            ));
+/// What the `#[dds(…)]` items of a field say ([`FieldMeta`]): `with`
+/// takes a path and `idl` an IDL type of a `u8`, each refused at its value
+/// otherwise.
+fn field_attrs(field: &syn::Field) -> syn::Result<FieldAttrs> {
+    let meta = FieldMeta::from_field(field)?;
+    let with = match &meta.with {
+        Some(value) => Some(value.parse::<Path>()?),
+        None => None,
+    };
+    let u8_idl = match &meta.idl {
+        Some(value) => Some(u8_idl(value, "idl")?),
+        None => None,
+    };
+    Ok(FieldAttrs {
+        parent: meta.parent.is_present().then_some(meta.parent.span()),
+        key: meta.key.is_present(),
+        id: meta.id.map(|id| id.0),
+        hashid: meta.hashid.map(HashIdMeta::text),
+        bound: meta.bound.map(|bound| bound.0),
+        name: meta.name,
+        optional: meta.optional.is_present(),
+        with,
+        u8_idl,
+    })
+}
+
+/// What the `#[dds(…)]` items of a variant say ([`VariantMeta`]): one
+/// `case`, refused at the second with the form for several labels, and
+/// `idl` an IDL type of a `u8`.
+fn variant_attrs(variant: &syn::Variant) -> syn::Result<VariantAttrs> {
+    let meta = VariantMeta::from_variant(variant)?;
+    if let Some(second) = meta.case.get(1) {
+        return Err(syn::Error::new(
+            second.span,
+            "Duplicate field `case`; several labels are one `case = [a, b]`",
+        ));
+    }
+    let u8_idl = match &meta.idl {
+        Some(value) => Some(u8_idl(value, "idl")?),
+        None => None,
+    };
+    Ok(VariantAttrs {
+        name: meta.name,
+        value: meta.value.map(|value| value.0),
+        labels: meta.case.into_iter().next().map(|case| case.labels),
+        default: meta.default.is_present(),
+        no_member: meta.no_member.is_present(),
+        id: meta.id.map(|id| id.0),
+        hashid: meta.hashid.map(HashIdMeta::text),
+        bound: meta.bound.map(|bound| bound.0),
+        u8_idl,
+    })
+}
+
+/// The path the expansion names `zerodds-codec` by (GitHub #80, projector
+/// arc 39, K19). `crate = "…"` in `#[dds(…)]` or `#[wire(…)]` is taken as
+/// written, a path to `zerodds-codec` or to a module that re-exports it
+/// whole. Else the manifest of the crate being compiled decides
+/// (`CARGO_MANIFEST_DIR`, read through `proc-macro-crate`, which follows a
+/// `package = "…"` rename, also one of `[workspace.dependencies]`, and
+/// target-specific tables; not `[build-dependencies]`): `zerodds-codec`
+/// among its dependencies is `::zerodds_codec`, or the name it is renamed
+/// to; else the facade `zerodds` is `::zerodds::codec` (its feature
+/// `derive`); else `::zerodds_codec`, the path the derive wrote before,
+/// whose error then names the crate. A crate that is `zerodds-codec` or
+/// `zerodds` itself names itself as its examples and tests do.
+fn codec_root(given: Option<&LitStr>) -> syn::Result<Tokens> {
+    if let Some(path) = given {
+        let path: Path = path.parse()?;
+        return Ok(quote!(#path));
+    }
+    Ok(root_of(
+        proc_macro_crate::crate_name("zerodds-codec").ok(),
+        proc_macro_crate::crate_name("zerodds").ok(),
+        "codec",
+    ))
+}
+
+/// The root from what the manifest says of `zerodds-codec` (`own`) and of
+/// the facade `zerodds`, whose module `module` re-exports it;
+/// `::zerodds_codec` where the manifest names neither.
+fn root_of(
+    own: Option<proc_macro_crate::FoundCrate>,
+    facade: Option<proc_macro_crate::FoundCrate>,
+    module: &str,
+) -> Tokens {
+    match (own, facade) {
+        (Some(found), _) => crate_path(found, "zerodds_codec"),
+        (None, Some(found)) => {
+            let facade = crate_path(found, "zerodds");
+            let module = format_ident!("{module}");
+            quote!(#facade::#module)
         }
-        Ok(())
-    })?;
-    Ok(out)
+        (None, None) => quote!(::zerodds_codec),
+    }
 }
 
-/// The IDL name: the attribute's, else the Rust identifier without a raw
-/// prefix.
+/// `::name` of a crate as the manifest names it; the crate being compiled
+/// by `itself`, the name its examples, tests and doc tests use.
+fn crate_path(found: proc_macro_crate::FoundCrate, itself: &str) -> Tokens {
+    let name = match found {
+        proc_macro_crate::FoundCrate::Itself => itself.to_string(),
+        proc_macro_crate::FoundCrate::Name(name) => name,
+    };
+    let ident = syn::parse_str::<syn::Ident>(&name)
+        .unwrap_or_else(|_| syn::Ident::new(itself, Span::call_site()));
+    quote!(::#ident)
+}
+
+/// `#root::codec`, the module of the codec API.
+fn codec_of(root: &Tokens) -> Tokens {
+    quote!(#root::codec)
+}
+
+/// The name as written: the attribute's, else the Rust identifier without
+/// a raw prefix. The IDL name is this without the escape
+/// ([`check_identifier`], [`check_scoped_name`]).
 #[inline]
 #[must_use]
-fn idl_name(given: Option<&LitStr>, ident: &syn::Ident) -> String {
+fn written_name(given: Option<&LitStr>, ident: &syn::Ident) -> String {
     given.map_or_else(|| ident.unraw().to_string(), LitStr::value)
 }
 
-fn check_scoped_name(name: &str, span: Span) -> syn::Result<()> {
-    let ok = !name.is_empty()
-        && name.split("::").all(|segment| {
-            let mut chars = segment.chars();
-            chars
-                .next()
-                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-                && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-        });
-    if ok {
-        Ok(())
+/// The IDL name of a member, a branch or an enumerator: the written one
+/// ([`written_name`]), checked and without the escape; an error stands at
+/// the attribute's value, else at the Rust identifier.
+fn identifier_of(given: Option<&LitStr>, ident: &syn::Ident) -> syn::Result<String> {
+    check_identifier(
+        &written_name(given, ident),
+        given.map_or(ident.span(), LitStr::span),
+    )
+}
+
+/// The message for a union without `discriminator = "…"` (GitHub #82).
+const NO_DISCRIMINATOR: &str = "a union names the Rust type of its discriminator: \
+                                `#[dds(discriminator = \"…\")]`, an integer, `bool`, `char` or a \
+                                derived field-less enum; IDL declares no union without it \
+                                (`union U switch (<switch_type_spec>)`, IDL 4.2 §7.4.1.4.4.4.2)";
+
+/// The messages for `#[dds(parent)]` (GitHub #81): a second one, one with
+/// another item on its field, a key member beside it, one on a type
+/// parameter, and a base of another extensibility.
+const PARENT_TWICE: &str = "a struct derives from one struct: one field is `#[dds(parent)]` \
+                            (DDS-XTypes 1.3 §7.2.2.4.5, single inheritance)";
+const PARENT_ALONE: &str = "`parent` stands alone on its field: the base is no member and takes \
+                            no `key`, `optional`, `id`, `hashid`, `bound`, `name`, `with` or \
+                            `idl`; its own members carry theirs (DDS-XTypes 1.3 §7.2.2.4.5)";
+const PARENT_KEY: &str = "a struct with a `parent` defines no key members: its keys are its \
+                          base's (DDS-XTypes 1.3 §7.2.2.4.5)";
+const PARENT_PARAMETER: &str = "the `parent` of a struct is a struct of derive(DdsType), not a \
+                                type parameter: the derive names its members when the program \
+                                compiles";
+const PARENT_EXTENSIBILITY: &str = "a struct and its `parent` have one extensibility: write the \
+                                    base's `extensibility` on the derived struct (DDS-XTypes 1.3 \
+                                    §7.2.2.4.5)";
+const BRANCH_FIELD_ATTRIBUTE: &str = "the attributes of a union branch stand on its variant, \
+                                      `#[dds(…)] V(T)`, not on its field; `parent` is for a \
+                                      field of a struct";
+
+/// The messages for variants that share a branch's IDL name and cannot be
+/// one member (GitHub #96): one that is no `V(T)` or is the `default` case,
+/// one without exactly one label, one of another type, one with other
+/// annotations.
+const SHARED_SHAPE: &str = "variants that share a branch's IDL name are each `V(T)`, one value of \
+                            the branch's type: a `default` case or a `V(D, T)` is a branch of its \
+                            own (GitHub #96)";
+const SHARED_LABEL: &str = "a variant of a branch whose IDL name several variants share has one \
+                            label, `case = label`, the discriminator it goes out under (GitHub \
+                            #96)";
+const SHARED_TYPE: &str = "variants that share a branch's IDL name hold one type, written alike: \
+                           they are one IDL member (GitHub #96)";
+const SHARED_ANNOTATIONS: &str = "variants that share a branch's IDL name give it the same `id`, \
+                                  `hashid`, `bound` and `idl`, or none: they are one IDL member \
+                                  (GitHub #96)";
+
+/// The message for an empty name, of a type, a member, a branch or an
+/// enumerator (GitHub #95).
+const EMPTY_NAME: &str = "an empty IDL name: an identifier has at least one character (IDL 4.2 \
+                          §7.2.3)";
+
+/// IDL 4.2 §7.2.3.2: one leading `_` escapes an identifier, "a purely
+/// lexical convention that ONLY turns off keyword checking"; `_Track` "is
+/// treated as if it were" `Track`. The IDL front end removes it
+/// (`zerodds_idl_cst::identifier_name`), so the `TypeObject`, the member
+/// IDs hashed from the name and a content filter know the name without
+/// it; the derive removes it as well, and the description, `TYPE_NAME`,
+/// the filter paths and the collision checks hold that name. The IDL text
+/// escapes a name that is a keyword again (`zerodds_codec::idl`).
+fn unescaped(text: &str) -> &str {
+    text.strip_prefix('_').unwrap_or(text)
+}
+
+/// Whether `text` is one IDL identifier: after one leading `_`, the
+/// escape ([`unescaped`]), an ASCII letter, then ASCII letters, digits and
+/// `_` (IDL 4.2 §7.2.3). `_` and `__x` are none: the first is the escape
+/// of nothing, the second escapes `_x`, which starts with no letter.
+fn is_identifier(text: &str) -> bool {
+    let mut chars = unescaped(text).chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// `name`, an IDL scoped name, without the escape of each identifier.
+fn unescaped_scoped(name: &str) -> String {
+    name.split("::")
+        .map(unescaped)
+        .collect::<Vec<&str>>()
+        .join("::")
+}
+
+/// The name of a type: identifiers separated by `::` (IDL 4.2 §7.4.1.4.2,
+/// rule (4), without the leading `::` of a reference); the name without
+/// the escape of each identifier.
+fn check_scoped_name(name: &str, span: Span) -> syn::Result<String> {
+    if name.is_empty() {
+        return Err(syn::Error::new(span, EMPTY_NAME));
+    }
+    if name.split("::").all(is_identifier) {
+        Ok(unescaped_scoped(name))
     } else {
         Err(syn::Error::new(
             span,
-            "an IDL scoped name: identifiers separated by `::`, as `app::Track`",
+            "an IDL scoped name: identifiers separated by `::`, as `app::Track`, each an ASCII \
+             letter, then ASCII letters, digits or `_` (IDL 4.2 §7.2.3), after one leading `_`, \
+             the escape of §7.2.3.2",
         ))
     }
 }
 
-fn check_identifier(name: &str, span: Span) -> syn::Result<()> {
-    if name.contains("::") {
-        return Err(syn::Error::new(span, "an IDL identifier, without `::`"));
+/// The name of a member, a branch or an enumerator: one identifier, not
+/// a scoped name; the name without the escape.
+fn check_identifier(name: &str, span: Span) -> syn::Result<String> {
+    if name.is_empty() {
+        return Err(syn::Error::new(span, EMPTY_NAME));
     }
-    check_scoped_name(name, span)
+    if is_identifier(name) {
+        Ok(unescaped(name).to_string())
+    } else {
+        Err(syn::Error::new(
+            span,
+            "an IDL identifier: an ASCII letter, then ASCII letters, digits or `_`, without `::` \
+             (IDL 4.2 §7.2.3), after one leading `_`, the escape of §7.2.3.2",
+        ))
+    }
 }
 
-/// `Option<…>` written as such.
-///
-/// zerodds-lint: recursion-depth 64 — one frame per `Type::Group` or
-/// `Type::Paren` around the field's type, as many as the source writes.
-fn is_option(ty: &Type) -> bool {
-    match ty {
-        Type::Path(path) => path
-            .path
-            .segments
-            .last()
-            .is_some_and(|segment| segment.ident == "Option"),
-        Type::Group(group) => is_option(&group.elem),
-        Type::Paren(paren) => is_option(&paren.elem),
-        _ => false,
+/// Returns `true` if `ty` is an [`Option`] (possibly in a [`Type::Group`] and/or [`Type::Paren`])
+/// in any of the following valid forms:
+///   - `Option<T>`
+///   - `core::option::Option<T>`
+///   - `::core::option::Option<T>`
+///   - `std::option::Option<T>`
+///   - `::std::option::Option<T>`
+fn is_option(mut ty: &Type) -> bool {
+    loop {
+        ty = match ty {
+            Type::Group(group) => &group.elem,
+            Type::Paren(paren) => &paren.elem,
+            _ => break,
+        };
     }
+
+    // syn 3 gives a type path its attributes (`attrs`); they do not
+    // change which type is written. A qualified path (`<X as Y>::Option`)
+    // is none of the five spellings.
+    let Type::Path(syn::TypePath { qself, path, .. }) = ty else {
+        return false;
+    };
+    if qself.is_some() {
+        return false;
+    }
+
+    let segments = &path.segments;
+    let segment = match segments.len() {
+        1 if path.leading_colon.is_none() && segments[0].ident == "Option" => &segments[0],
+        3 if (segments[0].ident == "core" || segments[0].ident == "std")
+            && segments[1].ident == "option"
+            && segments[2].ident == "Option" =>
+        {
+            &segments[2]
+        }
+        _ => return false,
+    };
+
+    let syn::PathArguments::AngleBracketed(bracketed) = &segment.arguments else {
+        return false;
+    };
+
+    bracketed.args.len() == 1 && matches!(bracketed.args[0], syn::GenericArgument::Type(_))
 }
 
 /// The generic parameters of the derived type, and the impl headers made
@@ -555,12 +983,15 @@ struct Generics<'a> {
     args: Vec<Tokens>,
     /// The parameters of `__args`, the function that lists them.
     args_params: Vec<Tokens>,
+    /// The path of `zerodds-codec` ([`codec_root`]).
+    root: Tokens,
 }
 
 impl<'a> Generics<'a> {
-    fn new(input: &'a DeriveInput) -> syn::Result<Self> {
-        let codec = quote!(::zerodds_codec::codec);
+    fn new(input: &'a DeriveInput, root: &Tokens) -> syn::Result<Self> {
+        let codec = codec_of(root);
         let mut out = Self {
+            root: root.clone(),
             input,
             named: Vec::new(),
             types: Vec::new(),
@@ -657,7 +1088,7 @@ impl<'a> Generics<'a> {
     /// #84). The inherent impl of `idl()` does not: rustc 1.97 warns that
     /// the attribute cannot be used on inherent impl blocks.
     fn owned_impl(&self, trait_: &Tokens, more: &[Tokens]) -> Tokens {
-        let codec = quote!(::zerodds_codec::codec);
+        let codec = codec_of(&self.root);
         let params = self.params();
         let self_ty = self.self_ty();
         let mut predicates = self.predicates(&|ident| quote!(#ident: #codec::DdsMember));
@@ -673,7 +1104,7 @@ impl<'a> Generics<'a> {
     /// and `const` parameters as written, every type parameter a
     /// `DdsMember`.
     fn static_impl(&self, trait_: &Tokens) -> Tokens {
-        let codec = quote!(::zerodds_codec::codec);
+        let codec = codec_of(&self.root);
         let ident = &self.input.ident;
         let params: Vec<&GenericParam> = self
             .input
@@ -710,7 +1141,7 @@ impl<'a> Generics<'a> {
     /// where …` with every type parameter a `DdsMemberRead<'__de>`: the
     /// impls that read, and may lend from the bytes.
     fn read_impl(&self, trait_: &Tokens, more: &[Tokens]) -> Tokens {
-        let codec = quote!(::zerodds_codec::codec);
+        let codec = codec_of(&self.root);
         let params = self.params();
         let self_ty = self.self_ty();
         let lifetimes = &self.lifetimes;
@@ -728,14 +1159,15 @@ impl<'a> Generics<'a> {
     }
 
     /// The name template: the given one or the type's name with `_{P}` per
-    /// parameter; every parameter must appear in it.
+    /// parameter; every parameter must appear in it. Each identifier
+    /// without its escape ([`unescaped`]).
     fn template(&self, given: Option<&LitStr>) -> syn::Result<String> {
         let ident = &self.input.ident;
         let span = given.map_or(ident.span(), LitStr::span);
         let template = match given {
             Some(name) => name.value(),
             None => {
-                let mut name = idl_name(None, ident);
+                let mut name = written_name(None, ident);
                 for param in &self.named {
                     name.push_str(&format!("_{{{param}}}"));
                 }
@@ -765,7 +1197,10 @@ impl<'a> Generics<'a> {
             ));
         }
         check_scoped_name(&plain, span)?;
-        Ok(template)
+        // `plain` has an `x` where the template has a `{P}`, so an
+        // identifier of the template starts with `_` where the one checked
+        // does, and the escapes removed are those checked.
+        Ok(unescaped_scoped(&template))
     }
 
     /// `__args`, the function that lists the arguments, and the
@@ -775,7 +1210,7 @@ impl<'a> Generics<'a> {
         if !self.is_generic() {
             return (quote!(), quote!());
         }
-        let codec = quote!(::zerodds_codec::codec);
+        let codec = codec_of(&self.root);
         let params = &self.args_params;
         let args = &self.args;
         let names: Vec<String> = self.named.iter().map(ToString::to_string).collect();
@@ -799,9 +1234,9 @@ impl<'a> Generics<'a> {
 
 fn dds_type(input: &DeriveInput) -> syn::Result<Tokens> {
     let attrs = type_attrs(input)?;
-    let generics = Generics::new(input)?;
+    let generics = Generics::new(input, &attrs.root)?;
     // `discriminator_idl` names the IDL type of a `u8` discriminator; on
-    // another discriminator, the default `i32` included, and on a struct
+    // another discriminator, on a union that names none, and on a struct
     // or an IDL enum, which have none, it would say nothing.
     if let Some((_, span)) = attrs.discriminator_idl
         && !attrs.discriminator.as_ref().is_some_and(is_u8)
@@ -867,9 +1302,8 @@ fn dds_type(input: &DeriveInput) -> syn::Result<Tokens> {
                         "a field-less enum is an IDL enum, which takes no parameters",
                     ));
                 }
-                let name = idl_name(attrs.name.as_ref(), &input.ident);
-                check_scoped_name(
-                    &name,
+                let name = check_scoped_name(
+                    &written_name(attrs.name.as_ref(), &input.ident),
                     attrs.name.as_ref().map_or(input.ident.span(), LitStr::span),
                 )?;
                 enumeration(input, &attrs, &name, data)
@@ -880,8 +1314,15 @@ fn dds_type(input: &DeriveInput) -> syn::Result<Tokens> {
                         "`bit_bound` is for a field-less enum",
                     ));
                 }
+                // IDL 4.2 §7.4.1.4.4.4.2, rule (50): `"union" <identifier>
+                // "switch" "(" <switch_type_spec> ")"`; a union has no IDL
+                // without its discriminator's type, and the derive takes
+                // none for it (GitHub #82).
+                let Some(discriminator) = attrs.discriminator.clone() else {
+                    return Err(syn::Error::new(input.ident.span(), NO_DISCRIMINATOR));
+                };
                 let template = generics.template(attrs.name.as_ref())?;
-                union(input, &attrs, &generics, &template, data)
+                union(input, &attrs, &discriminator, &generics, &template, data)
             }
         }
         Data::Union(data) => Err(syn::Error::new(
@@ -894,7 +1335,7 @@ fn dds_type(input: &DeriveInput) -> syn::Result<Tokens> {
 /// The extensibility named by the attribute: the kind's type and the
 /// `zerodds_dcps::Extensibility` variant.
 fn extensibility(attrs: &TypeAttrs) -> syn::Result<(Tokens, syn::Ident)> {
-    let codec = quote!(::zerodds_codec::codec);
+    let codec = codec_of(&attrs.root);
     Ok(match attrs.extensibility.as_ref() {
         None => (quote!(#codec::Appendable), format_ident!("Appendable")),
         Some((text, span)) => match text.as_str() {
@@ -913,7 +1354,7 @@ fn extensibility(attrs: &TypeAttrs) -> syn::Result<(Tokens, syn::Ident)> {
 
 /// `.autoid(…)` and `.nested()` behind a layout constructor.
 fn layout_modifiers(attrs: &TypeAttrs) -> syn::Result<Tokens> {
-    let codec = quote!(::zerodds_codec::codec);
+    let codec = codec_of(&attrs.root);
     let mut out = quote!();
     if let Some((text, span)) = &attrs.autoid {
         let autoid = match text.as_str() {
@@ -945,8 +1386,9 @@ fn common_impls(
     field_value_body: &Tokens,
     default_body: &Tokens,
 ) -> Tokens {
-    let codec = quote!(::zerodds_codec::codec);
-    let private = quote!(::zerodds_codec::__private);
+    let root = &generics.root;
+    let codec = codec_of(root);
+    let private = quote!(#root::__private);
     let self_ty = generics.self_ty();
     // The impls carry bounds on the type parameters only, and the member
     // impl none that reads: a `where` bound on `Self`, or one reading at
@@ -970,8 +1412,8 @@ fn common_impls(
                 /// # Errors
                 /// A description that does not compose, with the front end's reason.
                 #[allow(dead_code)]
-                pub fn idl() -> ::core::result::Result<::std::string::String, ::zerodds_codec::ModelError> {
-                    ::zerodds_codec::idl::<Self>()
+                pub fn idl() -> ::core::result::Result<::std::string::String, #root::ModelError> {
+                    #root::idl::<Self>()
                 }
             }
         }
@@ -1008,7 +1450,7 @@ fn common_impls(
                     #refused
                 })
             } else {
-                quote!(#private::decode(bytes, ::zerodds_codec::Encapsulation::#encapsulation))
+                quote!(#private::decode(bytes, #root::Encapsulation::#encapsulation))
             }
         };
         let decode_le = decode(quote!(Xcdr2Le));
@@ -1146,14 +1588,14 @@ fn common_impls(
                     &self,
                     out: &mut ::std::vec::Vec<u8>,
                 ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
-                    #private::encode(self, ::zerodds_codec::Encapsulation::Xcdr2Le, out)
+                    #private::encode(self, #root::Encapsulation::Xcdr2Le, out)
                 }
 
                 fn encode_be(
                     &self,
                     out: &mut ::std::vec::Vec<u8>,
                 ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
-                    #private::encode(self, ::zerodds_codec::Encapsulation::Xcdr2Be, out)
+                    #private::encode(self, #root::Encapsulation::Xcdr2Be, out)
                 }
 
                 fn decode(bytes: &[u8]) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
@@ -1168,14 +1610,14 @@ fn common_impls(
                     &self,
                     out: &mut ::std::vec::Vec<u8>,
                 ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
-                    #private::encode(self, ::zerodds_codec::Encapsulation::Xcdr1Le, out)
+                    #private::encode(self, #root::Encapsulation::Xcdr1Le, out)
                 }
 
                 fn encode_xcdr1_be(
                     &self,
                     out: &mut ::std::vec::Vec<u8>,
                 ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
-                    #private::encode(self, ::zerodds_codec::Encapsulation::Xcdr1Be, out)
+                    #private::encode(self, #root::Encapsulation::Xcdr1Be, out)
                 }
 
                 fn decode_xcdr1(bytes: &[u8]) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
@@ -1242,12 +1684,12 @@ fn common_impls(
             fn serialize_member(
                 &self,
                 __out: #codec::ValueSerializer<'_>,
-            ) -> ::core::result::Result<(), ::zerodds_codec::WireError> {
+            ) -> ::core::result::Result<(), #root::WireError> {
                 __out.nested(self)
             }
 
             /// XTypes 1.3 Table 9: every member at its default.
-            fn default_member() -> ::core::result::Result<Self, ::zerodds_codec::WireError> {
+            fn default_member() -> ::core::result::Result<Self, #root::WireError> {
                 #default_body
             }
 
@@ -1262,7 +1704,7 @@ fn common_impls(
         #read_impl {
             fn deserialize_member(
                 __input: #codec::ValueDeserializer<'_, '__de>,
-            ) -> ::core::result::Result<Self, ::zerodds_codec::WireError> {
+            ) -> ::core::result::Result<Self, #root::WireError> {
                 __input.nested()
             }
         }
@@ -1280,7 +1722,8 @@ fn structure(
     template: &str,
     fields: &[&syn::Field],
 ) -> syn::Result<Tokens> {
-    let codec = quote!(::zerodds_codec::codec);
+    let root = &attrs.root;
+    let codec = codec_of(root);
 
     let mut member_descs = Vec::new();
     let mut member_types = Vec::new();
@@ -1292,6 +1735,10 @@ fn structure(
     let mut filter_arms = Vec::new();
     let mut withs = Vec::new();
     let mut seen_names: Vec<String> = Vec::new();
+    // The fields that are members, and the one that holds the base.
+    let mut own_fields: Vec<&syn::Field> = Vec::new();
+    let mut parent: Option<(&syn::Ident, &Type)> = None;
+    let mut keys: Vec<Span> = Vec::new();
     let simple = template
         .rfind("::")
         .map_or(template, |at| &template[at + 2..]);
@@ -1301,12 +1748,52 @@ fn structure(
             .ident
             .as_ref()
             .ok_or_else(|| syn::Error::new(field.span(), "a named field"))?;
-        let fa = field_attrs(&field.attrs)?;
-        let member_name = idl_name(fa.name.as_ref(), field_ident);
-        check_identifier(
-            &member_name,
-            fa.name.as_ref().map_or(field_ident.span(), LitStr::span),
-        )?;
+        // syn 3 reads a default field value (`a: u32 = 5`, Rust's
+        // `default_field_values`). The derive has no IDL for it: it writes
+        // no `@default` (IDL 4.2 §8.3.3.1), and a member's default stays its
+        // type's (DDS-XTypes 1.3 Table 9), so the value would be lost.
+        if let Some((eq_token, value)) = &field.default {
+            return Err(syn::Error::new_spanned(
+                quote!(#eq_token #value),
+                "a default field value, which derive(DdsType) does not carry: it writes no IDL \
+                 @default (IDL 4.2 §8.3.3.1), and a member's default is its type's (DDS-XTypes \
+                 1.3 Table 9)",
+            ));
+        }
+        let fa = field_attrs(field)?;
+        // GitHub #81: the field that holds the base, `struct Name : Base`
+        // (DDS-XTypes 1.3 §7.2.2.4.5); no member of its own.
+        if let Some(span) = fa.parent {
+            if parent.is_some() {
+                return Err(syn::Error::new(span, PARENT_TWICE));
+            }
+            if fa.key
+                || fa.optional
+                || fa.id.is_some()
+                || fa.hashid.is_some()
+                || fa.bound.is_some()
+                || fa.name.is_some()
+                || fa.with.is_some()
+                || fa.u8_idl.is_some()
+            {
+                return Err(syn::Error::new(span, PARENT_ALONE));
+            }
+            if let Type::Path(path) = &field.ty
+                && path.qself.is_none()
+                && generics.types.iter().any(|param| path.path.is_ident(param))
+            {
+                return Err(syn::Error::new(field.ty.span(), PARENT_PARAMETER));
+            }
+            parent = Some((field_ident, &field.ty));
+            continue;
+        }
+        if fa.key {
+            keys.push(field_ident.span());
+        }
+        own_fields.push(field);
+        // Without the escape: `_x` and `x` are one name (IDL 4.2
+        // §7.2.3.2), and the collisions are of that name.
+        let member_name = identifier_of(fa.name.as_ref(), field_ident)?;
         if member_name.eq_ignore_ascii_case(simple) {
             return Err(syn::Error::new(
                 field_ident.span(),
@@ -1320,7 +1807,8 @@ fn structure(
         {
             return Err(syn::Error::new(
                 field_ident.span(),
-                "two members whose IDL names differ only in case, which IDL 4.2 §7.2.3 refuses",
+                "two members with one IDL name, compared without case (IDL 4.2 §7.2.3.1) and \
+                 without the escape `_` (§7.2.3.2)",
             ));
         }
         seen_names.push(member_name.clone());
@@ -1348,6 +1836,31 @@ fn structure(
                 ty.span(),
                 "a @key member cannot be @optional (XTypes 1.3 §7.2.2.4.4.4.8)",
             ));
+        }
+        // DDS-XTypes 1.3 §7.2.2.4.4.4.8: "Key members shall never be
+        // optional." `is_option` reads the type as it is written; the
+        // member's `DESC` is what makes it @optional, and for a type
+        // without parameters or lifetimes the compiler holds a key member
+        // to it, so an alias or a re-export of `Option` does not compile
+        // either. A generic type or one with a lifetime has no such
+        // constant; the IDL front end refuses `@key` with `@optional` when
+        // its model is built.
+        if fa.key && !generics.is_generic() && !generics.has_lifetimes() {
+            let member_ty = match &fa.with {
+                Some(adapter) => quote!(#codec::With<#adapter, #ty>),
+                None => quote!(#ty),
+            };
+            let message = "`key` is on a field whose type is an `Option`: key members shall \
+                           never be optional (DDS-XTypes 1.3 §7.2.2.4.4.4.8)";
+            checks.push(quote! {
+                const _: () = ::core::assert!(
+                    !::core::matches!(
+                        <#member_ty as #codec::DdsMember>::DESC,
+                        #codec::ValueDesc::Optional { .. }
+                    ),
+                    #message
+                );
+            });
         }
 
         let mut desc = quote!(#codec::MemberDesc::new(#member_name));
@@ -1397,50 +1910,144 @@ fn structure(
         }
     }
 
-    let members_list = member_types
-        .iter()
-        .rev()
-        .fold(quote!(()), |rest, ty| quote!((#ty, #rest)));
+    // DDS-XTypes 1.3 §7.2.2.4.5: "The derived type does not define any key
+    // fields."
+    if let (Some(_), Some(key)) = (parent, keys.first()) {
+        return Err(syn::Error::new(*key, PARENT_KEY));
+    }
+    // The struct's own member types, followed by `()` or by the members
+    // after them (`__N`, inside a struct that derives from this one).
+    let own_list = |tail: Tokens| {
+        member_types
+            .iter()
+            .rev()
+            .fold(tail, |rest, ty| quote!((#ty, #rest)))
+    };
+    let own_members = own_list(quote!(()));
+    // The members as the wire carries them: the base's, then the own
+    // (§7.4.1.1.5.1).
+    let members_list = match parent {
+        Some((_, base)) => quote! {
+            <<#base as #codec::DdsTypeInfo>::Members as #codec::MemberList>::Append<#own_members>
+        },
+        None => own_members.clone(),
+    };
     let (kind_ty, kind_value) = extensibility(attrs)?;
     let mutable = kind_value == "Mutable";
     let modifiers = layout_modifiers(attrs)?;
     let (args_fn, generic) = generics.args_items();
-    let layout = quote! {
-        #codec::TypeDesc::structure::<#members_list, #kind_ty>(#template, __MEMBERS) #modifiers #generic
+    let base_desc = match parent {
+        Some((_, base)) => quote!(.base(<#base as #codec::DdsTypeInfo>::LAYOUT_REF)),
+        None => quote!(),
     };
+    let layout = quote! {
+        #codec::TypeDesc::structure::<#members_list, #kind_ty>(#template, __MEMBERS)
+            #modifiers #base_desc #generic
+    };
+    // DDS-XTypes 1.3 §7.2.2.4.5: the base is a structure, and "has the same
+    // extensibility kind"; held when the program compiles for a type
+    // without parameters or lifetimes, at the field's type (a type that is
+    // no `DdsBase` with that trait's message), and for every type by the
+    // impls that name `DdsBase`, by `DdsTypeInfo::CHECK` and by the IDL
+    // front end.
+    if let Some((_, base)) = parent
+        && !generics.is_generic()
+        && !generics.has_lifetimes()
+    {
+        checks.push(quote::quote_spanned! {base.span()=>
+            const _: fn() = || {
+                fn __parent_is_a_struct<__P: #codec::DdsBase>() {}
+                __parent_is_a_struct::<#base>();
+            };
+        });
+        checks.push(quote::quote_spanned! {base.span()=>
+            const _: () = ::core::assert!(
+                ::core::matches!(
+                    <#base as #codec::DdsTypeInfo>::LAYOUT.kind,
+                    #codec::TypeKind::Struct {
+                        extensibility: #codec::Extensibility::#kind_value,
+                        ..
+                    }
+                ),
+                #PARENT_EXTENSIBILITY
+            );
+        });
+    }
+    // The base's value and the field that holds it, where there is one.
+    let (parent_init, parent_default) = match parent {
+        Some((ident, base)) => (
+            quote!(#ident: __parent,),
+            quote!(#ident: <#base as #codec::DdsMember>::default_member()?,),
+        ),
+        None => (quote!(), quote!()),
+    };
+    let unwrapped: Vec<Tokens> = own_fields
+        .iter()
+        .zip(&bindings)
+        .zip(&withs)
+        .map(|((field, binding), with)| {
+            let field_ident = &field.ident;
+            if *with {
+                quote!(#field_ident: #binding.into_inner())
+            } else {
+                quote!(#field_ident: #binding)
+            }
+        })
+        .collect();
 
     let deserialize_body = if mutable {
         // One typed slot per member, filled in the order the stream names
-        // them; a `With` member arrives wrapped.
+        // them; a `With` member arrives wrapped. The base's come first.
         let pattern = bindings
             .iter()
             .rev()
             .fold(quote!(()), |rest, binding| quote!((#binding, #rest)));
-        let unwrapped: Vec<Tokens> = fields
-            .iter()
-            .zip(&bindings)
-            .zip(&withs)
-            .map(|((field, binding), with)| {
-                let field_ident = &field.ident;
-                if *with {
-                    quote!(#field_ident: #binding.into_inner())
-                } else {
-                    quote!(#field_ident: #binding)
-                }
-            })
-            .collect();
-        quote! {
-            let __slots = __input.deserialize_mutable::<Self>()?;
-            let (#pattern, __finish) = __slots.values()?;
-            ::core::result::Result::Ok(__finish.with(Self { #(#unwrapped),* }))
+        match parent {
+            Some((_, base)) => quote! {
+                let __slots = __input.deserialize_mutable::<Self>()?;
+                let (__values, __finish) = __slots.values()?;
+                let (__parent, #pattern) =
+                    <#base as #codec::DdsBase>::from_values::<#own_members>(__values)?;
+                ::core::result::Result::Ok(__finish.with(Self { #parent_init #(#unwrapped),* }))
+            },
+            None => quote! {
+                let __slots = __input.deserialize_mutable::<Self>()?;
+                let (#pattern, __finish) = __slots.values()?;
+                ::core::result::Result::Ok(__finish.with(Self { #(#unwrapped),* }))
+            },
         }
     } else {
+        let read_base = match parent {
+            Some((_, base)) => quote! {
+                let (__parent, __input) =
+                    <#base as #codec::DdsBaseRead<'__de>>::deserialize_base::<#own_members>(__input)?;
+            },
+            None => quote!(),
+        };
         quote! {
             let __input = __input.deserialize_struct::<Self>()?;
+            #read_base
             #(#de_steps)*
             let __finish = __input.end()?;
-            ::core::result::Result::Ok(__finish.with(Self { #(#inits),* }))
+            ::core::result::Result::Ok(__finish.with(Self { #parent_init #(#inits),* }))
         }
+    };
+    let write_base = |tail: Tokens| match parent {
+        Some((ident, base)) => quote! {
+            let __out = <#base as #codec::DdsBase>::serialize_base::<#tail>(&self.#ident, __out)?;
+        },
+        None => quote!(),
+    };
+    let write_base_own = write_base(own_members.clone());
+    // A filter path the struct's own members do not take is its base's.
+    let filter_rest = match parent {
+        Some((ident, base)) => quote! {
+            <#base as #codec::DdsMember>::field_value(
+                &self.#ident,
+                ::core::option::Option::Some(__path),
+            )
+        },
+        None => quote!(::core::option::Option::None),
     };
     let codec_impls = if attrs.manual {
         quote!()
@@ -1452,8 +2059,10 @@ fn structure(
                 fn serialize(
                     &self,
                     __out: #codec::DdsSerializer<'_>,
-                ) -> ::core::result::Result<#codec::Serialized, ::zerodds_codec::WireError> {
-                    __out.serialize_struct::<Self>()?
+                ) -> ::core::result::Result<#codec::Serialized, #root::WireError> {
+                    let __out = __out.serialize_struct::<Self>()?;
+                    #write_base_own
+                    __out
                         #(#ser_calls)*
                         .end()
                 }
@@ -1462,7 +2071,7 @@ fn structure(
             #deserialize_header {
                 fn deserialize(
                     __input: #codec::DdsDeserializer<'_, '__de>,
-                ) -> ::core::result::Result<#codec::Decoded<Self>, ::zerodds_codec::WireError> {
+                ) -> ::core::result::Result<#codec::Decoded<Self>, #root::WireError> {
                     #deserialize_body
                 }
             }
@@ -1478,10 +2087,10 @@ fn structure(
         };
         match __head {
             #(#filter_arms)*
-            _ => ::core::option::Option::None,
+            _ => #filter_rest,
         }
     };
-    let defaults: Vec<Tokens> = fields
+    let defaults: Vec<Tokens> = own_fields
         .iter()
         .zip(&member_types)
         .zip(&withs)
@@ -1494,8 +2103,80 @@ fn structure(
             }
         })
         .collect();
-    let default_body = quote!(::core::result::Result::Ok(Self { #(#defaults),* }));
+    let default_body = quote!(::core::result::Result::Ok(Self { #parent_default #(#defaults),* }));
     let info_header = generics.owned_impl(&quote!(#codec::DdsTypeInfo), &[]);
+    // As a base of another struct (GitHub #81): the members, the own
+    // base's first, inside the derived struct's serializer and
+    // deserializer, which go on with its own (`__N`).
+    let own_tail = own_list(quote!(__N));
+    let write_base_tail = write_base(own_tail.clone());
+    let (read_base_tail, values_base_tail) = match parent {
+        Some((_, base)) => (
+            quote! {
+                let (__parent, __input) =
+                    <#base as #codec::DdsBaseRead<'__de>>::deserialize_base::<#own_tail>(__input)?;
+            },
+            quote! {
+                let (__parent, __values) =
+                    <#base as #codec::DdsBase>::from_values::<#own_tail>(__values)?;
+            },
+        ),
+        None => (quote!(), quote!()),
+    };
+    let rest_pattern = bindings
+        .iter()
+        .rev()
+        .fold(quote!(__rest), |rest, binding| quote!((#binding, #rest)));
+    // The own members onto the serializer the base left, where there are
+    // any.
+    let write_own_tail = if ser_calls.is_empty() {
+        quote!()
+    } else {
+        quote!(let __out = __out #(#ser_calls)*;)
+    };
+    let members_of = quote!(<Self as #codec::DdsTypeInfo>::Members);
+    let appended = quote!(<#members_of as #codec::MemberList>::Append<__N>);
+    let base_header = generics.owned_impl(&quote!(#codec::DdsBase), &[]);
+    let base_read_header = generics.read_impl(&quote!(#codec::DdsBaseRead<'__de>), &[]);
+    let base_impls = quote! {
+        #base_header {
+            fn serialize_base<'__a, '__v, __N: #codec::MemberList>(
+                &'__v self,
+                __out: #codec::StructSerializer<'__a, '__v, #appended>,
+            ) -> ::core::result::Result<
+                #codec::StructSerializer<'__a, '__v, __N>,
+                #root::WireError,
+            > {
+                #write_base_tail
+                #write_own_tail
+                ::core::result::Result::Ok(__out)
+            }
+
+            fn from_values<__N: #codec::MemberList>(
+                __values: <#appended as #codec::MemberList>::Values,
+            ) -> ::core::result::Result<
+                (Self, <__N as #codec::MemberList>::Values),
+                #root::WireError,
+            > {
+                #values_base_tail
+                let #rest_pattern = __values;
+                ::core::result::Result::Ok((Self { #parent_init #(#unwrapped),* }, __rest))
+            }
+        }
+
+        #base_read_header {
+            fn deserialize_base<'__r, __N: #codec::MemberList>(
+                __input: #codec::StructDeserializer<'__r, '__de, #appended>,
+            ) -> ::core::result::Result<
+                (Self, #codec::StructDeserializer<'__r, '__de, __N>),
+                #root::WireError,
+            > {
+                #read_base_tail
+                #(#de_steps)*
+                ::core::result::Result::Ok((Self { #parent_init #(#inits),* }, __input))
+            }
+        }
+    };
     let common = common_impls(
         generics,
         template,
@@ -1521,14 +2202,15 @@ fn structure(
 
             #codec_impls
 
+            #base_impls
+
             #common
         };
     })
 }
 
 /// The type-level index of branch `index`: `Here`, `There<Here>`, ….
-fn branch_index(index: usize) -> Tokens {
-    let codec = quote!(::zerodds_codec::codec);
+fn branch_index(codec: &Tokens, index: usize) -> Tokens {
     let mut out = quote!(#codec::Here);
     for _ in 0..index {
         out = quote!(#codec::There<#out>);
@@ -1544,19 +2226,116 @@ enum Shape<'a> {
     Carried(&'a Type),
 }
 
+/// The `CaseDesc` of one branch: its IDL name, the function of its
+/// labels, and what its variant says: `default`, `id`, `hashid`, `bound`,
+/// `idl`.
+fn case_desc(codec: &Tokens, name: &str, label_fn: &syn::Ident, va: &VariantAttrs) -> Tokens {
+    let mut case = quote!(#codec::CaseDesc::new(#name, #label_fn));
+    if va.default {
+        case = quote!(#case.default_case());
+    }
+    if let Some(id) = &va.id {
+        case = quote!(#case.id(#id));
+    }
+    match &va.hashid {
+        Some(Some(text)) => case = quote!(#case.hash_id(#codec::HashId::Text(#text))),
+        Some(None) => case = quote!(#case.hash_id(#codec::HashId::Name)),
+        None => {}
+    }
+    if let Some(bound) = &va.bound {
+        case = quote!(#case.bound(#bound));
+    }
+    if let Some(said) = va.u8_idl {
+        let method = said.method();
+        case = quote!(#case.#method());
+    }
+    case
+}
+
+/// Variants that share one branch by its IDL name (GitHub #96): the
+/// branch's type, and each variant with the label it goes out under.
+struct Shared<'a> {
+    ty: &'a Type,
+    variants: Vec<(&'a syn::Ident, &'a Expr)>,
+}
+
+/// The annotations a variant gives its branch, comparable between the
+/// variants of one branch: `id`, `hashid`, `bound`, `idl`.
+type Annotations = (
+    Option<String>,
+    Option<Option<String>>,
+    Option<String>,
+    Option<U8Idl>,
+);
+
+fn annotations_of(va: &VariantAttrs) -> Annotations {
+    (
+        va.id.as_ref().map(|id| id.base10_digits().to_string()),
+        va.hashid
+            .as_ref()
+            .map(|text| text.as_ref().map(LitStr::value)),
+        va.bound
+            .as_ref()
+            .map(|bound| bound.base10_digits().to_string()),
+        va.u8_idl,
+    )
+}
+
+/// GitHub #96: the variants of one IDL name are one member of the union
+/// with the labels of all of them (`case B: case C: case D: string bcd;`),
+/// when each is `V(T)` with one `case = label`, of one type as written and
+/// with the same `id`, `hashid`, `bound` and `idl` (all or none). A
+/// variant goes out under its label, and each label reads back as its
+/// variant. A refusal stands at the first variant that is not so.
+fn shared_branch<'a>(
+    variants: impl IntoIterator<Item = (&'a syn::Variant, &'a VariantAttrs)>,
+) -> syn::Result<Shared<'a>> {
+    let mut first: Option<(&'a Type, String, Annotations)> = None;
+    let mut out = Vec::new();
+    for (variant, va) in variants {
+        let ident = &variant.ident;
+        let member = match &variant.fields {
+            Fields::Unnamed(fields) if fields.unnamed.len() == 1 && !va.default => {
+                fields.unnamed.first()
+            }
+            _ => None,
+        };
+        let Some(member) = member else {
+            return Err(syn::Error::new(ident.span(), SHARED_SHAPE));
+        };
+        let Some([label]) = va.labels.as_deref() else {
+            return Err(syn::Error::new(ident.span(), SHARED_LABEL));
+        };
+        let written = member.ty.to_token_stream().to_string();
+        let annotations = annotations_of(va);
+        match &first {
+            None => first = Some((&member.ty, written, annotations)),
+            Some((_, ty, _)) if *ty != written => {
+                return Err(syn::Error::new(member.ty.span(), SHARED_TYPE));
+            }
+            Some((_, _, given)) if *given != annotations => {
+                return Err(syn::Error::new(ident.span(), SHARED_ANNOTATIONS));
+            }
+            Some(_) => {}
+        }
+        out.push((ident, label));
+    }
+    first
+        .map(|(ty, _, _)| Shared { ty, variants: out })
+        .ok_or_else(|| syn::Error::new(Span::call_site(), SHARED_SHAPE))
+}
+
 #[allow(clippy::too_many_lines)] // one expansion, read top to bottom
 fn union(
     input: &DeriveInput,
     attrs: &TypeAttrs,
+    discriminator: &Type,
     generics: &Generics<'_>,
     template: &str,
     data: &syn::DataEnum,
 ) -> syn::Result<Tokens> {
-    let codec = quote!(::zerodds_codec::codec);
-    let discriminator: Type = attrs
-        .discriminator
-        .clone()
-        .unwrap_or_else(|| syn::parse_quote!(i32));
+    let root = &attrs.root;
+    let codec = codec_of(root);
     let simple = template
         .rfind("::")
         .map_or(template, |at| &template[at + 2..]);
@@ -1579,8 +2358,25 @@ fn union(
     let mut default_by_label = Vec::new();
     let mut default_case = None;
 
-    for variant in &data.variants {
-        let va = variant_attrs(&variant.attrs)?;
+    // Each variant as written, and the IDL name of each that holds a
+    // branch: variants of one name share its branch (GitHub #96).
+    let read = data
+        .variants
+        .iter()
+        .map(|variant| Ok((variant, variant_attrs(variant)?)))
+        .collect::<syn::Result<Vec<_>>>()?;
+    let mut names: Vec<Option<String>> = Vec::with_capacity(read.len());
+    for (variant, va) in &read {
+        names.push(match &variant.fields {
+            // Without the escape, as a member's (IDL 4.2 §7.2.3.2).
+            Fields::Unnamed(_) if !va.no_member => {
+                Some(identifier_of(va.name.as_ref(), &variant.ident)?)
+            }
+            _ => None,
+        });
+    }
+
+    for (position, (variant, va)) in read.iter().enumerate() {
         let variant_ident = &variant.ident;
         if let Some(value) = &va.value {
             return Err(syn::Error::new(
@@ -1589,7 +2385,19 @@ fn union(
             ));
         }
         let fields: Vec<&syn::Field> = match &variant.fields {
-            Fields::Unnamed(fields) => fields.unnamed.iter().collect(),
+            Fields::Unnamed(fields) => {
+                // An attribute on a branch's field would say nothing: the
+                // branch's are on its variant (GitHub #81 for `parent`).
+                if let Some(attr) = fields
+                    .unnamed
+                    .iter()
+                    .flat_map(|field| &field.attrs)
+                    .find(|attr| attr.path().is_ident("dds"))
+                {
+                    return Err(syn::Error::new(attr.span(), BRANCH_FIELD_ATTRIBUTE));
+                }
+                fields.unnamed.iter().collect()
+            }
             // A discriminator value that selects no member (IDL 4.2
             // §7.4.1.4.4.4): it goes out alone, and the union's type
             // declares no branch for it.
@@ -1682,11 +2490,19 @@ fn union(
                 ));
             }
         };
-        let branch_name = idl_name(va.name.as_ref(), variant_ident);
-        check_identifier(
-            &branch_name,
-            va.name.as_ref().map_or(variant_ident.span(), LitStr::span),
-        )?;
+        // Without the escape, as a member's (IDL 4.2 §7.2.3.2).
+        let branch_name = identifier_of(va.name.as_ref(), variant_ident)?;
+        // GitHub #96: the variants of one IDL name are one branch, written
+        // where the first of them stands.
+        let sharing: Vec<usize> = names
+            .iter()
+            .enumerate()
+            .filter(|(_, name)| name.as_deref() == Some(branch_name.as_str()))
+            .map(|(at, _)| at)
+            .collect();
+        if sharing.first().is_some_and(|first| *first != position) {
+            continue;
+        }
         if branch_name.eq_ignore_ascii_case(simple) {
             return Err(syn::Error::new(
                 variant_ident.span(),
@@ -1699,11 +2515,97 @@ fn union(
         {
             return Err(syn::Error::new(
                 variant_ident.span(),
-                "two branches whose IDL names differ only in case, which IDL 4.2 §7.2.3 refuses",
+                "two branches with one IDL name, compared without case (IDL 4.2 §7.2.3.1) and \
+                 without the escape `_` (§7.2.3.2)",
             ));
         }
         seen_names.push(branch_name.clone());
         branch_names.push(branch_name.clone());
+
+        if sharing.len() > 1 {
+            let shared = shared_branch(
+                sharing
+                    .iter()
+                    .filter_map(|at| read.get(*at))
+                    .map(|(variant, va)| (*variant, va)),
+            )?;
+            let index = branch_types.len();
+            let label_fn = format_ident!("__labels{}", index);
+            let index_ty = branch_index(&codec, index);
+            let label_values: Vec<Tokens> = shared
+                .variants
+                .iter()
+                .map(|(_, label)| quote!(<#discriminator as #codec::Discriminator>::label(&(#label))))
+                .collect();
+            // The labels in the order of the variants, as IDL declares a
+            // case's labels: the IDL route keeps that order in `label_seq`
+            // (`zerodds_types::from_ast`), and so does Eclipse Cyclone DDS's
+            // idlc (`descriptor_type_meta.c`, `label_seq` filled in the
+            // order of the case labels). DDS-XTypes 1.3 Annex B comments
+            // `UnionCaseLabelSeq` "Ordered by their values"; neither route
+            // sorts, and a derived type sorted on its own would differ from
+            // the same IDL (projector #16052).
+            label_fns.push(quote! {
+                fn #label_fn() -> ::std::vec::Vec<i128> {
+                    ::std::vec![#(#label_values),*]
+                }
+            });
+            let member_ty = shared.ty;
+            branch_types.push(member_ty.clone());
+            cases.push(case_desc(&codec, &branch_name, &label_fn, va));
+            let mut reads = Vec::new();
+            for (ident, label) in &shared.variants {
+                default_by_label.push(quote! {
+                    if <#discriminator as #codec::Discriminator>::label(&(#label)) == __label {
+                        return ::core::result::Result::Ok(Self::#ident(
+                            <#member_ty as #codec::DdsMember>::default_member()?,
+                        ));
+                    }
+                });
+                field_arms.push(quote! {
+                    Self::#ident(__v) => {
+                        if __head == "#discriminator" {
+                            let __d: &#discriminator = &(#label);
+                            return match __rest {
+                                ::core::option::Option::None => #codec::DdsMember::field_value(__d, ::core::option::Option::None),
+                                ::core::option::Option::Some(_) => ::core::option::Option::None,
+                            };
+                        }
+                        if __head == #branch_name {
+                            return #codec::DdsMember::field_value(__v, __rest);
+                        }
+                    }
+                });
+                // A variant goes out under its own label.
+                serialize_arms.push(quote! {
+                    Self::#ident(__v) => {
+                        let __d: #discriminator = #label;
+                        __union.branch::<#index_ty>(&__d, __v)
+                    }
+                });
+                reads.push(quote! {
+                    if __label == <#discriminator as #codec::Discriminator>::label(&(#label)) {
+                        return ::core::result::Result::Ok(__finish.with(Self::#ident(__v)));
+                    }
+                });
+            }
+            // Each label reads back as the variant that names it; the plan
+            // selected the branch by these labels.
+            deserialize_arms.push(quote! {
+                ::core::option::Option::Some(#index) => {
+                    let (__d, __v, __finish) = __input.branch::<#index_ty>()?;
+                    let __label = <#discriminator as #codec::Discriminator>::label(&__d);
+                    #(#reads)*
+                    let _ = (__v, __finish);
+                    ::core::result::Result::Err(#root::WireError::refused(
+                        0,
+                        "a label of one of the variants that share the branch",
+                    ))
+                }
+            });
+            continue;
+        }
+
         if va.default {
             defaults += 1;
         }
@@ -1749,27 +2651,7 @@ fn union(
             Shape::Carried(ty) => ty,
         };
         branch_types.push(member_ty.clone());
-
-        let mut case = quote!(#codec::CaseDesc::new(#branch_name, #label_fn));
-        if va.default {
-            case = quote!(#case.default_case());
-        }
-        if let Some(id) = &va.id {
-            case = quote!(#case.id(#id));
-        }
-        match &va.hashid {
-            Some(Some(text)) => case = quote!(#case.hash_id(#codec::HashId::Text(#text))),
-            Some(None) => case = quote!(#case.hash_id(#codec::HashId::Name)),
-            None => {}
-        }
-        if let Some(bound) = &va.bound {
-            case = quote!(#case.bound(#bound));
-        }
-        if let Some(said) = va.u8_idl {
-            let method = said.method();
-            case = quote!(#case.#method());
-        }
-        cases.push(case);
+        cases.push(case_desc(&codec, &branch_name, &label_fn, va));
 
         let member_default = quote!(<#member_ty as #codec::DdsMember>::default_member()?);
         let constructed = match shape {
@@ -1786,7 +2668,7 @@ fn union(
             });
         }
 
-        let index_ty = branch_index(index);
+        let index_ty = branch_index(&codec, index);
         // DDS-XTypes 1.4 Beta 1 §7.6.7.1: a branch by its name, the
         // discriminator by `#discriminator`.
         let field_discriminator = match (&shape, explicit.first()) {
@@ -1843,7 +2725,7 @@ fn union(
                             .first()
                             .copied()
                             .and_then(<#discriminator as #codec::Discriminator>::from_label)
-                            .ok_or_else(|| ::zerodds_codec::WireError::refused(
+                            .ok_or_else(|| #root::WireError::refused(
                                 0,
                                 "a counted label the discriminator type holds",
                             ))?;
@@ -1884,7 +2766,7 @@ fn union(
             Self::#variant_ident(__d) => {
                 let __label = <#discriminator as #codec::Discriminator>::label(__d);
                 if [#(#unit_labels),*].contains(&__label) {
-                    return ::core::result::Result::Err(::zerodds_codec::WireError::refused(
+                    return ::core::result::Result::Err(#root::WireError::refused(
                         0,
                         "the variant without a member that names this discriminator",
                     ));
@@ -1962,7 +2844,7 @@ fn union(
                 let __label = <#discriminator as #codec::Discriminator>::label(&__d);
                 #(#unit_reads)*
                 let _ = __finish;
-                ::core::result::Result::Err(::zerodds_codec::WireError::refused(
+                ::core::result::Result::Err(#root::WireError::refused(
                     0,
                     "a discriminator without a member that the Rust type holds",
                 ))
@@ -1970,7 +2852,7 @@ fn union(
         },
         (None, true) => quote! {
             ::core::option::Option::None => ::core::result::Result::Err(
-                ::zerodds_codec::WireError::refused(
+                #root::WireError::refused(
                     0,
                     "a discriminator that selects a branch: the Rust type holds no \
                      discriminator without a member",
@@ -1988,7 +2870,7 @@ fn union(
                 fn serialize(
                     &self,
                     __out: #codec::DdsSerializer<'_>,
-                ) -> ::core::result::Result<#codec::Serialized, ::zerodds_codec::WireError> {
+                ) -> ::core::result::Result<#codec::Serialized, #root::WireError> {
                     let __union = __out.serialize_union::<Self>()?;
                     match self {
                         #(#serialize_arms)*
@@ -1999,13 +2881,13 @@ fn union(
             #deserialize_header {
                 fn deserialize(
                     __input: #codec::DdsDeserializer<'_, '__de>,
-                ) -> ::core::result::Result<#codec::Decoded<Self>, ::zerodds_codec::WireError> {
+                ) -> ::core::result::Result<#codec::Decoded<Self>, #root::WireError> {
                     let __input = __input.deserialize_union::<Self>()?;
                     match __input.selected() {
                         #(#deserialize_arms)*
                         #no_member_read
                         ::core::option::Option::Some(_) => ::core::result::Result::Err(
-                            ::zerodds_codec::WireError::refused(0, "a branch the type declares"),
+                            #root::WireError::refused(0, "a branch the type declares"),
                         ),
                     }
                 }
@@ -2039,7 +2921,7 @@ fn union(
             quote!(::core::result::Result::Ok(Self::#variant_ident(__d)))
         }
         (None, None) => quote! {
-            ::core::result::Result::Err(::zerodds_codec::WireError::refused(
+            ::core::result::Result::Err(#root::WireError::refused(
                 0,
                 "a union whose discriminator's default selects a branch",
             ))
@@ -2128,7 +3010,8 @@ fn enumeration(
         ));
     }
     let ident = &input.ident;
-    let codec = quote!(::zerodds_codec::codec);
+    let root = &attrs.root;
+    let codec = codec_of(root);
     let mut enumerators = Vec::new();
     let mut to_index = Vec::new();
     let mut from_index = Vec::new();
@@ -2140,12 +3023,8 @@ fn enumeration(
     // one before, the first 0.
     let mut next: i128 = 0;
     for (index, variant) in data.variants.iter().enumerate() {
-        let va = variant_attrs(&variant.attrs)?;
-        let enumerator = idl_name(va.name.as_ref(), &variant.ident);
-        check_identifier(
-            &enumerator,
-            va.name.as_ref().map_or(variant.ident.span(), LitStr::span),
-        )?;
+        let va = variant_attrs(variant)?;
+        let enumerator = identifier_of(va.name.as_ref(), &variant.ident)?;
         if va.labels.is_some()
             || va.default
             || va.no_member
@@ -2222,12 +3101,12 @@ fn enumeration(
                 fn serialize_member(
                     &self,
                     __out: #codec::ValueSerializer<'_>,
-                ) -> ::core::result::Result<(), ::zerodds_codec::WireError> {
+                ) -> ::core::result::Result<(), #root::WireError> {
                     __out.enumeration(match self { #(#to_index)* })
                 }
 
                 /// XTypes 1.3 Table 9: the first enumerator.
-                fn default_member() -> ::core::result::Result<Self, ::zerodds_codec::WireError> {
+                fn default_member() -> ::core::result::Result<Self, #root::WireError> {
                     ::core::result::Result::Ok(Self::#first)
                 }
 
@@ -2252,11 +3131,11 @@ fn enumeration(
             impl<'__de> #codec::DdsMemberRead<'__de> for #ident {
                 fn deserialize_member(
                     __input: #codec::ValueDeserializer<'_, '__de>,
-                ) -> ::core::result::Result<Self, ::zerodds_codec::WireError> {
+                ) -> ::core::result::Result<Self, #root::WireError> {
                     let __at = __input.position();
                     match __input.enumeration()? {
                         #(#from_index)*
-                        _ => ::core::result::Result::Err(::zerodds_codec::WireError::refused(
+                        _ => ::core::result::Result::Err(#root::WireError::refused(
                             __at,
                             "a value that names an enumerator",
                         )),
@@ -2311,16 +3190,9 @@ fn wire_repr(input: &DeriveInput) -> syn::Result<Tokens> {
             "derive(WireRepr) does not take a generic type in this version",
         ));
     }
-    let mut idl: Option<LitStr> = None;
-    nested_attrs(&input.attrs, "wire", "type", |meta| {
-        if meta.path.is_ident("idl") {
-            idl = Some(meta.value()?.parse()?);
-            Ok(())
-        } else {
-            Err(meta.error("unknown `wire` attribute; known: idl"))
-        }
-    })?;
-    let idl = idl.ok_or_else(|| {
+    let meta = WireMeta::from_derive_input(input)?;
+    let root = codec_root(meta.krate.as_ref())?;
+    let idl = meta.idl.ok_or_else(|| {
         syn::Error::new(
             input.ident.span(),
             "derive(WireRepr) needs `#[wire(idl = \"string\")]` or an IDL primitive \
@@ -2328,7 +3200,7 @@ fn wire_repr(input: &DeriveInput) -> syn::Result<Tokens> {
         )
     })?;
     let ident = &input.ident;
-    let wire = quote!(::zerodds_codec);
+    let wire = root;
     let text = idl.value();
     let body = if text == "string" {
         quote! {
@@ -2389,7 +3261,7 @@ fn wire_repr(input: &DeriveInput) -> syn::Result<Tokens> {
     };
     Ok(quote! {
         #body
-        ::zerodds_codec::__private::wire::dds_member_via_wire_repr!(#members);
+        #wire::__private::wire::dds_member_via_wire_repr!(#members);
     })
 }
 
@@ -2397,9 +3269,9 @@ fn wire_repr(input: &DeriveInput) -> syn::Result<Tokens> {
 #[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::{Tokens, dds_type, wire_repr};
-    use proc_macro2::LineColumn;
-    use syn::visit::Visit;
-    use syn::{DeriveInput, parse_str};
+    use proc_macro2::{Delimiter, Group, LineColumn, TokenTree};
+    use std::assert_matches;
+    use syn::{DeriveInput, Type, parse_str, visit::Visit};
 
     fn parse(src: &str) -> DeriveInput {
         parse_str::<DeriveInput>(src).expect("a derive input")
@@ -2414,7 +3286,7 @@ mod tests {
         attr: &'static str,
         /// The meta item.
         item: &'static str,
-        /// `type`, `field` or `variant`, as the message names it.
+        /// `type`, `field` or `variant`, for the test's own messages.
         place: &'static str,
         first: &'static str,
         second: &'static str,
@@ -2424,12 +3296,12 @@ mod tests {
     }
 
     /// Every meta item `derive(DdsType)` and `derive(WireRepr)` know, each
-    /// on a place that takes it: on the type the nine of `type_attrs`, on
-    /// a field the eight of `field_attrs`, on a variant the nine of
-    /// `variant_attrs` (`name` on an enumerator and on a union branch), and
-    /// `idl` of `derive(WireRepr)`.
+    /// on a place that takes it: on the type the ten of `TypeMeta`, on a
+    /// field the nine of `FieldMeta`, on a variant the nine of
+    /// `VariantMeta` (`name` on an enumerator and on a union branch), and
+    /// the two of `WireMeta`.
     const TWICE: &[Twice] = &[
-        // On the type (`type_attrs`).
+        // On the type (`TypeMeta`).
         Twice {
             derive: dds_type,
             attr: "dds",
@@ -2505,13 +3377,22 @@ mod tests {
         Twice {
             derive: dds_type,
             attr: "dds",
+            item: "crate",
+            place: "type",
+            first: "crate = \"::a\"",
+            second: "crate = \"::b\"",
+            template: "{} struct S { a: u8 }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
             item: "key",
             place: "type",
             first: "key",
             second: "key",
-            template: "{} enum U { #[dds(case = 1)] A(u8) }",
+            template: "#[dds(discriminator = \"i32\")] {} enum U { #[dds(case = 1)] A(u8) }",
         },
-        // On a field (`field_attrs`).
+        // On a field (`FieldMeta`).
         Twice {
             derive: dds_type,
             attr: "dds",
@@ -2584,7 +3465,16 @@ mod tests {
             second: "idl = \"uint8\"",
             template: "struct S { {} a: u8 }",
         },
-        // On an enumerator (`variant_attrs`).
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "parent",
+            place: "field",
+            first: "parent",
+            second: "parent",
+            template: "struct S { {} a: Base, b: u8 }",
+        },
+        // On an enumerator (`VariantMeta`).
         Twice {
             derive: dds_type,
             attr: "dds",
@@ -2603,7 +3493,7 @@ mod tests {
             second: "value = 2",
             template: "enum E { {} A, B }",
         },
-        // On a union branch (`variant_attrs`).
+        // On a union branch (`VariantMeta`).
         Twice {
             derive: dds_type,
             attr: "dds",
@@ -2611,7 +3501,7 @@ mod tests {
             place: "variant",
             first: "name = \"x\"",
             second: "name = \"y\"",
-            template: "enum U { #[dds(case = 1)] {} A(u8) }",
+            template: "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] {} A(u8) }",
         },
         Twice {
             derive: dds_type,
@@ -2620,7 +3510,7 @@ mod tests {
             place: "variant",
             first: "case = 1",
             second: "case = 2",
-            template: "enum U { {} A(u8) }",
+            template: "#[dds(discriminator = \"i32\")] enum U { {} A(u8) }",
         },
         Twice {
             derive: dds_type,
@@ -2629,7 +3519,8 @@ mod tests {
             place: "variant",
             first: "default",
             second: "default",
-            template: "enum U { #[dds(case = 1)] A(u8), {} B(i32, u8) }",
+            template: "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] A(u8), {} \
+                       B(i32, u8) }",
         },
         Twice {
             derive: dds_type,
@@ -2638,7 +3529,8 @@ mod tests {
             place: "variant",
             first: "no_member",
             second: "no_member",
-            template: "enum U { #[dds(case = 1)] A(u8), {} B(i32) }",
+            template: "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] A(u8), {} \
+                       B(i32) }",
         },
         Twice {
             derive: dds_type,
@@ -2647,7 +3539,7 @@ mod tests {
             place: "variant",
             first: "id = 1",
             second: "id = 2",
-            template: "enum U { #[dds(case = 1)] {} A(u8) }",
+            template: "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] {} A(u8) }",
         },
         Twice {
             derive: dds_type,
@@ -2656,7 +3548,7 @@ mod tests {
             place: "variant",
             first: "hashid = \"x\"",
             second: "hashid",
-            template: "enum U { #[dds(case = 1)] {} A(u8) }",
+            template: "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] {} A(u8) }",
         },
         Twice {
             derive: dds_type,
@@ -2665,7 +3557,7 @@ mod tests {
             place: "variant",
             first: "bound = 8",
             second: "bound = 16",
-            template: "enum U { #[dds(case = 1)] {} A(String) }",
+            template: "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] {} A(String) }",
         },
         Twice {
             derive: dds_type,
@@ -2674,7 +3566,7 @@ mod tests {
             place: "variant",
             first: "idl = \"octet\"",
             second: "idl = \"octet\"",
-            template: "enum U { #[dds(case = 1)] {} A(u8) }",
+            template: "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] {} A(u8) }",
         },
         // `derive(WireRepr)`.
         Twice {
@@ -2685,6 +3577,15 @@ mod tests {
             first: "idl = \"string\"",
             second: "idl = \"uint32\"",
             template: "{} struct C(String);",
+        },
+        Twice {
+            derive: wire_repr,
+            attr: "wire",
+            item: "crate",
+            place: "type",
+            first: "crate = \"::a\"",
+            second: "crate = \"::b\"",
+            template: "#[wire(idl = \"string\")] {} struct C(String);",
         },
     ];
 
@@ -2704,7 +3605,9 @@ mod tests {
 
     /// GitHub #83: a meta item given twice on one place, in one
     /// `#[dds(…)]` and across two, is refused with its name, at the second
-    /// occurrence; given once, the same input expands.
+    /// item; given once, the same input expands. darling (GitHub #85) says
+    /// "Duplicate field" and spans the whole item; a second `case` gets the
+    /// form for several labels.
     #[test]
     fn a_meta_item_given_twice_on_one_place_is_refused_at_the_second() {
         for case in TWICE {
@@ -2737,29 +3640,23 @@ mod tests {
                 };
                 assert_eq!(
                     error.to_string(),
-                    format!(
-                        "duplicate `{item}` in the `#[{attr}(…)]` of this {place}: each is \
-                         given once{hint}"
-                    ),
+                    format!("Duplicate field `{item}`{hint}"),
                     "{src}"
                 );
-                let at = columns_of(&src, item);
-                assert_eq!(at.len(), 2, "`{item}` twice in {src}");
+                let at = src.rfind(second).expect("the second item is in the input");
                 assert_eq!(
-                    error.span().start(),
-                    LineColumn {
-                        line: 1,
-                        column: at[1],
-                    },
-                    "the error stands at the second `{item}` of {src}"
-                );
-                assert_eq!(
-                    error.span().end(),
-                    LineColumn {
-                        line: 1,
-                        column: at[1] + item.chars().count(),
-                    },
-                    "the error spans the second `{item}` of {src}"
+                    (error.span().start(), error.span().end()),
+                    (
+                        LineColumn {
+                            line: 1,
+                            column: at,
+                        },
+                        LineColumn {
+                            line: 1,
+                            column: at + second.chars().count(),
+                        }
+                    ),
+                    "the error spans the second item, `{second}`, of {src}"
                 );
             }
         }
@@ -2772,7 +3669,8 @@ mod tests {
         for src in [
             "#[dds(name = \"m::S\")] struct S { #[dds(key, name = \"x\")] a: u8, \
              #[dds(key, name = \"y\")] b: u8 }",
-            "#[dds(key, name = \"m::U\")] enum U { #[dds(case = 1, name = \"x\")] A(u8), \
+            "#[dds(key, name = \"m::U\", discriminator = \"i32\")] enum U { #[dds(case = 1, name \
+             = \"x\")] A(u8), \
              #[dds(case = 2, name = \"y\")] B(u8) }",
             "#[dds(name = \"m::E\")] enum E { #[dds(name = \"X\", value = 1)] A, \
              #[dds(name = \"Y\", value = 2)] B }",
@@ -2802,7 +3700,7 @@ mod tests {
                 .iter()
                 .any(|attr| attr.path().is_ident("automatically_derived"));
             match &item.trait_ {
-                Some((_, path, _)) => {
+                Some((path, _)) => {
                     let name = path
                         .segments
                         .last()
@@ -2866,13 +3764,22 @@ mod tests {
                 "DdsMember",
                 "DdsMemberRead",
                 "DdsType",
+                "DdsBase",
+                "DdsBaseRead",
             ],
         );
         assert_eq!(owned.inherent.len(), 1, "the impl of `idl()`");
         let manual = derived(
             dds_type,
             "#[dds(codec = \"manual\")] struct S { a: u8 }",
-            &["DdsTypeInfo", "DdsMember", "DdsMemberRead", "DdsType"],
+            &[
+                "DdsTypeInfo",
+                "DdsMember",
+                "DdsMemberRead",
+                "DdsType",
+                "DdsBase",
+                "DdsBaseRead",
+            ],
         );
         assert!(
             !manual
@@ -2885,13 +3792,40 @@ mod tests {
         derived(
             dds_type,
             "struct P<T> { a: T, b: u8 }",
-            &["DdsTypeInfo", "DdsSerialize", "DdsDeserialize", "DdsType"],
+            &[
+                "DdsTypeInfo",
+                "DdsSerialize",
+                "DdsDeserialize",
+                "DdsType",
+                "DdsBase",
+                "DdsBaseRead",
+            ],
         );
         // The DCPS impl of a type with a lifetime is for its `'static` form.
         derived(
             dds_type,
             "struct B<'a, T> { a: &'a str, b: T }",
-            &["DdsTypeInfo", "DdsSerialize", "DdsDeserialize", "DdsType"],
+            &[
+                "DdsTypeInfo",
+                "DdsSerialize",
+                "DdsDeserialize",
+                "DdsType",
+                "DdsBase",
+                "DdsBaseRead",
+            ],
+        );
+        // GitHub #81: a struct with a parent is a base in turn.
+        derived(
+            dds_type,
+            "struct C { #[dds(parent)] a: A, b: u8 }",
+            &[
+                "DdsTypeInfo",
+                "DdsSerialize",
+                "DdsDeserialize",
+                "DdsType",
+                "DdsBase",
+                "DdsBaseRead",
+            ],
         );
     }
 
@@ -2915,7 +3849,8 @@ mod tests {
         );
         derived(
             dds_type,
-            "#[dds(codec = \"manual\")] enum U<'a> { #[dds(case = 1)] A(&'a str) }",
+            "#[dds(codec = \"manual\", discriminator = \"i32\")] enum U<'a> { #[dds(case = 1)] \
+             A(&'a str) }",
             &["DdsTypeInfo", "DdsUnionInfo", "DdsType"],
         );
         let enumeration = derived(
@@ -2963,7 +3898,8 @@ mod tests {
     fn idl_names_octet_or_uint8_on_a_field_or_a_branch() {
         for src in [
             "struct S { #[dds(idl = \"octet\")] a: u8, #[dds(idl = \"uint8\")] b: Vec<u8> }",
-            "enum U { #[dds(case = 1, idl = \"octet\")] A(u8), #[dds(case = 2)] B(u8) }",
+            "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1, idl = \"octet\")] A(u8), \
+             #[dds(case = 2)] B(u8) }",
         ] {
             if let Err(error) = dds_type(&parse(src)) {
                 panic!("refused: {error}; input {src}");
@@ -2979,7 +3915,8 @@ mod tests {
                 "`case`, `default`, `no_member`, `id` and `idl` are for a union branch",
             ),
             (
-                "enum U { #[dds(case = 1)] A(u8), #[dds(case = 2, idl = \"octet\")] B }",
+                "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] A(u8), #[dds(case = \
+                 2, idl = \"octet\")] B }",
                 "a variant without a member takes `case` only: it declares no branch",
             ),
         ] {
@@ -3066,6 +4003,1060 @@ mod tests {
                  default)"
             ),
             Ok(_) => panic!("expands: {src}"),
+        }
+    }
+
+    /// GitHub #82: an enum whose variants carry data is an IDL union, and
+    /// IDL 4.2 §7.4.1.4.4.4.2 declares none without its discriminator's
+    /// type. Without `discriminator = "…"` the derive refuses it at the
+    /// enum's identifier, whatever else the type and its variants say (the
+    /// issue's own enum first); it takes no `i32` for it. Named, `i32` is
+    /// `switch (long)`. A field-less enum without it is an IDL enum.
+    #[test]
+    fn a_union_without_its_discriminator_is_refused_at_its_identifier() {
+        let message = "a union names the Rust type of its discriminator: `#[dds(discriminator = \
+                       \"…\")]`, an integer, `bool`, `char` or a derived field-less enum; IDL \
+                       declares no union without it (`union U switch (<switch_type_spec>)`, IDL \
+                       4.2 §7.4.1.4.4.4.2)";
+        for src in [
+            "enum Reading { #[dds(case = 1)] A(u8), #[dds(case = 2)] B(String), #[dds(case = 3)] \
+             C }",
+            "#[dds(name = \"app::Other\", extensibility = \"final\")] enum Reading { A(u8) }",
+            "#[dds(key, nested)] enum Reading { #[dds(case = 1)] A(u8), #[dds(default)] B(i32, \
+             u8) }",
+            "enum Reading { #[dds(case = 1)] A(u8), #[dds(no_member)] Idle(i32) }",
+            "enum Reading<T> { #[dds(case = 1)] A(T) }",
+            "#[dds(codec = \"manual\")] enum Reading<'a> { #[dds(case = 1)] A(&'a str) }",
+        ] {
+            let error = refused(src);
+            assert_eq!(error.to_string(), message, "{src}");
+            assert_spans(&error, src, "Reading");
+        }
+        let expansion = expanded(
+            "#[dds(discriminator = \"i32\")] enum Reading { #[dds(case = 1)] A(u8), #[dds(case = \
+             2)] B(String) }",
+        );
+        assert!(
+            expansion.contains(
+                "TypeDesc::union::<(u8,(String,())),::zerodds_codec::codec::\
+                                Appendable,i32>("
+            ),
+            "{expansion}"
+        );
+        assert!(expanded("enum E { A, B }").contains("TypeDesc::enumeration("));
+    }
+
+    /// GitHub #96: variants of one IDL name are one branch with the labels
+    /// of all of them when each is `V(T)` with one `case = label` (the
+    /// issue's union, its variants out of order). The description has one
+    /// `CaseDesc` for `bcd`, whose label function gives the labels in the
+    /// order of the variants, as the IDL route keeps a case's labels; each
+    /// variant goes out under its own label, each label
+    /// reads back as its variant, and the union's branch types are two. A
+    /// name from the Rust identifier groups as one from `name` does (`_A`
+    /// and `A`), and the annotations the variants give alike go to the one
+    /// `CaseDesc`.
+    #[test]
+    fn variants_that_share_an_idl_name_are_one_branch() {
+        let expansion = expanded(
+            "#[dds(discriminator = \"MyUnionDiscriminator\")] enum MyUnion { #[dds(case = \
+             MyUnionDiscriminator::A, name = \"a\")] A(u8), #[dds(case = MyUnionDiscriminator::D, \
+             name = \"bcd\")] D(String), #[dds(case = MyUnionDiscriminator::B, name = \"bcd\")] \
+             B(String), #[dds(case = MyUnionDiscriminator::C, name = \"bcd\")] C(String) }",
+        );
+        let label = |variant: &str| {
+            format!(
+                "<MyUnionDiscriminatoras::zerodds_codec::codec::Discriminator>::label(&(\
+                 MyUnionDiscriminator::{variant}))"
+            )
+        };
+        let branch1 = "::zerodds_codec::codec::There<::zerodds_codec::codec::Here>";
+        for text in [
+            String::from("typeMembers=(u8,(String,()));"),
+            String::from("CaseDesc::new(\"a\",__labels0)"),
+            String::from("CaseDesc::new(\"bcd\",__labels1)"),
+            format!(
+                "fn__labels1()->::std::vec::Vec<i128>{{::std::vec![{},{},{}]}}",
+                label("D"),
+                label("B"),
+                label("C")
+            ),
+            format!(
+                "Self::C(__v)=>{{let__d:MyUnionDiscriminator=MyUnionDiscriminator::C;__union.\
+                 branch::<{branch1}>(&__d,__v)}}"
+            ),
+            format!(
+                "::core::option::Option::Some(1usize)=>{{let(__d,__v,__finish)=__input.branch::<\
+                 {branch1}>()?;let__label=<MyUnionDiscriminatoras::zerodds_codec::codec::\
+                 Discriminator>::label(&__d);"
+            ),
+            format!(
+                "if__label=={}{{return::core::result::Result::Ok(__finish.with(Self::B(__v)));}}",
+                label("B")
+            ),
+        ] {
+            assert!(
+                expansion.contains(&text),
+                "no `{text}` in the expansion:\n{expansion}"
+            );
+        }
+        assert_eq!(expansion.matches("CaseDesc::new(").count(), 2);
+
+        let expansion = expanded(
+            "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] _A(u8), #[dds(case = 2)] \
+             A(u8), #[dds(case = 3, name = \"x\", id = 4, bound = 8)] X(String), #[dds(case = 4, \
+             bound = 8, name = \"x\", id = 4)] Y(String) }",
+        );
+        for text in [
+            "typeMembers=(u8,(String,()));",
+            "CaseDesc::new(\"A\",__labels0)",
+            "CaseDesc::new(\"x\",__labels1).id(4).bound(8)",
+            "Self::_A(__v)=>",
+            "Self::Y(__v)=>",
+        ] {
+            assert!(
+                expansion.contains(text),
+                "no `{text}` in the expansion:\n{expansion}"
+            );
+        }
+        assert_eq!(expansion.matches("CaseDesc::new(").count(), 2);
+    }
+
+    /// GitHub #96: variants that share a branch's IDL name and cannot be
+    /// one member are refused at the first that cannot, the first variant
+    /// included: a `default` case or a `V(D, T)` among them, one with
+    /// several labels or none, one of another type as written (at the
+    /// type), one whose `id`, `hashid`, `bound` or `idl` differ from the
+    /// first's.
+    #[test]
+    fn variants_that_share_an_idl_name_and_differ_are_refused() {
+        let shape = "variants that share a branch's IDL name are each `V(T)`, one value of the \
+                     branch's type: a `default` case or a `V(D, T)` is a branch of its own \
+                     (GitHub #96)";
+        let label = "a variant of a branch whose IDL name several variants share has one label, \
+                     `case = label`, the discriminator it goes out under (GitHub #96)";
+        let ty = "variants that share a branch's IDL name hold one type, written alike: they are \
+                  one IDL member (GitHub #96)";
+        let annotations = "variants that share a branch's IDL name give it the same `id`, \
+                           `hashid`, `bound` and `idl`, or none: they are one IDL member (GitHub \
+                           #96)";
+        let first = "#[dds(case = 1, name = \"bcd\")] B(String)";
+        for (other, at, message) in [
+            ("#[dds(default, name = \"bcd\")] X(i32, String)", "X", shape),
+            (
+                "#[dds(case = [2, 3], name = \"bcd\")] X(i32, String)",
+                "X",
+                shape,
+            ),
+            (
+                "#[dds(case = [2, 3], name = \"bcd\")] X(String)",
+                "X",
+                label,
+            ),
+            ("#[dds(name = \"bcd\")] X(String)", "X", label),
+            ("#[dds(case = 2, name = \"bcd\")] X(u8)", "u8", ty),
+            (
+                "#[dds(case = 2, name = \"bcd\")] X(std::string::String)",
+                "std::string::String",
+                ty,
+            ),
+            (
+                "#[dds(case = 2, name = \"bcd\", bound = 8)] X(String)",
+                "X",
+                annotations,
+            ),
+            (
+                "#[dds(case = 2, name = \"bcd\", id = 4)] X(String)",
+                "X",
+                annotations,
+            ),
+            (
+                "#[dds(case = 2, name = \"bcd\", hashid)] X(String)",
+                "X",
+                annotations,
+            ),
+            (
+                "#[dds(case = 2, name = \"bcd\", idl = \"octet\")] X(String)",
+                "X",
+                annotations,
+            ),
+        ] {
+            for src in [
+                format!("#[dds(discriminator = \"i32\")] enum U {{ {first}, {other} }}"),
+                format!(
+                    "#[dds(discriminator = \"i32\")] enum U {{ {first}, #[dds(case = 9)] Z(i64), \
+                     {other} }}"
+                ),
+            ] {
+                let error = refused(&src);
+                assert_eq!(error.to_string(), message, "{src}");
+                assert_spans(&error, &src, at);
+            }
+        }
+        // The first variant is the one that cannot; or it gives annotations
+        // the second does not repeat, and the error stands at the second.
+        for (src, at, message) in [
+            (
+                "#[dds(discriminator = \"i32\")] enum U { #[dds(default, name = \"bcd\")] X(i32, \
+                 String), #[dds(case = 1, name = \"bcd\")] B(String) }",
+                "X",
+                shape,
+            ),
+            (
+                "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1, name = \"bcd\", bound = \
+                 8)] B(String), #[dds(case = 2, name = \"bcd\")] X(String) }",
+                "X",
+                annotations,
+            ),
+        ] {
+            let error = refused(src);
+            assert_eq!(error.to_string(), message, "{src}");
+            assert_spans(&error, src, at);
+        }
+    }
+
+    /// GitHub #81, DDS-XTypes 1.3 §7.2.2.4.5 and §7.5.1.4.1.3: the
+    /// `#[dds(parent)]` field holds the base. The member types are the
+    /// base's followed by the own (`MemberList::Append`), the description
+    /// names the base (`TypeDesc::base`) and the own members only; the
+    /// codec writes and reads the base's members first through `DdsBase`
+    /// and `DdsBaseRead`, a `@mutable` one from the values through
+    /// `DdsBase::from_values`; the default and a filter path the own
+    /// members do not take are the base's. A type without parameters holds
+    /// its base to `DdsBase` and to its extensibility when it compiles; a
+    /// generic one does not. Every struct is a base in turn, the field
+    /// standing anywhere.
+    #[test]
+    fn a_struct_with_a_parent_derives_from_it() {
+        let codec = "::zerodds_codec::codec";
+        let expansion = expanded(
+            "#[dds(name = \"zoo::Cat\")] struct Cat { #[dds(parent)] animal: Animal, lives: u8 }",
+        );
+        for text in [
+            format!(
+                "typeMembers=<<Animalas{codec}::DdsTypeInfo>::Membersas{codec}::MemberList>::\
+                 Append<(u8,())>;"
+            ),
+            format!(".base(<Animalas{codec}::DdsTypeInfo>::LAYOUT_REF)"),
+            String::from(
+                "const__MEMBERS:&[::zerodds_codec::codec::MemberDesc]=&[::zerodds_codec::\
+                          codec::MemberDesc::new(\"lives\")];",
+            ),
+            format!(
+                "let__out=__out.serialize_struct::<Self>()?;let__out=<Animalas{codec}::DdsBase>::\
+                 serialize_base::<(u8,())>(&self.animal,__out)?;__out.member(&self.lives)?.end()"
+            ),
+            format!(
+                "let(__parent,__input)=<Animalas{codec}::DdsBaseRead<'__de>>::deserialize_base::<\
+                 (u8,())>(__input)?;let(__field1,__input)=__input.member()?;"
+            ),
+            String::from("Self{animal:__parent,lives:__field1}"),
+            format!("animal:<Animalas{codec}::DdsMember>::default_member()?,"),
+            format!("_=><Animalas{codec}::DdsMember>::field_value(&self.animal,"),
+            format!(
+                "fn__parent_is_a_struct<__P:{codec}::DdsBase>(){{}}__parent_is_a_struct::<Animal>\
+                 ();"
+            ),
+            format!(
+                "::core::matches!(<Animalas{codec}::DdsTypeInfo>::LAYOUT.kind,{codec}::TypeKind::\
+                 Struct{{extensibility:{codec}::Extensibility::Appendable,..}})"
+            ),
+            // As a base itself: the own members after the base's, then `__N`.
+            format!(
+                "let__out=<Animalas{codec}::DdsBase>::serialize_base::<(u8,__N)>(&self.animal,\
+                 __out)?;let__out=__out.member(&self.lives)?;::core::result::Result::Ok(__out)"
+            ),
+            format!(
+                "let(__parent,__values)=<Animalas{codec}::DdsBase>::from_values::<(u8,__N)>(\
+                 __values)?;let(__field1,__rest)=__values;"
+            ),
+        ] {
+            assert!(
+                expansion.contains(&text),
+                "no `{text}` in the expansion:\n{expansion}"
+            );
+        }
+        assert!(!expansion.contains("MemberDesc::new(\"animal\")"));
+
+        // `@mutable`: the base's values first.
+        let expansion = expanded(
+            "#[dds(extensibility = \"mutable\")] struct Cat { lives: u8, #[dds(parent)] animal: \
+             Animal }",
+        );
+        let text = format!(
+            "let(__parent,(__field0,()))=<Animalas{codec}::DdsBase>::from_values::<(u8,())>(\
+             __values)?;"
+        );
+        assert!(
+            expansion.contains(&text),
+            "no `{text}` in the expansion:\n{expansion}"
+        );
+        assert!(expansion.contains("extensibility:::zerodds_codec::codec::Extensibility::Mutable"));
+
+        // A struct without a parent as a base: its members, then `__N`.
+        let expansion = expanded("struct Animal { #[dds(key)] id: u8, name: String }");
+        for text in [
+            "let__out=__out.member(&self.id)?.member(&self.name)?;::core::result::Result::Ok(\
+             __out)",
+            "let(__field0,__input)=__input.member()?;let(__field1,__input)=__input.member()?;::\
+             core::result::Result::Ok((Self{id:__field0,name:__field1},__input))",
+            "let(__field0,(__field1,__rest))=__values;::core::result::Result::Ok((Self{id:\
+             __field0,name:__field1},__rest))",
+        ] {
+            assert!(
+                expansion.contains(text),
+                "no `{text}` in the expansion:\n{expansion}"
+            );
+        }
+
+        // A generic struct: no constant that names its parameters.
+        let expansion = expanded(
+            "#[dds(name = \"zoo::Tagged_{T}\")] struct Tagged<T> { #[dds(parent)] a: Animal, t: \
+             T }",
+        );
+        assert!(!expansion.contains("__parent_is_a_struct"));
+        assert!(!expansion.contains("LAYOUT.kind"));
+        assert!(
+            expansion.contains(".base(<Animalas::zerodds_codec::codec::DdsTypeInfo>::LAYOUT_REF)")
+        );
+    }
+
+    /// Asserts that `error` spans the last `text` of the one-line `src`.
+    fn assert_spans_last(error: &syn::Error, src: &str, text: &str) {
+        let at = src.rfind(text).expect("the text is in the input");
+        assert_eq!(
+            (error.span().start(), error.span().end()),
+            (
+                LineColumn {
+                    line: 1,
+                    column: at
+                },
+                LineColumn {
+                    line: 1,
+                    column: at + text.len()
+                }
+            ),
+            "the error spans the last `{text}` in {src}"
+        );
+    }
+
+    /// GitHub #81: what `parent` cannot be is refused with a message: a
+    /// second one (at its item), one beside another item of its field (at
+    /// `parent`), a key member beside it (at the key field, DDS-XTypes 1.3
+    /// §7.2.2.4.5: "The derived type does not define any key fields"), a
+    /// type parameter as the base (at the type), `parent` on a union
+    /// branch's field (at the attribute; every `dds` attribute there, which
+    /// said nothing before) and on a type or a variant (darling's unknown
+    /// item). A base that is no struct of the derive or of another
+    /// extensibility does not compile (`a_struct_with_a_parent_derives_from_it`).
+    #[test]
+    fn a_parent_that_cannot_be_is_refused() {
+        let twice = "a struct derives from one struct: one field is `#[dds(parent)]` (DDS-XTypes \
+                     1.3 §7.2.2.4.5, single inheritance)";
+        let alone = "`parent` stands alone on its field: the base is no member and takes no \
+                     `key`, `optional`, `id`, `hashid`, `bound`, `name`, `with` or `idl`; its \
+                     own members carry theirs (DDS-XTypes 1.3 §7.2.2.4.5)";
+        let key = "a struct with a `parent` defines no key members: its keys are its base's \
+                   (DDS-XTypes 1.3 §7.2.2.4.5)";
+        let parameter = "the `parent` of a struct is a struct of derive(DdsType), not a type \
+                         parameter: the derive names its members when the program compiles";
+        let branch = "the attributes of a union branch stand on its variant, `#[dds(…)] V(T)`, \
+                      not on its field; `parent` is for a field of a struct";
+        for (src, at, message) in [
+            (
+                "struct S { #[dds(parent)] a: A, #[dds(parent)] b: B }",
+                "parent",
+                twice,
+            ),
+            (
+                "struct S { #[dds(key)] kk: u8, #[dds(parent)] a: A }",
+                "kk",
+                key,
+            ),
+            (
+                "struct S { #[dds(parent)] a: A, #[dds(key)] kk: u8 }",
+                "kk",
+                key,
+            ),
+            ("struct S<T> { #[dds(parent)] a: T, b: u8 }", "T", parameter),
+            (
+                "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] A(#[dds(parent)] B) }",
+                "#[dds(parent)]",
+                branch,
+            ),
+            (
+                "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] A(#[dds(key)] u8) }",
+                "#[dds(key)]",
+                branch,
+            ),
+        ] {
+            let error = refused(src);
+            assert_eq!(error.to_string(), message, "{src}");
+            assert_spans_last(&error, src, at);
+        }
+        for item in [
+            "key",
+            "optional",
+            "id = 1",
+            "hashid",
+            "bound = 8",
+            "name = \"x\"",
+            "with = \"m::W\"",
+            "idl = \"octet\"",
+        ] {
+            for src in [
+                format!("struct S {{ #[dds(parent, {item})] a: A, b: u8 }}"),
+                format!("struct S {{ #[dds({item})] #[dds(parent)] a: A, b: u8 }}"),
+            ] {
+                let error = refused(&src);
+                assert_eq!(error.to_string(), alone, "{src}");
+                assert_spans(&error, &src, "parent");
+            }
+        }
+        for src in [
+            "#[dds(parent)] struct S { a: u8 }",
+            "enum E { #[dds(parent)] A, B }",
+            "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1, parent)] A(u8) }",
+        ] {
+            let error = refused(src);
+            assert!(
+                error.to_string().starts_with("Unknown field: `parent`"),
+                "{src}: {error}"
+            );
+        }
+    }
+
+    /// GitHub #80 (projector arc 39, K19): the path of zerodds-codec from
+    /// what the manifest of the crate being compiled says: zerodds-codec,
+    /// also renamed, before the facade `zerodds` (`::zerodds::codec`); the
+    /// crate being compiled by its own name; neither, `::zerodds_codec`.
+    #[test]
+    fn the_path_of_zerodds_codec_follows_the_manifest() {
+        use proc_macro_crate::FoundCrate;
+        let name = |name: &str| Some(FoundCrate::Name(name.to_string()));
+        for (own, facade, path) in [
+            (name("zerodds_codec"), None, "::zerodds_codec"),
+            (name("zerodds_codec"), name("zerodds"), "::zerodds_codec"),
+            (name("codec"), None, "::codec"),
+            (Some(FoundCrate::Itself), None, "::zerodds_codec"),
+            (None, name("zerodds"), "::zerodds::codec"),
+            (None, name("dds"), "::dds::codec"),
+            (None, Some(FoundCrate::Itself), "::zerodds::codec"),
+            (None, None, "::zerodds_codec"),
+        ] {
+            assert_eq!(
+                super::root_of(own.clone(), facade.clone(), "codec")
+                    .to_string()
+                    .replace(' ', ""),
+                path,
+                "{own:?}, {facade:?}"
+            );
+        }
+    }
+
+    /// GitHub #80: `crate = "…"` in `#[dds(…)]` and `#[wire(…)]` is the
+    /// path every name of the expansion goes through, as written: on a
+    /// struct, a struct with a parent, a union, an IDL enum and a
+    /// `derive(WireRepr)` type no `zerodds_codec` is left. A value that is
+    /// no path is refused at the value.
+    #[test]
+    fn crate_names_the_path_of_zerodds_codec() {
+        for src in [
+            "#[dds(crate = \"::zerodds::codec\", name = \"m::S\")] struct S { #[dds(key)] a: u8, \
+             b: Vec<String>, c: Option<i32> }",
+            "#[dds(crate = \"::zerodds::codec\", extensibility = \"mutable\")] struct C { \
+             #[dds(parent)] a: A, b: u8 }",
+            "#[dds(crate = \"::zerodds::codec\", discriminator = \"i32\", key)] enum U { \
+             #[dds(case = 1, name = \"x\")] A(u8), #[dds(case = 2, name = \"x\")] B(u8), \
+             #[dds(default)] C(i32, String) }",
+            "#[dds(crate = \"::zerodds::codec\")] enum E { A, B }",
+            "#[dds(crate = \"::zerodds::codec\")] struct P<T, const N: usize> { a: [T; N] }",
+        ] {
+            let expansion = expanded(src);
+            assert!(
+                expansion.contains("::zerodds::codec::codec::"),
+                "the given path in the expansion of {src}"
+            );
+            assert!(
+                !expansion.contains("zerodds_codec"),
+                "`zerodds_codec` in the expansion of {src}:\n{expansion}"
+            );
+        }
+        for (src, path) in [
+            (
+                "#[wire(idl = \"string\", crate = \"my::codec\")] struct C(String);",
+                "my::codec::__private::wire::dds_member_via_wire_repr!",
+            ),
+            (
+                "#[wire(crate = \"my::codec\", idl = \"uint32\")] struct C(u32);",
+                "implmy::codec::WireReprforC",
+            ),
+        ] {
+            let expansion = match wire_repr(&parse(src)) {
+                Ok(tokens) => tokens.to_string().replace(' ', ""),
+                Err(error) => panic!("refused: {error}; input {src}"),
+            };
+            assert!(expansion.contains(path), "no `{path}` in {expansion}");
+            assert!(!expansion.contains("zerodds_codec"), "{expansion}");
+        }
+        let src = "#[dds(crate = \"1x\")] struct S { a: u8 }";
+        let error = refused(src);
+        assert_spans(&error, src, "\"1x\"");
+    }
+
+    #[test]
+    fn is_option_true() {
+        for ty_str in [
+            "Option<T>",
+            "(Option<T>)",
+            "core::option::Option<T>",
+            "(core::option::Option<T>)",
+            "::core::option::Option<T>",
+            "(::core::option::Option<T>)",
+            "std::option::Option<T>",
+            "(std::option::Option<T>)",
+            "::std::option::Option<T>",
+            "(::std::option::Option<T>)",
+        ] {
+            // Type
+            let ty = syn::parse_str(ty_str).unwrap();
+            assert!(super::is_option(&ty), "{ty_str}");
+
+            // Group
+            let group = Group::new(Delimiter::None, ty_str.parse().unwrap());
+            let group = syn::parse2(TokenTree::Group(group).into()).unwrap();
+            assert_matches!(group, Type::Group(_));
+            assert!(super::is_option(&group), "{ty_str}");
+        }
+    }
+
+    #[test]
+    fn is_option_false() {
+        for ty_str in [
+            "T",
+            "Option",
+            "::Option<T>",
+            "foo::Option<T>",
+            "core::Option<T>",
+            "std::Option<T>",
+            "core::opt::Option<T>",
+            "std::opt::Option<T>",
+            "Option<T, U>",
+            "Option<'a>",
+            "&Option<T>",
+            "(Option<T>,)",
+            "<X as Y>::Option<T>",
+        ] {
+            // Type
+            let ty = syn::parse_str(ty_str).unwrap();
+            assert!(!super::is_option(&ty), "{ty_str}");
+
+            // Group
+            let group = Group::new(Delimiter::None, ty_str.parse().unwrap());
+            let group = syn::parse2(TokenTree::Group(group).into()).unwrap();
+            assert_matches!(group, Type::Group(_));
+            assert!(!super::is_option(&group), "{ty_str}");
+        }
+    }
+
+    /// The error of `src`, which must not expand.
+    fn refused(src: &str) -> syn::Error {
+        match dds_type(&parse(src)) {
+            Err(error) => error,
+            Ok(_) => panic!("expands: {src}"),
+        }
+    }
+
+    /// The expansion of `src` without spaces, which must expand.
+    fn expanded(src: &str) -> String {
+        match dds_type(&parse(src)) {
+            Ok(tokens) => tokens.to_string().replace(' ', ""),
+            Err(error) => panic!("refused: {error}; input {src}"),
+        }
+    }
+
+    /// Asserts that `error` spans `text`, which stands once in the
+    /// one-line `src`.
+    fn assert_spans(error: &syn::Error, src: &str, text: &str) {
+        assert_eq!(src.matches(text).count(), 1, "`{text}` once in {src}");
+        let at = src.find(text).expect("the text is in the input");
+        assert_eq!(
+            (error.span().start(), error.span().end()),
+            (
+                LineColumn {
+                    line: 1,
+                    column: at
+                },
+                LineColumn {
+                    line: 1,
+                    column: at + text.len()
+                }
+            ),
+            "the error spans `{text}` in {src}"
+        );
+    }
+
+    /// GitHub #92/#93: `key` and `optional` read the field's type as it
+    /// is written. `key` on an `Option` in any of its spellings is refused
+    /// at the type; `optional` on a path that is no such spelling too
+    /// (`crate::Option<T>` is a re-export the macro cannot see through).
+    #[test]
+    fn key_and_optional_read_the_field_type_as_written() {
+        for ty in [
+            "Option<u8>",
+            "core::option::Option<u8>",
+            "::core::option::Option<u8>",
+            "std::option::Option<u8>",
+            "::std::option::Option<u8>",
+        ] {
+            let src = format!("struct S {{ #[dds(key)] a: {ty} }}");
+            let error = refused(&src);
+            assert_eq!(
+                error.to_string(),
+                "a @key member cannot be @optional (XTypes 1.3 §7.2.2.4.4.4.8)",
+                "{src}"
+            );
+            assert_spans(&error, &src, ty);
+            let src = format!("struct S {{ #[dds(optional)] a: {ty} }}");
+            expanded(&src);
+        }
+        for ty in [
+            "crate::Option<u8>",
+            "other::Option<u8>",
+            "Maybe<u8>",
+            "Option<u8, u8>",
+        ] {
+            let src = format!("struct S {{ #[dds(optional)] a: {ty} }}");
+            let error = refused(&src);
+            assert_eq!(
+                error.to_string(),
+                "`optional` is on an `Option<T>` field: the `Option` is what makes the member \
+                 @optional",
+                "{src}"
+            );
+            assert_spans(&error, &src, ty);
+        }
+    }
+
+    /// DDS-XTypes 1.3 §7.2.2.4.4.4.8: a key member of a type without
+    /// parameters or lifetimes is held to its type's `DESC` by a constant
+    /// assertion, the member type an adapter makes included, so a type
+    /// spelled otherwise than `Option` (an alias, a re-export) that is
+    /// one does not compile. A generic type and one with a lifetime have
+    /// no such constant; the IDL front end refuses them when the model is
+    /// built.
+    #[test]
+    fn a_key_member_is_held_to_a_desc_that_is_not_optional() {
+        let codec = "::zerodds_codec::codec";
+        let message = "\"`key` is on a field whose type is an `Option`: key members shall never be \
+                       optional (DDS-XTypes 1.3 §7.2.2.4.4.4.8)\"";
+        for (src, member) in [
+            (
+                "struct S { #[dds(key)] a: u32, b: String }",
+                "u32".to_string(),
+            ),
+            (
+                "struct S { #[dds(key)] a: crate::Option<u8> }",
+                "crate::Option<u8>".to_string(),
+            ),
+            (
+                "struct S { #[dds(key, with = \"m::A\")] a: other::Uuid }",
+                format!("{codec}::With<m::A,other::Uuid>"),
+            ),
+        ] {
+            let expansion = expanded(src);
+            let assertion = format!(
+                "const_:()=::core::assert!(!::core::matches!(<{member}as{codec}::DdsMember>::DESC,\
+                 {codec}::ValueDesc::Optional{{..}}),{message});"
+            )
+            .replace(' ', "");
+            assert!(
+                expansion.contains(&assertion),
+                "no `{assertion}` in the expansion of {src}"
+            );
+        }
+        for src in [
+            "struct S { a: u32 }",
+            "struct P<T> { #[dds(key)] a: T }",
+            "struct B<'a> { #[dds(key)] a: &'a str }",
+        ] {
+            assert!(
+                !expanded(src).contains("!::core::matches!("),
+                "a key assertion in the expansion of {src}"
+            );
+        }
+    }
+
+    /// An empty name (GitHub #95).
+    const EMPTY: &str = "an empty IDL name: an identifier has at least one character (IDL 4.2 \
+                         §7.2.3)";
+
+    /// A type's name that is no scoped name.
+    const SCOPED: &str = "an IDL scoped name: identifiers separated by `::`, as `app::Track`, \
+                          each an ASCII letter, then ASCII letters, digits or `_` (IDL 4.2 \
+                          §7.2.3), after one leading `_`, the escape of §7.2.3.2";
+
+    /// A name of a member, a branch or an enumerator that is no
+    /// identifier.
+    const IDENTIFIER: &str = "an IDL identifier: an ASCII letter, then ASCII letters, digits or \
+                              `_`, without `::` (IDL 4.2 §7.2.3), after one leading `_`, the \
+                              escape of §7.2.3.2";
+
+    /// `name = "…"` on a struct, a union and an IDL enum, `{}` where the
+    /// value goes.
+    const TYPE_NAMES: &[&str] = &[
+        "#[dds(name = {})] struct S { a: u8 }",
+        "#[dds(name = {}, discriminator = \"i32\")] enum U { #[dds(case = 1)] A(u8) }",
+        "#[dds(name = {})] enum E { A, B }",
+    ];
+
+    /// `name = "…"` on a field, a union branch and an enumerator.
+    const MEMBER_NAMES: &[&str] = &[
+        "struct S { #[dds(name = {})] a: u8 }",
+        "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1, name = {})] A(u8) }",
+        "enum E { #[dds(name = {})] A, B }",
+    ];
+
+    /// The error of `template` with the string literal of `name` in it;
+    /// it must span the literal.
+    fn refused_name(template: &str, name: &str) -> syn::Error {
+        let literal = format!("\"{name}\"");
+        let src = template.replace("{}", &literal);
+        let error = refused(&src);
+        assert_spans(&error, &src, &literal);
+        error
+    }
+
+    /// GitHub #95: an empty name has a message of its own on a type, a
+    /// field, a union branch and an enumerator. Any other name that is no
+    /// identifier gets the identifier's message on a field, a branch and
+    /// an enumerator, which have no scoped name, and the scoped name's on
+    /// a type. Each error spans the `name = "…"` value.
+    #[test]
+    fn a_name_that_is_no_idl_name_is_refused_at_its_value() {
+        for template in TYPE_NAMES {
+            for (name, message) in [
+                ("", EMPTY),
+                ("1x", SCOPED),
+                ("app::1Track", SCOPED),
+                ("app::", SCOPED),
+                ("::app::Track", SCOPED),
+                ("app-Track", SCOPED),
+            ] {
+                let error = refused_name(template, name);
+                assert_eq!(error.to_string(), message, "{template} with {name:?}");
+            }
+        }
+        for template in MEMBER_NAMES {
+            for (name, message) in [
+                ("", EMPTY),
+                ("1x", IDENTIFIER),
+                ("a::b", IDENTIFIER),
+                ("a-b", IDENTIFIER),
+            ] {
+                let error = refused_name(template, name);
+                assert_eq!(error.to_string(), message, "{template} with {name:?}");
+            }
+        }
+    }
+
+    /// IDL 4.2 §7.2.3.2: one leading `_` is the escape, and what follows
+    /// it must be an identifier. `"_"` escapes nothing and `"__x"` escapes
+    /// `_x`, which starts with no letter: both are refused at the
+    /// `name = "…"` value on a type, a field, a branch and an enumerator,
+    /// and a Rust identifier `__x` at the identifier.
+    #[test]
+    fn the_escape_alone_or_before_an_underscore_is_refused() {
+        for template in TYPE_NAMES {
+            for name in ["_", "__x", "app::_", "app::__Track"] {
+                let error = refused_name(template, name);
+                assert_eq!(error.to_string(), SCOPED, "{template} with {name:?}");
+            }
+        }
+        for template in MEMBER_NAMES {
+            for name in ["_", "__x", "_1"] {
+                let error = refused_name(template, name);
+                assert_eq!(error.to_string(), IDENTIFIER, "{template} with {name:?}");
+            }
+        }
+        for (src, ident, message) in [
+            ("struct S { __x: u8 }", "__x", IDENTIFIER),
+            (
+                "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] __A(u8) }",
+                "__A",
+                IDENTIFIER,
+            ),
+            ("enum E { __A, B }", "__A", IDENTIFIER),
+            ("struct __S { a: u8 }", "__S", SCOPED),
+            ("enum __E { A, B }", "__E", SCOPED),
+        ] {
+            let error = refused(src);
+            assert_eq!(error.to_string(), message, "{src}");
+            assert_spans(&error, src, ident);
+        }
+    }
+
+    /// IDL 4.2 §7.2.3.2: `_x` is `x`, as the IDL front end reads it. The
+    /// description, `TYPE_NAME`, the filter paths and the enumerator names
+    /// hold the name without the escape, from `name = "…"` and from a Rust
+    /// identifier alike; the IDL text escapes a keyword again.
+    #[test]
+    fn the_escape_is_no_part_of_the_name() {
+        for (src, present, absent) in [
+            (
+                "struct S { _reserved: u8, #[dds(name = \"_note\")] b: String }",
+                &[
+                    "MemberDesc::new(\"reserved\")",
+                    "MemberDesc::new(\"note\")",
+                    "\"reserved\"=><u8as",
+                    "\"note\"=><Stringas",
+                ][..],
+                &["\"_reserved\"", "\"_note\""][..],
+            ),
+            (
+                "#[dds(name = \"_app::_Track\")] struct S { a: u8 }",
+                &["constTYPE_NAME:&'staticstr=\"app::Track\";"][..],
+                &["_app", "_Track"][..],
+            ),
+            (
+                "struct _Track { a: u8 }",
+                &["constTYPE_NAME:&'staticstr=\"Track\";"][..],
+                &["\"_Track\""][..],
+            ),
+            (
+                "#[dds(name = \"app::_Pair_{T}\")] struct P<T> { a: T }",
+                &["constTYPE_NAME:&'staticstr=\"app::Pair_{T}\";"][..],
+                &["_Pair"][..],
+            ),
+            (
+                "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] _A(u8), #[dds(case = \
+                 2, name = \"_long\")] B(u8) }",
+                &["CaseDesc::new(\"A\",", "CaseDesc::new(\"long\","][..],
+                &["\"_A\"", "\"_long\""][..],
+            ),
+            (
+                "#[dds(name = \"_app::_Color\")] enum E { _Red, #[dds(name = \"_Green\")] G }",
+                &[
+                    "TypeDesc::enumeration(\"app::Color\",",
+                    "EnumeratorDesc{name:\"Red\",",
+                    "EnumeratorDesc{name:\"Green\",",
+                    "Self::_Red=>\"Red\",",
+                ][..],
+                &["\"_Red\"", "\"_Green\"", "\"_app"][..],
+            ),
+        ] {
+            let expansion = expanded(src);
+            for text in present {
+                assert!(
+                    expansion.contains(text),
+                    "no `{text}` in the expansion of {src}"
+                );
+            }
+            for text in absent {
+                assert!(
+                    !expansion.contains(text),
+                    "`{text}` in the expansion of {src}"
+                );
+            }
+        }
+    }
+
+    /// IDL 4.2 §7.2.3.1 and §7.2.3.2: names collide without case and
+    /// without the escape, between two members, two branches and a member
+    /// and its struct; the error stands at the second Rust identifier.
+    /// Two branches of one name, `_A` and `A`, are one branch since GitHub
+    /// #96 (`variants_that_share_an_idl_name_are_one_branch`); `_a` and
+    /// `A` differ in case and collide.
+    #[test]
+    fn names_collide_without_the_escape() {
+        let members = "two members with one IDL name, compared without case (IDL 4.2 \
+                       §7.2.3.1) and without the escape `_` (§7.2.3.2)";
+        let branches = "two branches with one IDL name, compared without case (IDL 4.2 \
+                        §7.2.3.1) and without the escape `_` (§7.2.3.2)";
+        let like_struct = "a member named like its struct, which IDL 4.2 §7.5 refuses: the \
+                           struct's name is declared in its own scope";
+        for (src, second, message) in [
+            ("struct S { _x: u8, x: u8 }", "x", members),
+            ("struct S { x: u8, _X: u8 }", "_X", members),
+            (
+                "struct S { #[dds(name = \"_b\")] a: u8, b: u8 }",
+                "b",
+                members,
+            ),
+            ("struct S { _s: u8 }", "_s", like_struct),
+            (
+                "#[dds(name = \"app::_Track\")] struct S { track: u8 }",
+                "track",
+                like_struct,
+            ),
+            (
+                "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] _a(u8), #[dds(case = \
+                 2)] A(u8) }",
+                "A",
+                branches,
+            ),
+        ] {
+            let error = refused(src);
+            assert_eq!(error.to_string(), message, "{src}");
+            let at = columns_of(src, second);
+            let column = *at.last().expect("the second identifier");
+            assert_eq!(
+                (error.span().start(), error.span().end()),
+                (
+                    LineColumn { line: 1, column },
+                    LineColumn {
+                        line: 1,
+                        column: column + second.len()
+                    }
+                ),
+                "the error spans the last `{second}` of {src}"
+            );
+        }
+    }
+
+    /// syn 3 reads a default field value (`a: u32 = 5`). derive(DdsType)
+    /// has no IDL for it and refuses it at `= value`, on a field with and
+    /// without attributes of its own.
+    #[test]
+    fn a_default_field_value_is_refused_at_the_value() {
+        for (src, value) in [
+            ("struct S { a: u32 = 5 }", "= 5"),
+            (
+                "struct S { #[dds(key)] a: u32, #[dds(bound = 8)] b: String = String::new() }",
+                "= String::new()",
+            ),
+            ("struct P<T> { a: T, b: Option<u8> = Some(1) }", "= Some(1)"),
+        ] {
+            let error = refused(src);
+            assert_eq!(
+                error.to_string(),
+                "a default field value, which derive(DdsType) does not carry: it writes no IDL \
+                 @default (IDL 4.2 §8.3.3.1), and a member's default is its type's (DDS-XTypes \
+                 1.3 Table 9)",
+                "{src}"
+            );
+            assert_spans(&error, src, value);
+        }
+    }
+
+    /// GitHub #85: darling reads the attributes. An item no place takes is
+    /// refused at the item, with the closest name it knows or, where none
+    /// is close, the names it takes; on the type, a field, an enumerator,
+    /// a union branch and `#[wire(…)]`.
+    #[test]
+    fn an_unknown_item_is_refused_at_the_item() {
+        // darling lists the values an item could have only when there are
+        // fewer than ten of them (`ErrorUnknownValue`'s `Display`,
+        // darling_core 0.24.1 `error/kind.rs`): the ten of a type (`autoid`,
+        // `bit_bound`, `codec`, `crate`, `discriminator`, `discriminator_idl`,
+        // `extensibility`, `key`, `name`, `nested`) are not listed, the nine of
+        // a field and of a variant are.
+        let field_names = "`bound`, `hashid`, `id`, `idl`, `key`, `name`, `optional`, `parent`, \
+                           `with`";
+        let variant_names = "`bound`, `case`, `default`, `hashid`, `id`, `idl`, `name`, \
+                             `no_member`, `value`";
+        for (derive, src, item, message) in [
+            (
+                dds_type as Derive,
+                "#[dds(nme = \"m::S\")] struct S { a: u8 }",
+                "nme = \"m::S\"",
+                "Unknown field: `nme`. Did you mean `name`?".to_string(),
+            ),
+            (
+                dds_type,
+                "#[dds(extensibility = \"final\", zzz)] struct S { a: u8 }",
+                "zzz",
+                "Unknown field: `zzz`".to_string(),
+            ),
+            (
+                dds_type,
+                "struct S { #[dds(key)] #[dds(optinal)] a: Option<u8> }",
+                "optinal",
+                "Unknown field: `optinal`. Did you mean `optional`?".to_string(),
+            ),
+            (
+                dds_type,
+                "struct S { #[dds(zzz = 1, key)] a: u8 }",
+                "zzz = 1",
+                format!("Unknown field: `zzz`. Available values: {field_names}"),
+            ),
+            (
+                dds_type,
+                "enum E { #[dds(zzz = \"X\")] A, B }",
+                "zzz = \"X\"",
+                format!("Unknown field: `zzz`. Available values: {variant_names}"),
+            ),
+            (
+                dds_type,
+                "#[dds(discriminator = \"i32\")] enum U { #[dds(case = 1)] A(u8), \
+                 #[dds(defualt)] B(i32, u8) }",
+                "defualt",
+                "Unknown field: `defualt`. Did you mean `default`?".to_string(),
+            ),
+            (
+                wire_repr,
+                "#[wire(idl = \"string\", kind = \"text\")] struct C(String);",
+                "kind = \"text\"",
+                "Unknown field: `kind`. Available values: `crate`, `idl`".to_string(),
+            ),
+        ] {
+            let error = match derive(&parse(src)) {
+                Err(error) => error,
+                Ok(_) => panic!("expands: {src}"),
+            };
+            assert_eq!(error.to_string(), message, "{src}");
+            assert_spans(&error, src, item);
+        }
+    }
+
+    /// darling hands the last item of a list over as a literal and any
+    /// other as an expression; an integer (`value`, `id`, `bound`) and a
+    /// label read the same in either position, a negative one included,
+    /// and `case = [a, b]` is the labels of one case.
+    #[test]
+    fn an_item_reads_the_same_in_any_position_of_its_list() {
+        for (src, present) in [
+            (
+                "enum E { #[dds(value = -1, name = \"X\")] A, #[dds(name = \"Y\", value = -3)] B }",
+                &[
+                    "EnumeratorDesc{name:\"X\",value:::core::option::Option::Some(-1i32)}",
+                    "EnumeratorDesc{name:\"Y\",value:::core::option::Option::Some(-3i32)}",
+                ][..],
+            ),
+            (
+                "#[dds(discriminator = \"i16\")] enum U { #[dds(case = -1, id = 7)] A(u8), \
+                 #[dds(id = 8, case = -2)] B(u8), #[dds(case = [3, -4], bound = 9)] C(i16, \
+                 String), #[dds(bound = 10, case = [5, 6])] D(i16, String) }",
+                &[
+                    "label(&(-1))",
+                    "label(&(-2))",
+                    "::std::vec![<i16as::zerodds_codec::codec::Discriminator>::label(&(3)),\
+                     <i16as::zerodds_codec::codec::Discriminator>::label(&(-4))]",
+                    "::std::vec![<i16as::zerodds_codec::codec::Discriminator>::label(&(5)),\
+                     <i16as::zerodds_codec::codec::Discriminator>::label(&(6))]",
+                    ".id(7)",
+                    ".id(8)",
+                    ".bound(9)",
+                    ".bound(10)",
+                ][..],
+            ),
+            (
+                "struct S { #[dds(id = 4, hashid)] a: u8, #[dds(hashid = \"t\", bound = 5)] b: \
+                 String }",
+                &[
+                    "MemberDesc::new(\"a\").id(4).hash_id(::zerodds_codec::codec::HashId::Name)",
+                    "MemberDesc::new(\"b\").hash_id(::zerodds_codec::codec::HashId::Text(\"t\"))\
+                     .bound(5)",
+                ][..],
+            ),
+        ] {
+            let expansion = expanded(src);
+            for text in present {
+                assert!(
+                    expansion.contains(text),
+                    "no `{text}` in the expansion of {src}"
+                );
+            }
         }
     }
 }

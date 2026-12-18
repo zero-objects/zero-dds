@@ -180,7 +180,7 @@ zerodds-replay replay FILE [--time-scale F] [--topic NAME]... [--inject [--injec
 | `--inject-domain N` | domain for `--inject` | 0 |
 | `-h`, `--help`, `help` | help (also without arguments), exit 0 | |
 
-Format detection by extension (`detect_format`): `.json`, `.ndjson`, `.jsonl` → NDJSON; `.db`, `.sqlite`, `.sqlite3` → SQLite; otherwise `.zddsrec`. Exit codes: 0, 1 on read or runtime error, 2 on usage error. `--version`: exit 0. `--inject` creates the runtime via `zerodds_runtime_create` (C API), which reads the standard paths of the system layout (`ffi_runtime_config` → `ConfigSource::from_standard_paths` in `crates/zerodds-c-api/src/lib.rs`); there is no `--config`/`--set`.
+Format detection by extension (`detect_format`): `.json`, `.ndjson`, `.jsonl` → NDJSON; `.db`, `.sqlite`, `.sqlite3` → SQLite; otherwise `.zddsrec`. Exit codes: 0, 1 on read or runtime error, 2 on usage error. `--version`: exit 0. `--inject` creates the runtime via `zerodds_runtime_create` (C API), which reads the standard paths of the system layout (`ffi_runtime_config` → `ConfigSource::from_standard_paths` in `crates/zerodds-c-ffi/src/lib.rs`); there is no `--config`/`--set`.
 
 ### zerodds-monitor
 

@@ -21,7 +21,7 @@ The system is organized into five layers. Dependencies flow strictly top to bott
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  Public APIs: zerodds-rs, zerodds-sys, zerodds-cpp, zerodds-cs, zerodds-java,   │
+│  Public APIs: zerodds, zerodds-sys, zerodds-cpp, zerodds-cs, zerodds-java,      │
 │               zerodds-py                                         │
 ├─────────────────────────────────────────────────────────────┤
 │  Core Services: zerodds-dcps, zerodds-rpc, zerodds-security, zerodds-xml,   │
@@ -89,7 +89,7 @@ The workspace comprises the following crates. Each row marks the safety classifi
 
 | Crate | Safety class | no_std | Responsibility |
 |---|---|---|---|
-| `zerodds-rs` | Standard | No | Idiomatic Rust SDK, async/await, streams |
+| `zerodds` | Standard | Without `std`: `wire` and `float128` | The Rust entry point: re-exports the crates as modules (`dcps`, `qos`, `types`, `wire`, `float128`, `dds_async`, `codec`, `build`, …) behind features (`crates/zerodds/Cargo.toml`) |
 | `zerodds-sys` | Safe (core) / Binding (FFI module) | Yes (core) | Stable C-ABI, basis for all non-Rust bindings. The `lib.rs` core is Safe/no_std; the C-ABI exports live isolated in `mod ffi` (see §4.4.3/§4.4.4) |
 | `zerodds-cpp` | Standard | No | C++ wrapper, IDL4-C++ runtime |
 | `zerodds-cs` | Standard | No | C# P/Invoke, NativeAOT-compatible, IDL4-C# runtime |
@@ -119,11 +119,11 @@ The workspace comprises the following crates. Each row marks the safety classifi
 
 - Every layer may depend on layers **below** it.
 - Within a layer, crates may depend on other crates of the same layer, as long as no cycles arise.
-- `zerodds-sys` may only be used directly by `zerodds-rs` re-export crates and `zerodds-dcps`, to keep the C-ABI surface clean.
+- `zerodds-sys` may only be used directly by the facade `zerodds` and `zerodds-dcps`, to keep the C-ABI surface clean.
 
 ### 4.2 Forbidden patterns
 
-- Binding crates (`zerodds-cpp`, `zerodds-cs`, `zerodds-java`, `zerodds-py`) may **not** access protocol or transport crates directly. Only via `zerodds-sys` or `zerodds-rs`.
+- Binding crates (`zerodds-cpp`, `zerodds-cs`, `zerodds-java`, `zerodds-py`) may **not** access protocol or transport crates directly. Only via `zerodds-sys` or `zerodds`.
 - Safety crates may have **no** dependencies on standard or comfort crates.
 - No crate may have `tokio` directly as a mandatory dep; instead executor-agnostic via `futures::Stream` traits. Tokio is only linked in comfort and optional standard builds.
 
@@ -131,7 +131,7 @@ The workspace comprises the following crates. Each row marks the safety classifi
 
 - **Safe crates:** whitelist-based. Allowed crates: `heapless`, `bytes` (safe subset), `zerocopy`, `byteorder`. Every new dep requires explicit justification and a security review.
 - **Standard crates:** curated list. Allowed: `serde`, `tokio` (optional feature), `tracing`, `thiserror`, `hex`, `sha2`, `ring` or `rustls` depending on the security plugin. New deps via pull-request review.
-- **Comfort crates:** more open, but every dep is run through `cargo-audit`, `cargo-deny` and a license check in CI.
+- **Comfort crates:** more open, but every dep is run through `cargo-deny` (advisories, bans, licenses, sources) in CI; see `07_risks_and_strategy.md` §5.3.
 
 **`deny.toml` conventions** (source: project root; tweaks justified with inline comments):
 
@@ -200,7 +200,7 @@ The root `Cargo.toml` is a virtual workspace:
 
 ```toml
 [workspace]
-resolver = "2"
+resolver = "3"
 members = [
     "crates/foundation",
     "crates/cdr",
@@ -221,7 +221,7 @@ members = [
     "crates/xrce-agent",
     "crates/recorder",
     "crates/monitor",
-    "crates/rs",
+    "crates/zerodds",
     "crates/sys",
     "crates/cpp",
     "crates/cs",
@@ -282,7 +282,7 @@ Not all public APIs have the same stability guarantees. Three tiers are defined:
 
 | Tier | Crates | SemVer policy |
 |---|---|---|
-| **Tier 1: stable binding APIs** | `zerodds-sys`, `zerodds-cpp`, `zerodds-cs`, `zerodds-java`, `zerodds-rs` | Strict SemVer. Breaking changes only in major releases. |
+| **Tier 1: stable binding APIs** | `zerodds-sys`, `zerodds-cpp`, `zerodds-cs`, `zerodds-java`, `zerodds` | Strict SemVer. Breaking changes only in major releases. |
 | **Tier 2: core runtime APIs** | `zerodds-dcps`, `zerodds-security`, `zerodds-rpc` | SemVer, but breaking changes in minor releases allowed before 1.0. |
 | **Tier 3: internal APIs** | All other protocol, transport, foundation crates | Internal changes possible at any time. Users who access these crates directly assume the maintenance risk. |
 

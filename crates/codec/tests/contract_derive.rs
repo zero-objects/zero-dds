@@ -76,6 +76,7 @@ fn xtypes_7_3_1_2_1_the_attributes_are_the_annotations() {
         extensibility,
         autoid,
         nested,
+        base,
         members,
         values,
         count,
@@ -83,6 +84,7 @@ fn xtypes_7_3_1_2_1_the_attributes_are_the_annotations() {
     else {
         panic!("a struct");
     };
+    assert!(base.is_none(), "no `#[dds(parent)]`");
     assert_eq!(extensibility, Extensibility::Mutable);
     assert_eq!(autoid, Some(AutoId::Hash));
     assert!(nested);

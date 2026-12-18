@@ -139,8 +139,8 @@ pub fn resolve(q: &RmwZerodsQos, side: Side) -> Result<Resolved, String> {
 impl Resolved {
     /// The C-API endpoint QoS.
     #[must_use]
-    pub fn endpoint(&self) -> zerodds::ZeroDdsEndpointQos {
-        zerodds::ZeroDdsEndpointQos {
+    pub fn endpoint(&self) -> zerodds_c_ffi::ZeroDdsEndpointQos {
+        zerodds_c_ffi::ZeroDdsEndpointQos {
             reliable: i32::from(self.reliable),
             transient_local: i32::from(self.transient_local),
             history_keep_all: i32::from(self.keep_last.is_none()),
@@ -150,7 +150,7 @@ impl Resolved {
             liveliness_kind: self.liveliness_kind,
             liveliness_lease_ns: self.liveliness_lease_ns,
             // A ROS QoS profile has no RESOURCE_LIMITS.
-            ..zerodds::zerodds_endpoint_qos_default()
+            ..zerodds_c_ffi::zerodds_endpoint_qos_default()
         }
     }
 

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
-//! Contract of `zerodds-rs` with `zerodds-dcps-async`
+//! Contract of `zerodds` with `zerodds-dcps-async`
 //! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-dcps-async` (`src/lib.rs`): the whole
-//! crate, re-exported as `zerodds_rs::aio` (`pub use zerodds_dcps_async as
-//! aio`).
+//! crate, re-exported as `zerodds::dds_async` (`pub use zerodds_dcps_async as
+//! dds_async`), behind the feature `async`.
 //!
 //! What it relies on: the re-exported items are the `zerodds-dcps-async`
 //! items themselves; an offline participant keeps its domain and hands its
@@ -27,19 +27,19 @@ use std::task::{Context, Poll, Wake};
 use std::thread::Thread;
 use std::time::Duration;
 
-use zerodds_rs::RawBytes;
-use zerodds_rs::aio::{
+use zerodds::RawBytes;
+use zerodds::dds_async::{
     AsyncDomainParticipantFactory, DataReaderQos, PublisherQos, SubscriberQos, TopicQos,
 };
 
 #[test]
 fn the_reexported_items_are_the_async_crate_s() {
     assert_eq!(
-        TypeId::of::<zerodds_rs::aio::AsyncDomainParticipantFactory>(),
+        TypeId::of::<zerodds::dds_async::AsyncDomainParticipantFactory>(),
         TypeId::of::<zerodds_dcps_async::AsyncDomainParticipantFactory>()
     );
     assert_eq!(
-        TypeId::of::<zerodds_rs::aio::AsyncDataWriter<RawBytes>>(),
+        TypeId::of::<zerodds::dds_async::AsyncDataWriter<RawBytes>>(),
         TypeId::of::<zerodds_dcps_async::AsyncDataWriter<RawBytes>>()
     );
 }
@@ -71,7 +71,7 @@ fn async_2_2_a_take_without_a_writer_ends_with_its_timeout() {
     assert!(started.elapsed() >= Duration::from_millis(100));
     match taken {
         Ok(samples) => assert!(samples.is_empty()),
-        Err(e) => assert!(matches!(e, zerodds_rs::aio::DdsError::Timeout), "{e:?}"),
+        Err(e) => assert!(matches!(e, zerodds::dds_async::DdsError::Timeout), "{e:?}"),
     }
 }
 

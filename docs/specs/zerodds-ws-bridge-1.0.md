@@ -379,8 +379,11 @@ Every WS frame transports one sample:
   decodes a DDS sample in the format its encapsulation header names, and
   encodes a client's `data` under XCDR2 little endian in the format of the
   type's extensibility (DDS-XTypes 1.3 §7.4.2: PLAIN_CDR2, DELIMITED_CDR or
-  PL_CDR2). Present for `publish`; left out for `dispose` and `unregister`
-  from the daemon.
+  PL_CDR2). Both, and the KeyHash, are in the CDR dialect of the daemon's
+  participant (the runtime setting `wire.codec_dialect`, the specification's
+  by default), the dialect its DataReader reads the samples and computes a
+  missing KeyHash in (§6). Present for `publish`; left out for `dispose` and
+  `unregister` from the daemon.
 - `timestamp_ns`: the source time in nanoseconds since the Unix epoch; left
   out when the sample carried none. A client's value is the source time of the
   sample it writes.
@@ -534,8 +537,8 @@ partition.
 | Reliability `BEST_EFFORT` | when the send queue is full, the daemon drops the oldest queued sample of a `BEST_EFFORT` topic for the new one; a queue that holds samples of `RELIABLE` topics only keeps them and drops the new sample. Each drop is counted in the send-queue drop counter (§8.2) |
 | Durability `VOLATILE` | live samples only |
 | Durability `TRANSIENT_LOCAL`, `TRANSIENT`, `PERSISTENT` | the daemon keeps the samples of the history below, at most `max_burst_samples`, and sends them to a connection when it subscribes (by its path or by `subscribe`), oldest first, before any live sample; behind `subscribed` (§4.4) |
-| History `KEEP_LAST(N)` | the last N samples of each instance are kept (`qos.history.depth`) |
-| History `KEEP_ALL` | every sample is kept, at most `max_burst_samples` |
+| History `KEEP_LAST(N)` | the last N samples of each instance are kept (`qos.history.depth`): by the daemon for the connections that subscribe, and by the daemon's DataWriter, which a late-joining `TRANSIENT_LOCAL` DataReader is replayed from |
+| History `KEEP_ALL` | every sample is kept: by the daemon for the connections that subscribe, at most `max_burst_samples`; by the daemon's DataWriter without a bound |
 | Deadline (`qos.deadline_ms`) | from its first sample on, an instance that gets no sample for the period is a text frame `{ "op": "deadline_missed", "topic": "..." }` (with `"key_hash"` for a topic with key, §4.3) to the topic's subscribers that the read ACL (§7.3) grants the topic, once per missed period; a dispose or an unregister ends the instance's deadline |
 | Liveliness (`qos.liveliness_lease_ms`) | the lease of the AUTOMATIC liveliness of the daemon's DataWriter and DataReader; the participant asserts it while the daemon runs. The liveliness of a connection is its answer to the daemon's WebSocket Ping (RFC 6455 §5.5.2), sent every `ping_interval_ms`: a connection that has not answered a Ping with a Pong when the next is due gets a Close 1011 and is closed (§4.5). A connection that takes no octet of a frame for `ping_interval_ms` cannot get the Ping either; the daemon closes it without a Close frame |
 | Partition (`qos.partition`) | the partitions of the daemon's DataReader and DataWriter: a sample reaches the clients only from a writer of a matching partition (DDS 1.4 §2.2.3.13); the clients' samples go out in these partitions |
@@ -566,6 +569,15 @@ the DataReader has no type for the key, logged at the start as
 subscribers, but it is not kept for a later subscriber and starts no
 deadline; the daemon counts it in its error counter (§8.2) and logs the
 first one of each topic.
+
+A client's `dispose` or `unregister` names its instance by `key_hash` or by
+the key members of `data` (§4.3). On a topic whose `idl_file` declares a key
+the daemon's DataWriter has the topic's type too and sends the marker with
+the instance's serialized key beside the KeyHash (DDSI-RTPS 2.5 §9.4.5.3,
+the K flag of DATA): the key it took from the instance's samples, or, for a
+key of at most 16 octets, the one the KeyHash spells out. A marker of an
+instance whose key is longer and of which the writer has written no sample
+carries the KeyHash alone.
 
 ## §7 Security
 
@@ -653,7 +665,7 @@ numbers.
 | `tls_handshake_failed` | warn | `connection_id`, `peer`, `reason` |
 | `connection_failed` | warn | `connection_id`, `peer`, `code` (the status code of the Close frame, §4.5), `reason` |
 | `send_queue_overflow` | warn | `connection_id`, `peer`, `queued_controls` (the bound of §6; the Close 1008 follows) |
-| `key_support_unavailable` | warn | `topic`, `reason`: the DataReader of a topic with key gets no type to compute the KeyHash of a sample without one (§6) |
+| `key_support_unavailable` | warn | `topic`, `reason`: the DataReader and the DataWriter of a topic with key get no type: the reader cannot compute the KeyHash of a sample without one, and the writer's dispose and unregister carry no serialized key (§6) |
 | `sample_without_key_hash` | warn | `topic`, `reason` (the first of each topic, §6) |
 | `reload` | info | `applied` |
 | `reload_refused` | warn | `reason` (the reload changes nothing) |

@@ -7,6 +7,11 @@ versioning follows [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Changed
 
+- `roundtrip-1us` and the benches reach the C functions through
+  `zerodds-c-ffi` (`zerodds_c_ffi::`), not through `zerodds-c-api` renamed
+  `zerodds` (projector arc 39, K19, GitHub #80); the contract target is
+  `tests/contract_c_ffi.rs`.
+
 - `regression` measures two builds of `roundtrip-1us` in turn
   (`--reference <bin>`, `--reference-tag <tag>`, `--cells`, `--reps`) and
   gates the median p50 of the build beside it against the reference's

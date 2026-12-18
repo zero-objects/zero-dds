@@ -1,8 +1,17 @@
 # zerodds-derive
 
 `derive(DdsType)` and `derive(WireRepr)` for
-[`zerodds-codec`](https://docs.rs/zerodds-codec), which re-exports both.
-Depend on `zerodds-codec`, not on this crate.
+[`zerodds-codec`](https://docs.rs/zerodds-codec), which re-exports both, as
+the facade [`zerodds`](https://docs.rs/zerodds) does with its feature
+`derive`. Depend on `zerodds` (or `zerodds-codec`), not on this crate.
+
+The expansion names `zerodds-codec` by the path the crate being compiled
+knows it by (GitHub #80), read from its manifest: `zerodds-codec` among the
+dependencies, also renamed with `package = "…"`, is `::zerodds_codec` (or
+the new name); else the facade `zerodds` is `::zerodds::codec`; else
+`::zerodds_codec`. `#[dds(crate = "…")]` and `#[wire(crate = "…")]` name the
+path as written, for a crate that reaches the codec through a crate of its
+own.
 
 - `derive(DdsType)` on a struct with named fields: a DDS topic type defined
   in Rust. Attributes mirror the IDL annotations: on the struct `name`,
@@ -16,12 +25,28 @@ Depend on `zerodds-codec`, not on this crate.
   `bit_bound`, and `name` and `value` on a variant; it also serves as a
   union's discriminator type.
 - `derive(DdsType)` on an enum whose variants carry data: an IDL `union`.
-  On the enum, beside the struct's attributes, `discriminator = "Type"`
-  (default `i32`) and, with `discriminator = "u8"`, `discriminator_idl =
-  "octet"` (see below); on a variant `case = label` or `case = [label, …]`,
+  On the enum, beside the struct's attributes, `discriminator = "Type"`,
+  which is required (an IDL union names its discriminator's type, IDL 4.2
+  §7.4.1.4.4.4.2; a union without it does not compile, GitHub #82), and,
+  with `discriminator = "u8"`, `discriminator_idl = "octet"` (see below); on a variant `case = label` or `case = [label, …]`,
   `default`, `no_member`, `id`, `hashid`, `name`, `bound`, `idl`. A variant `V(T)` holds the
   branch; `V(D, T)` also holds the discriminator, which a case with several
   labels and the `default:` case need.
+- Variants of one IDL name (`name = "bcd"` on each) share one branch
+  (GitHub #96): each `V(T)` with one `case = label`, of one type and with
+  the same `id`, `hashid`, `bound` and `idl`, they are one member with all
+  their labels in the order of the variants, `case B: case C: case D:
+  string bcd;`. A variant goes out under its own label and each label reads back
+  as its variant; variants of one name that differ otherwise are a compile
+  error.
+- `#[dds(parent)]` on a field: the struct derives from the struct the
+  field holds (GitHub #81), `struct Cat : Animal` in IDL (DDS-XTypes 1.3
+  §7.2.2.4.5, bound as in §7.5.1.4.1.3). The field is no member; the
+  base's members go first on the wire, the key is the base's, and the base
+  has the derived struct's extensibility. A second `parent`, another item
+  beside it, a `key` field beside it and a type parameter as the base are
+  compile errors, and so are a base of another extensibility and one that
+  is no struct of `derive(DdsType)`.
 - Generic types (one IDL type per instantiation, the name from a template
   such as `"app::Pair_{T}"`) and borrowed fields (`&'a str`, `&'a [u8]`,
   `Cow<'a, …>`, lent out of the received sample by the codec API).
@@ -29,9 +54,17 @@ Depend on `zerodds-codec`, not on this crate.
   through `FromStr` and written through `Display`; with an IDL
   primitive (`#[wire(idl = "uint32")]`), read through `TryFrom<u32>` and
   written through `Into<u32>`.
-- Each attribute is given once per place (the type, a field, a variant),
-  in one `#[dds(…)]` or across several; `#[dds(name = "a", name = "b")]`
-  is a compile error at the second `name`. Every trait impl of the
+- Names are IDL names (IDL 4.2 §7.2.3): an ASCII letter, then ASCII
+  letters, digits and `_`; a type's name is a scoped name such as
+  `app::Track`. One leading `_` is the escape of IDL 4.2 §7.2.3.2 and no
+  part of the name, as the IDL front end reads it: a field `_reserved` is
+  the member `reserved`. `_` and `__x` are refused; `name = "…"` gives
+  such a field another name.
+- The attributes are read with [darling](https://docs.rs/darling); an
+  item a place does not take is a compile error at the item. Each
+  attribute is given once per place (the type, a field, a variant), in one
+  `#[dds(…)]` or across several; `#[dds(name = "a", name = "b")]` is a
+  compile error at the second `name = …`. Every trait impl of the
   expansion carries `#[automatically_derived]`.
 
 ## Rust type and IDL type

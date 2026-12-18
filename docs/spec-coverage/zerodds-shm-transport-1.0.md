@@ -12,7 +12,7 @@ SpSc-Ringbuffer in `core`; `crates/transport-shm/src/posix.rs` — benannte
 Segmente, Sperren, Crash-Recovery; `crates/transport-shm/src/region.rs` —
 der Transport über einem Bereich des Integrators ohne Betriebssystem
 (§6.4). Der Zero-Copy-Loan-Pfad aus §7 liegt in
-`crates/flatdata/` und `crates/zerodds-c-api/src/shm_loan_ffi.rs`; siehe
+`crates/flatdata/` und `crates/zerodds-c-ffi/src/shm_loan_ffi.rs`; siehe
 §7.2 zur Abgrenzung.
 
 Offene Punkte: `zerodds-shm-transport-1.0.open.md`.
@@ -1113,7 +1113,7 @@ Segment und liest den Slot über seinen eigenen Zeiger — die Bytes
 **Repo:** `crates/flatdata/src/posix.rs` (`PosixSlotAllocator`,
 `reserve_slot`, `slot_data_ptr`, `commit_in_place`, `slot_read_ptr`,
 `next_unread_slot`, `mark_read`);
-`crates/zerodds-c-api/src/shm_loan_ffi.rs` (`try_loan`, `try_commit`,
+`crates/zerodds-c-ffi/src/shm_loan_ffi.rs` (`try_loan`, `try_commit`,
 `try_take`, `zerodds_dw_enable_shm_loan`, `zerodds_dr_enable_shm`,
 `zerodds_dr_take_shm`, `zerodds_dr_release_shm`).
 

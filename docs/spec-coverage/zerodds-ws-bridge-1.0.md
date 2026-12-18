@@ -509,7 +509,9 @@ Sample geht für einen verbundenen Client verloren; ein Client, der
 das älteste BEST_EFFORT-Sample der vollen Warteschlange wird verworfen, bei
 nur RELIABLE-Samples das neue, jeder Verlust wird gezählt; Durability außer VOLATILE: die letzten N Samples
 je Instanz (KEEP_LAST) oder alle (KEEP_ALL), höchstens `max_burst_samples`,
-gehen an eine Verbindung beim Abonnieren vor den Live-Samples; Deadline
+gehen an eine Verbindung beim Abonnieren vor den Live-Samples, und dieselbe
+History hat der DataWriter des Daemons, aus dem ein später hinzukommender
+TRANSIENT_LOCAL-DataReader nachgeliefert wird; Deadline
 (`qos.deadline_ms`): `{"op":"deadline_missed"}` je verpasster Periode;
 Liveliness: Lease der DDS-Endpoints (`qos.liveliness_lease_ms`), WebSocket-Ping
 alle `ping_interval_ms`, ohne Pong Close 1011; Partition (`qos.partition`)
@@ -522,8 +524,8 @@ DataReader des Daemons aus den Daten (DDSI-RTPS 2.5 §8.7.10).
 `crates/websocket-bridge/src/daemon/router.rs` (`ConnQueue`, `Router::route`, `Route::deliver`,
 `Router::subscribe` mit Burst, `Router::deadlines_missed`),
 `crates/websocket-bridge/src/daemon/server.rs` (Pump, Deadline-Thread, Ping im Writer-Thread,
-`register_topic_endpoints`, `give_reader_key_support`: Typunterstützung des
-DataReaders für den Schlüssel), `crates/websocket-bridge/src/daemon/config.rs` (Schlüssel),
+`register_topic_endpoints`, `give_key_support`: Typunterstützung von
+DataReader und DataWriter für den Schlüssel), `crates/websocket-bridge/src/daemon/config.rs` (Schlüssel),
 `crates/websocket-bridge/src/daemon/json_frames.rs` (`deadline_missed`).
 
 **Tests:** `crates/websocket-bridge/src/daemon/router.rs::tests::wsbridge_6_best_effort_drops_on_a_full_queue`,
@@ -535,6 +537,7 @@ DataReaders für den Schlüssel), `crates/websocket-bridge/src/daemon/config.rs`
 `crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_a_missed_deadline_is_a_deadline_missed_frame`,
 `crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_a_silent_client_is_closed_after_a_missed_pong`,
 `crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_transient_local_bursts_the_last_n_on_connect`,
+`crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_a_late_transient_local_reader_gets_the_history_of_the_topic`,
 `crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_a_sample_of_another_partition_does_not_reach_the_client`,
 `crates/websocket-bridge/src/daemon/router.rs::tests::wsbridge_6_a_best_effort_sample_never_drops_a_reliable_one`,
 `crates/websocket-bridge/src/daemon/router.rs::tests::wsbridge_6_a_keyed_sample_without_a_key_hash_is_not_merged`,
@@ -566,6 +569,22 @@ desselben Werts; drei Extensibilities, beide Byte-Reihenfolgen). Ein
 Dispose oder Unregister ohne `PID_KEY_HASH` hat in diesem Crate keinen
 Test. Vorher nannte ein Sample ohne `PID_KEY_HASH` auf einem Topic mit
 Schlüssel keine Instanz, wurde nicht gehalten und zählte in errors_total.
+Der serialisierte Schlüssel von Dispose und Unregister eines Clients:
+`crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_a_dispose_by_key_hash_carries_the_serialized_key`
+(der DataWriter des Daemons hat den Typ des Topics,
+`set_user_writer_key_support`; ein Dispose per key_hash einer Instanz ohne
+Sample und ein Unregister per data einer geschriebenen melden kein
+writer.lifecycle.serialized_key_unavailable; noch nicht gelaufen). Vorher
+hatte der Writer keinen Typ, und beide Marker trugen nur den KeyHash, den
+Fast DDS 3.6.1, Eclipse Cyclone 11.0.1 und OpenDDS 3.35 nicht als Dispose
+lesen.
+Der KeyHash in einem Codec-Dialekt:
+`crates/websocket-bridge/tests/contract_dcps.rs::rtps_8_7_10_in_a_codec_dialect_the_reader_key_hash_is_the_one_the_bridge_gives`
+(TopicType::in_dialect mit dem wire.codec_dialect des Participants; unter
+OpenSplice, dessen Key-Holder gepackt ist, ist der KeyHash der Bridge der
+des Readers und nicht der der Spezifikation; noch nicht gelaufen). Vorher
+kodierte, dekodierte und hashte die Bridge im Dialekt der Spezifikation,
+unabhängig vom Dialekt des Participants.
 
 **Status:** partial — die Tests liefen auf dem Linux-Testrechner grün. Den
 KeyHash schreibt der Daemon mit jedem Sample eines Clients (§4.3); den

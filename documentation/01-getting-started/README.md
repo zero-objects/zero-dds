@@ -5,7 +5,8 @@ This is source guidance, not a promise that RC7 distribution packages are publis
 
 Sequence:
 
-1. [Build the examples](installation.md) — Rust toolchain and scoped build.
+1. [Build the examples](installation.md) — Rust toolchain, scoped build,
+   and the one dependency of a crate of your own, `zerodds`.
 2. [DDS in 5 minutes](concepts.md) — the four nouns: Domain,
    Topic, Publisher, Subscriber.
 3. [First publisher / subscriber](first-publisher.md) — Rust

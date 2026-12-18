@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
-//! Contract of `zerodds-rs` with `zerodds-dcps`
+//! Contract of `zerodds` with `zerodds-dcps`
 //! (projector #5601, "Crate tier").
 //!
 //! What this crate uses of `zerodds-dcps` (`src/lib.rs`): the whole crate,
-//! re-exported as `zerodds_rs::dcps` (`pub use zerodds_dcps as dcps`), and
+//! re-exported as `zerodds::dcps` (`pub use zerodds_dcps as dcps`), and
 //! at the top level `DataReader`, `DataReaderQos`, `DataWriter`,
 //! `DataWriterQos`, `DdsError`, `DomainParticipant`,
 //! `DomainParticipantFactory`, `DomainParticipantQos`, `Publisher`,
@@ -27,7 +27,7 @@
 
 use core::any::TypeId;
 
-use zerodds_rs::{
+use zerodds::{
     DataWriterQos, DdsType, DomainParticipantFactory, DomainParticipantQos, PublisherQos, RawBytes,
     TopicQos,
 };
@@ -35,68 +35,68 @@ use zerodds_rs::{
 #[test]
 fn the_top_level_names_are_the_dcps_items() {
     assert_eq!(
-        TypeId::of::<zerodds_rs::DomainParticipant>(),
+        TypeId::of::<zerodds::DomainParticipant>(),
         TypeId::of::<zerodds_dcps::DomainParticipant>()
     );
     assert_eq!(
-        TypeId::of::<zerodds_rs::DomainParticipantFactory>(),
+        TypeId::of::<zerodds::DomainParticipantFactory>(),
         TypeId::of::<zerodds_dcps::DomainParticipantFactory>()
     );
     assert_eq!(
-        TypeId::of::<zerodds_rs::Publisher>(),
+        TypeId::of::<zerodds::Publisher>(),
         TypeId::of::<zerodds_dcps::Publisher>()
     );
     assert_eq!(
-        TypeId::of::<zerodds_rs::Subscriber>(),
+        TypeId::of::<zerodds::Subscriber>(),
         TypeId::of::<zerodds_dcps::Subscriber>()
     );
     assert_eq!(
-        TypeId::of::<zerodds_rs::Topic<RawBytes>>(),
+        TypeId::of::<zerodds::Topic<RawBytes>>(),
         TypeId::of::<zerodds_dcps::Topic<zerodds_dcps::RawBytes>>()
     );
     assert_eq!(
-        TypeId::of::<zerodds_rs::DataWriter<RawBytes>>(),
+        TypeId::of::<zerodds::DataWriter<RawBytes>>(),
         TypeId::of::<zerodds_dcps::DataWriter<zerodds_dcps::RawBytes>>()
     );
     assert_eq!(
-        TypeId::of::<zerodds_rs::DataReader<RawBytes>>(),
+        TypeId::of::<zerodds::DataReader<RawBytes>>(),
         TypeId::of::<zerodds_dcps::DataReader<zerodds_dcps::RawBytes>>()
     );
     assert_eq!(
-        TypeId::of::<zerodds_rs::DdsError>(),
+        TypeId::of::<zerodds::DdsError>(),
         TypeId::of::<zerodds_dcps::DdsError>()
     );
     assert_eq!(
-        TypeId::of::<zerodds_rs::Result<()>>(),
+        TypeId::of::<zerodds::Result<()>>(),
         TypeId::of::<core::result::Result<(), zerodds_dcps::DdsError>>()
     );
     assert_eq!(
-        TypeId::of::<zerodds_rs::InstanceHandle>(),
+        TypeId::of::<zerodds::InstanceHandle>(),
         TypeId::of::<zerodds_dcps::InstanceHandle>()
     );
     for (ours, theirs) in [
         (
-            TypeId::of::<zerodds_rs::DomainParticipantQos>(),
+            TypeId::of::<zerodds::DomainParticipantQos>(),
             TypeId::of::<zerodds_dcps::DomainParticipantQos>(),
         ),
         (
-            TypeId::of::<zerodds_rs::TopicQos>(),
+            TypeId::of::<zerodds::TopicQos>(),
             TypeId::of::<zerodds_dcps::TopicQos>(),
         ),
         (
-            TypeId::of::<zerodds_rs::PublisherQos>(),
+            TypeId::of::<zerodds::PublisherQos>(),
             TypeId::of::<zerodds_dcps::PublisherQos>(),
         ),
         (
-            TypeId::of::<zerodds_rs::SubscriberQos>(),
+            TypeId::of::<zerodds::SubscriberQos>(),
             TypeId::of::<zerodds_dcps::SubscriberQos>(),
         ),
         (
-            TypeId::of::<zerodds_rs::DataWriterQos>(),
+            TypeId::of::<zerodds::DataWriterQos>(),
             TypeId::of::<zerodds_dcps::DataWriterQos>(),
         ),
         (
-            TypeId::of::<zerodds_rs::DataReaderQos>(),
+            TypeId::of::<zerodds::DataReaderQos>(),
             TypeId::of::<zerodds_dcps::DataReaderQos>(),
         ),
     ] {
@@ -107,11 +107,11 @@ fn the_top_level_names_are_the_dcps_items() {
 #[test]
 fn the_dcps_module_is_zerodds_dcps_itself() {
     assert_eq!(
-        TypeId::of::<zerodds_rs::dcps::sample_info::SampleInfo>(),
+        TypeId::of::<zerodds::dcps::sample_info::SampleInfo>(),
         TypeId::of::<zerodds_dcps::sample_info::SampleInfo>()
     );
     assert_eq!(
-        TypeId::of::<zerodds_rs::dcps::status::PublicationMatchedStatus>(),
+        TypeId::of::<zerodds::dcps::status::PublicationMatchedStatus>(),
         TypeId::of::<zerodds_dcps::status::PublicationMatchedStatus>()
     );
     // `DdsType` at the top level is the trait of `zerodds-dcps`: a type that

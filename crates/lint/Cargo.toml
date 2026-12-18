@@ -23,7 +23,7 @@ path = "src/bin/zerodds-lint.rs"
 default = []
 
 [dependencies]
-syn = { version = "2", features = ["full", "visit", "extra-traits"] }
+syn = { version = "3", features = ["full", "visit", "extra-traits"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 cargo_metadata = "0.18"
 walkdir = "2"

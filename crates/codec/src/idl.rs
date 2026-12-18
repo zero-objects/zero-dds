@@ -101,8 +101,36 @@ impl Walk {
         }
         self.seen.insert(name.clone(), (false, desc));
         match desc.kind {
-            TypeKind::Struct { values, count, .. } => {
-                for index in 0..count {
+            TypeKind::Struct {
+                base,
+                values,
+                count,
+                ..
+            } => {
+                // A base is declared before the struct that derives from
+                // it, and its members' types with it (IDL 4.2 §7.4.1.4.4.4.1:
+                // a struct inherits from a struct declared before it, which
+                // a forward declaration does not make).
+                let own = match base {
+                    Some(base) => {
+                        self.visit(base, depth + 1)?;
+                        if !self
+                            .seen
+                            .get(&base.scoped_name().into_owned())
+                            .is_some_and(|(done, _)| *done)
+                        {
+                            return Err(refused(
+                                &name,
+                                "a base that reaches the struct deriving from it: IDL declares a \
+                                 base before the struct, and a forward declaration does not \
+                                 declare it",
+                            ));
+                        }
+                        base.all_member_count()
+                    }
+                    None => 0,
+                };
+                for index in own..count {
                     let value = values(index)
                         .ok_or_else(|| refused(&name, "a value description for every member"))?;
                     self.visit_value(&name, value, depth + 1)?;
@@ -164,23 +192,54 @@ fn refused(type_name: &str, detail: &str) -> IdlError {
 /// A scoped name of IDL identifiers (IDL 4.2 §7.2.3): a generic type's
 /// name is made from its arguments at run time, and a template that
 /// leaves something else in it is refused here, by name.
+///
+/// A description holds the name the IDL front end declares: without the
+/// escape, the one leading `_` of IDL 4.2 §7.2.3.2 that the front end
+/// removes (`zerodds_idl_cst::identifier_name`), as `derive(DdsType)`
+/// writes it from `name = "app::_Track"` or a Rust identifier `_Track`. The
+/// model finds the type by that name, and the plans and `TYPE_NAME` are
+/// compared with it; `app::_Track` would be declared as `app::Track` and
+/// found under neither, so it is refused here with that reason. A keyword
+/// is escaped in the IDL text ([`escape`]).
 fn check_scoped_name(name: &str) -> Result<(), IdlError> {
-    let ok = !name.is_empty()
-        && name.split("::").all(|segment| {
-            let mut chars = segment.chars();
-            chars
-                .next()
-                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-                && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-        });
-    if ok {
-        Ok(())
-    } else {
-        Err(refused(
+    // An empty name has a message of its own, as in `derive(DdsType)`
+    // (GitHub #95).
+    if name.is_empty() {
+        return Err(refused(
             name,
-            "an IDL scoped name: identifiers separated by `::`",
-        ))
+            "an empty IDL name: an identifier has at least one character (IDL 4.2 §7.2.3)",
+        ));
     }
+    let identifier = |segment: &str| {
+        let mut chars = segment.chars();
+        chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+            && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+    };
+    let mut escaped = false;
+    for segment in name.split("::") {
+        if identifier(segment) {
+            continue;
+        }
+        match segment.strip_prefix('_') {
+            Some(rest) if identifier(rest) => escaped = true,
+            _ => {
+                return Err(refused(
+                    name,
+                    "an IDL scoped name: identifiers separated by `::`, each an ASCII letter, \
+                     then ASCII letters, digits or `_` (IDL 4.2 §7.2.3)",
+                ));
+            }
+        }
+    }
+    if escaped {
+        return Err(refused(
+            name,
+            "a type's name with the escape `_` of IDL 4.2 §7.2.3.2: the IDL front end declares \
+             the type without it, and the model finds the type by its name; a description names \
+             it without the escape, as derive(DdsType) does",
+        ));
+    }
+    Ok(())
 }
 
 /// `app::sub::Track` → `Track`.
@@ -234,19 +293,34 @@ fn declaration(name: &str, desc: &TypeDesc) -> Result<String, IdlError> {
             extensibility,
             autoid,
             nested,
+            base,
             members,
             values,
             count,
         } => {
-            if members.len() != count {
+            // DDS-XTypes 1.3 §7.2.2.4.5: `struct Name : Base`; the member
+            // types list the base's members first (`TypeDesc::base`).
+            let inherited = base.map_or(0, TypeDesc::all_member_count);
+            if inherited + members.len() != count {
                 return Err(refused(name, "as many member descriptions as member types"));
             }
             let mut out = String::new();
             out.push_str(extensibility.annotation());
             autoid_and_nested(&mut out, autoid, nested);
-            let _ = write!(out, " struct {} {{", escape(simple(name)));
+            let _ = write!(out, " struct {}", escape(simple(name)));
+            if let Some(base) = base {
+                if !matches!(base.kind, TypeKind::Struct { .. }) {
+                    return Err(refused(
+                        name,
+                        "a base that is no struct: a struct derives from a struct (DDS-XTypes \
+                         1.3 §7.2.2.4.5)",
+                    ));
+                }
+                let _ = write!(out, " : {}", reference(base));
+            }
+            out.push_str(" {");
             for (index, member) in members.iter().enumerate() {
-                let value = values(index)
+                let value = values(inherited + index)
                     .ok_or_else(|| refused(name, "a value description for every member"))?;
                 out.push(' ');
                 out.push_str(&member_declaration(name, member, value)?);
@@ -738,3 +812,90 @@ const KEYWORDS: &[&str] = &[
     "uint32",
     "uint64",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::{IdlError, check_scoped_name};
+
+    /// The refusal of `name` with `detail`.
+    fn refusal(name: &str, detail: &str) -> Result<(), IdlError> {
+        Err(IdlError {
+            type_name: name.to_string(),
+            detail: detail.to_string(),
+        })
+    }
+
+    /// GitHub #95: the name of a type a description reaches, checked at
+    /// run time where a generic type's name is made: an empty name has a
+    /// message of its own, as in `derive(DdsType)`, and any other name
+    /// that is no scoped name the scoped name's.
+    #[test]
+    fn a_type_name_that_is_no_scoped_name_is_refused_by_name() {
+        for name in [
+            "Track",
+            "app::Track",
+            "app::sub::Track_2",
+            "Pair_unsigned_long",
+            "Pair_5",
+        ] {
+            assert_eq!(check_scoped_name(name), Ok(()), "{name}");
+        }
+        assert_eq!(
+            check_scoped_name(""),
+            refusal(
+                "",
+                "an empty IDL name: an identifier has at least one character (IDL 4.2 §7.2.3)"
+            )
+        );
+        // `5_Pair`: a template `{N}_Pair` of a `const N: u32` at `5`.
+        // `_` escapes nothing, `__x` escapes `_x`, which starts with no
+        // letter (IDL 4.2 §7.2.3, §7.2.3.2).
+        for name in [
+            "1x",
+            "app::",
+            "::app::Track",
+            "app::1Track",
+            "5_Pair",
+            "a-b",
+            "_",
+            "app::_",
+            "__x",
+            "app::__Track",
+        ] {
+            assert_eq!(check_scoped_name(name), refusal(name, SCOPED), "{name}");
+        }
+    }
+
+    /// A scoped name that is no scoped name.
+    const SCOPED: &str = "an IDL scoped name: identifiers separated by `::`, each an ASCII \
+                          letter, then ASCII letters, digits or `_` (IDL 4.2 §7.2.3)";
+
+    /// IDL 4.2 §7.2.3.2: a description holds a type's name without the
+    /// escape, as the IDL front end declares it and `derive(DdsType)`
+    /// writes it; with the escape the model would not find the type, and
+    /// it is refused with that reason.
+    #[test]
+    fn a_type_name_with_the_escape_is_refused_with_the_reason() {
+        for name in ["_Track", "app::_Track", "_app::Track", "app::sub::_T_1"] {
+            assert_eq!(
+                check_scoped_name(name),
+                refusal(
+                    name,
+                    "a type's name with the escape `_` of IDL 4.2 §7.2.3.2: the IDL front end \
+                     declares the type without it, and the model finds the type by its name; a \
+                     description names it without the escape, as derive(DdsType) does",
+                ),
+                "{name}"
+            );
+        }
+        // An identifier may hold `_` past its first character.
+        for name in ["Track_", "app::T__1", "a_::b_c"] {
+            assert_eq!(check_scoped_name(name), Ok(()), "{name}");
+        }
+        // An escape beside a segment that is none: the latter's message.
+        assert_eq!(
+            check_scoped_name("_app::1Track"),
+            refusal("_app::1Track", SCOPED)
+        );
+    }
+}

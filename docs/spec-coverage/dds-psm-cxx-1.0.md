@@ -558,7 +558,7 @@ delete_multitopic (a_multitopic: MultiTopic): ReturnCode_t"
 **Repo:** `crates/cpp/include/dds/topic/MultiTopic.hpp`,
 `crates/cpp/include/dds/topic/TMultiTopic.hpp`,
 `crates/cpp/include/dds/topic/detail/MultiTopicDelegate.hpp`,
-`crates/zerodds-c-api/src/multitopic_ffi.rs`
+`crates/zerodds-c-ffi/src/multitopic_ffi.rs`
 
 **Tests:** `crates/cpp/tests/generated/CMakeLists.txt::dcps_b_2_a_multitopic_joins_two_generated_topics_for_a_data_reader`,
 `crates/zerodds-c-api/tests/multitopic_c.rs::psmcxx_2_1_a_multitopic_joins_two_topics_and_is_not_deleted_while_a_reader_exists`
@@ -1046,7 +1046,7 @@ set_expression_parameters (expression_parameters: string []): ReturnCode_t"
 **Repo:** `crates/cpp/include/dds/topic/MultiTopic.hpp`,
 `crates/cpp/include/dds/topic/TMultiTopic.hpp`,
 `crates/cpp/include/dds/topic/detail/MultiTopicDelegate.hpp`,
-`crates/zerodds-c-api/src/multitopic_ffi.rs`
+`crates/zerodds-c-ffi/src/multitopic_ffi.rs`
 
 **Tests:** `crates/cpp/tests/generated/CMakeLists.txt::dcps_b_2_a_multitopic_joins_two_generated_topics_for_a_data_reader`,
 `crates/zerodds-c-api/tests/multitopic_c.rs::psmcxx_2_1_a_multitopic_joins_two_topics_and_is_not_deleted_while_a_reader_exists`
@@ -6219,7 +6219,7 @@ format in which it is expressed."
 
 **Status:** `done` — Aus der URI folgen Protokoll und Format: `file:`, `data:` (RFC
 2397), `http:`, `https:`; das Format ist DDS-XML
-(`crates/zerodds-c-api/src/qos_provider_ffi.rs`, commits `4ef7021a8ed`, `4ed2678ac5b`).
+(`crates/zerodds-c-ffi/src/qos_provider_ffi.rs`, commits `4ef7021a8ed`, `4ed2678ac5b`).
 
 ### §7.6.2.1 Mindestens URIs `file` und XML nach [DDS-CCM]
 

@@ -29,7 +29,7 @@ use std::sync::Arc;
 use std::vec::Vec;
 
 use serde_json::{Map, Value};
-use zerodds_ast_layout::{Encoding, Endianness};
+use zerodds_ast_layout::{Dialect, Encoding, Endianness};
 use zerodds_types::dynamic::descriptor::ExtensibilityKind;
 use zerodds_types::dynamic::type_::DynamicType;
 use zerodds_wire_codec::{DecodePlans, Emit, ProbeRequest};
@@ -57,6 +57,10 @@ pub struct TopicType {
     /// The request of the KeyHash (DDSI-RTPS 2.5 §9.6.4.8 step 4: PLAIN_CDR2
     /// big endian), made once per topic.
     key_hash_request: ProbeRequest,
+    /// The CDR dialect the samples and KeyHashes are read and written in:
+    /// the participant's `wire.codec_dialect` ([`Self::in_dialect`]), the
+    /// specification's until it is given.
+    dialect: Dialect,
 }
 
 impl core::fmt::Debug for TopicType {
@@ -134,20 +138,41 @@ impl TopicType {
             Some(ExtensibilityKind::Appendable) => (Encoding::DelimitedCdr, [0x00, 0x09]),
             _ => (Encoding::PlainCdr2, [0x00, 0x07]),
         };
-        let key_reads = [Endianness::Little, Endianness::Big]
-            .map(|endianness| ProbeRequest::new(&name, form.0, endianness));
-        let mut key_hash_request = ProbeRequest::new(&name, Encoding::PlainCdr2, Endianness::Big);
-        key_hash_request.emit = Emit::KeyHash;
+        let dialect = Dialect::default();
         Self {
+            key_reads: key_reads(&name, form.0, dialect),
+            key_hash_request: key_hash_request(&name, dialect),
             name,
             ty,
             keyed,
             idl,
             form,
             plans: Arc::new(DecodePlans::new()),
-            key_reads,
-            key_hash_request,
+            dialect,
         }
+    }
+
+    /// The type with its samples and KeyHashes in `dialect`: the
+    /// participant's `wire.codec_dialect` (`RuntimeConfig::codec_dialect`).
+    /// The daemon's DataReader reads the bodies it gets, and computes the
+    /// KeyHash of a sample that arrives without one, in that dialect
+    /// (`SerializedTypeSupport::in_dialect`); a client's sample frame is
+    /// then encoded, a DDS sample decoded and a KeyHash given in the same
+    /// one, so that a client's sample and a peer's sample of the same value
+    /// name the same instance.
+    #[must_use]
+    pub fn in_dialect(mut self, dialect: Dialect) -> Self {
+        self.key_reads = key_reads(&self.name, self.form.0, dialect);
+        self.key_hash_request = key_hash_request(&self.name, dialect);
+        self.plans = Arc::new(DecodePlans::new());
+        self.dialect = dialect;
+        self
+    }
+
+    /// The CDR dialect of the type's samples and KeyHashes.
+    #[must_use]
+    pub fn dialect(&self) -> Dialect {
+        self.dialect
     }
 
     /// The IDL the type was read from, each `#include` replaced by the text
@@ -176,7 +201,7 @@ impl TopicType {
     }
 
     fn request(&self, encoding: Encoding, endianness: Endianness) -> ProbeRequest {
-        ProbeRequest::new(&self.name, encoding, endianness)
+        ProbeRequest::in_dialect(&self.name, encoding, endianness, self.dialect)
     }
 
     /// The JSON of a DDS sample's `body`, read in the format and byte order
@@ -290,6 +315,22 @@ impl TopicType {
                 .map_err(|e| e.to_string())?;
         self.key_hash(&keys)
     }
+}
+
+/// The requests a sample of `name` in its own format `encoding` is read
+/// with for its key members, little endian and big endian, in `dialect`.
+fn key_reads(name: &str, encoding: Encoding, dialect: Dialect) -> [ProbeRequest; 2] {
+    [Endianness::Little, Endianness::Big]
+        .map(|endianness| ProbeRequest::in_dialect(name, encoding, endianness, dialect))
+}
+
+/// The request of the KeyHash of `name` in `dialect`: PLAIN_CDR2 big
+/// endian (DDSI-RTPS 2.5 §9.6.4.8 step 4, DDS-XTypes 1.3 §7.6.8), the key
+/// holder as the dialect forms it.
+fn key_hash_request(name: &str, dialect: Dialect) -> ProbeRequest {
+    let mut request = ProbeRequest::in_dialect(name, Encoding::PlainCdr2, Endianness::Big, dialect);
+    request.emit = Emit::KeyHash;
+    request
 }
 
 /// A client's sample as the DDS writer sends it.

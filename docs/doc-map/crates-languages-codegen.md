@@ -256,7 +256,7 @@ Für DDS-XML-Typen als Codegen-Quelle gibt es `crates/xml-compose` (DDS-XML → 
 
 ### 7.1 `crates/zerodds-c-api` (C-ABI)
 
-- Paket `zerodds-c-api`, Bibliotheksname `zerodds`, `crate-type = ["cdylib", "staticlib", "rlib"]`. Artefakt `target/<profil>/libzerodds.{so,dylib,a}`, unter Windows `zerodds.dll` (CMake).
+- Paket `zerodds-c-api`, Bibliotheksname `zerodds`, `crate-type = ["cdylib", "staticlib"]`, über dem rlib `zerodds-c-ffi` (`crates/zerodds-c-ffi`), das die `extern "C"`-Funktionen enthält; Rust-Aufrufer (`rmw-zerodds-shim`, `tools/bench-suite`) hängen an diesem. Artefakt `target/<profil>/libzerodds.{so,dylib,a}`, unter Windows `zerodds.dll` (CMake).
 - Header: `crates/zerodds-c-api/include/zerodds.h`, erzeugt von `build.rs` über cbindgen (`cbindgen.toml`). Zweiter Header: `include/zerodds_xcdr2.h`.
 - 259 exportierte `extern "C"`-Funktionen (gezählt in `src/`). ABI-Snapshot: `crates/zerodds-c-api/tests/abi.snapshot.json`, geprüft von `crates/zerodds-c-api/tests/abi_compat.rs`.
 - Samples sind bytebasiert: `write` nimmt bereits CDR-kodierte Bytes, `take` liefert Wire-Bytes, Freigabe mit `zerodds_buffer_free` (laut Doku-Kommentar `src/lib.rs:15-45`, geprüft an den Signaturen). Typ-Identität über die `*_typed`-Varianten mit serialisiertem COMPLETE `TypeObject`.
@@ -354,11 +354,11 @@ CMake-Paket: Wurzel-`CMakeLists.txt` baut `zerodds-c-api` über cargo und instal
 - Build: `npm run build:wasm` (`wasm-pack build --target web --out-dir pkg-web` und `--target nodejs --out-dir pkg-node`), `npm run build:ts`.
 - Tests: `test/smoke.test.mjs`, `test/dcps.test.ts`.
 
-### 7.8 `crates/rs` (Rust)
+### 7.8 `crates/zerodds` (Rust)
 
-- Paket `zerodds-rs`, Fassade mit Re-Exports aus `zerodds-dcps` (`dcps`), `zerodds-dcps-async` (`aio`), `zerodds-qos` (`qos`), `zerodds-types` (`types`), `zerodds-monitor`, `zerodds-recorder`.
+- Paket `zerodds`, Fassade mit Re-Exports hinter Features (`crates/zerodds/Cargo.toml`): immer `zerodds-wire` (`wire`) und `zerodds-float128` (`float128`); mit `dcps` (Default) `zerodds-dcps` (`dcps`), `zerodds-qos` (`qos`), `zerodds-types` (`types`), `zerodds-foundation` (`foundation`); `async` `zerodds-dcps-async` (`dds_async`), `derive` `zerodds-codec` (`codec`), `build` `zerodds-build` (`build`), `flatdata`, `xml`, `rpc`, `recorder`, `monitor` die gleichnamige Crate. Features der Laufzeit ohne Modul: `metrics` (Default), `security`, `fips`, `wolfcrypt`, `shm`, `uds`, `tsn`, `iceoryx2`, `rt`, `tokio`. Bis 1.0.0-rc.7 das Paket `zerodds-rs` in `crates/rs`.
 - Typisierte Topics: `create_topic::<T>` mit `T: zerodds_dcps::DdsType`. Die Impls erzeugt `zerodds-build` mit `Config::dds_type_impls(true)`. `zerodds-idlc generate --lang rust` erzeugt Typ und Codec, aber keine `DdsType`-Impls (laut `tools/idlc/README.md`; im Präambel-Code von `generate.rs` kein `DdsType` gefunden).
-- Kein eigenes `examples/`-Verzeichnis; Beispiel im Doku-Kommentar von `crates/rs/src/lib.rs`.
+- Kein eigenes `examples/`-Verzeichnis; Beispiel im Doku-Kommentar von `crates/zerodds/src/lib.rs`.
 
 ### 7.9 Weitere Anbindungen
 
@@ -390,7 +390,7 @@ Das Verhältnis von `runtime/<lang>/` (Wire-Laufzeit für `idlc`-Ausgabe) zu den
 
 | Sprache | Crate/Pfad | Codegen-Flag | Laufzeit | Beispiel | Tests |
 |---|---|---|---|---|---|
-| Rust | DDS: `crates/rs`, `crates/dcps`; Build: `crates/zerodds-build`; Endpoint: `endpoints/rust` | `--lang rust` | `crates/wire` | `endpoints/rust/examples/example_sync.rs`; Doku-Beispiel in `crates/rs/src/lib.rs` | `crates/lang-rules/tests/rust_corpus_compiles.rs`, `crates/zerodds-build/tests/`, `crates/endpoint-e2e/tests/rust_reliable.rs` |
+| Rust | DDS: `crates/zerodds`, `crates/dcps`; Build: `crates/zerodds-build`; Endpoint: `endpoints/rust` | `--lang rust` | `crates/wire` | `endpoints/rust/examples/example_sync.rs`; Doku-Beispiel in `crates/zerodds/src/lib.rs` | `crates/lang-rules/tests/rust_corpus_compiles.rs`, `crates/zerodds-build/tests/`, `crates/endpoint-e2e/tests/rust_reliable.rs` |
 | C | DDS: `crates/zerodds-c-api`; Endpoint: `endpoints/c` | `--lang c` | `runtime/c` | `crates/zerodds-c-api/examples/c_smoke.c` | `crates/zerodds-c-api/tests/`, `crates/lang-rules/tests/c_end_to_end.rs`, `crates/endpoint-e2e/tests/c.rs` |
 | C++ | DDS: `crates/cpp`; Endpoint: `endpoints/cpp` | `--lang 'c++'` | `runtime/cpp` + `crates/cpp/include` | `crates/cpp/examples/cpp_smoke.cpp`, `endpoints/cpp/example_sync.cpp` | `crates/cpp/tests/`, `crates/lang-rules/tests/cpp_corpus_compiles.rs`, `crates/endpoint-e2e/tests/cpp.rs` |
 | Python | DDS: `crates/py`; Endpoint: `endpoints/python` | `--lang python` | `runtime/python` (`zerodds-wire`) | `crates/py/examples/01_bytes_pubsub.py` | `crates/py/python/tests/`, `tools/idlc/tests/python-support/`, `crates/endpoint-e2e/tests/python.rs` |

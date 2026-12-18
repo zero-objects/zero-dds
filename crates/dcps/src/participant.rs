@@ -575,6 +575,13 @@ impl DomainParticipant {
 pub(crate) struct ParticipantInner {
     pub(crate) domain_id: DomainId,
     pub(crate) qos: Mutex<DomainParticipantQos>,
+    /// Whether the participant's PropertyQosPolicy takes `__Hostname`,
+    /// `__ProcessName` and `__Pid` for each name the QoS does not carry, at
+    /// the creation and at each `set_qos`
+    /// ([`crate::runtime::RuntimeConfig::participant_system_info`], read
+    /// once at the creation). `false` for a participant without a runtime,
+    /// which announces nothing.
+    system_info: bool,
     /// The QoS `create_topic`, `create_publisher` and `create_subscriber`
     /// take for `*_QOS_DEFAULT`, and `set_qos` of a Topic, Publisher or
     /// Subscriber of this participant (DDS 1.4 §2.2.2.2.1.20–25).
@@ -855,6 +862,7 @@ impl DomainParticipant {
                     state
                 },
                 qos: Mutex::new(qos),
+                system_info: false,
                 default_topic_qos: Mutex::new(TopicQos::default()),
                 default_publisher_qos: Mutex::new(PublisherQos::default()),
                 default_subscriber_qos: Mutex::new(SubscriberQos::default()),
@@ -912,6 +920,17 @@ impl DomainParticipant {
         qos: DomainParticipantQos,
         config: RuntimeConfig,
     ) -> Result<Self> {
+        // `discovery.participant_system_info` (GitHub #91): `__Hostname`,
+        // `__ProcessName` and `__Pid` go into the participant's own
+        // PropertyQosPolicy, for each name the application did not set (as
+        // Cyclone DDS `ddsi_participant.c` takes its defaults), so the stored
+        // QoS, `get_qos` and the SPDP data agree, and an entry of the
+        // application wins, `propagate = FALSE` included.
+        let system_info = config.participant_system_info;
+        let mut qos = qos;
+        if system_info {
+            crate::system_info::add_unset(&mut qos.property);
+        }
         // DDS-Security spec-style logger wireup: if the participant QoS carries
         // `dds.sec.log.*` properties, materialize the fan-out logger from them
         // and wire it into the runtime (no-op when absent).
@@ -984,6 +1003,9 @@ impl DomainParticipant {
         // §7.3.21: the entries with `propagate = TRUE` are in the SPDP data.
         let mut config = config;
         config.participant_properties = crate::qos::propagated_properties(&qos.property);
+        // The QoS carries the system information now; the runtime adding it
+        // again would put back a name the QoS keeps off the wire.
+        config.participant_system_info = false;
         if config.participant_properties.encode(true).is_err() {
             return Err(DdsError::BadParameter {
                 what: "participant properties the PID_PROPERTY_LIST cannot carry",
@@ -1041,6 +1063,7 @@ impl DomainParticipant {
                     state
                 },
                 qos: Mutex::new(qos),
+                system_info,
                 default_topic_qos: Mutex::new(TopicQos::default()),
                 default_publisher_qos: Mutex::new(PublisherQos::default()),
                 default_subscriber_qos: Mutex::new(SubscriberQos::default()),
@@ -4190,9 +4213,16 @@ impl crate::entity::Entity for DomainParticipant {
     }
 
     fn set_qos(&self, qos: impl Into<QosArg<Self::Qos>>) -> Result<()> {
-        let qos = qos.into().resolve(|| {
+        let mut qos = qos.into().resolve(|| {
             crate::factory::DomainParticipantFactory::instance().get_default_participant_qos()
         });
+        // `discovery.participant_system_info`: the new PropertyQosPolicy
+        // replaces the SPDP list below; the system information stays for
+        // each name it does not carry, as at the creation.
+        #[cfg(feature = "std")]
+        if self.inner.system_info {
+            crate::system_info::add_unset(&mut qos.property);
+        }
         // DDS-Security 1.2 §9.4.2.9.3: the permissions must allow the new
         // QoS; otherwise `set_qos` fails with NOT_ALLOWED_BY_SECURITY.
         #[cfg(all(feature = "std", feature = "security"))]

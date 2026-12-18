@@ -355,11 +355,20 @@ pub enum TypeKind {
         autoid: Option<AutoId>,
         /// `@nested`.
         nested: bool,
-        /// The members, in declaration order.
+        /// The struct it derives from, `struct Name : Base` (DDS-XTypes 1.3
+        /// §7.2.2.4.5; [`TypeDesc::base`]): its members come before this
+        /// struct's own, on the wire "exactly as if all of the members had
+        /// been defined, in the same order, in the most-derived type"
+        /// (§7.4.1.1.5.1).
+        base: Option<&'static TypeDesc>,
+        /// The struct's own members, in declaration order.
         members: &'static [MemberDesc],
-        /// The members' value descriptions, from the Rust member types.
+        /// The members' value descriptions, from the Rust member types: the
+        /// base's members first (all of them, its own base's included),
+        /// then this struct's own.
         values: fn(usize) -> Option<ValueDesc>,
-        /// How many members the Rust member types name.
+        /// How many members the Rust member types name: the base's and the
+        /// struct's own.
         count: usize,
     },
     /// An `enum`.
@@ -436,6 +445,7 @@ impl TypeDesc {
                 extensibility: E::KIND,
                 autoid: None,
                 nested: false,
+                base: None,
                 members,
                 values: M::value_desc,
                 count: M::LEN,
@@ -479,6 +489,23 @@ impl TypeDesc {
                 count: M::LEN,
             },
         }
+    }
+
+    /// The struct this one derives from: `struct Name : Base` (DDS-XTypes
+    /// 1.3 §7.2.2.4.5), `#[dds(parent)]` of `derive(DdsType)`. `M` of
+    /// [`Self::structure`] then lists the base's members first, all of
+    /// them, and this struct's own after them, as the wire carries them
+    /// (§7.4.1.1.5.1); `members` names this struct's own. Nothing on a
+    /// union or an enumeration.
+    #[must_use]
+    pub const fn base(mut self, base: &'static TypeDesc) -> Self {
+        if let TypeKind::Struct {
+            base: ref mut slot, ..
+        } = self.kind
+        {
+            *slot = Some(base);
+        }
+        self
     }
 
     /// The parameters and arguments of a generic type's instantiation.
@@ -609,8 +636,23 @@ impl TypeDesc {
         self
     }
 
-    /// How many members the description names, or the enumerators of an
-    /// enumeration.
+    /// How many members a struct has: its bases' and its own
+    /// (DDS-XTypes 1.3 §7.4.1.1.5.1); for a union and an enumeration
+    /// [`Self::member_count`].
+    #[must_use]
+    pub const fn all_member_count(&self) -> usize {
+        match self.kind {
+            TypeKind::Struct {
+                base: Some(base),
+                members,
+                ..
+            } => base.all_member_count() + members.len(),
+            _ => self.member_count(),
+        }
+    }
+
+    /// How many members the description names (a struct its own, not its
+    /// base's), or the enumerators of an enumeration.
     #[must_use]
     pub const fn member_count(&self) -> usize {
         match self.kind {

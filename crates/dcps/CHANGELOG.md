@@ -4,6 +4,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), ver
 
 ## [Unreleased]
 
+### Added
+
+- `RuntimeConfig::participant_system_info` (`discovery.participant_system_info`,
+  env `ZERODDS_PARTICIPANT_SYSTEM_INFO`, default `true`) and the module
+  `system_info` (projector arc 39, K18, GitHub #91): the SPDP data carries
+  `__Hostname`, `__ProcessName` (file name without a directory) and `__Pid`
+  in `PID_PROPERTY_LIST`, the names of Cyclone DDS. `DomainParticipant`
+  takes them into its `PropertyQosPolicy` for each name the QoS does not
+  set, at its creation and at each `set_qos` (an entry of the application
+  wins, `propagate = FALSE` keeps the name off the wire), and starts its
+  runtime with the field `false`; `DcpsRuntime::start` and
+  `DcpsRuntime::update_participant_properties` add them for each name the
+  list does not carry when the field is `true`. Without the RTPS pre-shared
+  key the values are plain text in the SPDP message. `get_qos` of a
+  participant with a runtime now returns the three entries; the test
+  `dcps_2_2_2_1_1_1_a_refused_set_qos_leaves_the_entity_factory_of_the_participant`
+  compares the property with the one before the refused `set_qos`. Tests:
+  `security_7_5_1_4_the_spdp_message_carries_the_host_the_program_and_the_process_id`,
+  `security_7_3_21_an_entry_of_the_application_wins_over_the_system_information`,
+  `security_7_3_21_the_setting_turns_the_system_information_off`,
+  `security_7_3_21_set_qos_keeps_the_system_information`,
+  `security_7_5_1_4_a_runtime_without_a_participant_announces_the_system_information`
+  and the tests of `system_info`. Not run on the development host.
+
 ### Removed
 
 - `examples/zerodds_perf`: it is the bin `zerodds_perf` of

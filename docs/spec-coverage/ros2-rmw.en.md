@@ -612,7 +612,7 @@ message types on the user specified negotiation topic and create new publishers
 for the selected message types." A destroyed endpoint therefore has to leave the
 graph at once, or the next round computes with a peer that no longer exists.
 
-**Repo:** `crates/zerodds-c-api/src/lib.rs` (`zerodds_writer_destroy` /
+**Repo:** `crates/zerodds-c-ffi/src/lib.rs` (`zerodds_writer_destroy` /
 `zerodds_reader_destroy` now call
 `DcpsRuntime::remove_user_writer`/`remove_user_reader`) +
 `crates/dcps/src/runtime.rs` (both methods were `pub(crate)` and thus reachable

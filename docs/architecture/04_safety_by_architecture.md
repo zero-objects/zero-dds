@@ -311,8 +311,8 @@ The following list defines which artifacts must be present on Track-C activation
 8. **Safety Manual** — guidance for integrators on how the product is used correctly in a certified system.
 9. **Change Management Log** — complete git history with `[REQ-...]` tags, aggregated as a change log.
 10. **Tool Qualification Report** — Ferrocene qualification artifacts, linked from Ferrous Systems.
-11. **SBOM** — CycloneDX Software Bill of Materials per release.
-12. **Vulnerability Analysis** — `cargo-audit` reports, threat-modeling documents, CVE tracking.
+11. **SBOM** — CycloneDX Software Bill of Materials per release: `zerodds-<version>-sbom.tar.gz` of the GitHub release, one document per workspace crate (`.github/workflows/release.yml`, job `sbom`).
+12. **Vulnerability Analysis** — the runs of `cargo deny --all-features check` (RustSec advisories against `Cargo.lock`; the reason for every ignored advisory in `deny.toml`), the dependency list of each release candidate with its decisions (`CONTRIBUTING.md`, "Dependencies"), threat-modeling documents, CVE tracking.
 
 ### 6.4 Target standards
 

@@ -507,7 +507,8 @@ versions of this specification."
 
 **Tests:**
 `crates/security-runtime/tests/property_qos_names.rs::security_7_3_2_builtin_property_names_match_the_spec_strings`,
-`crates/security-pki/src/x509v1_compat.rs::tests::security_7_3_2_the_property_name_reads_as_a_deviation`
+`crates/security-pki/src/x509v1_compat.rs::tests::security_7_3_2_the_property_name_reads_as_a_deviation`,
+`crates/dcps/src/system_info.rs::tests::security_7_3_2_the_system_information_carries_the_names_of_cyclone_dds`
 
 **Status:** `done` — die Namen der Spec (`dds.sec.auth.*`,
 `dds.sec.access.{permissions,permissions_ca,governance}`,
@@ -519,7 +520,16 @@ die Plugin-Klassen in `caps_wire.rs` (`861b246f986`, `566c260b2ef`). Der Name
 `dds.sec.log.builtin.DDS_LogTopic.logging_level` bleibt in der Bench-App für
 Fast DDS, das ihn selbst liest. Neu auf der Leitung und in Konfigurationen: die
 alten Namen werden nicht mehr gelesen. Tests grün auf dem Linux-Testhost
-(`/root/zerodds-rc7/agent-logs/security-1018-083929.log`).
+(`/root/zerodds-rc7/agent-logs/security-1018-083929.log`). Eine zweite
+Ausnahme: die Systemangaben eines Participants
+(`discovery.participant_system_info`, `crates/dcps/src/system_info.rs`, GitHub
+#91) gehen in `PID_PROPERTY_LIST` unter den Namen von Cyclone DDS hinaus,
+`__Hostname`, `__ProcessName` und `__Pid`: Cyclone DDS Insight und
+`cyclonedds ps` lesen diese Namen, einen Namen unter `org.zerodds.` läse kein
+Werkzeug. Sie liegen außerhalb von `dds.sec.` und nicht unter dem
+Herstellerpräfix aus §7.3.2. Der Test
+`security_7_3_2_the_system_information_carries_the_names_of_cyclone_dds` ist auf
+dem Linux-Testhost noch nicht gelaufen.
 
 ### §7.3.2 Herstellerpräfix aus umgekehrtem ICANN-Domainnamen
 
@@ -538,7 +548,9 @@ the prefix would be 'com.acme.'".
 
 **Status:** `done` — alle eigenen Namen von ZeroDDS beginnen mit `org.zerodds.`
 (die Domain zerodds.org, umgekehrt): `org.zerodds.sec.*`,
-`org.zerodds.crypto.*`, `org.zerodds.psk.*`. Tests grün auf dem Linux-Testhost
+`org.zerodds.crypto.*`, `org.zerodds.psk.*`; die eine Ausnahme sind die
+Systemangaben eines Participants, `__Hostname`, `__ProcessName` und `__Pid`
+unter den Namen von Cyclone DDS (§7.3.2 „Präfix „dds.sec.“ reserviert“). Tests grün auf dem Linux-Testhost
 (`/root/zerodds-rc7/agent-logs/security-1018-083929.log`).
 
 ### §7.3.2.1 IDL Representation for Property_t
@@ -1435,7 +1447,7 @@ property; DataTagQosPolicy data_tags; };"
 `crates/dcps/src/qos.rs::tests::security_7_3_21_property_is_a_member_and_immutable_after_enable`,
 `crates/dcps/src/runtime.rs::tests::security_7_3_21_only_propagated_properties_are_announced`,
 `crates/dcps/src/runtime.rs::tests::security_7_3_21_the_cipher_property_of_an_endpoint_sets_its_key_width`,
-`crates/zerodds-c-api/src/qos_ffi.rs::tests::security_7_3_21_property_and_data_tags_cross_the_c_abi_both_ways`
+`crates/zerodds-c-ffi/src/qos_ffi.rs::tests::security_7_3_21_property_and_data_tags_cross_the_c_abi_both_ways`
 
 **Status:** `done` — das Feld ist vorhanden und nach dem Aktivieren nicht
 änderbar; `dds.sec.crypto.symmetric_cipher_algorithm` setzt die Schlüsselbreite
@@ -1445,12 +1457,12 @@ des Writers (§10.5.1.1), ein Wert außerhalb von Table 22 weist ihn mit
 grün auf dem Linux-Testhost (`/root/zerodds-rc7/agent-logs/security-1017-195553.log`,
 `/root/zerodds-rc7/agent-logs/security-1017-195038.log`). Die C-Strukturen
 `ZeroDdsDataWriterQos` und `ZeroDdsDataReaderQos`
-(`crates/zerodds-c-api/src/qos_ffi.rs`) enden in den Members `property` und
+(`crates/zerodds-c-ffi/src/qos_ffi.rs`) enden in den Members `property` und
 `data_tags` (`9d1754bd9b3`, Header `0c056753f66`); die Layouts in
 `crates/ts-node` (`693c5166ecd`) und `crates/cs` (`18402df876b`) folgen, das
 C++-Binding liest den Header. Test grün auf dem Linux-Testhost
 (`/root/zerodds-rc7/agent-logs/security-1017-220659.log`):
-`crates/zerodds-c-api/src/qos_ffi.rs::tests::security_7_3_21_property_and_data_tags_cross_the_c_abi_both_ways`.
+`crates/zerodds-c-ffi/src/qos_ffi.rs::tests::security_7_3_21_property_and_data_tags_cross_the_c_abi_both_ways`.
 Die Bindings ts-node und csharp wurden nicht gebaut oder ausgeführt.
 
 ### §7.3.21 DataReaderQos.property
@@ -1463,18 +1475,18 @@ property; DataTagQosPolicy data_tags; };"
 **Tests:**
 `crates/rtps/src/subscription_data.rs::tests::endpoint_property_list_roundtrip`,
 `crates/dcps/src/runtime.rs::tests::security_7_3_21_the_cipher_property_of_an_endpoint_sets_its_key_width`,
-`crates/zerodds-c-api/src/qos_ffi.rs::tests::security_7_3_21_property_and_data_tags_cross_the_c_abi_both_ways`
+`crates/zerodds-c-ffi/src/qos_ffi.rs::tests::security_7_3_21_property_and_data_tags_cross_the_c_abi_both_ways`
 
 **Status:** `done` — wie bei `DataWriterQos.property`: das Feld, die
 Schlüsselbreite des Readers und die Ankündigung der `propagate = TRUE`-Einträge
 in der `SubscriptionBuiltinTopicData` bestehen. Die C-Strukturen
 `ZeroDdsDataWriterQos` und `ZeroDdsDataReaderQos`
-(`crates/zerodds-c-api/src/qos_ffi.rs`) enden in den Members `property` und
+(`crates/zerodds-c-ffi/src/qos_ffi.rs`) enden in den Members `property` und
 `data_tags` (`9d1754bd9b3`, Header `0c056753f66`); die Layouts in
 `crates/ts-node` (`693c5166ecd`) und `crates/cs` (`18402df876b`) folgen, das
 C++-Binding liest den Header. Test grün auf dem Linux-Testhost
 (`/root/zerodds-rc7/agent-logs/security-1017-220659.log`):
-`crates/zerodds-c-api/src/qos_ffi.rs::tests::security_7_3_21_property_and_data_tags_cross_the_c_abi_both_ways`.
+`crates/zerodds-c-ffi/src/qos_ffi.rs::tests::security_7_3_21_property_and_data_tags_cross_the_c_abi_both_ways`.
 Die Bindings ts-node und csharp wurden nicht gebaut oder ausgeführt.
 
 ### §7.3.21 Tag, TagSeq, DataTags, DataTagQosPolicy
@@ -1525,17 +1537,28 @@ PublicationBuiltinTopicData, and SubscriptionBuiltinTopicData [...] only the
 ones with propagate=TRUE are propagated via DDS discovery".
 
 **Repo:** `crates/dcps/src/runtime.rs::update_participant_properties`,
-`RuntimeConfig.participant_properties`; `crates/rtps/src/participant_data.rs`
+`RuntimeConfig.participant_properties`, `RuntimeConfig.participant_system_info`;
+`crates/dcps/src/system_info.rs`; `crates/rtps/src/participant_data.rs`
 
 **Tests:**
 `crates/dcps/src/runtime.rs::tests::security_7_3_21_the_propagated_participant_properties_reach_the_peer`,
+`crates/dcps/src/runtime.rs::tests::security_7_3_21_an_entry_of_the_application_wins_over_the_system_information`,
+`crates/dcps/src/runtime.rs::tests::security_7_3_21_the_setting_turns_the_system_information_off`,
+`crates/dcps/src/runtime.rs::tests::security_7_3_21_set_qos_keeps_the_system_information`,
+`crates/dcps/src/system_info.rs::tests::security_7_3_21_add_unset_keeps_each_entry_the_policy_carries`,
 `crates/rtps/src/participant_data.rs::tests::participant_data_properties_roundtrip`
 
 **Status:** `done` — nur Einträge der `PropertyQosPolicy` des Participants mit
 `propagate = TRUE` gehen als `PID_PROPERTY_LIST` in den SPDP-Beacon; eine
 Änderung geht sofort hinaus; eine Liste, die die Leitung nicht tragen kann, wird
 abgewiesen (`ea094fbe5fd`, `91ddf7b58f8`). Test grün auf dem Linux-Testhost
-(`/root/zerodds-rc7/agent-logs/security-1017-195553.log`).
+(`/root/zerodds-rc7/agent-logs/security-1017-195553.log`). Mit
+`discovery.participant_system_info` (Vorgabe an, GitHub #91) übernimmt ein
+Participant `__Hostname`, `__ProcessName` und `__Pid` mit `propagate = TRUE` in
+seine `PropertyQosPolicy`, für jeden Namen, den seine QoS nicht setzt, beim
+Anlegen und bei jedem `set_qos`; ein Eintrag der Anwendung gewinnt, einer mit
+`propagate = FALSE` hält den Namen aus den SPDP-Daten. Die Tests dazu sind auf
+dem Linux-Testhost noch nicht gelaufen.
 
 ### §7.3.22 MessageIdentity
 
@@ -2840,17 +2863,27 @@ member to be the default defined in clause 7.3.13.2."
 having the propagate member set to TRUE are serialized."
 
 **Repo:** `crates/dcps/src/runtime.rs::update_participant_properties`,
-`RuntimeConfig.participant_properties`; `crates/rtps/src/participant_data.rs`
+`RuntimeConfig.participant_properties`, `RuntimeConfig.participant_system_info`;
+`crates/dcps/src/system_info.rs`; `crates/rtps/src/participant_data.rs`
 
 **Tests:**
 `crates/dcps/src/runtime.rs::tests::security_7_3_21_the_propagated_participant_properties_reach_the_peer`,
+`crates/dcps/src/runtime.rs::tests::security_7_5_1_4_the_spdp_message_carries_the_host_the_program_and_the_process_id`,
+`crates/dcps/src/runtime.rs::tests::security_7_5_1_4_a_runtime_without_a_participant_announces_the_system_information`,
 `crates/rtps/src/participant_data.rs::tests::participant_data_properties_roundtrip`
 
 **Status:** `done` — nur Einträge der `PropertyQosPolicy` des Participants mit
 `propagate = TRUE` gehen als `PID_PROPERTY_LIST` in den SPDP-Beacon; eine
 Änderung geht sofort hinaus; eine Liste, die die Leitung nicht tragen kann, wird
 abgewiesen (`ea094fbe5fd`, `91ddf7b58f8`). Test grün auf dem Linux-Testhost
-(`/root/zerodds-rc7/agent-logs/security-1017-195553.log`).
+(`/root/zerodds-rc7/agent-logs/security-1017-195553.log`). Die
+SPDP-Nachricht eines Participants trägt `__Hostname`, `__ProcessName` und
+`__Pid` (`discovery.participant_system_info`, GitHub #91), aus ihren Oktetten
+zurückgelesen; eine Runtime ohne `DomainParticipant` fügt sie ihren SPDP-Daten
+für jeden Namen hinzu, den ihre Liste nicht trägt. Ohne den Pre-Shared Key für
+RTPS (§9.4.2.4) stehen sie im Klartext in der SPDP-Nachricht auf
+`DCPSParticipants`, auch mit `discovery_protection_kind` ENCRYPT. Die Tests
+dazu sind auf dem Linux-Testhost noch nicht gelaufen.
 
 ### §7.5.1.4 propagate wird nicht serialisiert
 
@@ -13080,8 +13113,8 @@ dds_security.idl file."
 
 **Tests:** `crates/security/tests/dds_security_bindings.rs::security_11_1_c_representation_compiles_and_the_logging_operations_link`,
 `crates/zerodds-c-api/tests/plugin_languages.rs::security_11_3_a_plugin_in_c_is_placed_into_a_participant`,
-`crates/zerodds-c-api/src/plugin_ffi/security_plugins.rs::tests::security_11_3_the_handshake_goes_through_the_c_functions`,
-`crates/zerodds-c-api/src/plugin_ffi/security_plugins.rs::tests::security_11_3_tokens_and_transforms_go_through_the_c_functions`
+`crates/zerodds-c-ffi/src/plugin_ffi/security_plugins.rs::tests::security_11_3_the_handshake_goes_through_the_c_functions`,
+`crates/zerodds-c-ffi/src/plugin_ffi/security_plugins.rs::tests::security_11_3_tokens_and_transforms_go_through_the_c_functions`
 
 **Status:** `done` — Header nach den Regeln von IDL2C, übersetzt als C99. Ein Plugin der Anwendung in C (Authentication, AccessControl, Cryptographic, Logging, DataTagging) wird über die Structs von `zerodds_security_plugins.h` in einen Participant eingesetzt und von der Laufzeit an den Stellen von §9.8 gerufen; diese Structs sind keine IDL2C-Abbildung von `dds_security.idl`. Authentication und Cryptographic der Anwendung: `zerodds_runtime_create_secure` nimmt sie anstelle des PKI- und AES-GCM-Pfades aus Dateien; das Cryptographic-Plugin ohne Authentication-Plugin wird abgelehnt; die Pfade der Konfiguration (Governance, Permissions-CA, falls gesetzt Identitätsdateien) gehen als Properties nach Table 50 an `validate_local_identity`, Governance und Permissions-CA sind Pflicht. Geprüft sind die Aufrufe von §9.3.2.11 und §9.8.1 (Tokens werden zurückgegeben, Credential vor Config, `register_local_participant` einmal, Volatile-Endpunkte benannt, geschützter Writer registriert, `destroy` je einmal) und die Übergabe der Strukturen. Nicht geprüft: ein Handshake und das Ver- und Entschlüsseln zwischen zwei Laufzeiten mit Plugins der Anwendung; die Übergabe der Strukturen der Operationen dafür prüfen die Rust-Tests `plugin_ffi::security_plugins::tests::security_11_3_the_handshake_goes_through_the_c_functions` und `::security_11_3_tokens_and_transforms_go_through_the_c_functions` und die Größenprüfungen (`SIZE_IS`) im C-Test. Grün auf dem Linux-Testhost: `/root/zerodds-rc7/agent-logs/sec-behavior-1018-105526.log` (C, C++, Rust), Java auf dem Linux-Testhost `/root/agent-cargo/logs/sec-behavior-1018-104914.log`.
 ### §11.4 C++ classic representation

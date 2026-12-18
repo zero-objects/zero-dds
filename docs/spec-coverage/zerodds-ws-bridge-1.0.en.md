@@ -505,7 +505,9 @@ is lost for a connected client; a client that takes no frame for
 the full queue is dropped, the new one when the queue holds RELIABLE samples
 only, and every drop is counted; durability other than VOLATILE: the last N samples of each instance
 (KEEP_LAST) or all (KEEP_ALL), at most `max_burst_samples`, go to a
-connection when it subscribes, before the live samples; deadline
+connection when it subscribes, before the live samples, and the same
+history is the one of the daemon's DataWriter, which a late-joining
+TRANSIENT_LOCAL DataReader is replayed from; deadline
 (`qos.deadline_ms`): `{"op":"deadline_missed"}` per missed period;
 liveliness: the lease of the DDS endpoints (`qos.liveliness_lease_ms`), a
 WebSocket Ping every `ping_interval_ms`, without a Pong Close 1011; partition
@@ -519,8 +521,8 @@ told apart by the KeyHash of each sample; to a sample that arrives without
 `crates/websocket-bridge/src/daemon/router.rs` (`ConnQueue`, `Router::route`, `Route::deliver`,
 `Router::subscribe` with the burst, `Router::deadlines_missed`),
 `crates/websocket-bridge/src/daemon/server.rs` (pump, deadline thread, Ping in the writer thread,
-`register_topic_endpoints`, `give_reader_key_support`: the DataReader's type
-support for the key), `crates/websocket-bridge/src/daemon/config.rs` (keys),
+`register_topic_endpoints`, `give_key_support`: the type support of the
+DataReader and the DataWriter for the key), `crates/websocket-bridge/src/daemon/config.rs` (keys),
 `crates/websocket-bridge/src/daemon/json_frames.rs` (`deadline_missed`).
 
 **Tests:** `crates/websocket-bridge/src/daemon/router.rs::tests::wsbridge_6_best_effort_drops_on_a_full_queue`,
@@ -532,6 +534,7 @@ support for the key), `crates/websocket-bridge/src/daemon/config.rs` (keys),
 `crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_a_missed_deadline_is_a_deadline_missed_frame`,
 `crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_a_silent_client_is_closed_after_a_missed_pong`,
 `crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_transient_local_bursts_the_last_n_on_connect`,
+`crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_a_late_transient_local_reader_gets_the_history_of_the_topic`,
 `crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_a_sample_of_another_partition_does_not_reach_the_client`,
 `crates/websocket-bridge/src/daemon/router.rs::tests::wsbridge_6_a_best_effort_sample_never_drops_a_reliable_one`,
 `crates/websocket-bridge/src/daemon/router.rs::tests::wsbridge_6_a_keyed_sample_without_a_key_hash_is_not_merged`,
@@ -562,6 +565,21 @@ same value; three extensibilities, both byte orders). A dispose or an
 unregister without `PID_KEY_HASH` has no test in this crate. Before, a
 sample without `PID_KEY_HASH` on a topic with key named no instance, was not
 kept and counted in errors_total.
+The serialized key of a client's dispose and unregister:
+`crates/websocket-bridge/tests/daemon_e2e.rs::wsbridge_6_a_dispose_by_key_hash_carries_the_serialized_key`
+(the daemon's DataWriter has the topic's type, `set_user_writer_key_support`;
+a dispose by key_hash of an instance without a sample and an unregister by
+data of a written one file no writer.lifecycle.serialized_key_unavailable;
+not yet run). Before, the writer had no type and both markers carried the
+KeyHash alone, which Fast DDS 3.6.1, Eclipse Cyclone 11.0.1 and OpenDDS
+3.35 do not read as a dispose.
+The KeyHash in a codec dialect:
+`crates/websocket-bridge/tests/contract_dcps.rs::rtps_8_7_10_in_a_codec_dialect_the_reader_key_hash_is_the_one_the_bridge_gives`
+(TopicType::in_dialect with the participant's wire.codec_dialect; under
+OpenSplice, whose key holder is packed, the bridge's KeyHash is the
+reader's and not the specification's; not yet run). Before, the bridge
+encoded, decoded and hashed in the specification's dialect whatever the
+participant's was.
 
 **Status:** partial — the tests ran green on the Linux test host. The
 daemon writes the KeyHash with every sample of a client (§4.3); the KeyHash

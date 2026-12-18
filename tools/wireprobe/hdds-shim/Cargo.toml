@@ -22,3 +22,7 @@ path = "src/lib.rs"
 hdds_upstream = { package = "hdds", version = "=1.1.2" }
 
 [workspace]
+# Resolver 3 as in the root workspace (edition 2021 defaults to 2): cargo
+# prefers dependency versions whose rust-version the toolchain in use
+# covers (resolver.incompatible-rust-versions = "fallback").
+resolver = "3"

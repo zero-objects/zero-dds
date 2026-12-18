@@ -42,7 +42,7 @@ CRATES=(
   "zerodds-monitor|crates/monitor|lib|comfort|no|OpenTelemetry instrumentation, Prometheus exporter, wire probe"
 
   # Bindings
-  "zerodds-rs|crates/rs|lib|standard|no|Idiomatic Rust SDK, async/await, streams"
+  "zerodds|crates/zerodds|lib|standard|no|ZeroDDS for Rust in one dependency: the crates as modules, behind features"
   "zerodds-sys|crates/sys|lib|safe|optional|Stable C-ABI, basis for non-Rust bindings"
   "zerodds-cpp|crates/cpp|lib|standard|no|C++ wrapper and IDL4-C++ runtime"
   "zerodds-cs|crates/cs|lib|standard|no|C# P/Invoke, NativeAOT-compatible, IDL4-C# runtime"

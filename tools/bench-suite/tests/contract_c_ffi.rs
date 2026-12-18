@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
-//! Contract of `zerodds-bench-suite` with `zerodds-c-api`
+//! Contract of `zerodds-bench-suite` with `zerodds-c-ffi`
 //! (projector #5601, "Crate tier").
 //!
-//! What this crate uses of `zerodds-c-api` (as `zerodds`; its library does
-//! not, the binary `src/bin/roundtrip_1us.rs` does, in its DCPS modes):
+//! What this crate uses of `zerodds-c-ffi` (until GitHub #80 the rlib of
+//! `zerodds-c-api`, as `zerodds`; its library does not, the binary `src/bin/roundtrip_1us.rs` does, in its DCPS modes):
 //! - `create_dcps_runtime`: `ffi_runtime_config(vec![2, 0])` (XCDR2, then
 //!   XCDR1, beneath the standard files), the `RuntimeConfig` it returns
 //!   with `user_transport` set and `user_transports` cleared, and
@@ -56,7 +56,9 @@
 use core::ffi::{c_char, c_int, c_void};
 use core::mem::size_of;
 
-use zerodds::{ZeroDdsDataCallback, ZeroDdsReader, ZeroDdsRuntime, ZeroDdsStatus, ZeroDdsWriter};
+use zerodds_c_ffi::{
+    ZeroDdsDataCallback, ZeroDdsReader, ZeroDdsRuntime, ZeroDdsStatus, ZeroDdsWriter,
+};
 use zerodds_dcps::runtime::{ConfigSource, RuntimeConfig};
 
 /// DDS-XTypes 1.3 §7.6.3.1.1: `XCDR_DATA_REPRESENTATION`.
@@ -88,7 +90,7 @@ fn xtypes_7_6_3_1_1_the_bench_offer_is_the_fallback_beneath_the_standard_files()
                 Some(_) => config.data_representation_offer,
             })
         });
-    match (zerodds::ffi_runtime_config(offer), expected) {
+    match (zerodds_c_ffi::ffi_runtime_config(offer), expected) {
         (Ok(config), Ok(expected)) => assert_eq!(config.data_representation_offer, expected),
         (Err(_), Err(_)) => {}
         (got, expected) => panic!("{got:?} against {expected:?}"),
@@ -99,9 +101,10 @@ fn xtypes_7_6_3_1_1_the_bench_offer_is_the_fallback_beneath_the_standard_files()
 fn rtps_9_6_2_2_a_domain_without_a_discovery_port_is_refused_before_the_runtime_starts() {
     // 7400 + 250 * domain is no 16-bit port for either domain.
     for domain in [u32::MAX, 1 << 31] {
-        if let Ok(rt) = zerodds::runtime_create_with_config(domain, RuntimeConfig::default()) {
+        if let Ok(rt) = zerodds_c_ffi::runtime_create_with_config(domain, RuntimeConfig::default())
+        {
             // SAFETY: a runtime this call created, destroyed once.
-            unsafe { zerodds::zerodds_runtime_destroy(rt) };
+            unsafe { zerodds_c_ffi::zerodds_runtime_destroy(rt) };
             panic!("a runtime on domain {domain}");
         }
     }
@@ -135,38 +138,38 @@ fn the_listener_callback_and_its_none_are_a_nullable_c_function_pointer() {
 
 #[test]
 fn the_calls_on_a_running_runtime_keep_the_signatures_the_bench_calls() {
-    let _: fn(Vec<i16>) -> Result<RuntimeConfig, String> = zerodds::ffi_runtime_config;
+    let _: fn(Vec<i16>) -> Result<RuntimeConfig, String> = zerodds_c_ffi::ffi_runtime_config;
     let _: fn(u32, RuntimeConfig) -> Result<*mut ZeroDdsRuntime, String> =
-        zerodds::runtime_create_with_config;
+        zerodds_c_ffi::runtime_create_with_config;
     let _: unsafe extern "C" fn(*mut ZeroDdsRuntime, c_int, u64) -> c_int =
-        zerodds::zerodds_runtime_wait_for_peers;
+        zerodds_c_ffi::zerodds_runtime_wait_for_peers;
     let _: unsafe extern "C" fn(
         *mut ZeroDdsRuntime,
         *const c_char,
         *const c_char,
         c_int,
-    ) -> *mut ZeroDdsWriter = zerodds::zerodds_writer_create;
+    ) -> *mut ZeroDdsWriter = zerodds_c_ffi::zerodds_writer_create;
     let _: unsafe extern "C" fn(
         *mut ZeroDdsRuntime,
         *const c_char,
         *const c_char,
         c_int,
-    ) -> *mut ZeroDdsReader = zerodds::zerodds_reader_create;
+    ) -> *mut ZeroDdsReader = zerodds_c_ffi::zerodds_reader_create;
     let _: unsafe extern "C" fn(*mut ZeroDdsWriter, c_int, u64) -> c_int =
-        zerodds::zerodds_writer_wait_for_matched;
+        zerodds_c_ffi::zerodds_writer_wait_for_matched;
     let _: unsafe extern "C" fn(*mut ZeroDdsReader, c_int, u64) -> c_int =
-        zerodds::zerodds_reader_wait_for_matched;
+        zerodds_c_ffi::zerodds_reader_wait_for_matched;
     let _: unsafe extern "C" fn(*mut ZeroDdsWriter, *const u8, usize) -> c_int =
-        zerodds::zerodds_writer_write;
+        zerodds_c_ffi::zerodds_writer_write;
     let _: unsafe extern "C" fn(*mut ZeroDdsReader, *mut *mut u8, *mut usize, *mut u8) -> c_int =
-        zerodds::zerodds_reader_take;
-    let _: unsafe extern "C" fn(*mut u8, usize) = zerodds::zerodds_buffer_free;
+        zerodds_c_ffi::zerodds_reader_take;
+    let _: unsafe extern "C" fn(*mut u8, usize) = zerodds_c_ffi::zerodds_buffer_free;
     let _: unsafe extern "C" fn(
         *mut ZeroDdsReader,
         Option<ZeroDdsDataCallback>,
         *mut c_void,
-    ) -> c_int = zerodds::zerodds_reader_set_data_callback;
-    let _: unsafe extern "C" fn(*mut ZeroDdsWriter) = zerodds::zerodds_writer_destroy;
-    let _: unsafe extern "C" fn(*mut ZeroDdsReader) = zerodds::zerodds_reader_destroy;
-    let _: unsafe extern "C" fn(*mut ZeroDdsRuntime) = zerodds::zerodds_runtime_destroy;
+    ) -> c_int = zerodds_c_ffi::zerodds_reader_set_data_callback;
+    let _: unsafe extern "C" fn(*mut ZeroDdsWriter) = zerodds_c_ffi::zerodds_writer_destroy;
+    let _: unsafe extern "C" fn(*mut ZeroDdsReader) = zerodds_c_ffi::zerodds_reader_destroy;
+    let _: unsafe extern "C" fn(*mut ZeroDdsRuntime) = zerodds_c_ffi::zerodds_runtime_destroy;
 }

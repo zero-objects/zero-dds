@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "ZeroDDS C-FFI: extern \"C\" runtime hub for C++/C#/TypeScript bindings + Apex.AI plugin + ROS-2 RMW"
+description = "ZeroDDS C-FFI: the C library libzerodds (zerodds.h), extern \"C\" runtime hub for C++/C#/TypeScript bindings + Apex.AI plugin + ROS-2 RMW"
 homepage = "https://zerodds.org"
 documentation = "https://docs.rs/zerodds-c-api"
 readme = "README.md"
@@ -24,20 +24,31 @@ workspace = true
 [package.metadata.crate-tier]
 feature-runs = ["security", "delivery-iceoryx"]
 
+# `zerodds`, the name of the C library: `libzerodds.so`, `libzerodds.a`,
+# `libzerodds.dylib`, `zerodds.dll`. No `rlib`: the Rust code is the crate
+# `zerodds-c-ffi` (`crates/zerodds-c-ffi`), which `src/lib.rs` links in
+# whole; a Rust crate that calls the C functions depends on that one. The
+# library name `zerodds` is then the Rust facade's (`crates/zerodds`) alone
+# among the Rust libraries (GitHub #80, way L3). `cargo doc` still documents
+# a cdylib under its library name and refuses two of one name in one run
+# ("document output filename collision", cargo 1.97.1): `doc = false`; the
+# API is documented in `zerodds-c-ffi`.
 [lib]
 name = "zerodds"
-crate-type = ["cdylib", "staticlib", "rlib"]
+crate-type = ["cdylib", "staticlib"]
+path = "src/lib.rs"
+doc = false
 
 [features]
 default = ["std", "same-host-shm", "flatdata-loan", "rt", "rpc"]
-std = []
+std = ["zerodds/std"]
 # DDS-RPC 1.0 C++ binding support: the `@Qos` profile-URL loader
 # (zerodds_endpoint_qos_from_profile_url) and the Enhanced-profile discovery
 # calls (zerodds_*_rpc_*, needs zerodds-rpc). On by default; a build without
 # it does not link zerodds-rpc. zerodds-xml is linked either way, for the
 # QosProvider and zerodds_types_load. The header lists the symbols either
 # way (cbindgen does not evaluate features).
-rpc = ["dep:zerodds-rpc"]
+rpc = ["zerodds/rpc", "dep:zerodds-rpc"]
 # C2(2): the `threads.*` real-time scheduling + CPU affinity config keys,
 # applied through `zerodds-rt-linux`. On by default — this crate is the
 # native endpoint SDK (C/C++/C#/TypeScript, Apex.AI, ROS 2 RMW; ADR-0013),
@@ -45,26 +56,31 @@ rpc = ["dep:zerodds-rpc"]
 # robotics deployments actually set `threads.recv_policy=fifo` on. Compiles
 # on every target (macOS/Windows return `Unsupported`), so keeping it on by
 # default does not narrow this crate's own platform support.
-rt = ["zerodds-dcps/rt"]
+rt = ["zerodds/rt", "zerodds-dcps/rt"]
 # Enables the ShmUserTransport (POSIX-SHM multi-peer adapter) as
 # the choice for user_unicast via transport.user_transport: SHM in configuration.
-same-host-shm = ["zerodds-dcps/same-host-shm"]
+same-host-shm = ["zerodds/same-host-shm", "zerodds-dcps/same-host-shm"]
 # Zero-copy same-host loan FFI: zerodds_dw_enable_shm_loan +
 # zerodds_dr_enable_shm/take_shm/release_shm. The DataWriter loan
 # (loan_message/commit_loan/discard_loan) then hands out a real POSIX-SHM
 # slot pointer instead of a heap box; a same-host reader maps the same
 # segment and takes the slot zero-copy. Cross-host readers transparently
 # keep the RTPS path (commit also publishes via write_user_sample).
-flatdata-loan = ["dep:zerodds-flatdata"]
+flatdata-loan = ["zerodds/flatdata-loan", "dep:zerodds-flatdata"]
 # Delivery-mode `Iceoryx` (zerodds-delivery-modes-1.0 §3.3): routes a writer's
 # samples over the Eclipse iceoryx2 shared-memory system so iceoryx-based peers
 # on the same host can read them. Pulls in the flatdata iceoryx2 bridge. Off by
 # default (heavy external dependency); Portable + RawSameHost need only
 # flatdata-loan.
-delivery-iceoryx = ["flatdata-loan", "zerodds-flatdata/iceoryx2-bridge"]
+delivery-iceoryx = [
+    "flatdata-loan",
+    "zerodds/delivery-iceoryx",
+    "zerodds-flatdata/iceoryx2-bridge",
+]
 # DDS-Security-1.2 FFI: 6 setters for identity CA/cert/key + permissions CA + governance/permissions.p7s
 # plus zerodds_runtime_create_secure(domain, config). Pulls security-runtime into the build.
 security = [
+    "zerodds/security",
     "zerodds-dcps/security",
     "dep:zerodds-security-runtime",
     "dep:zerodds-security",
@@ -73,17 +89,34 @@ security = [
 # DDS-Security stack behind the C FFI. Implies `security`. Lets a C/C++/Python
 # consumer (incl. the cross-vendor bench's zerodds-roundtrip) link a FIPS-flavored
 # libzerodds_c_api. Build: `cargo build -p zerodds-c-api --release --features fips`.
-fips = ["security", "zerodds-dcps/fips", "zerodds-security-runtime/fips"]
+fips = ["security", "zerodds/fips", "zerodds-dcps/fips", "zerodds-security-runtime/fips"]
 # wolfCrypt crypto backend for the whole DDS-Security stack behind the C FFI.
 # Implies `security`. Needs libwolfssl / WOLFSSL_SRC (wolfSSL 5.9.x source).
-wolfcrypt = ["security", "zerodds-dcps/wolfcrypt", "zerodds-security-runtime/wolfcrypt"]
+wolfcrypt = [
+    "security",
+    "zerodds/wolfcrypt",
+    "zerodds-dcps/wolfcrypt",
+    "zerodds-security-runtime/wolfcrypt",
+]
 
 [dependencies]
+# The Rust code of the C library: every `extern "C"` function of
+# `include/zerodds.h`. The features above forward to it. Named `zerodds`
+# here, the name the library had for Rust before it was split off: the
+# targets in `tests/` and `examples/` call the C functions through their
+# Rust declarations as `zerodds::zerodds_runtime_create(...)`. Cargo takes
+# one name per dependency, so `src/lib.rs` uses this one too.
+zerodds = { package = "zerodds-c-ffi", version = "1.0.0-rc.7", path = "../zerodds-c-ffi", default-features = false }
+# The crates below are what `zerodds-c-ffi` uses, named here as well: the
+# targets in `tests/` use them, and the crate tier finds this crate's
+# contract targets (`tests/contract_<x>.rs`) through these edges (projector
+# #5601). `zerodds-rtps` is a dev-dependency: its contract target is
+# zerodds-c-ffi's, the crate the merge lane's pilot rule holds to it. `src/lib.rs` does not name them, so they are not linked into the
+# library beyond what `zerodds-c-ffi` links.
 zerodds-wire = { version = "1.0.0-rc.7", path = "../wire" }
 zerodds-dcps = { version = "1.0.0-rc.7", path = "../dcps" }
 zerodds-config = { version = "1.0.0-rc.7", path = "../config" }
 zerodds-qos = { version = "1.0.0-rc.7", path = "../qos" }
-zerodds-rtps = { version = "1.0.0-rc.7", path = "../rtps" }
 zerodds-sql-filter = { version = "1.0.0-rc.7", path = "../sql-filter" }
 # DDS-RPC 1.0 §7.6.2.2: the Enhanced service-discovery algorithms.
 zerodds-rpc = { version = "1.0.0-rc.7", path = "../rpc", optional = true }
@@ -119,6 +152,10 @@ zerodds-flatdata = { version = "1.0.0-rc.7", path = "../flatdata", optional = tr
 cbindgen = "0.29"
 
 [dev-dependencies]
+# The tests' own use of RTPS types (writer_dispose_sample.rs, contract_dcps.rs);
+# the shipped code that uses zerodds-rtps is zerodds-c-ffi's, and so is the
+# contract target with it (`crates/zerodds-c-ffi/tests/contract_rtps.rs`).
+zerodds-rtps = { path = "../rtps" }
 # One DDS domain per test process, host-wide (the domain number is the UDP port).
 zerodds-test-domains = { path = "../test-domains" }
 zerodds-test-vendor-reader = { path = "../test-vendor-reader" }

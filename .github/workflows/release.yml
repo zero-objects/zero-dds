@@ -216,6 +216,35 @@ jobs:
           path: target/distrib/
           if-no-files-found: error
 
+  # The CycloneDX SBOM of the release, a release file like the others
+  # (docs/architecture/07_risks_and_strategy.md §5.3; GitHub #94): one
+  # document per workspace crate, every dependency with any feature and for
+  # every target, at the versions of the tag's Cargo.lock
+  # (packaging/github-actions/cyclonedx-sbom.sh says what it holds and
+  # checks). ci/release-packaging-check.yml runs the same script before the
+  # tag and reads the cargo-cyclonedx version from the install line below.
+  sbom:
+    name: CycloneDX SBOM
+    needs: plan
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.source_ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-cyclonedx
+        run: cargo install cargo-cyclonedx --version 0.5.10 --locked
+      - name: Generate the SBOM
+        shell: bash
+        run: bash packaging/github-actions/cyclonedx-sbom.sh --version "${{ needs.plan.outputs.version }}" --out sbom
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zerodds-sbom
+          path: sbom/
+          if-no-files-found: error
+
   package-deb:
     name: Build .deb packages
     needs: [plan, build]
@@ -389,12 +418,13 @@ jobs:
 
   github-release:
     name: Publish GitHub release
-    # All declared platform artifacts are required, including MSI.
-    needs: [plan, build, package-deb, package-rpm, package-docker, package-msi]
+    # All declared platform artifacts are required, including MSI and the SBOM.
+    needs: [plan, build, sbom, package-deb, package-rpm, package-docker, package-msi]
     if: |
       always()
       && needs.plan.result == 'success'
       && needs.build.result == 'success'
+      && needs.sbom.result == 'success'
       && needs.package-deb.result == 'success'
       && needs.package-rpm.result == 'success'
       && needs.package-docker.result == 'success'
@@ -433,6 +463,7 @@ jobs:
             require_artifact "dist/zerodds-rpm-$arch" '*.rpm'
           done
           require_artifact dist/zerodds-msi '*.msi'
+          require_artifact dist/zerodds-sbom "zerodds-${{ needs.plan.outputs.version }}-sbom.tar.gz"
       - name: Build the Scoop bundles
         shell: bash
         run: |
@@ -460,7 +491,8 @@ jobs:
               -o -name '*.rpm' -o -name '*.msi' -o -name '*.pkg' \
               -o -name '*.pkg.sha512' -o -name '*.AppImage' \
               -o -name 'zerodds-*-apple-darwin.tar.gz' \
-              -o -name 'zerodds-*-apple-darwin.tar.gz.sha256' \) -print0 |
+              -o -name 'zerodds-*-apple-darwin.tar.gz.sha256' \
+              -o -name 'zerodds-*-sbom.tar.gz' \) -print0 |
             while IFS= read -r -d '' f; do
               n=$(basename "$f")
               if [ -e "release/$n" ]; then
@@ -542,6 +574,9 @@ jobs:
               --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA512SUMS
             sha512sum -c --ignore-missing SHA512SUMS
             ```
+
+            ### SBOM
+            `zerodds-${{ needs.plan.outputs.version }}-sbom.tar.gz` holds one CycloneDX 1.6 document (JSON) per crate of the workspace: the crate and every package it depends on, with any feature and for every target, at the versions of this release's `Cargo.lock`. `SHA512SUMS` covers it.
 
             ---
       - name: Upload release files

@@ -1042,6 +1042,135 @@ fn workspace_root() -> PathBuf {
         .map_or(manifest.clone(), Path::to_path_buf)
 }
 
+/// GitHub #80: a crate whose manifest names the facade `zerodds` alone —
+/// with its default features as a dependency, with `build` alone as a
+/// build dependency — generates its types with `runtime_path("::zerodds")`
+/// through `zerodds::build`, and the generated module compiles: its
+/// codec, its `DdsType` impl and its `type_identifiers` module reach
+/// `zerodds-wire`, `zerodds-float128`, `zerodds-dcps` and `zerodds-types`
+/// through the facade, which no other path could, because the consumer has
+/// none of them in its extern prelude. A sample round-trips, the impl
+/// carries the identifier of the `type_identifiers` module, and
+/// `create_topic` takes the type.
+#[test]
+#[ignore = "builds a crate around the generated module; runs in integration-codegen-build"]
+fn github_80_a_consumer_that_names_zerodds_alone_builds_and_round_trips() {
+    let root = workspace_root();
+    let dir = std::env::temp_dir().join("zerodds_build_dds_type_facade");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("src")).expect("mkdir");
+    fs::write(
+        dir.join("idl.idl"),
+        "module robot { @mutable struct Pose { @key long id; double x; long double precise; \
+         sequence<string> tags; }; };",
+    )
+    .expect("idl");
+    fs::write(
+        dir.join("Cargo.toml"),
+        format!(
+            r#"[package]
+name = "zerodds_build_dds_type_facade"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+zerodds = {{ path = "{root}/crates/zerodds" }}
+
+[build-dependencies]
+zerodds = {{ path = "{root}/crates/zerodds", default-features = false, features = ["build"] }}
+
+[workspace]
+"#,
+            root = root.display()
+        ),
+    )
+    .expect("manifest");
+    fs::write(
+        dir.join("build.rs"),
+        "fn main() -> Result<(), zerodds::build::Error> {\n    \
+         zerodds::build::Config::new()\n        \
+         .runtime_path(\"::zerodds\")\n        \
+         .dds_type_impls(true)\n        \
+         .type_identifier_constants(true)\n        \
+         .compile(&[\"idl.idl\"])\n}\n",
+    )
+    .expect("build.rs");
+    // As `cargo_test_generated`: the workspace's lock, so that `--offline`
+    // never resolves from the index.
+    fs::copy(root.join("Cargo.lock"), dir.join("Cargo.lock"))
+        .expect("the workspace lock travels with the consumer");
+    fs::write(
+        dir.join("src/lib.rs"),
+        r#"#![allow(dead_code, clippy::all)]
+include!(concat!(env!("OUT_DIR"), "/idl.rs"));
+
+#[cfg(test)]
+mod generated_tests {
+    use super::*;
+
+    fn sample() -> robot::Pose {
+        robot::Pose {
+            id: 7,
+            x: 1.5,
+            precise: zerodds::float128::Float128::from(2.25_f64),
+            tags: vec![String::from("a"), String::from("b")],
+        }
+    }
+
+    #[test]
+    fn the_sample_round_trips_through_the_facade() {
+        let pose = sample();
+        let mut bytes = Vec::new();
+        <robot::Pose as zerodds::DdsType>::encode(&pose, &mut bytes).unwrap();
+        assert_eq!(<robot::Pose as zerodds::DdsType>::decode(&bytes).unwrap(), pose);
+    }
+
+    #[test]
+    fn the_impl_carries_the_identifier_of_the_module() {
+        assert_eq!(<robot::Pose as zerodds::DdsType>::TYPE_NAME, "robot::Pose");
+        assert_eq!(
+            <robot::Pose as zerodds::DdsType>::TYPE_IDENTIFIER,
+            type_identifiers_idl::robot::Pose
+        );
+        assert!(<robot::Pose as zerodds::DdsType>::HAS_KEY);
+    }
+
+    #[test]
+    fn create_topic_takes_the_generated_type() {
+        let factory = zerodds::DomainParticipantFactory::instance();
+        let participant = factory.create_participant_offline(0, zerodds::PARTICIPANT_QOS_DEFAULT);
+        assert!(participant
+            .create_topic::<robot::Pose>("Pose", zerodds::TOPIC_QOS_DEFAULT)
+            .is_ok());
+    }
+}
+"#,
+    )
+    .expect("lib.rs");
+
+    let output = Command::new(env!("CARGO"))
+        .arg("test")
+        .arg("--manifest-path")
+        .arg(dir.join("Cargo.toml"))
+        .arg("--offline")
+        .env(
+            "CARGO_TARGET_DIR",
+            std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from),
+        )
+        .output()
+        .expect("cargo invocation");
+    assert!(
+        output.status.success(),
+        "the consumer of the facade does not pass (exit {:?})\n--- stdout ---\n{}\n--- stderr ---\n{}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+}
+
 /// An evolved `@appendable` type nested in a `@final` one, both ways.
 ///
 /// `v2::Part` has a third member, `v1::Part` does not. The generated
@@ -2247,6 +2376,16 @@ module eq {
     @final union MessagePayload switch (eq::MessagePayloadDiscriminator) {
         case MESSAGE_PAYLOAD_DISCRIMINATOR_POSITION: eq::Vec3F32 position;
         case MESSAGE_PAYLOAD_DISCRIMINATOR_VELOCITY: eq::Vec3F32 velocity; };
+    enum SharedKind { SK_A, SK_B, SK_C, SK_D };
+    @appendable union Shared switch (eq::SharedKind) { case SK_A: uint8 a;
+        case SK_B: case SK_C: case SK_D: string bcd; };
+    @appendable struct Animal { @key uint8 id; string name; };
+    @appendable struct Cat : eq::Animal { uint8 lives; };
+    @appendable struct Kitten : eq::Cat { string toy; };
+    @mutable struct MutableAnimal { @key long id; string name; };
+    @mutable struct MutableCat : eq::MutableAnimal { double weight; };
+    @final struct FinalAnimal { @key unsigned short id; };
+    @final struct FinalCat : eq::FinalAnimal { sequence<long> marks; };
 };
 ";
 
@@ -2315,6 +2454,88 @@ pub mod derived {
         Heartbeat,
         #[dds(case = MessagePayloadDiscriminator::Acknowledgement)]
         Acknowledgement,
+    }
+
+    // GitHub #96: three variants of one IDL name are one branch with their
+    // three labels, as the IDL declares `case SK_B: case SK_C: case SK_D:`.
+    #[derive(DdsType, Debug, Clone, Copy, PartialEq)]
+    #[dds(name = "eq::SharedKind")]
+    pub enum SharedKind {
+        #[dds(name = "SK_A")] A,
+        #[dds(name = "SK_B")] B,
+        #[dds(name = "SK_C")] C,
+        #[dds(name = "SK_D")] D,
+    }
+
+    #[derive(DdsType, Debug, Clone, PartialEq)]
+    #[dds(name = "eq::Shared", discriminator = "SharedKind")]
+    pub enum Shared {
+        #[dds(case = SharedKind::A, name = "a")]
+        A(u8),
+        #[dds(case = SharedKind::B, name = "bcd")]
+        B(String),
+        #[dds(case = SharedKind::C, name = "bcd")]
+        C(String),
+        #[dds(case = SharedKind::D, name = "bcd")]
+        D(String),
+    }
+
+    // GitHub #81: a struct with a `#[dds(parent)]` field derives from the
+    // struct it holds, `struct Cat : Animal`; the IDL route holds the base
+    // in `parent` (XTypes 1.3 §7.5.1.4.1.3).
+    #[derive(DdsType, Debug, Clone, PartialEq)]
+    #[dds(name = "eq::Animal")]
+    pub struct Animal {
+        #[dds(key)]
+        pub id: u8,
+        pub name: String,
+    }
+
+    #[derive(DdsType, Debug, Clone, PartialEq)]
+    #[dds(name = "eq::Cat")]
+    pub struct Cat {
+        #[dds(parent)]
+        pub animal: Animal,
+        pub lives: u8,
+    }
+
+    #[derive(DdsType, Debug, Clone, PartialEq)]
+    #[dds(name = "eq::Kitten")]
+    pub struct Kitten {
+        pub toy: String,
+        #[dds(parent)]
+        pub cat: Cat,
+    }
+
+    #[derive(DdsType, Debug, Clone, PartialEq)]
+    #[dds(name = "eq::MutableAnimal", extensibility = "mutable")]
+    pub struct MutableAnimal {
+        #[dds(key)]
+        pub id: i32,
+        pub name: String,
+    }
+
+    #[derive(DdsType, Debug, Clone, PartialEq)]
+    #[dds(name = "eq::MutableCat", extensibility = "mutable")]
+    pub struct MutableCat {
+        #[dds(parent)]
+        pub animal: MutableAnimal,
+        pub weight: f64,
+    }
+
+    #[derive(DdsType, Debug, Clone, PartialEq)]
+    #[dds(name = "eq::FinalAnimal", extensibility = "final")]
+    pub struct FinalAnimal {
+        #[dds(key)]
+        pub id: u16,
+    }
+
+    #[derive(DdsType, Debug, Clone, PartialEq)]
+    #[dds(name = "eq::FinalCat", extensibility = "final")]
+    pub struct FinalCat {
+        #[dds(parent)]
+        pub animal: FinalAnimal,
+        pub marks: Vec<i32>,
     }
 
     #[derive(DdsType, Debug, Clone, PartialEq)]
@@ -2465,7 +2686,7 @@ pub mod derived {
     }
 
     #[derive(DdsType, Debug, Clone, PartialEq)]
-    #[dds(name = "eq::Flex", extensibility = "mutable")]
+    #[dds(name = "eq::Flex", extensibility = "mutable", discriminator = "i32")]
     pub enum Flex {
         #[dds(name = "x")]
         X(i32),
@@ -2832,6 +3053,65 @@ fn xtypes_7_3_4_7_4_issue_33_a_derived_type_and_its_idl_are_one_type() {
             );
             one_type(&derived::Flex::X(4), &eq::Flex::X(4));
             one_type(&derived::Flex::Y("why".into()), &eq::Flex::Y("why".into()));
+        }
+
+        /// GitHub #81: a struct with a `#[dds(parent)]` field is `struct
+        /// Cat : Animal` of the IDL, under `@appendable`, `@mutable` and
+        /// `@final` and over two levels; its key is the base's.
+        #[test]
+        fn gh81_a_struct_with_a_parent_is_the_derived_struct_of_its_idl() {
+            let animal = |id: u8, name: &str| (
+                derived::Animal { id, name: name.into() },
+                eq::Animal { id, name: name.into() },
+            );
+            let (da, ga) = animal(7, "Tom");
+            one_type(
+                &derived::Cat { animal: da.clone(), lives: 9 },
+                &eq::Cat { parent: ga.clone(), lives: 9 },
+            );
+            assert!(<derived::Cat as DdsType>::has_key());
+            one_type(
+                &derived::Kitten {
+                    toy: "ball".into(),
+                    cat: derived::Cat { animal: da, lives: 3 },
+                },
+                &eq::Kitten {
+                    parent: eq::Cat { parent: ga, lives: 3 },
+                    toy: "ball".into(),
+                },
+            );
+            one_type(
+                &derived::MutableCat {
+                    animal: derived::MutableAnimal { id: -3, name: "M".into() },
+                    weight: 4.5,
+                },
+                &eq::MutableCat {
+                    parent: eq::MutableAnimal { id: -3, name: "M".into() },
+                    weight: 4.5,
+                },
+            );
+            one_type(
+                &derived::FinalCat {
+                    animal: derived::FinalAnimal { id: 513 },
+                    marks: vec![1, -2],
+                },
+                &eq::FinalCat {
+                    parent: eq::FinalAnimal { id: 513 },
+                    marks: vec![1, -2],
+                },
+            );
+        }
+
+        /// GitHub #96: the variants of one IDL name are the IDL's one case
+        /// with three labels; each goes out under its own label, and the
+        /// generated union, which holds the label (`Bcd(D, T)`), reads it.
+        #[test]
+        fn gh96_variants_that_share_a_branch_are_its_one_case() {
+            use eq::SharedKind as G;
+            one_type(&derived::Shared::A(7), &eq::Shared::A(7));
+            one_type(&derived::Shared::B("bee".into()), &eq::Shared::Bcd(G::SK_B, "bee".into()));
+            one_type(&derived::Shared::C("cee".into()), &eq::Shared::Bcd(G::SK_C, "cee".into()));
+            one_type(&derived::Shared::D("dee".into()), &eq::Shared::Bcd(G::SK_D, "dee".into()));
         }
 
         /// GitHub #33: a union switched by a `@final` enumeration, two of
@@ -3228,6 +3508,55 @@ pub struct Scene {
     );
 }
 
+/// GitHub #81, DDS-XTypes 1.3 §7.2.2.4.5: the base of a struct with a
+/// `#[dds(parent)]` field is a struct of `derive(DdsType)` with the same
+/// extensibility. One of another extensibility does not compile, with the
+/// derive's message at the field's type, and neither does a field of a
+/// type that is no such struct, with the message of `DdsBase`.
+#[test]
+#[ignore = "builds a crate around the generated module; runs in integration-codegen-build"]
+fn gh81_a_parent_of_another_extensibility_or_of_no_struct_does_not_compile() {
+    let other = compile_errors(
+        "gh81extensibility",
+        r#"
+#[derive(zerodds_codec::DdsType)]
+#[dds(name = "app::Animal", extensibility = "final")]
+pub struct Animal {
+    #[dds(key)]
+    pub id: u8,
+}
+
+#[derive(zerodds_codec::DdsType)]
+#[dds(name = "app::Cat")]
+pub struct Cat {
+    #[dds(parent)]
+    pub animal: Animal,
+    pub lives: u8,
+}
+"#,
+    );
+    assert!(
+        other.contains("a struct and its `parent` have one extensibility"),
+        "the extensibility is the derive's error:\n{other}"
+    );
+    let no_struct = compile_errors(
+        "gh81nostruct",
+        r#"
+#[derive(zerodds_codec::DdsType)]
+#[dds(name = "app::Cat")]
+pub struct Cat {
+    #[dds(parent)]
+    pub animal: u32,
+    pub lives: u8,
+}
+"#,
+    );
+    assert!(
+        no_struct.contains("`u32` is no struct of `derive(DdsType)`"),
+        "the base that is no struct is `DdsBase`'s error:\n{no_struct}"
+    );
+}
+
 /// GitHub #33, the typestate of a hand-written union codec: the branch is
 /// a type-level index and the value has that branch's type; a value of
 /// another type does not compile.
@@ -3236,7 +3565,7 @@ pub struct Scene {
 fn issue_33_a_hand_written_union_codec_of_another_branch_type_does_not_compile() {
     let items = r#"
 #[derive(zerodds_codec::DdsType, Debug)]
-#[dds(name = "app::Either", extensibility = "final", codec = "manual")]
+#[dds(name = "app::Either", extensibility = "final", discriminator = "i32", codec = "manual")]
 pub enum Either {
     #[dds(case = 1)]
     Number(i32),

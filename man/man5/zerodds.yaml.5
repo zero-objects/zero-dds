@@ -578,6 +578,25 @@ and the GUID prefix in hex. The endpoints of the participant announce a name
 built from kind, topic and entity id.
 .RB [ ZERODDS_PARTICIPANT_NAME ]
 .TP
+.B discovery.participant_system_info
+Announce the host name, the program's file name without a directory and the
+process id in the PID_PROPERTY_LIST of the participant's SPDP data, as the
+entries
+.BR __Hostname ,
+.BR __ProcessName " and " __Pid
+with propagate TRUE (DDS-Security 1.2 \(sc7.3.21, \(sc7.5.1.4). The names are
+those of Cyclone DDS, which Cyclone DDS Insight and
+.B cyclonedds ps
+read; they are the exception to the prefix
+.B org.zerodds.
+of ZeroDDS's own names. A DomainParticipant takes them into its
+PropertyQosPolicy for each name its QoS does not set; an entry the
+application sets wins, and one with propagate FALSE keeps the name off the
+wire. Without the RTPS pre-shared key (DDS-Security 1.2 \(sc9.4.2.4) the
+values go out as plain text in every SPDP message, by multicast too, also
+with DDS-Security and a discovery_protection_kind of ENCRYPT. Default true.
+.RB [ ZERODDS_PARTICIPANT_SYSTEM_INFO ]
+.TP
 .B discovery.max_peer_participants
 Participant ids per peer in that expansion, 1..=120. Default 10.
 .RB [ ZERODDS_MAX_PEER_PARTICIPANTS ]

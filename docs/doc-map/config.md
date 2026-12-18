@@ -48,8 +48,8 @@ Regeln des Loaders (`crates/config/src/load.rs`, `crates/config/src/lib.rs`):
 | alle CLI-Tools (`zerodds-spy`, `-bench`, `-admin`, `-monitor`, `-record`, `-snitch`, `-mq`), `zerodds-router`, `zerodds-durability-svc` | `zerodds` | keine | `Configured::from_args`/`from_env_args` |
 | RMW `rmw_zerodds_cpp` | `zerodds` | `ros2.*` | `process_source`, `crates/rmw-zerodds-shim/src/ros2_config.rs:102` |
 | `zerodds-ros2-shim` | `zerodds` | `ros2.*` | `crates/rmw-zerodds-shim/src/bin/zerodds-ros2-shim.rs:62` |
-| C-API `zerodds_runtime_create` | `zerodds` | keine | `crates/zerodds-c-api/src/lib.rs:1200` |
-| C-API `zerodds_runtime_create_from_config(domain, path, sets, n_sets)` | `zerodds`, `path` = `--config`, `NULL` = Systemverzeichnis | keine | `crates/zerodds-c-api/src/lib.rs:1232` |
+| C-API `zerodds_runtime_create` | `zerodds` | keine | `crates/zerodds-c-ffi/src/lib.rs:1200` |
+| C-API `zerodds_runtime_create_from_config(domain, path, sets, n_sets)` | `zerodds`, `path` = `--config`, `NULL` = Systemverzeichnis | keine | `crates/zerodds-c-ffi/src/lib.rs:1232` |
 | `zerodds-ws-bridged` | `ws-bridged` | 17 | `CONFIG_STEM`, `crates/websocket-bridge/src/daemon/config.rs:25` |
 | `zerodds-mqtt-bridged` | `mqtt-bridged` | 25 | `crates/mqtt-bridge/src/daemon/config.rs:21` |
 | `zerodds-coap-bridged` | `coap-bridged` | 32 | `crates/coap-bridge/src/daemon/config.rs:21` |
@@ -142,6 +142,7 @@ Wahrheitswerte: `true`/`false` oder `1`/`0` (`runtime_boolean`, `runtime.rs:4182
 | `dcps.presentation_instance_coherence` | `per_instance`, `none` | per_instance | `ZERODDS_PRESENTATION_INSTANCE_COHERENCE` | kohärente Sets unter PRESENTATION `access_scope` INSTANCE: `per_instance` folgt der Tabelle in DDS 1.4 §2.2.3.6 (die Änderungen eines Sets an einer Instanz erscheinen zusammen, sobald das Set geschlossen ist; geprüft von OMG dds-rtps Test_CoherentSets_10 und _19), `none` dem Text darunter (die Samples erscheinen beim Eintreffen) | 4383 |
 | `dcps.endpoint_qos_from_topic` | bool | false | `ZERODDS_ENDPOINT_QOS_FROM_TOPIC` | `create_datawriter`/`create_datareader` nehmen für `DATAWRITER_QOS_DEFAULT`/`DATAREADER_QOS_DEFAULT` die Topic-QoS wie für `*_QOS_USE_TOPIC_QOS`: die Default-QoS von Publisher oder Subscriber, darüber kopiert die Topic-QoS (DDS 1.4 §2.2.2.4.1.5, §2.2.2.5.2.5); ein als Wert übergebener QoS (auch `DataWriterQos::default()`) gilt unverändert, ein Reader einer MultiTopic behält den Default (GitHub #75). Gilt in jedem Interface, das Endpunkte für eine Anwendung ohne QoS-Wert erzeugt: Rust (sync und async), C-API (NULL) mit C++, C#, TypeScript node, Python, Java-Stack (auch Systemproperty `zerodds.dcps.endpoint_qos_from_topic`), DLRL, DDS4CCM, WebDDS, XRCE-Agent; nicht Bridges und Services mit eigener Endpunkt-QoS | 5006 |
 | `discovery.participant_name` | nichtleerer Text | zerodds:<GUID prefix in hex> | `ZERODDS_PARTICIPANT_NAME` | Name, den der Participant als `PID_ENTITY_NAME` ankündigt (EntityName_t, DDSI-RTPS 2.5 Table 9.18); die Endpunkte kündigen einen Namen aus Art, Topic und Entity-ID an | 4337 |
+| `discovery.participant_system_info` | bool | true | `ZERODDS_PARTICIPANT_SYSTEM_INFO` | der Participant kündigt `__Hostname` (Hostname), `__ProcessName` (Dateiname des Programms ohne Verzeichnis) und `__Pid` (Prozess-ID dezimal) mit `propagate = TRUE` in der `PID_PROPERTY_LIST` seiner SPDP-Daten an (DDS-Security 1.2 §7.3.21, §7.5.1.4); die Namen sind die von Cyclone DDS, die Cyclone DDS Insight und `cyclonedds ps` lesen (GitHub #91), die Ausnahme vom Präfix `org.zerodds.`; ein `DomainParticipant` übernimmt sie in seine `PropertyQosPolicy` für jeden Namen, den seine QoS nicht setzt, beim Anlegen und bei jedem `set_qos`, ein Eintrag der Anwendung gewinnt, einer mit `propagate = FALSE` hält den Namen von der Leitung; eine Runtime ohne `DomainParticipant` (Runtime der C-API, Bridges) fügt sie ihren SPDP-Daten hinzu; ohne den Pre-Shared Key für RTPS (DDS-Security 1.2 §9.4.2.4, `is_rtps_psk_protected`) stehen die Werte im Klartext in jeder SPDP-Nachricht, auch per Multicast, auch mit DDS-Security und `discovery_protection_kind` ENCRYPT | 5310 |
 | `discovery.spdp_multicast_group` | IPv4-Multicast | 239.255.0.1 | `ZERODDS_SPDP_MC_GROUP` | SPDP-Multicast-Gruppe | 4399 |
 | `discovery.spdp_period_ms` | ms, > 0 | 30000 | `ZERODDS_SPDP_PERIOD_MS` | SPDP-Announce-Periode; ohne eigenen Wert bei einer Lease unter 90 s ein Drittel von `discovery.participant_lease_duration_ms`, mindestens 100 ms (`default_spdp_period_for`) | 4283 |
 | `discovery.spdp_new_sequence_per_period` | bool | false | `ZERODDS_SPDP_NEW_SEQUENCE_PER_PERIOD` | `true` = jede SPDP-Ankündigung mit neuer Sequenznummer, wie Cyclone DDS und OpenDDS; per Default nach DDSI-RTPS 2.5 §8.5.3.1 eine neue Nummer nur mit geänderten Participant-Daten | 4550 |
@@ -463,7 +464,7 @@ let dw_qos: zerodds_dcps::DataWriterQos = wq.into();                // From, cra
 
 - `QosProfileRegistry` (`crates/xml/src/registry.rs`): `from_xml`, `from_file` (Feature `std`), `writer_qos`, `reader_qos`. Profilreferenz `Bibliothek::Profil` oder `Profil` (dann erste Bibliothek); volle `base_name`-Vererbung, auch bibliotheksübergreifend, mit Zykluserkennung.
 - Weitere Leser: `zerodds-admin qos validate <datei.xml>` und `zerodds-admin qos check <datei.xml>` (RxO-Prüfung zwischen Writern und Readern der Participant-Bibliotheken, `tools/admin/src/main.rs:571`, `:603`), `zerodds-xmlc` (`tools/xmlc`; beide Werkzeuge: `--skip-unknown` lässt unbekannte Elemente mit Pfadmeldung aus, `--vendor-forms` liest Herstellerformen), `RpcQos::from_xml_profile` (`crates/rpc/src/qos_profile.rs:228`), die XRCE-Dateikonfiguration mit `qos_profile`-Attributen (`crates/xrce/src/xml_config.rs`, Feature `xml-config`).
-- C-API, C++-, Python-, Java-Bindings: keine Funktion zum Laden von QoS-XML gefunden (Suche nach `xml`/`profile` in `extern "C"`-Namen von `crates/zerodds-c-api/src`).
+- C-API, C++-, Python-, Java-Bindings: keine Funktion zum Laden von QoS-XML gefunden (Suche nach `xml`/`profile` in `extern "C"`-Namen von `crates/zerodds-c-ffi/src`).
 
 ### 4.2 Unterstützte Elemente (`crates/xml/src/qos_parser.rs`)
 
@@ -494,7 +495,7 @@ Die Konzepte stehen in [security.md](security.md). Hier nur, wo Dateien und Pfad
 | `governance.p7s` | signierte Governance |
 | `permissions.p7s` | signierte Permissions |
 
-Konsumenten (Suche nach `security_enclave_dir` in `crates/`): der RMW (`rmw_zerodds_init`, `crates/rmw-zerodds-shim/src/lib.rs:706`, über `runtime_create_secure_ros_from_source`, `crates/zerodds-c-api/src/security_ffi.rs:421`), die C-Funktion `zerodds_runtime_create_secure_from_env` (`security_ffi.rs:372`) und `zerodds-ros2-shim doctor`. Ein benanntes Enclave, das nicht lädt, ist beim RMW ein harter Fehler. Rust-Programme über `Configured` (CLI-Tools, Bridges) lesen den Wert, wenden ihn aber nicht an.
+Konsumenten (Suche nach `security_enclave_dir` in `crates/`): der RMW (`rmw_zerodds_init`, `crates/rmw-zerodds-shim/src/lib.rs:706`, über `runtime_create_secure_ros_from_source`, `crates/zerodds-c-ffi/src/security_ffi.rs:421`), die C-Funktion `zerodds_runtime_create_secure_from_env` (`security_ffi.rs:372`) und `zerodds-ros2-shim doctor`. Ein benanntes Enclave, das nicht lädt, ist beim RMW ein harter Fehler. Rust-Programme über `Configured` (CLI-Tools, Bridges) lesen den Wert, wenden ihn aber nicht an.
 
 `transport.interface_bindings` (§2.3) und `security.secure_spdp` (§2.2) sind die übrigen Security-bezogenen Laufzeit-Einstellungen.
 
@@ -510,7 +511,7 @@ Programmatisch über die `PropertyQosPolicy` des Participants, nicht über `zero
 
 Werte sind URIs. `file:` wird aufgelöst, `data:,` ist der Inhalt selbst (RFC 2397) und `pkcs11:` benennt ein Objekt auf einem PKCS#11-Token (RFC 7512, DDS-Security 1.2 §9.3.1 Tabelle 44); `pkcs11:` braucht das Crate-Feature `pkcs11`, sonst `SecurityPropertyError::Pkcs11FeatureDisabled` (`qos_properties.rs`).
 
-C-API: `zerodds_security_set_identity_ca_path`, `_identity_cert_path`, `_private_key_path`, `_permissions_ca_path`, `_governance_path`, `_permissions_path` (`crates/zerodds-c-api/src/security_ffi.rs:215–275`).
+C-API: `zerodds_security_set_identity_ca_path`, `_identity_cert_path`, `_private_key_path`, `_permissions_ca_path`, `_governance_path`, `_permissions_path` (`crates/zerodds-c-ffi/src/security_ffi.rs:215–275`).
 
 ### 5.3 TLS-Dateien der Bridges
 
@@ -537,7 +538,7 @@ Suche: `env::var`/`env::var_os` in `crates/` und `tools/` (Rust, ohne `tests/`, 
 | `AMQP_PASSWORD` | `zerodds-amqp-bridged` | `crates/amqp-endpoint/src/bridge_daemon/config.rs:342` | Ebene 2 für `amqp.sasl.password` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | alle sechs Bridge-Daemons | ws `daemon/runtime_common.rs:370`, mqtt `daemon/runtime_common.rs:327`, coap `daemon/runtime_common.rs:308`, amqp `daemon_runtime.rs:497`, grpc `daemon_runtime.rs:422`, corba `daemon_runtime.rs:316` | OTLP-Export aktiv, `host:port`; einzige gelesene `OTEL_*`-Variable |
 | `ZERODDS_CORBA_ADVERTISE_HOST` | `zerodds-corba-bridged` | `crates/corba-dds-bridge/src/bridge_daemon.rs` (`ENV`) | Ebene 2 für `corba.iiop.advertise_host` |
-| `HOSTNAME` | `zerodds-dcps` (`host_name`, damit auch der Default von `amqp.container_id`); C-API | `crates/dcps/src/participant.rs:463`; `crates/zerodds-c-api/src/shm_loan_ffi.rs:851` | Fallback für den Hostnamen nach `gethostname` (Host-ID, Default `amqp.container_id`); Hostname im SHM-Loan-Pfad |
+| `HOSTNAME` | `zerodds-dcps` (`host_name`, damit auch der Default von `amqp.container_id`); C-API | `crates/dcps/src/participant.rs:463`; `crates/zerodds-c-ffi/src/shm_loan_ffi.rs:851` | Fallback für den Hostnamen nach `gethostname` (Host-ID, Default `amqp.container_id`); Hostname im SHM-Loan-Pfad |
 | `COMPUTERNAME` | `zerodds-dcps` | `participant.rs:464` | Host-ID-Fallback (Windows) |
 | `PROGRAMDATA` | `zerodds-config` | `crates/config/src/layers.rs:424` | Systemverzeichnis unter Windows |
 | `${NAME}` in Konfigurationsdateien | `zerodds-config` | `crates/config/src/parse.rs:36` | beliebige Variable, Ersetzung vor dem Parsen |

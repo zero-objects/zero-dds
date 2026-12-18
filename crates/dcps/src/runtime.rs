@@ -2276,6 +2276,30 @@ pub struct RuntimeConfig {
     /// env `ZERODDS_PARTICIPANT_NAME`; unset: `zerodds:` and the GUID prefix in
     /// hex.
     pub participant_name: Option<String>,
+    /// Whether the participant announces its host, program and process id
+    /// in the `PID_PROPERTY_LIST` of its SPDP data, as the entries
+    /// `__Hostname`, `__ProcessName` (the program's file name without a
+    /// directory) and `__Pid` with `propagate = TRUE`: the names of Cyclone
+    /// DDS, which Cyclone DDS Insight and `cyclonedds ps` read
+    /// ([`crate::system_info`], GitHub #91). `discovery.participant_system_info`,
+    /// env `ZERODDS_PARTICIPANT_SYSTEM_INFO`; default `true`.
+    ///
+    /// A `DomainParticipant` takes the entries into its `PropertyQosPolicy`
+    /// for each name its QoS does not carry, at its creation and at each
+    /// `set_qos`, and starts its runtime with this field `false`: an entry
+    /// of the application wins, and one with `propagate = FALSE` keeps the
+    /// name off the wire. A runtime started without a `DomainParticipant`
+    /// (the C API's runtime, the bridges) adds the entries to
+    /// [`Self::participant_properties`] for each name the list does not
+    /// carry.
+    ///
+    /// Without the RTPS pre-shared key (DDS-Security 1.2 §9.4.2.4,
+    /// `is_rtps_psk_protected`) the values go out as plain text in every SPDP
+    /// announcement, by multicast too, with DDS-Security and a
+    /// `discovery_protection_kind` of ENCRYPT as well: the SPDP message on
+    /// `DCPSParticipants` is an RTPS Bootstrapping Message (§7.5.7), which
+    /// only the pre-shared key protects.
+    pub participant_system_info: bool,
     /// Capacity of the per-writer-proxy KEEP_ALL cache a reliable reader holds
     /// while it waits out an in-order gap, in samples. Default
     /// [`DEFAULT_MAX_SAMPLES_PER_PROXY`], env
@@ -2658,7 +2682,10 @@ pub struct RuntimeConfig {
     /// The `PropertyQosPolicy` entries of the participant that go out in
     /// the SPDP beacon as `PID_PROPERTY_LIST` (DDS-Security 1.2 §7.3.21,
     /// §7.5.1.4): only those with `propagate = TRUE`, see
-    /// [`crate::qos::propagated_properties`]. Default empty.
+    /// [`crate::qos::propagated_properties`]. Default empty. With
+    /// [`Self::participant_system_info`] the runtime adds `__Hostname`,
+    /// `__ProcessName` and `__Pid` for each of these names the list does not
+    /// carry.
     pub participant_properties: zerodds_rtps::property_list::WirePropertyList,
 
     /// Whether the participant announces itself over SPDP from its start.
@@ -3506,6 +3533,7 @@ impl core::fmt::Debug for RuntimeConfig {
         dbg.field("same_host_shm", &self.same_host_shm);
         dbg.field("user_multicast", &self.user_multicast);
         dbg.field("participant_name", &self.participant_name);
+        dbg.field("participant_system_info", &self.participant_system_info);
         dbg.field("max_samples_per_proxy", &self.max_samples_per_proxy);
         dbg.field("recv_batch_size", &self.recv_batch_size);
         dbg.field("batch_at_zero_budget", &self.batch_at_zero_budget);
@@ -3792,6 +3820,10 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("ZERODDS_SAME_HOST_SHM", "transport.same_host_shm"),
     ("ZERODDS_USER_MULTICAST", "transport.user_multicast"),
     ("ZERODDS_PARTICIPANT_NAME", "discovery.participant_name"),
+    (
+        "ZERODDS_PARTICIPANT_SYSTEM_INFO",
+        "discovery.participant_system_info",
+    ),
     (
         "ZERODDS_MAX_SAMPLES_PER_PROXY",
         "reader.max_samples_per_proxy",
@@ -4514,6 +4546,7 @@ fn runtime_default_text(path: &str) -> String {
         "transport.same_host_shm" => flag(d.same_host_shm),
         "transport.user_multicast" => flag(d.user_multicast),
         "discovery.participant_name" => String::from("zerodds:<GUID prefix in hex>"),
+        "discovery.participant_system_info" => flag(d.participant_system_info),
         "reader.max_samples_per_proxy" => d.max_samples_per_proxy.to_string(),
         "transport.recv_batch" => d.recv_batch_size.to_string(),
         "transport.batch_at_zero_budget" => flag(d.batch_at_zero_budget),
@@ -5109,6 +5142,7 @@ fn runtime_boolean(path: &str) -> bool {
             | "transport.udp.dont_route"
             | "transport.same_host_shm"
             | "transport.user_multicast"
+            | "discovery.participant_system_info"
             | "writer.unregister_on_delete"
             | "reader.honor_data_max_size_serialized"
             | "reader.dispose_with_unregister"
@@ -5272,6 +5306,9 @@ impl RuntimeConfig {
             participant_name: source
                 .var("ZERODDS_PARTICIPANT_NAME")
                 .filter(|v| !v.trim().is_empty()),
+            participant_system_info: source
+                .var("ZERODDS_PARTICIPANT_SYSTEM_INFO")
+                .is_none_or(|v| !(v == "0" || v.eq_ignore_ascii_case("false"))),
             user_multicast: source
                 .var("ZERODDS_USER_MULTICAST")
                 .is_none_or(|v| !(v == "0" || v.eq_ignore_ascii_case("false"))),
@@ -10760,6 +10797,18 @@ impl DcpsRuntime {
                 what: "domain tag longer than 256 octets (string<256>)",
             });
         }
+        // `discovery.participant_system_info` (GitHub #91): a runtime without
+        // a `DomainParticipant` announces `__Hostname`, `__ProcessName` and
+        // `__Pid` for each name its list does not carry. A `DomainParticipant`
+        // put them into its QoS and turned the field off.
+        if config.participant_system_info {
+            crate::system_info::add_unset_wire(&mut config.participant_properties);
+            if config.participant_properties.encode(true).is_err() {
+                return Err(DdsError::BadParameter {
+                    what: "participant properties the PID_PROPERTY_LIST cannot carry",
+                });
+            }
+        }
         // `xtypes.annotation_parameter_order`: the order of a
         // `CompleteAnnotationType` is the process's, as the TypeObjects are
         // built from a model deep inside the walk of a type. Only the
@@ -11934,7 +11983,10 @@ impl DcpsRuntime {
 
     /// The `propagate = TRUE` entries of the participant's PropertyQosPolicy
     /// changed: the SPDP beacon carries the new list from now on and goes out
-    /// at once (DDS-Security 1.2 §7.3.21, §7.5.1.4).
+    /// at once (DDS-Security 1.2 §7.3.21, §7.5.1.4). With
+    /// [`RuntimeConfig::participant_system_info`] the list keeps
+    /// `__Hostname`, `__ProcessName` and `__Pid` for each name it does not
+    /// carry, as at the start.
     ///
     /// # Errors
     /// `BadParameter` for a list the wire form cannot carry (more than 1 024
@@ -11942,8 +11994,11 @@ impl DcpsRuntime {
     /// otherwise leave out without a word.
     pub fn update_participant_properties(
         &self,
-        properties: zerodds_rtps::property_list::WirePropertyList,
+        mut properties: zerodds_rtps::property_list::WirePropertyList,
     ) -> Result<()> {
+        if self.config.participant_system_info {
+            crate::system_info::add_unset_wire(&mut properties);
+        }
         if properties.encode(true).is_err() {
             return Err(DdsError::BadParameter {
                 what: "participant properties the PID_PROPERTY_LIST cannot carry",
@@ -44644,6 +44699,321 @@ mod tests {
             a.update_participant_properties(crate::qos::propagated_properties(&too_many)),
             Err(DdsError::BadParameter { .. })
         ));
+    }
+
+    // =======================================================================
+    // `discovery.participant_system_info`: `__Hostname`, `__ProcessName`,
+    // `__Pid` in the SPDP data (GitHub #91)
+    // =======================================================================
+
+    /// The SPDP message `rt` sends, as octets, and the `PID_PROPERTY_LIST`
+    /// read back from them.
+    fn announced_property_list(
+        rt: &DcpsRuntime,
+    ) -> (Vec<u8>, zerodds_rtps::property_list::WirePropertyList) {
+        let datagram = rt.spdp_beacon.lock().unwrap().serialize().unwrap();
+        let read = zerodds_discovery::SpdpReader::new()
+            .parse_datagram(&datagram)
+            .unwrap();
+        (datagram, read.data.properties)
+    }
+
+    /// Whether `datagram` carries `text` as a CDR string of the
+    /// little-endian SPDP message (DDSI-RTPS 2.5 §9.3.2.1 `Property_t`): its
+    /// length with the NUL, the octets, the NUL.
+    fn carries_cdr_string(datagram: &[u8], text: &str) -> bool {
+        let mut needle = u32::try_from(text.len() + 1)
+            .unwrap()
+            .to_le_bytes()
+            .to_vec();
+        needle.extend_from_slice(text.as_bytes());
+        needle.push(0);
+        datagram
+            .windows(needle.len())
+            .any(|w| w == needle.as_slice())
+    }
+
+    /// The entry `name` of the participant's PropertyQosPolicy, `(value,
+    /// propagate)`.
+    fn participant_property(p: &crate::DomainParticipant, name: &str) -> Option<(String, bool)> {
+        use crate::entity::Entity as _;
+        p.get_qos()
+            .property
+            .entries()
+            .find(|(n, _, _)| *n == name)
+            .map(|(_, value, propagate)| (value.to_string(), propagate))
+    }
+
+    /// A participant on its own leased domain, with the QoS `qos` and the
+    /// configuration `config`.
+    fn system_info_participant(
+        lease: &zerodds_test_domains::DomainLease,
+        qos: crate::qos::DomainParticipantQos,
+        config: RuntimeConfig,
+    ) -> crate::DomainParticipant {
+        crate::factory::DomainParticipantFactory::instance()
+            .create_participant_with_config(lease.id(), qos, config)
+            .expect("participant")
+    }
+
+    /// DDS-Security 1.2 §7.3.21, §7.5.1.4 with the names of Cyclone DDS
+    /// (GitHub #91): a participant's PropertyQosPolicy holds `__Hostname`,
+    /// `__ProcessName` and `__Pid` with `propagate = TRUE`, and the SPDP
+    /// message it sends carries them in its `PID_PROPERTY_LIST`: the host
+    /// name, the program's file name without a directory, the process id in
+    /// decimal.
+    #[test]
+    fn security_7_5_1_4_the_spdp_message_carries_the_host_the_program_and_the_process_id() {
+        use crate::system_info::{HOSTNAME, PID, PROCESS_NAME};
+        let lease = zerodds_test_domains::lease_domain();
+        let p = system_info_participant(
+            &lease,
+            crate::qos::DomainParticipantQos::default(),
+            RuntimeConfig::default(),
+        );
+        let expected = crate::system_info::entries();
+        assert!(expected.len() >= 2, "{expected:?}");
+        let host = crate::participant::host_name();
+        assert_eq!(
+            expected.iter().any(|(name, _)| *name == HOSTNAME),
+            host.is_some()
+        );
+        for (name, value) in &expected {
+            assert_eq!(
+                participant_property(&p, name),
+                Some((value.clone(), true)),
+                "{name}"
+            );
+        }
+        let program = participant_property(&p, PROCESS_NAME).unwrap().0;
+        assert!(
+            !program.is_empty() && !program.contains('/') && !program.contains('\\'),
+            "{program}"
+        );
+        assert_eq!(
+            participant_property(&p, PID),
+            Some((std::process::id().to_string(), true))
+        );
+
+        let rt = Arc::clone(p.runtime().expect("a runtime"));
+        let (datagram, announced) = announced_property_list(&rt);
+        for (name, value) in &expected {
+            assert_eq!(announced.get(name), Some(value.as_str()), "{name}");
+            assert!(carries_cdr_string(&datagram, name), "{name} on the wire");
+            assert!(carries_cdr_string(&datagram, value), "{value} on the wire");
+        }
+        // The QoS decided; the runtime adds nothing of its own.
+        assert!(!rt.config.participant_system_info);
+        let _ = crate::factory::DomainParticipantFactory::instance().delete_participant(&p);
+    }
+
+    /// An entry the application sets wins over the system information, name
+    /// by name: its own value goes out, and `propagate = FALSE` keeps the
+    /// name off the wire (Cyclone DDS `ddsi_participant.c` takes its
+    /// defaults only for names the QoS does not carry).
+    #[test]
+    fn security_7_3_21_an_entry_of_the_application_wins_over_the_system_information() {
+        use crate::system_info::{HOSTNAME, PID, PROCESS_NAME};
+        let lease = zerodds_test_domains::lease_domain();
+        let qos = crate::qos::DomainParticipantQos {
+            property: zerodds_qos::PropertyQosPolicy::new()
+                .with_propagated(PROCESS_NAME, "my-robot")
+                .with(HOSTNAME, ""),
+            ..Default::default()
+        };
+        let p = system_info_participant(&lease, qos, RuntimeConfig::default());
+        assert_eq!(
+            participant_property(&p, PROCESS_NAME),
+            Some((String::from("my-robot"), true))
+        );
+        assert_eq!(
+            participant_property(&p, HOSTNAME),
+            Some((String::new(), false))
+        );
+        assert_eq!(
+            participant_property(&p, PID),
+            Some((std::process::id().to_string(), true))
+        );
+
+        let rt = Arc::clone(p.runtime().expect("a runtime"));
+        let (datagram, announced) = announced_property_list(&rt);
+        assert_eq!(announced.get(PROCESS_NAME), Some("my-robot"));
+        assert_eq!(
+            announced.get(PID),
+            Some(std::process::id().to_string().as_str())
+        );
+        assert_eq!(announced.get(HOSTNAME), None);
+        assert!(!carries_cdr_string(&datagram, HOSTNAME));
+        let _ = crate::factory::DomainParticipantFactory::instance().delete_participant(&p);
+    }
+
+    /// `discovery.participant_system_info` off, by the field and by the
+    /// environment variable `ZERODDS_PARTICIPANT_SYSTEM_INFO`
+    /// (`false` and `0`): neither the QoS nor the SPDP message carries an
+    /// entry. Unset, the setting is on.
+    #[test]
+    fn security_7_3_21_the_setting_turns_the_system_information_off() {
+        use crate::system_info::{HOSTNAME, PID, PROCESS_NAME};
+        assert!(RuntimeConfig::default().participant_system_info);
+        assert!(runtime_config_from_env(&[]).participant_system_info);
+        let lease = zerodds_test_domains::lease_domain();
+        let off_by_env = |value: &str| {
+            let config = runtime_config_from_env(&[("ZERODDS_PARTICIPANT_SYSTEM_INFO", value)]);
+            assert!(!config.participant_system_info, "{value}");
+            config
+        };
+        for config in [
+            RuntimeConfig {
+                participant_system_info: false,
+                ..RuntimeConfig::default()
+            },
+            off_by_env("false"),
+            off_by_env("0"),
+        ] {
+            let p = system_info_participant(
+                &lease,
+                crate::qos::DomainParticipantQos::default(),
+                config,
+            );
+            {
+                use crate::entity::Entity as _;
+                assert_eq!(
+                    p.get_qos().property,
+                    zerodds_qos::PropertyQosPolicy::default()
+                );
+                p.set_qos(crate::qos::DomainParticipantQos::default())
+                    .expect("set_qos");
+                assert_eq!(
+                    p.get_qos().property,
+                    zerodds_qos::PropertyQosPolicy::default()
+                );
+            }
+            let rt = Arc::clone(p.runtime().expect("a runtime"));
+            let (datagram, announced) = announced_property_list(&rt);
+            assert!(announced.is_empty(), "{announced:?}");
+            for name in [HOSTNAME, PROCESS_NAME, PID] {
+                assert!(!carries_cdr_string(&datagram, name), "{name}");
+            }
+            let _ = crate::factory::DomainParticipantFactory::instance().delete_participant(&p);
+        }
+    }
+
+    /// `set_qos` replaces the participant's `PID_PROPERTY_LIST` with the
+    /// propagated entries of the new QoS (DDS-Security 1.2 §7.3.21): the
+    /// system information stays for each name the new QoS does not carry,
+    /// and an entry of the new QoS wins.
+    #[test]
+    fn security_7_3_21_set_qos_keeps_the_system_information() {
+        use crate::entity::Entity as _;
+        use crate::system_info::{HOSTNAME, PID, PROCESS_NAME};
+        let lease = zerodds_test_domains::lease_domain();
+        let p = system_info_participant(
+            &lease,
+            crate::qos::DomainParticipantQos::default(),
+            RuntimeConfig::default(),
+        );
+        let expected = crate::system_info::entries();
+        let rt = Arc::clone(p.runtime().expect("a runtime"));
+
+        let mut qos = crate::qos::DomainParticipantQos::default();
+        qos.user_data.value = b"changed".to_vec();
+        p.set_qos(qos).expect("set_qos");
+        let (_, announced) = announced_property_list(&rt);
+        for (name, value) in &expected {
+            assert_eq!(
+                participant_property(&p, name),
+                Some((value.clone(), true)),
+                "{name}"
+            );
+            assert_eq!(announced.get(name), Some(value.as_str()), "{name}");
+        }
+        let qos = p.get_qos();
+        p.set_qos(qos.clone()).expect("set_qos with its own QoS");
+        assert_eq!(p.get_qos(), qos);
+
+        let qos = crate::qos::DomainParticipantQos {
+            property: zerodds_qos::PropertyQosPolicy::new()
+                .with_propagated(PROCESS_NAME, "renamed")
+                .with(PID, ""),
+            ..Default::default()
+        };
+        p.set_qos(qos).expect("set_qos");
+        let (datagram, announced) = announced_property_list(&rt);
+        assert_eq!(announced.get(PROCESS_NAME), Some("renamed"));
+        assert_eq!(announced.get(PID), None);
+        assert!(!carries_cdr_string(&datagram, PID));
+        assert_eq!(
+            announced.get(HOSTNAME).map(String::from),
+            crate::participant::host_name()
+        );
+        assert_eq!(participant_property(&p, PID), Some((String::new(), false)));
+        let _ = crate::factory::DomainParticipantFactory::instance().delete_participant(&p);
+    }
+
+    /// A runtime started without a `DomainParticipant` (the C API's runtime,
+    /// the bridges) adds the system information to its SPDP data for each
+    /// name its list does not carry, also after
+    /// `update_participant_properties`; with the setting off it adds
+    /// nothing.
+    #[test]
+    fn security_7_5_1_4_a_runtime_without_a_participant_announces_the_system_information() {
+        use crate::system_info::{HOSTNAME, PID, PROCESS_NAME};
+        let lease = zerodds_test_domains::lease_domain();
+        let expected = crate::system_info::entries();
+        let start = |prefix: u8, config: RuntimeConfig| {
+            ShutsDown(
+                DcpsRuntime::start(lease.id(), GuidPrefix::from_bytes([prefix; 12]), config)
+                    .expect("start"),
+            )
+        };
+
+        let plain = start(0xD1, RuntimeConfig::default());
+        let (datagram, announced) = announced_property_list(&plain);
+        for (name, value) in &expected {
+            assert_eq!(announced.get(name), Some(value.as_str()), "{name}");
+            assert!(carries_cdr_string(&datagram, name), "{name}");
+        }
+        plain
+            .update_participant_properties(
+                zerodds_rtps::property_list::WirePropertyList::new().with(
+                    zerodds_rtps::property_list::WireProperty::new("com.example.shared", "1"),
+                ),
+            )
+            .expect("a list the wire carries");
+        let (_, announced) = announced_property_list(&plain);
+        assert_eq!(announced.get("com.example.shared"), Some("1"));
+        for (name, value) in &expected {
+            assert_eq!(announced.get(name), Some(value.as_str()), "{name}");
+        }
+
+        let named = start(
+            0xD2,
+            RuntimeConfig {
+                participant_properties: zerodds_rtps::property_list::WirePropertyList::new().with(
+                    zerodds_rtps::property_list::WireProperty::new(PROCESS_NAME, "bridge"),
+                ),
+                ..RuntimeConfig::default()
+            },
+        );
+        let (_, announced) = announced_property_list(&named);
+        assert_eq!(announced.get(PROCESS_NAME), Some("bridge"));
+        assert_eq!(
+            announced.get(PID),
+            Some(std::process::id().to_string().as_str())
+        );
+
+        let off = start(
+            0xD3,
+            RuntimeConfig {
+                participant_system_info: false,
+                ..RuntimeConfig::default()
+            },
+        );
+        let (datagram, announced) = announced_property_list(&off);
+        assert!(announced.is_empty(), "{announced:?}");
+        for name in [HOSTNAME, PROCESS_NAME, PID] {
+            assert!(!carries_cdr_string(&datagram, name), "{name}");
+        }
     }
 
     // =======================================================================

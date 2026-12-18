@@ -138,7 +138,7 @@ across all renderers `crates/lang-render/tests/rendering.rs::xtypes_7_5_1_every_
 
 ### §7.5.1 A topic type defined in Rust is the type of its IDL (`derive(DdsType)`)
 
-**Spec:** §7.5.1 — the mapping onto the target language is the PSM's own; §7.3.4 — the TypeObject and the TypeIdentifier; §7.4 — the octets under XCDR1 and XCDR2; §7.6.8 — the key holder. `derive(DdsType)` of `zerodds-codec` (crate `zerodds-derive`) defines the type in Rust (GitHub #33, projector #5610, "Derive route", "Codec API"): its description becomes IDL, which goes through `zerodds-idl-compose`, `zerodds-types` and `zerodds-ast-layout` as a `.idl` file does, and the plans drive the serializer of `zerodds-wire`. A data-carrying enum is a union, keyed by its discriminator under `key` (`switch (@key D)`, §7.2.2.4.4.4.8), each instantiation of a generic type its own IDL type, and a borrowed field is lent out of the sample. A field-less enum is `@final` or `@appendable` as written (DDS-XTypes 1.3 §7.2.3, Table 12); a discriminator value without a member is a unit variant with `case`, which writes its discriminator alone and declares no branch, or falls into the `no_member` variant (IDL 4.2 §7.4.1.4.4.4). Each aggregate inside a key holder is its own holder, `@final`, with only its key members when it has any (§7.6.8 step 3); a content filter reads a union's branches and its `#discriminator` (DDS-XTypes 1.4 Beta 1 §7.6.7.1). Per construct the derived type and the type generated from the equivalent IDL have the same TypeIdentifier, TypeObject, dependencies, octets in all four encodings and key holder; a C peer generated from the exported IDL reads the octets; a hand-written codec is held to the description at compile time.
+**Spec:** §7.5.1 — the mapping onto the target language is the PSM's own; §7.3.4 — the TypeObject and the TypeIdentifier; §7.4 — the octets under XCDR1 and XCDR2; §7.6.8 — the key holder. `derive(DdsType)` of `zerodds-codec` (crate `zerodds-derive`) defines the type in Rust (GitHub #33, projector #5610, "Derive route", "Codec API"): its description becomes IDL, which goes through `zerodds-idl-compose`, `zerodds-types` and `zerodds-ast-layout` as a `.idl` file does, and the plans drive the serializer of `zerodds-wire`. A data-carrying enum is a union, which names its discriminator's Rust type (`discriminator = "…"`; IDL 4.2 §7.4.1.4.4.4.2 declares no union without it, and a union without it does not compile, GitHub #82), keyed by its discriminator under `key`, and variants of one IDL name, each `V(T)` with one label, are one branch with the labels of all of them in the order of the variants, as the IDL route and Cyclone DDS's idlc keep a case's labels (GitHub #96); a struct with a `#[dds(parent)]` field derives from the struct it holds, `struct Cat : Animal` (§7.2.2.4.5, GitHub #81): the base's members first on the wire, the key the base's, the base of the derived struct's extensibility. The expansion names `zerodds-codec` by the path the deriving crate's manifest gives, `::zerodds_codec` or through the facade `::zerodds::codec`, or as `#[dds(crate = "…")]` writes it (GitHub #80) (`switch (@key D)`, §7.2.2.4.4.4.8), each instantiation of a generic type its own IDL type, and a borrowed field is lent out of the sample. A field-less enum is `@final` or `@appendable` as written (DDS-XTypes 1.3 §7.2.3, Table 12); a discriminator value without a member is a unit variant with `case`, which writes its discriminator alone and declares no branch, or falls into the `no_member` variant (IDL 4.2 §7.4.1.4.4.4). Each aggregate inside a key holder is its own holder, `@final`, with only its key members when it has any (§7.6.8 step 3); a content filter reads a union's branches and its `#discriminator` (DDS-XTypes 1.4 Beta 1 §7.6.7.1). Per construct the derived type and the type generated from the equivalent IDL have the same TypeIdentifier, TypeObject, dependencies, octets in all four encodings and key holder; a C peer generated from the exported IDL reads the octets; a hand-written codec is held to the description at compile time.
 
 **Repo:** `crates/derive/src/lib.rs`, `crates/codec/src/idl.rs`, `crates/codec/src/model.rs`, `crates/codec/src/lib.rs`, `crates/wire/src/codec/`, `crates/lang-rules/src/encode.rs` (the key-holder reader of a struct-typed key member)
 
@@ -167,7 +167,26 @@ across all renderers `crates/lang-render/tests/rendering.rs::xtypes_7_5_1_every_
 `crates/codec/tests/derive_union_generic_borrowed.rs::xtypes_7_2_3_issue_33_a_final_enum_and_values_without_a_member_in_the_idl`,
 `crates/codec/tests/derive_union_generic_borrowed.rs::idl_4_2_7_4_1_4_4_4_issue_33_a_discriminator_value_without_a_member`,
 `crates/zerodds-build/tests/dds_type.rs::xtypes_7_6_8_a_nested_key_member_is_its_own_final_key_holder`,
-`crates/codec/tests/contract_types.rs::xtypes_7_3_4_5_the_object_of_a_derived_type_is_the_vendors`
+`crates/codec/tests/contract_types.rs::xtypes_7_3_4_5_the_object_of_a_derived_type_is_the_vendors`,
+`crates/derive/src/lib.rs::tests::a_union_without_its_discriminator_is_refused_at_its_identifier`,
+`crates/derive/src/lib.rs::tests::variants_that_share_an_idl_name_are_one_branch`,
+`crates/derive/src/lib.rs::tests::variants_that_share_an_idl_name_and_differ_are_refused`,
+`crates/codec/tests/derive_union_shared_branch.rs::gh96_variants_of_one_name_export_one_case_with_their_labels`,
+`crates/codec/tests/derive_union_shared_branch.rs::gh96_the_derived_union_has_the_identifiers_of_its_idl`,
+`crates/codec/tests/derive_union_shared_branch.rs::gh96_each_variant_goes_out_under_its_label_and_reads_back`,
+`crates/codec/tests/derive_union_shared_branch.rs::gh96_a_filter_reads_the_shared_branch_and_the_label`,
+`crates/codec/tests/derive_union_shared_branch.rs::gh96_the_default_is_the_variant_of_the_discriminators_default`,
+`crates/codec/tests/derive_inheritance.rs::gh81_a_derived_struct_exports_struct_name_colon_base`,
+`crates/codec/tests/derive_inheritance.rs::gh81_the_derived_struct_has_the_identifiers_of_its_idl`,
+`crates/codec/tests/derive_inheritance.rs::gh81_the_base_members_go_first_as_if_declared_in_the_derived_struct`,
+`crates/codec/tests/derive_inheritance.rs::gh81_final_and_mutable_derived_structs_are_their_flat_structs`,
+`crates/codec/tests/derive_inheritance.rs::gh81_the_key_is_the_bases`,
+`crates/codec/tests/derive_inheritance.rs::gh81_a_filter_and_the_default_reach_the_base`,
+`crates/codec/tests/derive_inheritance.rs::gh81_a_generic_and_a_borrowing_struct_derive_from_a_base`,
+`crates/derive/src/lib.rs::tests::a_struct_with_a_parent_derives_from_it`,
+`crates/derive/src/lib.rs::tests::a_parent_that_cannot_be_is_refused`,
+`crates/derive/src/lib.rs::tests::the_path_of_zerodds_codec_follows_the_manifest`,
+`crates/derive/src/lib.rs::tests::crate_names_the_path_of_zerodds_codec`
 
 **Status:** done
 

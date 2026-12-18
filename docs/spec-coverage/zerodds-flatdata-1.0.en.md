@@ -82,16 +82,19 @@ FlatStruct for T`"; "The `TYPE_HASH` is
 
 **Repo:** `crates/flatdata-derive/src/lib.rs` (`derive_flat_struct`,
 `expand`, `layout_signature`, `type_signature`; SHA-256 over the layout
-signature, first 16 bytes as `TYPE_HASH`).
+signature, first 16 bytes as `TYPE_HASH`; `flat_crate`, `root_of`: the
+path of `zerodds-flatdata`).
 
 **Tests:** `crates/flatdata/tests/derive.rs::flatdata_1_2_derive_generates_wire_size`,
 `crates/flatdata/tests/derive.rs::flatdata_1_2_derive_generates_type_hash_nonzero`,
 `crates/flatdata/tests/derive.rs::flatdata_1_2_derive_works_for_tuple_struct`,
 `crates/flatdata/tests/derive.rs::flatdata_1_2_derive_works_for_unit_struct`,
 `crates/flatdata/tests/derive.rs::flatdata_1_2_derive_hash_is_deterministic_for_identical_layout`,
-`crates/flatdata-derive/src/lib.rs::tests::layout_signature_covers_name_order_and_types`
+`crates/flatdata-derive/src/lib.rs::tests::layout_signature_covers_name_order_and_types`,
+`crates/flatdata-derive/src/lib.rs::tests::the_path_of_zerodds_flatdata_follows_the_manifest`,
+`crates/flatdata-derive/src/lib.rs::tests::flat_crate_names_the_path_of_zerodds_flatdata`
 
-**Status:** done
+**Status:** done — the trait is named by the path the deriving crate's manifest gives: `zerodds-flatdata` (also renamed) as `::zerodds_flatdata`, else the facade `zerodds` as `::zerodds::flatdata`; `#[flat(crate = "…")]` names it as written (GitHub #80).
 
 ### §1.2 The derive macro refuses layout-unsafe types
 
@@ -333,7 +336,7 @@ reservable again."
 `SlotBackend::next_unread_slot`), `crates/flatdata/src/allocator.rs`
 (`mark_read` sets the reader bit; `reserve_slot` hands a slot out again
 only once `SlotHeader::all_read` holds for the active reader mask),
-`crates/zerodds-c-api/src/shm_loan_ffi.rs` (`zerodds_dr_take_shm` /
+`crates/zerodds-c-ffi/src/shm_loan_ffi.rs` (`zerodds_dr_take_shm` /
 `zerodds_dr_release_shm` as a zero-copy consumer of the same primitives).
 
 **Tests:** `crates/flatdata/src/allocator.rs::tests::flatdata_4_1_slot_recyclable_after_all_readers_marked`,
@@ -570,7 +573,7 @@ a `FlatSampleRef` holding its slot; `FlatReader::read` is the copy-out
 variant), `crates/flatdata/src/backend.rs` (`SlotBackend::slot_read_ptr`,
 `SlotBackend::next_unread_slot` as the zero-copy primitives),
 `crates/dcps/src/flatdata_integration.rs` (`read_flat` on the DCPS
-`DataReader`), `crates/zerodds-c-api/src/shm_loan_ffi.rs`
+`DataReader`), `crates/zerodds-c-ffi/src/shm_loan_ffi.rs`
 (`zerodds_dr_enable_shm`, `zerodds_dr_take_shm`,
 `zerodds_dr_release_shm`).
 

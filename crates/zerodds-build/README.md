@@ -33,19 +33,42 @@ not a claim that every CLI option has an identical build-script method.
 
 ## Usage
 
+Through the facade `zerodds`, which re-exports this crate as
+`zerodds::build` (feature `build`): the manifest names `zerodds` alone.
+
+```toml
+[dependencies]
+zerodds = "1.0.0-rc.7"
+
+[build-dependencies]
+zerodds = { version = "1.0.0-rc.7", default-features = false, features = ["build"] }
+```
+
+```rust,no_run
+// build.rs
+fn main() -> Result<(), zerodds::build::Error> {
+    zerodds::build::Config::new()
+        .include_dir("idl")
+        .runtime_path("::zerodds")
+        .dds_type_impls(true)
+        .compile(&["idl/Robot.idl"])
+}
+```
+
+`runtime_path("::zerodds")` has the generated code reach the runtime
+through the facade: `::zerodds::wire::…`, `::zerodds::float128::…`,
+`::zerodds::dcps::…`, `::zerodds::types::…`. Without it the generated code
+names each runtime crate by its crate name (`zerodds_wire::…`), and the
+consumer names each as a dependency, with this crate as the build
+dependency:
+
 ```toml
 [build-dependencies]
 zerodds-build = "1.0.0-rc.7"
 ```
 
-```rust,no_run
-// build.rs
-fn main() -> Result<(), zerodds_build::Error> {
-    zerodds_build::Config::new()
-        .include_dir("idl")
-        .compile(&["idl/Robot.idl"])
-}
-```
+`examples/rust-facade/` is a crate built through the facade, `examples/rust-type/`
+one that names the crates.
 
 ```rust,ignore
 // src/lib.rs
@@ -86,14 +109,22 @@ same computation discovery uses, `field_value` for the SQL filter, and
 all four codec pairs — XCDR2 and XCDR1, little-endian and big-endian —
 from the same emitter under four layout keys.
 
-It is **off by default**: it puts `zerodds-dcps`, `zerodds-types` and
-`zerodds-wire` into the consumer's `[dependencies]`, which is the whole
-DCPS runtime, and this crate is also used by consumers that want the
-codec and no DDS in the graph at all.
+It is **off by default**: it puts the whole DCPS runtime into the
+consumer's `[dependencies]` (`zerodds` with its default features, or
+`zerodds-dcps`, `zerodds-types` and `zerodds-wire`), and this crate is also
+used by consumers that want the codec and no DDS in the graph at all.
 
-An IDL file with a `long double` needs `zerodds-float128` in the
-consumer's `[dependencies]` as well: the generated field is a
-`zerodds_float128::Float128`, which has no Rust primitive to stand for it.
+What the generated code names, by the root it is reached from:
+
+| Generated | Crate names (default) | `runtime_path("::zerodds")` |
+|---|---|---|
+| the codec | `zerodds-wire` | `zerodds` (`wire` is always in it) |
+| a `long double` field (`Float128`) | `zerodds-float128` | `zerodds` (`float128` is always in it) |
+| `dds_type_impls(true)` | `zerodds-dcps`, `zerodds-types`, `zerodds-wire` | `zerodds` with `dcps` (default) |
+| `type_identifier_constants(true)` | `zerodds-types` | `zerodds` with `dcps` |
+
+A codec-only consumer through the facade names `zerodds = { …,
+default-features = false }`.
 
 ## Names
 
@@ -233,6 +264,7 @@ fn main() -> Result<(), zerodds_build::Error> {
 | `type_identifier_constants(bool)` | a `zerodds_types::TypeIdentifier` constant per type (default: off) |
 | `emit_cargo_directives(bool)` | whether `compile()` prints `cargo:rerun-if-changed` (default: on) |
 | `dds_type_impls(bool)` | `impl zerodds_dcps::DdsType` per type (default: off) |
+| `runtime_path(path)` | reach the runtime crates as modules of `path`, `::zerodds` for the facade: `::zerodds::wire::…` instead of `zerodds_wire::…` (default: each by its crate name) |
 | `dialect(Dialect)` | reproduce one peer's answers to every wire axis at once (default: `Dialect::default()`, the specification) |
 | `axis(AxisFlag, value)` | override one answer of the dialect; several calls apply in the order given |
 | `rust_type(idl_path, rust_type)` | hold a typedef, struct member or union branch as a Rust type that implements `zerodds_wire::WireRepr` |

@@ -5,6 +5,26 @@ SemVer.
 
 ## [Unreleased]
 
+### Changed (projector arc 39, K19, GitHub #80, way L3)
+
+- The Rust code is the crate `zerodds-c-ffi` (`crates/zerodds-c-ffi`); this
+  crate is `crate-type = ["cdylib", "staticlib"]` over it and has no `rlib`.
+  The C library (`libzerodds.so`, `libzerodds.a`, `libzerodds.dylib`,
+  `zerodds.dll`), the header, the features and `cargo build -p
+  zerodds-c-api` stay. A Rust crate that called `zerodds::…` of this crate
+  depends on `zerodds-c-ffi` and writes `zerodds_c_ffi::…`.
+- `build.rs` generates `include/zerodds.h` from the sources of
+  `zerodds-c-ffi`.
+
+### Changed (projector arc 39, K19, GitHub #80)
+
+- `[lib] doc = false`: the Rust facade `zerodds` has the library name
+  `zerodds` too, and `cargo doc` refuses two libraries of one name in one run
+  ("document output filename collision", cargo 1.97.1). `cargo doc
+  --workspace` leaves this library out; `cargo rustdoc -p zerodds-c-api
+  --lib` documents it. The library name, the files of the C library and the
+  Rust API stay.
+
 ### Fixed (GitHub #87)
 
 - The DataWriters and DataReaders of `zerodds_pub_create_datawriter*`,

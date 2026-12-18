@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 //! Gate: every exported `#[unsafe(no_mangle)] pub unsafe extern "C" fn` in
-//! `src/` that writes a caller buffer bounded by a capacity parameter must
+//! `crates/zerodds-c-ffi/src/` (the Rust code of the C library this crate
+//! builds, GitHub #80) that writes a caller buffer bounded by a capacity parameter must
 //! have a boundary test. The scan runs over the source text, so a new
 //! capacity-buffer call is caught the moment it is added, and the test below
 //! fails naming it.
@@ -169,10 +170,13 @@ fn params_have_capacity(params: &str) -> bool {
 
 #[test]
 fn every_capacity_buffer_call_has_a_boundary_test() {
+    // The Rust code of the C library is zerodds-c-ffi's (GitHub #80, way
+    // L3); this crate's own src/ only links it in.
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let ffi = root.join("../zerodds-c-ffi");
 
     let mut source_files = Vec::new();
-    rust_files(&root.join("src"), &mut source_files);
+    rust_files(&ffi.join("src"), &mut source_files);
     let mut detected: BTreeMap<String, PathBuf> = BTreeMap::new();
     for file in &source_files {
         let text = fs::read_to_string(file).expect("read source file");

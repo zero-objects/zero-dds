@@ -625,7 +625,7 @@ for the selected message types." Ein zerstörter Endpoint muss also sofort aus
 dem Graph verschwinden, sonst rechnet die nächste Runde mit einem Peer, den es
 nicht mehr gibt.
 
-**Repo:** `crates/zerodds-c-api/src/lib.rs` (`zerodds_writer_destroy`/
+**Repo:** `crates/zerodds-c-ffi/src/lib.rs` (`zerodds_writer_destroy`/
 `zerodds_reader_destroy` rufen jetzt
 `DcpsRuntime::remove_user_writer`/`remove_user_reader`) +
 `crates/dcps/src/runtime.rs` (die beiden Methoden waren `pub(crate)` und damit

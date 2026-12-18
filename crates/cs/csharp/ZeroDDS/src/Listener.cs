@@ -4,7 +4,7 @@
 // Listener.cs — DDS-PSM-Cxx 1.0 §7.5.9 + vendor spec
 //               `zerodds-listener-callbacks-1.1` §7.2.
 //
-// The C-FFI listener layer (crates/zerodds-c-api/src/listener_ffi.rs) takes a
+// The C-FFI listener layer (crates/zerodds-c-ffi/src/listener_ffi.rs) takes a
 // struct of function pointers plus one `void* user_data` and stores only the
 // POINTER to it (spec §4.3, §9). Two consequences shape this file:
 //

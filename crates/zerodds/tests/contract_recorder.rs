@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
 
-//! The contract of `zerodds-rs` with `zerodds-recorder`
+//! The contract of `zerodds` with `zerodds-recorder`
 //! (projector #5601, "Crate tier"). The facade
-//! re-exports the crate as `zerodds_rs::recorder`; what an application
+//! re-exports the crate as `zerodds::recorder`; what an application
 //! reaches through it is the recorder's API. Checked here: the re-export
 //! carries the session and the reader, a capture written through it reads
 //! back, and a reader takes the layout of `docs/specs/zddsrec-1.0.md`
@@ -13,7 +13,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use zerodds_rs::recorder::{
+use zerodds::recorder::{
     ParticipantEntry, RecordReader, RecordingSession, SampleKind, SessionOptions, TopicKey,
 };
 

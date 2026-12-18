@@ -107,7 +107,7 @@ with a short purpose statement. This chapter groups them by layer.
 
 | Crate | Purpose |
 |---|---|
-| `zerodds-rs` | Rust idiomatic API (re-export) |
+| `zerodds` | The Rust entry point: the crates as modules, behind features |
 | `zerodds-sys` | C raw bindings |
 | `zerodds-cpp` | C++17 RAII wrapper over zerodds.h |
 | `zerodds-cs` | C# P/Invoke binding |

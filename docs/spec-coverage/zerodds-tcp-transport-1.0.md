@@ -1120,11 +1120,15 @@ UDP-Socket außer den Weck-Nachrichten an die eigenen Sockets),
 ausgehende Verbindung, die beim ersten `send` aufgebaut und danach
 wiederverwendet wird. Ist eine angenommene Verbindung mit Claim der Weg
 zum Ziel (§5.6), verbindet ein `send` nicht. Der Pool-Lock darf nicht über die blockierende I/O
-gehalten werden. Hat der Peer die Verbindung geschlossen und ist das vor
-dem `send` angekommen, MUSS der `send` im selben Aufruf neu verbinden,
-statt in die geschlossene Verbindung zu schreiben; das Schließen zählt
-nicht als Verbindungsfehler und löst keinen Backoff aus. Ein Schließen,
-das erst nach der Prüfung eintrifft, erkennt der folgende `send`. `Ok`
+gehalten werden. Hat der Peer die Verbindung geschlossen und hat diese
+Seite das vor dem `send` gesehen, MUSS der `send` im selben Aufruf neu
+verbinden, statt in die geschlossene Verbindung zu schreiben; das
+Schließen zählt nicht als Verbindungsfehler und löst keinen Backoff aus.
+Eine Verbindung, die ein Thread dieser Seite liest, hat das Schließen
+gesehen, wenn das Lesen dieses Threads mit FIN oder RST des Peers geendet
+hat; eine Verbindung, die kein Thread liest, wenn es auf diesem Host
+eingetroffen ist. Ein Schließen, das diese Seite erst nach der Prüfung
+sieht, erkennt der folgende `send`. `Ok`
 von `send` heißt, dass der Frame dem TCP-Stack übergeben ist, nicht, dass
 der Peer ihn erhalten hat: ein Frame, der in die Verbindung geschrieben
 wurde, bevor ihr Schließen auf diesem Host eingetroffen ist, kann verloren
@@ -1140,9 +1144,13 @@ Seite nicht bekannt; eine Verbindung, nach deren Schließen kein `send`
 mehr folgt, wird nicht gezählt.
 
 **Repo:** `crates/transport-tcp/src/tcp_transport.rs`
-(`PeerConn::ensure_connected`, `PeerConn::send` mit `peer_closed` — ein
+(`PeerConn::ensure_connected`, `PeerConn::send` mit
+`PeerConn::closed_by_peer` — das Flag des Threads, der die Verbindung
+liest, und für eine Verbindung, die kein Thread liest, `peer_closed`, ein
 nicht blockierender Blick auf die Empfangsseite vor dem Schreiben, unter
-Unix ein Syscall (`recv` mit `MSG_PEEK | MSG_DONTWAIT`) —,
+Unix ein Syscall (`recv` mit `MSG_PEEK | MSG_DONTWAIT`); ein Blick vor
+jedem Schreiben kostete auf dem Linux-Testrechner etwa 1,4 µs je
+Roundtrip mit 4096 Oktetten, projector #15996, Entscheidung #16022 —,
 `TcpTransport::peer_closed_connections`, `Transport::send`: Schritt 1
 nimmt den Pool-Lock nur für Lookup/Insert, Schritt 2 den Peer-Lock für
 die I/O).

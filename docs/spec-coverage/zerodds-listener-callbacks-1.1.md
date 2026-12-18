@@ -1,7 +1,7 @@
 # `zerodds-listener-callbacks` v1.1 — Spec-Coverage
 
 Audit der Vendor-Spec `docs/specs/zerodds-listener-callbacks-1.1.md` gegen
-den Code in `crates/zerodds-c-api/src/listener_ffi.rs` (mit den
+den Code in `crates/zerodds-c-ffi/src/listener_ffi.rs` (mit den
 Status-Countern und der Inconsistent-Topic-Detektion in `crates/dcps/`
 und `crates/discovery/`).
 
@@ -10,7 +10,7 @@ Vendor-Spec).
 
 Implementierung:
 
-- `crates/zerodds-c-api/src/listener_ffi.rs` — Listener-vtables, Set/Get-
+- `crates/zerodds-c-ffi/src/listener_ffi.rs` — Listener-vtables, Set/Get-
   API, `zerodds_poll_listeners()` Active-Firing + Aggregatoren.
 - `crates/dcps/src/runtime.rs` — Status-Counter, Delivered-Sample-Counter,
   Inconsistent-Topic-Counter.
@@ -411,10 +411,10 @@ Caller-getriebenes Listener-Äquivalent;
 **Spec:** §8 — Identity-Roundtrip, NULL-Clear, Poll feuert auf Delta /
 nichts ohne Delta, Aggregator-Firing, Inconsistent-Topic-Firing.
 
-**Repo:** `crates/zerodds-c-api/src/listener_ffi.rs` — Set/Get-API,
+**Repo:** `crates/zerodds-c-ffi/src/listener_ffi.rs` — Set/Get-API,
 `zerodds_poll_listeners()` samt Aggregatoren.
 
-**Tests:** `crates/zerodds-c-api/src/listener_ffi.rs` — fünf Tests, einer je
+**Tests:** `crates/zerodds-c-ffi/src/listener_ffi.rs` — fünf Tests, einer je
 Pflicht der Klausel:
 - Pflicht 1 (Identity-Roundtrip): `listener_ffi::tests::capi_14_5_dp_set_get_listener_roundtrip`.
 - Pflicht 2 (NULL-Clear): `listener_ffi::tests::ffiloader_2_6_dw_set_listener_clear_via_null`.
@@ -425,7 +425,7 @@ Pflicht der Klausel:
 - Pflicht 5 (Inconsistent-Topic auf Topic und DomainParticipant):
   `listener_ffi::tests::ffiloader_2_6_poll_fires_inconsistent_topic_for_topic_and_participant`.
 
-Lauf `cargo test -p zerodds-c-api --lib listener_ffi`; lokal (macOS) 5/5 grün, 0 Fehler.
+Lauf `cargo test -p zerodds-c-ffi --lib listener_ffi`; lokal (macOS) 5/5 grün, 0 Fehler.
 
 **Status:** done
 

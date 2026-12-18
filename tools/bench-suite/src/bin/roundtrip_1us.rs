@@ -328,14 +328,14 @@ fn dcps_topics(args: &Args) -> (String, String) {
 /// `writer` and `reader` come from `zerodds_writer_create` and
 /// `zerodds_reader_create` and are not destroyed yet.
 unsafe fn wait_for_match(
-    writer: *mut zerodds::ZeroDdsWriter,
-    reader: *mut zerodds::ZeroDdsReader,
+    writer: *mut zerodds_c_ffi::ZeroDdsWriter,
+    reader: *mut zerodds_c_ffi::ZeroDdsReader,
 ) -> std::io::Result<()> {
     // SAFETY: the caller's contract above.
     let (w, r) = unsafe {
         (
-            zerodds::zerodds_writer_wait_for_matched(writer, 1, 5_000),
-            zerodds::zerodds_reader_wait_for_matched(reader, 1, 5_000),
+            zerodds_c_ffi::zerodds_writer_wait_for_matched(writer, 1, 5_000),
+            zerodds_c_ffi::zerodds_reader_wait_for_matched(reader, 1, 5_000),
         )
     };
     match (w, r) {
@@ -349,8 +349,9 @@ unsafe fn wait_for_match(
     }
 }
 
-fn create_dcps_runtime(args: &Args) -> std::io::Result<*mut zerodds::ZeroDdsRuntime> {
-    let mut config = zerodds::ffi_runtime_config(vec![2, 0]).map_err(std::io::Error::other)?;
+fn create_dcps_runtime(args: &Args) -> std::io::Result<*mut zerodds_c_ffi::ZeroDdsRuntime> {
+    let mut config =
+        zerodds_c_ffi::ffi_runtime_config(vec![2, 0]).map_err(std::io::Error::other)?;
     if let Some(transport) = args.dcps_transport {
         config.user_transport = Some(transport);
         // A per-cell transport must not accidentally retain a file's multi-transport policy.
@@ -360,7 +361,8 @@ fn create_dcps_runtime(args: &Args) -> std::io::Result<*mut zerodds::ZeroDdsRunt
         "DCPS domain={} transport={:?}",
         args.dcps_domain, config.user_transport
     );
-    zerodds::runtime_create_with_config(args.dcps_domain, config).map_err(std::io::Error::other)
+    zerodds_c_ffi::runtime_create_with_config(args.dcps_domain, config)
+        .map_err(std::io::Error::other)
 }
 
 fn run_pong_dcps(args: &Args) -> std::io::Result<()> {
@@ -377,25 +379,26 @@ fn run_pong_dcps(args: &Args) -> std::io::Result<()> {
             return Err(std::io::Error::other("dcps runtime create failed"));
         }
         // Wait for the peer first, then endpoints — otherwise an empty SPDP cache.
-        let _ = zerodds::zerodds_runtime_wait_for_peers(rt, 1, 5_000);
-        let writer = zerodds::zerodds_writer_create(
+        let _ = zerodds_c_ffi::zerodds_runtime_wait_for_peers(rt, 1, 5_000);
+        let writer = zerodds_c_ffi::zerodds_writer_create(
             rt,
             echo_topic_c.as_ptr(),
             type_c.as_ptr(),
             0, // best-effort for latency
         );
-        let reader = zerodds::zerodds_reader_create(rt, req_topic_c.as_ptr(), type_c.as_ptr(), 0);
+        let reader =
+            zerodds_c_ffi::zerodds_reader_create(rt, req_topic_c.as_ptr(), type_c.as_ptr(), 0);
         if writer.is_null() || reader.is_null() {
             // The one that was made goes before its runtime; destroy takes NULL.
-            zerodds::zerodds_writer_destroy(writer);
-            zerodds::zerodds_reader_destroy(reader);
-            zerodds::zerodds_runtime_destroy(rt);
+            zerodds_c_ffi::zerodds_writer_destroy(writer);
+            zerodds_c_ffi::zerodds_reader_destroy(reader);
+            zerodds_c_ffi::zerodds_runtime_destroy(rt);
             return Err(std::io::Error::other("dcps endpoint create failed"));
         }
         if let Err(e) = wait_for_match(writer, reader) {
-            zerodds::zerodds_writer_destroy(writer);
-            zerodds::zerodds_reader_destroy(reader);
-            zerodds::zerodds_runtime_destroy(rt);
+            zerodds_c_ffi::zerodds_writer_destroy(writer);
+            zerodds_c_ffi::zerodds_reader_destroy(reader);
+            zerodds_c_ffi::zerodds_runtime_destroy(rt);
             return Err(e);
         }
         println!(
@@ -413,21 +416,26 @@ fn run_pong_dcps(args: &Args) -> std::io::Result<()> {
             }
             let mut buf: *mut u8 = std::ptr::null_mut();
             let mut len: usize = 0;
-            let rc = zerodds::zerodds_reader_take(reader, &mut buf, &mut len, std::ptr::null_mut());
+            let rc = zerodds_c_ffi::zerodds_reader_take(
+                reader,
+                &mut buf,
+                &mut len,
+                std::ptr::null_mut(),
+            );
             if rc != 0 {
                 continue;
             }
             if !buf.is_null() && len > 0 {
                 // Echo sample.
-                let _ = zerodds::zerodds_writer_write(writer, buf, len);
-                zerodds::zerodds_buffer_free(buf, len);
+                let _ = zerodds_c_ffi::zerodds_writer_write(writer, buf, len);
+                zerodds_c_ffi::zerodds_buffer_free(buf, len);
             } else {
                 std::hint::spin_loop();
             }
         }
-        zerodds::zerodds_writer_destroy(writer);
-        zerodds::zerodds_reader_destroy(reader);
-        zerodds::zerodds_runtime_destroy(rt);
+        zerodds_c_ffi::zerodds_writer_destroy(writer);
+        zerodds_c_ffi::zerodds_reader_destroy(reader);
+        zerodds_c_ffi::zerodds_runtime_destroy(rt);
     }
     Ok(())
 }
@@ -465,20 +473,22 @@ fn run_ping_dcps(args: &Args) -> std::io::Result<Stats> {
         if rt.is_null() {
             return Err(std::io::Error::other("dcps runtime create failed"));
         }
-        let _ = zerodds::zerodds_runtime_wait_for_peers(rt, 1, 5_000);
-        let writer = zerodds::zerodds_writer_create(rt, req_topic_c.as_ptr(), type_c.as_ptr(), 0);
-        let reader = zerodds::zerodds_reader_create(rt, echo_topic_c.as_ptr(), type_c.as_ptr(), 0);
+        let _ = zerodds_c_ffi::zerodds_runtime_wait_for_peers(rt, 1, 5_000);
+        let writer =
+            zerodds_c_ffi::zerodds_writer_create(rt, req_topic_c.as_ptr(), type_c.as_ptr(), 0);
+        let reader =
+            zerodds_c_ffi::zerodds_reader_create(rt, echo_topic_c.as_ptr(), type_c.as_ptr(), 0);
         if writer.is_null() || reader.is_null() {
             // The one that was made goes before its runtime; destroy takes NULL.
-            zerodds::zerodds_writer_destroy(writer);
-            zerodds::zerodds_reader_destroy(reader);
-            zerodds::zerodds_runtime_destroy(rt);
+            zerodds_c_ffi::zerodds_writer_destroy(writer);
+            zerodds_c_ffi::zerodds_reader_destroy(reader);
+            zerodds_c_ffi::zerodds_runtime_destroy(rt);
             return Err(std::io::Error::other("dcps endpoint create failed"));
         }
         if let Err(e) = wait_for_match(writer, reader) {
-            zerodds::zerodds_writer_destroy(writer);
-            zerodds::zerodds_reader_destroy(reader);
-            zerodds::zerodds_runtime_destroy(rt);
+            zerodds_c_ffi::zerodds_writer_destroy(writer);
+            zerodds_c_ffi::zerodds_reader_destroy(reader);
+            zerodds_c_ffi::zerodds_runtime_destroy(rt);
             return Err(e);
         }
         // Stabilization pause: pong needs time to finish wiring its reader/
@@ -491,11 +501,12 @@ fn run_ping_dcps(args: &Args) -> std::io::Result<Stats> {
         loop {
             let mut b: *mut u8 = std::ptr::null_mut();
             let mut l: usize = 0;
-            let rc = zerodds::zerodds_reader_take(reader, &mut b, &mut l, std::ptr::null_mut());
+            let rc =
+                zerodds_c_ffi::zerodds_reader_take(reader, &mut b, &mut l, std::ptr::null_mut());
             if rc != 0 || b.is_null() || l == 0 {
                 break;
             }
-            zerodds::zerodds_buffer_free(b, l);
+            zerodds_c_ffi::zerodds_buffer_free(b, l);
         }
         println!("ping: matched (both directions), bench start");
 
@@ -516,7 +527,8 @@ fn run_ping_dcps(args: &Args) -> std::io::Result<Stats> {
             if should_send && seq < total {
                 let now_ns = t_origin.elapsed().as_nanos() as u64;
                 write_packet(&mut payload, seq, now_ns);
-                let rc = zerodds::zerodds_writer_write(writer, payload.as_ptr(), payload.len());
+                let rc =
+                    zerodds_c_ffi::zerodds_writer_write(writer, payload.as_ptr(), payload.len());
                 if rc != 0 {
                     eprintln!("ping: write rc={rc}");
                     break;
@@ -528,8 +540,12 @@ fn run_ping_dcps(args: &Args) -> std::io::Result<Stats> {
             }
             let mut rxbuf: *mut u8 = std::ptr::null_mut();
             let mut rxlen: usize = 0;
-            let rc =
-                zerodds::zerodds_reader_take(reader, &mut rxbuf, &mut rxlen, std::ptr::null_mut());
+            let rc = zerodds_c_ffi::zerodds_reader_take(
+                reader,
+                &mut rxbuf,
+                &mut rxlen,
+                std::ptr::null_mut(),
+            );
             if rc != 0 {
                 continue;
             }
@@ -543,15 +559,15 @@ fn run_ping_dcps(args: &Args) -> std::io::Result<Stats> {
                     }
                     received += 1;
                 }
-                zerodds::zerodds_buffer_free(rxbuf, rxlen);
+                zerodds_c_ffi::zerodds_buffer_free(rxbuf, rxlen);
             } else {
                 std::hint::spin_loop();
             }
         }
 
-        zerodds::zerodds_writer_destroy(writer);
-        zerodds::zerodds_reader_destroy(reader);
-        zerodds::zerodds_runtime_destroy(rt);
+        zerodds_c_ffi::zerodds_writer_destroy(writer);
+        zerodds_c_ffi::zerodds_reader_destroy(reader);
+        zerodds_c_ffi::zerodds_runtime_destroy(rt);
     }
     Ok(Stats::from_hist(&hist).maybe_dump_hgrm(&hist, args.hgrm.as_ref()))
 }
@@ -575,20 +591,22 @@ fn run_pong_dcps_listener(args: &Args) -> std::io::Result<()> {
         if rt.is_null() {
             return Err(std::io::Error::other("dcps runtime create failed"));
         }
-        let _ = zerodds::zerodds_runtime_wait_for_peers(rt, 1, 5_000);
-        let writer = zerodds::zerodds_writer_create(rt, echo_topic_c.as_ptr(), type_c.as_ptr(), 0);
-        let reader = zerodds::zerodds_reader_create(rt, req_topic_c.as_ptr(), type_c.as_ptr(), 0);
+        let _ = zerodds_c_ffi::zerodds_runtime_wait_for_peers(rt, 1, 5_000);
+        let writer =
+            zerodds_c_ffi::zerodds_writer_create(rt, echo_topic_c.as_ptr(), type_c.as_ptr(), 0);
+        let reader =
+            zerodds_c_ffi::zerodds_reader_create(rt, req_topic_c.as_ptr(), type_c.as_ptr(), 0);
         if writer.is_null() || reader.is_null() {
             // The one that was made goes before its runtime; destroy takes NULL.
-            zerodds::zerodds_writer_destroy(writer);
-            zerodds::zerodds_reader_destroy(reader);
-            zerodds::zerodds_runtime_destroy(rt);
+            zerodds_c_ffi::zerodds_writer_destroy(writer);
+            zerodds_c_ffi::zerodds_reader_destroy(reader);
+            zerodds_c_ffi::zerodds_runtime_destroy(rt);
             return Err(std::io::Error::other("dcps endpoint create failed"));
         }
         if let Err(e) = wait_for_match(writer, reader) {
-            zerodds::zerodds_writer_destroy(writer);
-            zerodds::zerodds_reader_destroy(reader);
-            zerodds::zerodds_runtime_destroy(rt);
+            zerodds_c_ffi::zerodds_writer_destroy(writer);
+            zerodds_c_ffi::zerodds_reader_destroy(reader);
+            zerodds_c_ffi::zerodds_runtime_destroy(rt);
             return Err(e);
         }
         println!(
@@ -613,19 +631,19 @@ fn run_pong_dcps_listener(args: &Args) -> std::io::Result<()> {
         ) {
             // SAFETY: writer_addr lives until pong_cb is deregistered.
             let writer_addr = unsafe { *(user_data as *const usize) };
-            let writer = writer_addr as *mut zerodds::ZeroDdsWriter;
+            let writer = writer_addr as *mut zerodds_c_ffi::ZeroDdsWriter;
             // SAFETY: writer is valid until cleanup, payload comes from the
             // runtime recv thread with a valid slice.
             // SAFETY: FFI-boundary; pointer validity is the caller's contract per crate-level docs.
             unsafe {
-                let _ = zerodds::zerodds_writer_write(writer, payload, len);
+                let _ = zerodds_c_ffi::zerodds_writer_write(writer, payload, len);
             }
         }
-        let rc = zerodds::zerodds_reader_set_data_callback(reader, Some(pong_cb), user_data);
+        let rc = zerodds_c_ffi::zerodds_reader_set_data_callback(reader, Some(pong_cb), user_data);
         if rc != 0 {
-            zerodds::zerodds_writer_destroy(writer);
-            zerodds::zerodds_reader_destroy(reader);
-            zerodds::zerodds_runtime_destroy(rt);
+            zerodds_c_ffi::zerodds_writer_destroy(writer);
+            zerodds_c_ffi::zerodds_reader_destroy(reader);
+            zerodds_c_ffi::zerodds_runtime_destroy(rt);
             let _ = Box::from_raw(user_data as *mut usize);
             return Err(std::io::Error::other("set_data_callback failed"));
         }
@@ -644,12 +662,12 @@ fn run_pong_dcps_listener(args: &Args) -> std::io::Result<()> {
         // Delete the listener BEFORE the reader/writer is destroyed —
         // otherwise the recv thread may run with a dangling writer pointer
         // continue firing.
-        zerodds::zerodds_reader_set_data_callback(reader, None, std::ptr::null_mut());
+        zerodds_c_ffi::zerodds_reader_set_data_callback(reader, None, std::ptr::null_mut());
         let _ = Box::from_raw(user_data as *mut usize);
 
-        zerodds::zerodds_writer_destroy(writer);
-        zerodds::zerodds_reader_destroy(reader);
-        zerodds::zerodds_runtime_destroy(rt);
+        zerodds_c_ffi::zerodds_writer_destroy(writer);
+        zerodds_c_ffi::zerodds_reader_destroy(reader);
+        zerodds_c_ffi::zerodds_runtime_destroy(rt);
     }
     Ok(())
 }
@@ -707,20 +725,22 @@ fn run_ping_dcps_listener(args: &Args) -> std::io::Result<Stats> {
         if rt.is_null() {
             return Err(std::io::Error::other("dcps runtime create failed"));
         }
-        let _ = zerodds::zerodds_runtime_wait_for_peers(rt, 1, 5_000);
-        let writer = zerodds::zerodds_writer_create(rt, req_topic_c.as_ptr(), type_c.as_ptr(), 0);
-        let reader = zerodds::zerodds_reader_create(rt, echo_topic_c.as_ptr(), type_c.as_ptr(), 0);
+        let _ = zerodds_c_ffi::zerodds_runtime_wait_for_peers(rt, 1, 5_000);
+        let writer =
+            zerodds_c_ffi::zerodds_writer_create(rt, req_topic_c.as_ptr(), type_c.as_ptr(), 0);
+        let reader =
+            zerodds_c_ffi::zerodds_reader_create(rt, echo_topic_c.as_ptr(), type_c.as_ptr(), 0);
         if writer.is_null() || reader.is_null() {
             // The one that was made goes before its runtime; destroy takes NULL.
-            zerodds::zerodds_writer_destroy(writer);
-            zerodds::zerodds_reader_destroy(reader);
-            zerodds::zerodds_runtime_destroy(rt);
+            zerodds_c_ffi::zerodds_writer_destroy(writer);
+            zerodds_c_ffi::zerodds_reader_destroy(reader);
+            zerodds_c_ffi::zerodds_runtime_destroy(rt);
             return Err(std::io::Error::other("dcps endpoint create failed"));
         }
         if let Err(e) = wait_for_match(writer, reader) {
-            zerodds::zerodds_writer_destroy(writer);
-            zerodds::zerodds_reader_destroy(reader);
-            zerodds::zerodds_runtime_destroy(rt);
+            zerodds_c_ffi::zerodds_writer_destroy(writer);
+            zerodds_c_ffi::zerodds_reader_destroy(reader);
+            zerodds_c_ffi::zerodds_runtime_destroy(rt);
             return Err(e);
         }
 
@@ -729,11 +749,12 @@ fn run_ping_dcps_listener(args: &Args) -> std::io::Result<Stats> {
         loop {
             let mut b: *mut u8 = std::ptr::null_mut();
             let mut l: usize = 0;
-            let rc = zerodds::zerodds_reader_take(reader, &mut b, &mut l, std::ptr::null_mut());
+            let rc =
+                zerodds_c_ffi::zerodds_reader_take(reader, &mut b, &mut l, std::ptr::null_mut());
             if rc != 0 || b.is_null() || l == 0 {
                 break;
             }
-            zerodds::zerodds_buffer_free(b, l);
+            zerodds_c_ffi::zerodds_buffer_free(b, l);
         }
         println!("ping[listener]: matched (both directions), bench start");
 
@@ -767,13 +788,14 @@ fn run_ping_dcps_listener(args: &Args) -> std::io::Result<Stats> {
             state.cvar.notify_all();
         }
 
-        let rc = zerodds::zerodds_reader_set_data_callback(reader, Some(ping_cb), state_for_cb);
+        let rc =
+            zerodds_c_ffi::zerodds_reader_set_data_callback(reader, Some(ping_cb), state_for_cb);
         if rc != 0 {
             // save state_for_cb:
             let _ = Arc::from_raw(state_for_cb as *const PingState);
-            zerodds::zerodds_writer_destroy(writer);
-            zerodds::zerodds_reader_destroy(reader);
-            zerodds::zerodds_runtime_destroy(rt);
+            zerodds_c_ffi::zerodds_writer_destroy(writer);
+            zerodds_c_ffi::zerodds_reader_destroy(reader);
+            zerodds_c_ffi::zerodds_runtime_destroy(rt);
             return Err(std::io::Error::other("set_data_callback failed"));
         }
 
@@ -811,7 +833,8 @@ fn run_ping_dcps_listener(args: &Args) -> std::io::Result<Stats> {
             if should_send && seq < total {
                 let now_ns = state.t_origin.elapsed().as_nanos() as u64;
                 write_packet(&mut payload, seq, now_ns);
-                let rc = zerodds::zerodds_writer_write(writer, payload.as_ptr(), payload.len());
+                let rc =
+                    zerodds_c_ffi::zerodds_writer_write(writer, payload.as_ptr(), payload.len());
                 if rc != 0 {
                     eprintln!("ping[listener]: write rc={rc}");
                     break;
@@ -832,12 +855,12 @@ fn run_ping_dcps_listener(args: &Args) -> std::io::Result<Stats> {
         }
 
         // Delete the listener before cleanup + reclaim the Arc.
-        zerodds::zerodds_reader_set_data_callback(reader, None, std::ptr::null_mut());
+        zerodds_c_ffi::zerodds_reader_set_data_callback(reader, None, std::ptr::null_mut());
         let _state_arc = Arc::from_raw(state_for_cb as *const PingState);
 
-        zerodds::zerodds_writer_destroy(writer);
-        zerodds::zerodds_reader_destroy(reader);
-        zerodds::zerodds_runtime_destroy(rt);
+        zerodds_c_ffi::zerodds_writer_destroy(writer);
+        zerodds_c_ffi::zerodds_reader_destroy(reader);
+        zerodds_c_ffi::zerodds_runtime_destroy(rt);
     }
 
     let hist = state.hist.lock().expect("hist lock").clone();

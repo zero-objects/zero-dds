@@ -162,6 +162,10 @@ pub mod status;
 #[cfg(feature = "std")]
 pub mod stream_length_leg;
 pub mod subscriber;
+/// The host, program and process id a participant announces in its SPDP
+/// data (`discovery.participant_system_info`).
+#[cfg(feature = "std")]
+pub mod system_info;
 pub mod time;
 pub mod time_source;
 pub mod topic;

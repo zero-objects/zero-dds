@@ -58,7 +58,7 @@ pub mod services;
 pub mod spatial_bridge;
 pub use qos::RmwZerodsQos;
 // The `zerodds` crate (= `zerodds-c-api` per `[lib] name = "zerodds"`)
-// is used below directly via `zerodds::ZeroDdsRuntime` / `zerodds::zerodds_*`.
+// is used below directly via `zerodds_c_ffi::ZeroDdsRuntime` / `zerodds_c_ffi::zerodds_*`.
 // The explicit `use zerodds as _;` marker is dropped — the
 // real paths are self-explanatory.
 
@@ -91,7 +91,7 @@ pub const RMW_RET_INCORRECT_RMW_IMPLEMENTATION: i32 = 12;
 /// Edge source shared across a context's subscriptions and guard conditions.
 ///
 /// A subscription registers a data callback on its ZeroDDS reader
-/// ([`zerodds::zerodds_reader_set_data_callback`]); that callback fires in the
+/// ([`zerodds_c_ffi::zerodds_reader_set_data_callback`]); that callback fires in the
 /// receive thread the instant a sample lands and calls `WaitNotify::notify`,
 /// which bumps a generation counter and wakes the condvar. `rmw_wait` blocks on
 /// the condvar via `WaitNotify::wait_until` and re-evaluates readiness on each
@@ -232,7 +232,7 @@ extern "C" fn subscription_on_data(
     len: usize,
     repr: u8,
     big_endian: u8,
-    origin: *const zerodds::ZeroDdsSampleOrigin,
+    origin: *const zerodds_c_ffi::ZeroDdsSampleOrigin,
 ) {
     if ud.is_null() || (len != 0 && payload.is_null()) {
         return;
@@ -345,7 +345,7 @@ struct NodeGraph {
     /// the per-node gid sequences in discovery samples.
     remote_eps: Mutex<alloc::collections::BTreeMap<Gid16, NodeId>>,
     /// `ros_discovery_info` writer (raw zerodds writer pointer).
-    writer: Mutex<*mut zerodds::ZeroDdsWriter>,
+    writer: Mutex<*mut zerodds_c_ffi::ZeroDdsWriter>,
 }
 // SAFETY: the raw writer pointer is only used behind the mutex; the c-api writer
 // is itself Send/Sync-safe to call from any thread.
@@ -555,7 +555,7 @@ fn graph_publish(graph: &NodeGraph) {
         && !w.is_null()
     {
         // SAFETY: writer from zerodds_writer_create_qos; body lives for the call.
-        unsafe { zerodds::zerodds_writer_write(*w, body.as_ptr(), body.len()) };
+        unsafe { zerodds_c_ffi::zerodds_writer_write(*w, body.as_ptr(), body.len()) };
     }
 }
 
@@ -620,7 +620,7 @@ pub struct RmwZerodsContext {
     /// Node graph state (local + remote nodes) for `rmw_get_node_names`.
     graph: Arc<NodeGraph>,
     /// `ros_discovery_info` reader; its listener feeds `graph.remote`.
-    discovery_reader: *mut zerodds::ZeroDdsReader,
+    discovery_reader: *mut zerodds_c_ffi::ZeroDdsReader,
     /// `Arc<NodeGraph>` raw pointer handed to the discovery reader callback.
     discovery_cb_ud: *const NodeGraph,
     /// The `ros2.*` settings of the runtime configuration: topic mangling,
@@ -649,14 +649,14 @@ impl Drop for RmwZerodsContext {
         // writer, then reclaim the callback's Arc<NodeGraph> ref.
         if !self.discovery_reader.is_null() {
             // SAFETY: reader from zerodds_reader_create.
-            unsafe { zerodds::zerodds_reader_destroy(self.discovery_reader) };
+            unsafe { zerodds_c_ffi::zerodds_reader_destroy(self.discovery_reader) };
             self.discovery_reader = ptr::null_mut();
         }
         if let Ok(w) = self.graph.writer.lock()
             && !w.is_null()
         {
             // SAFETY: writer from zerodds_writer_create.
-            unsafe { zerodds::zerodds_writer_destroy(*w) };
+            unsafe { zerodds_c_ffi::zerodds_writer_destroy(*w) };
         }
         if !self.discovery_cb_ud.is_null() {
             // SAFETY: discovery_cb_ud is the Arc::into_raw pointer from init.
@@ -666,7 +666,9 @@ impl Drop for RmwZerodsContext {
         if !self.runtime.is_null() {
             // SAFETY: runtime comes from zerodds_runtime_create.
             unsafe {
-                zerodds::zerodds_runtime_destroy(self.runtime as *mut zerodds::ZeroDdsRuntime);
+                zerodds_c_ffi::zerodds_runtime_destroy(
+                    self.runtime as *mut zerodds_c_ffi::ZeroDdsRuntime,
+                );
             }
             self.runtime = ptr::null_mut();
         }
@@ -696,11 +698,11 @@ extern "C" fn status_on_change(user_data: *mut c_void) {
 /// prefix back to the owning node: every endpoint GUID owned by this participant
 /// shares the same first 12 bytes. The node-name aggregation stays self-
 /// consistent (we publish and match the same gid form).
-fn make_participant_gid(rt: *mut zerodds::ZeroDdsRuntime) -> [u8; 24] {
+fn make_participant_gid(rt: *mut zerodds_c_ffi::ZeroDdsRuntime) -> [u8; 24] {
     let mut g = [0u8; 24];
     let mut guid16 = [0u8; 16];
     // SAFETY: rt is the runtime handle from create; out_guid points at 16 bytes.
-    let rc = unsafe { zerodds::zerodds_runtime_participant_guid(rt, guid16.as_mut_ptr()) };
+    let rc = unsafe { zerodds_c_ffi::zerodds_runtime_participant_guid(rt, guid16.as_mut_ptr()) };
     if rc == 0 {
         g[..16].copy_from_slice(&guid16);
     }
@@ -773,7 +775,7 @@ pub unsafe extern "C" fn rmw_zerodds_init_with_security(
     // is a hard error (NULL): security was requested and must not silently
     // downgrade.
     #[cfg(feature = "security")]
-    let secured = zerodds::security_ffi::runtime_create_secure_ros_from_source(
+    let secured = zerodds_c_ffi::security_ffi::runtime_create_secure_ros_from_source(
         domain_id,
         &source,
         rcl_enclave.as_deref(),
@@ -789,7 +791,7 @@ pub unsafe extern "C" fn rmw_zerodds_init_with_security(
         other => Ok(other),
     });
     #[cfg(not(feature = "security"))]
-    let secured: Result<Option<*mut zerodds::ZeroDdsRuntime>, String> =
+    let secured: Result<Option<*mut zerodds_c_ffi::ZeroDdsRuntime>, String> =
         if rcl_enclave.is_some() || enforce != 0 {
             Err(String::from(
                 "ROS security is enabled (rcl passed an enclave or Enforce), but this RMW is \
@@ -800,7 +802,7 @@ pub unsafe extern "C" fn rmw_zerodds_init_with_security(
         };
     let rt = match secured.and_then(|rt| match rt {
         Some(rt) => Ok(rt),
-        None => zerodds::runtime_create_ros_from_source(domain_id, &source),
+        None => zerodds_c_ffi::runtime_create_ros_from_source(domain_id, &source),
     }) {
         Ok(rt) => rt,
         Err(e) => {
@@ -853,16 +855,22 @@ pub unsafe extern "C" fn rmw_zerodds_init_with_security(
     // NoKey, RELIABLE, TRANSIENT_LOCAL, KEEP_LAST(1). A VOLATILE WithKey
     // writer matched no other middleware's reader, so their graphs showed
     // this RMW's endpoints under `_CREATED_BY_BARE_DDS_APP_`.
-    let discovery_qos = zerodds::ZeroDdsEndpointQos {
+    let discovery_qos = zerodds_c_ffi::ZeroDdsEndpointQos {
         reliable: 1,
         transient_local: 1,
         history_keep_all: 0,
         history_depth: 1,
-        ..zerodds::zerodds_endpoint_qos_default()
+        ..zerodds_c_ffi::zerodds_endpoint_qos_default()
     };
     // SAFETY: runtime valid; NUL-terminated strings; the QoS lives across the call.
     let dwriter = unsafe {
-        zerodds::zerodds_writer_create_qos(rt, topic_c.as_ptr(), type_c.as_ptr(), 0, &discovery_qos)
+        zerodds_c_ffi::zerodds_writer_create_qos(
+            rt,
+            topic_c.as_ptr(),
+            type_c.as_ptr(),
+            0,
+            &discovery_qos,
+        )
     };
     if !dwriter.is_null()
         && let Ok(mut w) = graph.writer.lock()
@@ -870,13 +878,19 @@ pub unsafe extern "C" fn rmw_zerodds_init_with_security(
         *w = dwriter;
     }
     // KEEP_ALL on the reader: the data callback sees every announcement.
-    let reader_qos = zerodds::ZeroDdsEndpointQos {
+    let reader_qos = zerodds_c_ffi::ZeroDdsEndpointQos {
         history_keep_all: 1,
         ..discovery_qos
     };
     // SAFETY: runtime valid; NUL-terminated strings; the QoS lives across the call.
     let dreader = unsafe {
-        zerodds::zerodds_reader_create_qos(rt, topic_c.as_ptr(), type_c.as_ptr(), 0, &reader_qos)
+        zerodds_c_ffi::zerodds_reader_create_qos(
+            rt,
+            topic_c.as_ptr(),
+            type_c.as_ptr(),
+            0,
+            &reader_qos,
+        )
     };
     let discovery_cb_ud = if dreader.is_null() {
         ptr::null()
@@ -885,7 +899,7 @@ pub unsafe extern "C" fn rmw_zerodds_init_with_security(
         // SAFETY: reader valid; callback + user_data outlive the reader (drop
         // tears the reader down before reclaiming the Arc).
         let set = unsafe {
-            zerodds::zerodds_reader_set_data_callback(
+            zerodds_c_ffi::zerodds_reader_set_data_callback(
                 dreader,
                 Some(discovery_on_data),
                 ud as *mut c_void,
@@ -904,7 +918,7 @@ pub unsafe extern "C" fn rmw_zerodds_init_with_security(
     // SAFETY: rt valid; the callback and its user_data outlive the runtime
     // (drop destroys the runtime before reclaiming the Arc).
     let registered = unsafe {
-        zerodds::zerodds_runtime_add_status_callback(
+        zerodds_c_ffi::zerodds_runtime_add_status_callback(
             rt,
             Some(status_on_change),
             status_cb_ud as *mut c_void,
@@ -1159,7 +1173,7 @@ pub unsafe extern "C" fn rmw_zerodds_destroy_node(node: *mut RmwZerodsNode) -> i
 
 /// Opaque publisher handle. Wraps a ZeroDDS writer.
 pub struct RmwZerodsPublisher {
-    inner: Mutex<*mut zerodds::ZeroDdsWriter>,
+    inner: Mutex<*mut zerodds_c_ffi::ZeroDdsWriter>,
     /// ROS-logical topic name (before mangling).
     pub ros_topic: alloc::string::String,
     /// DDS topic name (after the `rt/` prefix).
@@ -1186,13 +1200,13 @@ struct Doorbell {
 /// `Send` wrapper for the reader pointer handed to the doorbell thread. Safe
 /// because the thread is stopped + joined in `destroy_subscription` *before* the
 /// reader is destroyed, so the pointer stays valid for the thread's lifetime.
-struct ReaderPtr(*mut zerodds::ZeroDdsReader);
+struct ReaderPtr(*mut zerodds_c_ffi::ZeroDdsReader);
 // SAFETY: see `Doorbell` — the reader outlives the thread by construction.
 unsafe impl Send for ReaderPtr {}
 
 /// Opaque subscription handle. Wraps a ZeroDDS reader.
 pub struct RmwZerodsSubscription {
-    inner: Mutex<*mut zerodds::ZeroDdsReader>,
+    inner: Mutex<*mut zerodds_c_ffi::ZeroDdsReader>,
     /// ROS-logical topic name (before mangling).
     pub ros_topic: alloc::string::String,
     /// DDS topic name (after the `rt/` prefix).
@@ -1397,8 +1411,8 @@ pub unsafe extern "C" fn rmw_zerodds_create_publisher_hashed(
     // DATA a NoKey Cyclone or Fast DDS reader does not accept.
     // SAFETY: writer_create_qos NULL-tolerant; the QoS lives across the call.
     let writer = unsafe {
-        zerodds::zerodds_writer_create_qos_user_data(
-            ctx.runtime as *mut zerodds::ZeroDdsRuntime,
+        zerodds_c_ffi::zerodds_writer_create_qos_user_data(
+            ctx.runtime as *mut zerodds_c_ffi::ZeroDdsRuntime,
             dds_topic_c.as_ptr(),
             typ_c.as_ptr(),
             0,
@@ -1435,12 +1449,12 @@ pub unsafe extern "C" fn rmw_zerodds_create_publisher_hashed(
     // package ever ships hand-written IDL with a non-final type, that scan is
     // where it shows up, and this line is what has to change.
     // SAFETY: writer is non-null (checked above) and came from writer_create.
-    let _ = unsafe { zerodds::zerodds_writer_set_wire_extensibility(writer, 0) };
+    let _ = unsafe { zerodds_c_ffi::zerodds_writer_set_wire_extensibility(writer, 0) };
     // Capture the writer GUID + register the endpoint with its owning node so
     // ros_discovery_info carries the endpoint→node link (endpoint-info).
     let mut gid = [0u8; 16];
     // SAFETY: writer valid; out_guid points at 16 bytes.
-    unsafe { zerodds::zerodds_writer_guid(writer, gid.as_mut_ptr()) };
+    unsafe { zerodds_c_ffi::zerodds_writer_guid(writer, gid.as_mut_ptr()) };
     let node_id = (n.identity.namespace.clone(), n.identity.name.clone());
     graph_register_endpoint(&ctx.graph, &node_id, true, gid);
     Box::into_raw(Box::new(RmwZerodsPublisher {
@@ -1486,7 +1500,11 @@ pub struct RmwZerodsLocator {
     pub address: [u8; 16],
 }
 
-fn copy_locators(raw: &[zerodds::ZeroDdsLocator], out: *mut RmwZerodsLocator, capacity: usize) {
+fn copy_locators(
+    raw: &[zerodds_c_ffi::ZeroDdsLocator],
+    out: *mut RmwZerodsLocator,
+    capacity: usize,
+) {
     if out.is_null() {
         return;
     }
@@ -1523,10 +1541,10 @@ pub unsafe extern "C" fn rmw_zerodds_publisher_unicast_locators(
         return 0;
     };
     // SAFETY: writer from zerodds_writer_create; NULL `out` asks for the count.
-    let n = unsafe { zerodds::zerodds_writer_unicast_locators(*w, ptr::null_mut(), 0) };
-    let mut raw = alloc::vec![zerodds::ZeroDdsLocator::default(); n];
+    let n = unsafe { zerodds_c_ffi::zerodds_writer_unicast_locators(*w, ptr::null_mut(), 0) };
+    let mut raw = alloc::vec![zerodds_c_ffi::ZeroDdsLocator::default(); n];
     // SAFETY: `raw` holds `n` elements.
-    unsafe { zerodds::zerodds_writer_unicast_locators(*w, raw.as_mut_ptr(), n) };
+    unsafe { zerodds_c_ffi::zerodds_writer_unicast_locators(*w, raw.as_mut_ptr(), n) };
     copy_locators(&raw, out, capacity);
     n
 }
@@ -1550,10 +1568,10 @@ pub unsafe extern "C" fn rmw_zerodds_subscription_unicast_locators(
         return 0;
     };
     // SAFETY: reader from zerodds_reader_create; NULL `out` asks for the count.
-    let n = unsafe { zerodds::zerodds_reader_unicast_locators(*r, ptr::null_mut(), 0) };
-    let mut raw = alloc::vec![zerodds::ZeroDdsLocator::default(); n];
+    let n = unsafe { zerodds_c_ffi::zerodds_reader_unicast_locators(*r, ptr::null_mut(), 0) };
+    let mut raw = alloc::vec![zerodds_c_ffi::ZeroDdsLocator::default(); n];
     // SAFETY: `raw` holds `n` elements.
-    unsafe { zerodds::zerodds_reader_unicast_locators(*r, raw.as_mut_ptr(), n) };
+    unsafe { zerodds_c_ffi::zerodds_reader_unicast_locators(*r, raw.as_mut_ptr(), n) };
     copy_locators(&raw, out, capacity);
     n
 }
@@ -1577,7 +1595,7 @@ pub unsafe extern "C" fn rmw_zerodds_publisher_matched_count(
         return 0;
     };
     // SAFETY: writer from zerodds_writer_create; NULL-tolerant.
-    unsafe { zerodds::zerodds_writer_matched_count(*w) }
+    unsafe { zerodds_c_ffi::zerodds_writer_matched_count(*w) }
 }
 
 /// A publisher's communication status, cumulative since it was created
@@ -1640,9 +1658,9 @@ pub unsafe extern "C" fn rmw_zerodds_publisher_get_status(
     let Ok(w) = p.inner.lock() else {
         return RMW_RET_ERROR;
     };
-    let mut st = zerodds::ZeroDdsWriterStatus::default();
+    let mut st = zerodds_c_ffi::ZeroDdsWriterStatus::default();
     // SAFETY: writer from zerodds_writer_create; `st` is a local.
-    if unsafe { zerodds::zerodds_writer_get_status(*w, &mut st) } != 0 {
+    if unsafe { zerodds_c_ffi::zerodds_writer_get_status(*w, &mut st) } != 0 {
         return RMW_RET_ERROR;
     }
     // SAFETY: out NULL-checked, writable per the caller.
@@ -1677,9 +1695,9 @@ pub unsafe extern "C" fn rmw_zerodds_subscription_get_status(
     let Ok(r) = s.inner.lock() else {
         return RMW_RET_ERROR;
     };
-    let mut st = zerodds::ZeroDdsReaderStatus::default();
+    let mut st = zerodds_c_ffi::ZeroDdsReaderStatus::default();
     // SAFETY: reader from zerodds_reader_create; `st` is a local.
-    if unsafe { zerodds::zerodds_reader_get_status(*r, &mut st) } != 0 {
+    if unsafe { zerodds_c_ffi::zerodds_reader_get_status(*r, &mut st) } != 0 {
         return RMW_RET_ERROR;
     }
     // SAFETY: out NULL-checked, writable per the caller.
@@ -1717,7 +1735,7 @@ pub unsafe extern "C" fn rmw_zerodds_subscription_matched_count(
         return 0;
     };
     // SAFETY: reader from zerodds_reader_create; NULL-tolerant.
-    unsafe { zerodds::zerodds_reader_matched_count(*r) }
+    unsafe { zerodds_c_ffi::zerodds_reader_matched_count(*r) }
 }
 
 /// `rmw_destroy_publisher(*mut Publisher)`.
@@ -1740,7 +1758,7 @@ pub unsafe extern "C" fn rmw_zerodds_destroy_publisher(pub_: *mut RmwZerodsPubli
     p.events.close();
     if let Ok(g) = p.inner.lock() {
         // SAFETY: writer comes from zerodds_writer_create + Box owns.
-        unsafe { zerodds::zerodds_writer_destroy(*g) };
+        unsafe { zerodds_c_ffi::zerodds_writer_destroy(*g) };
     }
     RMW_RET_OK
 }
@@ -1782,7 +1800,7 @@ pub unsafe extern "C" fn rmw_zerodds_publish(
     }
     let body = &stream[4..];
     // SAFETY: body within the caller's buffer; writer from create.
-    let rc = unsafe { zerodds::zerodds_writer_write(writer, body.as_ptr(), body.len()) };
+    let rc = unsafe { zerodds_c_ffi::zerodds_writer_write(writer, body.as_ptr(), body.len()) };
     if rc == 0 { RMW_RET_OK } else { RMW_RET_ERROR }
 }
 
@@ -1805,7 +1823,8 @@ fn encapsulation_header(repr: u8, big_endian: u8) -> [u8; 4] {
 /// creation instead of silently not filtering.
 fn tbf_min_separation_nanos_for(runtime: *mut c_void, topic_ros: &str) -> Option<u64> {
     // SAFETY: the context's runtime, alive for the context's lifetime.
-    let config = unsafe { zerodds::runtime_config(runtime as *const zerodds::ZeroDdsRuntime) }?;
+    let config =
+        unsafe { zerodds_c_ffi::runtime_config(runtime as *const zerodds_c_ffi::ZeroDdsRuntime) }?;
     config
         .time_based_filter_for(topic_ros)
         .map(|d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX))
@@ -1825,7 +1844,7 @@ pub unsafe extern "C" fn rmw_zerodds_delivery_mode(ctx: *const RmwZerodsContext)
     // SAFETY: non-null and live by the caller's contract.
     let runtime = unsafe { (*ctx).runtime };
     // SAFETY: the context's runtime, alive for the context's lifetime.
-    unsafe { zerodds::runtime_config(runtime as *const zerodds::ZeroDdsRuntime) }
+    unsafe { zerodds_c_ffi::runtime_config(runtime as *const zerodds_c_ffi::ZeroDdsRuntime) }
         .map_or(0, |config| config.delivery_mode.as_c())
 }
 
@@ -1847,7 +1866,7 @@ pub unsafe extern "C" fn rmw_zerodds_publisher_assert_liveliness(
         return RMW_RET_ERROR;
     };
     // SAFETY: writer from writer_create_qos, alive while the publisher is.
-    match unsafe { zerodds::zerodds_writer_assert_liveliness(writer) } {
+    match unsafe { zerodds_c_ffi::zerodds_writer_assert_liveliness(writer) } {
         0 => RMW_RET_OK,
         _ => RMW_RET_ERROR,
     }
@@ -1873,7 +1892,7 @@ pub unsafe extern "C" fn rmw_zerodds_publisher_wait_for_all_acked(
         return RMW_RET_ERROR;
     };
     // SAFETY: writer from writer_create_qos, alive while the publisher is.
-    match unsafe { zerodds::zerodds_writer_wait_for_acknowledgments(writer, timeout_ns) } {
+    match unsafe { zerodds_c_ffi::zerodds_writer_wait_for_acknowledgments(writer, timeout_ns) } {
         0 => RMW_RET_OK,
         1 => RMW_RET_TIMEOUT,
         _ => RMW_RET_ERROR,
@@ -1972,8 +1991,8 @@ pub unsafe extern "C" fn rmw_zerodds_create_subscription_hashed(
     // NoKey, as for the publisher.
     // SAFETY: reader_create_qos NULL-tolerant; the QoS lives across the call.
     let reader = unsafe {
-        zerodds::zerodds_reader_create_qos_user_data(
-            ctx.runtime as *mut zerodds::ZeroDdsRuntime,
+        zerodds_c_ffi::zerodds_reader_create_qos_user_data(
+            ctx.runtime as *mut zerodds_c_ffi::ZeroDdsRuntime,
             dds_topic_c.as_ptr(),
             typ_c.as_ptr(),
             0,
@@ -1998,7 +2017,7 @@ pub unsafe extern "C" fn rmw_zerodds_create_subscription_hashed(
     let cb_userdata = Arc::into_raw(inbox.clone());
     // SAFETY: reader from reader_create; callback + user_data outlive the reader.
     let set = unsafe {
-        zerodds::zerodds_reader_set_data_callback_ex(
+        zerodds_c_ffi::zerodds_reader_set_data_callback_ex(
             reader,
             Some(subscription_on_data),
             cb_userdata as *mut c_void,
@@ -2010,19 +2029,19 @@ pub unsafe extern "C" fn rmw_zerodds_create_subscription_hashed(
         // SAFETY: reclaim the extra ref; destroy the reader we just created.
         drop(unsafe { Arc::from_raw(cb_userdata) });
         // SAFETY: reader from reader_create.
-        unsafe { zerodds::zerodds_reader_destroy(reader) };
+        unsafe { zerodds_c_ffi::zerodds_reader_destroy(reader) };
         return ptr::null_mut();
     }
     // A2 — TIME_BASED_FILTER: ROS 2's `rmw_qos_profile_t` has no field for it, so
     // the subscription rate-limit is set per-topic via `ros2.time_based_filter`.
     if let Some(ns) = tbf_min_separation_nanos_for(ctx.runtime, &topic_ros) {
         // SAFETY: reader valid (created above + callback set); NULL-tolerant.
-        unsafe { zerodds::zerodds_reader_set_time_based_filter_ns(reader, ns) };
+        unsafe { zerodds_c_ffi::zerodds_reader_set_time_based_filter_ns(reader, ns) };
     }
     // Capture the reader GUID + register the endpoint with its owning node.
     let mut gid = [0u8; 16];
     // SAFETY: reader valid; out_guid points at 16 bytes.
-    unsafe { zerodds::zerodds_reader_guid(reader, gid.as_mut_ptr()) };
+    unsafe { zerodds_c_ffi::zerodds_reader_guid(reader, gid.as_mut_ptr()) };
     let node_id = (n.identity.namespace.clone(), n.identity.name.clone());
     graph_register_endpoint(&ctx.graph, &node_id, false, gid);
     Box::into_raw(Box::new(RmwZerodsSubscription {
@@ -2073,7 +2092,7 @@ pub unsafe extern "C" fn rmw_zerodds_destroy_subscription(sub: *mut RmwZerodsSub
         // receive thread from firing the data callback, so the callback's
         // `user_data` Arc can be reclaimed race-free below.
         // SAFETY: reader comes from zerodds_reader_create.
-        unsafe { zerodds::zerodds_reader_destroy(*g) };
+        unsafe { zerodds_c_ffi::zerodds_reader_destroy(*g) };
     }
     // Reclaim the data-callback's extra Arc<SubInbox> ref (no callback can fire
     // now that the reader is gone). The queued Box<[u8]> samples drop with it.
@@ -2119,11 +2138,11 @@ pub unsafe extern "C" fn rmw_zerodds_publisher_enable_raw_loan(
     }
     // RawSameHost = 1 (`ZeroDdsDeliveryMode`).
     // SAFETY: writer valid; FFI NULL-tolerant.
-    if unsafe { zerodds::zerodds_writer_set_delivery_mode(*w, 1) } != 0 {
+    if unsafe { zerodds_c_ffi::zerodds_writer_set_delivery_mode(*w, 1) } != 0 {
         return RMW_RET_ERROR;
     }
     // SAFETY: writer valid; `name` is a NUL-terminated C string.
-    if unsafe { zerodds::zerodds_writer_enable_shm_loan(*w, name, slots, cap) } != 0 {
+    if unsafe { zerodds_c_ffi::zerodds_writer_enable_shm_loan(*w, name, slots, cap) } != 0 {
         return RMW_RET_ERROR;
     }
     RMW_RET_OK
@@ -2154,7 +2173,7 @@ pub unsafe extern "C" fn rmw_zerodds_publisher_loan(
     }
     let mut got: usize = 0;
     // SAFETY: writer valid; `out_ptr` + `&mut got` are valid out pointers.
-    let rc = unsafe { zerodds::zerodds_writer_loan_message(*w, len, out_ptr, &mut got) };
+    let rc = unsafe { zerodds_c_ffi::zerodds_writer_loan_message(*w, len, out_ptr, &mut got) };
     if rc == 0 { RMW_RET_OK } else { RMW_RET_ERROR }
 }
 
@@ -2182,7 +2201,7 @@ pub unsafe extern "C" fn rmw_zerodds_publisher_commit(
         return RMW_RET_ERROR;
     }
     // SAFETY: writer valid; `ptr`/`len` from a prior loan.
-    let rc = unsafe { zerodds::zerodds_writer_commit_loan(*w, ptr, len) };
+    let rc = unsafe { zerodds_c_ffi::zerodds_writer_commit_loan(*w, ptr, len) };
     if rc == 0 { RMW_RET_OK } else { RMW_RET_ERROR }
 }
 
@@ -2209,7 +2228,7 @@ pub unsafe extern "C" fn rmw_zerodds_publisher_discard(
         return RMW_RET_ERROR;
     }
     // SAFETY: writer valid; `ptr`/`len` from a prior loan.
-    let rc = unsafe { zerodds::zerodds_writer_discard_loan(*w, ptr, len) };
+    let rc = unsafe { zerodds_c_ffi::zerodds_writer_discard_loan(*w, ptr, len) };
     if rc == 0 { RMW_RET_OK } else { RMW_RET_ERROR }
 }
 
@@ -2236,7 +2255,7 @@ pub unsafe extern "C" fn rmw_zerodds_subscription_enable_shm(
         return RMW_RET_ERROR;
     }
     // SAFETY: reader valid; `name` is a NUL-terminated C string.
-    let rc = unsafe { zerodds::zerodds_reader_enable_shm(*r, name, reader_index) };
+    let rc = unsafe { zerodds_c_ffi::zerodds_reader_enable_shm(*r, name, reader_index) };
     if rc == 0 { RMW_RET_OK } else { RMW_RET_ERROR }
 }
 
@@ -2265,7 +2284,7 @@ pub unsafe extern "C" fn rmw_zerodds_subscription_take_shm(
         return RMW_RET_ERROR;
     }
     // SAFETY: reader valid; out pointers valid.
-    let rc = unsafe { zerodds::zerodds_reader_take_shm(*r, out_ptr, out_len, out_slot) };
+    let rc = unsafe { zerodds_c_ffi::zerodds_reader_take_shm(*r, out_ptr, out_len, out_slot) };
     // `ZeroDdsStatus::Ok` == 0 → data; anything else (NoData/…) → no sample.
     if rc == 0 { RMW_RET_OK } else { RMW_RET_TIMEOUT }
 }
@@ -2297,7 +2316,7 @@ pub unsafe extern "C" fn rmw_zerodds_subscription_has_shm_data(
     let mut l: usize = 0;
     let mut slot: u32 = 0;
     // SAFETY: reader valid; locals are valid out pointers.
-    let rc = unsafe { zerodds::zerodds_reader_take_shm(*r, &mut p, &mut l, &mut slot) };
+    let rc = unsafe { zerodds_c_ffi::zerodds_reader_take_shm(*r, &mut p, &mut l, &mut slot) };
     if rc == 0 { RMW_RET_OK } else { RMW_RET_TIMEOUT }
 }
 
@@ -2323,7 +2342,7 @@ pub unsafe extern "C" fn rmw_zerodds_subscription_release_shm(
         return RMW_RET_ERROR;
     }
     // SAFETY: reader valid; `slot_index` from a prior take.
-    let rc = unsafe { zerodds::zerodds_reader_release_shm(*r, slot_index) };
+    let rc = unsafe { zerodds_c_ffi::zerodds_reader_release_shm(*r, slot_index) };
     if rc == 0 { RMW_RET_OK } else { RMW_RET_ERROR }
 }
 
@@ -2370,7 +2389,7 @@ pub unsafe extern "C" fn rmw_zerodds_subscription_start_doorbell(
             // an idle doorbell never wakes `rmw_wait`.
             // SAFETY: `rdr.0` stays valid — the thread is joined before the
             // reader is destroyed (see destroy_subscription).
-            let rc = unsafe { zerodds::zerodds_reader_raw_wait(rdr.0, 250) };
+            let rc = unsafe { zerodds_c_ffi::zerodds_reader_raw_wait(rdr.0, 250) };
             if rc == 0 {
                 notify.notify();
             }
@@ -2412,11 +2431,11 @@ pub unsafe extern "C" fn rmw_zerodds_publisher_enable_iceoryx(
         }
         // Iceoryx = 2 (`ZeroDdsDeliveryMode`).
         // SAFETY: writer valid; FFI NULL-tolerant.
-        if unsafe { zerodds::zerodds_writer_set_delivery_mode(*w, 2) } != 0 {
+        if unsafe { zerodds_c_ffi::zerodds_writer_set_delivery_mode(*w, 2) } != 0 {
             return RMW_RET_ERROR;
         }
         // SAFETY: writer valid; `name` is a NUL-terminated C string.
-        if unsafe { zerodds::zerodds_writer_enable_iceoryx(*w, name, max_len) } != 0 {
+        if unsafe { zerodds_c_ffi::zerodds_writer_enable_iceoryx(*w, name, max_len) } != 0 {
             return RMW_RET_ERROR;
         }
         RMW_RET_OK
@@ -2453,7 +2472,7 @@ pub unsafe extern "C" fn rmw_zerodds_subscription_enable_iceoryx(
             return RMW_RET_ERROR;
         }
         // SAFETY: reader valid; `name` is a NUL-terminated C string.
-        let rc = unsafe { zerodds::zerodds_reader_enable_iceoryx(*r, name) };
+        let rc = unsafe { zerodds_c_ffi::zerodds_reader_enable_iceoryx(*r, name) };
         if rc == 0 { RMW_RET_OK } else { RMW_RET_ERROR }
     }
     #[cfg(not(feature = "delivery-iceoryx"))]
@@ -2627,7 +2646,7 @@ pub unsafe extern "C" fn rmw_zerodds_context_notify(ctx: *mut RmwZerodsContext) 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rmw_zerodds_buffer_free(buf: *mut u8, len: usize) {
     // SAFETY: Pass-through.
-    unsafe { zerodds::zerodds_buffer_free(buf, len) }
+    unsafe { zerodds_c_ffi::zerodds_buffer_free(buf, len) }
 }
 
 // ============================================================================
@@ -2776,7 +2795,7 @@ pub unsafe extern "C" fn rmw_zerodds_borrow_loaned_message(
         Err(_) => return RMW_RET_ERROR,
     };
     // SAFETY: writer from create_publisher.
-    let rc = unsafe { zerodds::zerodds_writer_loan_message(writer, len, out_ptr, out_len) };
+    let rc = unsafe { zerodds_c_ffi::zerodds_writer_loan_message(writer, len, out_ptr, out_len) };
     if rc == 0 { RMW_RET_OK } else { RMW_RET_ERROR }
 }
 
@@ -2801,7 +2820,7 @@ pub unsafe extern "C" fn rmw_zerodds_publish_loaned_message(
         Err(_) => return RMW_RET_ERROR,
     };
     // SAFETY: writer + ptr from borrow.
-    let rc = unsafe { zerodds::zerodds_writer_commit_loan(writer, ptr, len) };
+    let rc = unsafe { zerodds_c_ffi::zerodds_writer_commit_loan(writer, ptr, len) };
     if rc == 0 { RMW_RET_OK } else { RMW_RET_ERROR }
 }
 
@@ -2825,7 +2844,7 @@ pub unsafe extern "C" fn rmw_zerodds_return_loaned_message(
         Err(_) => return RMW_RET_ERROR,
     };
     // SAFETY: writer + ptr from borrow.
-    let rc = unsafe { zerodds::zerodds_writer_discard_loan(writer, ptr, len) };
+    let rc = unsafe { zerodds_c_ffi::zerodds_writer_discard_loan(writer, ptr, len) };
     if rc == 0 { RMW_RET_OK } else { RMW_RET_ERROR }
 }
 
@@ -2865,7 +2884,7 @@ pub unsafe extern "C" fn rmw_zerodds_compute_type_hash(
 
 /// Invokes `callback(user_data, topic, type)` once per discovered remote
 /// publication on `node`'s domain (raw DDS topic/type strings). Bridges to
-/// [`zerodds::zerodds_runtime_for_each_publication`] on the node's runtime — the
+/// [`zerodds_c_ffi::zerodds_runtime_for_each_publication`] on the node's runtime — the
 /// C ABI cannot reach the runtime through the opaque context.
 ///
 /// # Safety
@@ -2873,16 +2892,16 @@ pub unsafe extern "C" fn rmw_zerodds_compute_type_hash(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rmw_zerodds_node_for_each_publication(
     node: *mut RmwZerodsNode,
-    callback: Option<zerodds::ZeroDdsTopicCallback>,
+    callback: Option<zerodds_c_ffi::ZeroDdsTopicCallback>,
     user_data: *mut c_void,
 ) -> i32 {
     if node.is_null() {
         return RMW_RET_INVALID_ARGUMENT;
     }
     // SAFETY: node NULL-checked; ctx set at create.
-    let rt = unsafe { (*(*node).ctx).runtime } as *mut zerodds::ZeroDdsRuntime;
+    let rt = unsafe { (*(*node).ctx).runtime } as *mut zerodds_c_ffi::ZeroDdsRuntime;
     // SAFETY: rt from the runtime; callback is an FFI fn pointer.
-    unsafe { zerodds::zerodds_runtime_for_each_publication(rt, callback, user_data) }
+    unsafe { zerodds_c_ffi::zerodds_runtime_for_each_publication(rt, callback, user_data) }
 }
 
 /// As [`rmw_zerodds_node_for_each_publication`] but for discovered remote
@@ -2893,16 +2912,16 @@ pub unsafe extern "C" fn rmw_zerodds_node_for_each_publication(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rmw_zerodds_node_for_each_subscription(
     node: *mut RmwZerodsNode,
-    callback: Option<zerodds::ZeroDdsTopicCallback>,
+    callback: Option<zerodds_c_ffi::ZeroDdsTopicCallback>,
     user_data: *mut c_void,
 ) -> i32 {
     if node.is_null() {
         return RMW_RET_INVALID_ARGUMENT;
     }
     // SAFETY: node NULL-checked; ctx set at create.
-    let rt = unsafe { (*(*node).ctx).runtime } as *mut zerodds::ZeroDdsRuntime;
+    let rt = unsafe { (*(*node).ctx).runtime } as *mut zerodds_c_ffi::ZeroDdsRuntime;
     // SAFETY: rt from the runtime; callback is an FFI fn pointer.
-    unsafe { zerodds::zerodds_runtime_for_each_subscription(rt, callback, user_data) }
+    unsafe { zerodds_c_ffi::zerodds_runtime_for_each_subscription(rt, callback, user_data) }
 }
 
 /// Invokes `callback(user_data, &info)` once per **publication** endpoint on
@@ -2915,16 +2934,16 @@ pub unsafe extern "C" fn rmw_zerodds_node_for_each_subscription(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rmw_zerodds_node_for_each_publication_endpoint(
     node: *mut RmwZerodsNode,
-    callback: Option<zerodds::ZeroDdsEndpointCallback>,
+    callback: Option<zerodds_c_ffi::ZeroDdsEndpointCallback>,
     user_data: *mut c_void,
 ) -> i32 {
     if node.is_null() {
         return RMW_RET_INVALID_ARGUMENT;
     }
     // SAFETY: node NULL-checked; ctx set at create.
-    let rt = unsafe { (*(*node).ctx).runtime } as *mut zerodds::ZeroDdsRuntime;
+    let rt = unsafe { (*(*node).ctx).runtime } as *mut zerodds_c_ffi::ZeroDdsRuntime;
     // SAFETY: rt from the runtime; callback is an FFI fn pointer.
-    unsafe { zerodds::zerodds_runtime_for_each_publication_endpoint(rt, callback, user_data) }
+    unsafe { zerodds_c_ffi::zerodds_runtime_for_each_publication_endpoint(rt, callback, user_data) }
 }
 
 /// As [`rmw_zerodds_node_for_each_publication_endpoint`] but for **subscription**
@@ -2935,16 +2954,18 @@ pub unsafe extern "C" fn rmw_zerodds_node_for_each_publication_endpoint(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rmw_zerodds_node_for_each_subscription_endpoint(
     node: *mut RmwZerodsNode,
-    callback: Option<zerodds::ZeroDdsEndpointCallback>,
+    callback: Option<zerodds_c_ffi::ZeroDdsEndpointCallback>,
     user_data: *mut c_void,
 ) -> i32 {
     if node.is_null() {
         return RMW_RET_INVALID_ARGUMENT;
     }
     // SAFETY: node NULL-checked; ctx set at create.
-    let rt = unsafe { (*(*node).ctx).runtime } as *mut zerodds::ZeroDdsRuntime;
+    let rt = unsafe { (*(*node).ctx).runtime } as *mut zerodds_c_ffi::ZeroDdsRuntime;
     // SAFETY: rt from the runtime; callback is an FFI fn pointer.
-    unsafe { zerodds::zerodds_runtime_for_each_subscription_endpoint(rt, callback, user_data) }
+    unsafe {
+        zerodds_c_ffi::zerodds_runtime_for_each_subscription_endpoint(rt, callback, user_data)
+    }
 }
 
 /// Resolves a 16-byte endpoint GUID to its owning node `(namespace, name)` via
@@ -3072,7 +3093,7 @@ pub unsafe extern "C" fn rmw_zerodds_subscription_set_filter(
         }
         // SAFETY: reader from zerodds_reader_create; NULL withdraws.
         unsafe {
-            zerodds::zerodds_reader_set_content_filter(
+            zerodds_c_ffi::zerodds_reader_set_content_filter(
                 *reader,
                 ptr::null(),
                 ptr::null(),
@@ -3118,7 +3139,7 @@ pub unsafe extern "C" fn rmw_zerodds_subscription_set_filter(
     };
     // SAFETY: reader valid; strings and `params[0..count]` valid for the call.
     let announced = unsafe {
-        zerodds::zerodds_reader_set_content_filter(
+        zerodds_c_ffi::zerodds_reader_set_content_filter(
             *reader,
             name.as_ptr(),
             related.as_ptr(),
@@ -3525,10 +3546,16 @@ mod tests {
         // they wire up against an empty locator list (see the c-api smoke test).
         // SAFETY: runtime pointers from rmw_zerodds_init.
         unsafe {
-            let rp = (*ctx_pub).runtime as *mut zerodds::ZeroDdsRuntime;
-            let rs = (*ctx_sub).runtime as *mut zerodds::ZeroDdsRuntime;
-            assert_eq!(zerodds::zerodds_runtime_wait_for_peers(rp, 1, 5_000), 0);
-            assert_eq!(zerodds::zerodds_runtime_wait_for_peers(rs, 1, 5_000), 0);
+            let rp = (*ctx_pub).runtime as *mut zerodds_c_ffi::ZeroDdsRuntime;
+            let rs = (*ctx_sub).runtime as *mut zerodds_c_ffi::ZeroDdsRuntime;
+            assert_eq!(
+                zerodds_c_ffi::zerodds_runtime_wait_for_peers(rp, 1, 5_000),
+                0
+            );
+            assert_eq!(
+                zerodds_c_ffi::zerodds_runtime_wait_for_peers(rs, 1, 5_000),
+                0
+            );
         }
         // SAFETY: validity upheld by the surrounding contract (NULL/bounds checked where applicable).
         let node_pub = unsafe { rmw_zerodds_create_node(ctx_pub, name.as_ptr(), ns.as_ptr()) };
@@ -3632,10 +3659,16 @@ mod tests {
         // SAFETY: runtime pointers from rmw_zerodds_init; discovery before
         // the endpoints, handles destroyed at the end.
         unsafe {
-            let rp = (*ctx_pub).runtime as *mut zerodds::ZeroDdsRuntime;
-            let rs = (*ctx_sub).runtime as *mut zerodds::ZeroDdsRuntime;
-            assert_eq!(zerodds::zerodds_runtime_wait_for_peers(rp, 1, 5_000), 0);
-            assert_eq!(zerodds::zerodds_runtime_wait_for_peers(rs, 1, 5_000), 0);
+            let rp = (*ctx_pub).runtime as *mut zerodds_c_ffi::ZeroDdsRuntime;
+            let rs = (*ctx_sub).runtime as *mut zerodds_c_ffi::ZeroDdsRuntime;
+            assert_eq!(
+                zerodds_c_ffi::zerodds_runtime_wait_for_peers(rp, 1, 5_000),
+                0
+            );
+            assert_eq!(
+                zerodds_c_ffi::zerodds_runtime_wait_for_peers(rs, 1, 5_000),
+                0
+            );
             let node_pub = rmw_zerodds_create_node(ctx_pub, name.as_ptr(), ns.as_ptr());
             let node_sub = rmw_zerodds_create_node(ctx_sub, name.as_ptr(), ns.as_ptr());
             let publ = rmw_zerodds_create_publisher(
@@ -3655,10 +3688,13 @@ mod tests {
             assert!(!publ.is_null() && !sub.is_null());
             let writer = *(*publ).inner.lock().unwrap();
             assert_eq!(
-                zerodds::rpc_qos_ffi::zerodds_writer_set_data_representation(writer, 2),
+                zerodds_c_ffi::rpc_qos_ffi::zerodds_writer_set_data_representation(writer, 2),
                 0
             );
-            assert_eq!(zerodds::zerodds_writer_set_wire_extensibility(writer, 1), 0);
+            assert_eq!(
+                zerodds_c_ffi::zerodds_writer_set_wire_extensibility(writer, 1),
+                0
+            );
 
             let ws = rmw_zerodds_create_wait_set();
             assert_eq!(rmw_zerodds_wait_set_add_subscription(ws, sub), RMW_RET_OK);
@@ -3827,10 +3863,16 @@ mod tests {
             let ctx_cli = rmw_zerodds_init(domain);
             let ctx_srv = rmw_zerodds_init(domain);
             assert!(!ctx_cli.is_null() && !ctx_srv.is_null());
-            let rc = (*ctx_cli).runtime as *mut zerodds::ZeroDdsRuntime;
-            let rs = (*ctx_srv).runtime as *mut zerodds::ZeroDdsRuntime;
-            assert_eq!(zerodds::zerodds_runtime_wait_for_peers(rc, 1, 5_000), 0);
-            assert_eq!(zerodds::zerodds_runtime_wait_for_peers(rs, 1, 5_000), 0);
+            let rc = (*ctx_cli).runtime as *mut zerodds_c_ffi::ZeroDdsRuntime;
+            let rs = (*ctx_srv).runtime as *mut zerodds_c_ffi::ZeroDdsRuntime;
+            assert_eq!(
+                zerodds_c_ffi::zerodds_runtime_wait_for_peers(rc, 1, 5_000),
+                0
+            );
+            assert_eq!(
+                zerodds_c_ffi::zerodds_runtime_wait_for_peers(rs, 1, 5_000),
+                0
+            );
             let node_cli = rmw_zerodds_create_node(ctx_cli, name.as_ptr(), ns.as_ptr());
             let node_srv = rmw_zerodds_create_node(ctx_srv, name.as_ptr(), ns.as_ptr());
             let client = services::rmw_zerodds_create_client(
@@ -3850,7 +3892,7 @@ mod tests {
                 ptr::null_mut(),
             );
             assert!(!client.is_null() && !service.is_null());
-            let topics = zerodds::runtime_arc(rs)
+            let topics = zerodds_c_ffi::runtime_arc(rs)
                 .unwrap()
                 .discovered_subscription_topics();
             assert!(
@@ -3858,7 +3900,7 @@ mod tests {
                     .iter()
                     .any(|(t, ty)| t == "rq/rmw_srv_itRequest"
                         && ty == "test::srv::dds_::Srv_Request_")
-                    || zerodds::runtime_arc(rc)
+                    || zerodds_c_ffi::runtime_arc(rc)
                         .unwrap()
                         .discovered_subscription_topics()
                         .iter()
@@ -3961,10 +4003,16 @@ mod tests {
         assert!(!ctx_pub.is_null() && !ctx_sub.is_null());
         // SAFETY: discovery before endpoints.
         unsafe {
-            let rp = (*ctx_pub).runtime as *mut zerodds::ZeroDdsRuntime;
-            let rs = (*ctx_sub).runtime as *mut zerodds::ZeroDdsRuntime;
-            assert_eq!(zerodds::zerodds_runtime_wait_for_peers(rp, 1, 5_000), 0);
-            assert_eq!(zerodds::zerodds_runtime_wait_for_peers(rs, 1, 5_000), 0);
+            let rp = (*ctx_pub).runtime as *mut zerodds_c_ffi::ZeroDdsRuntime;
+            let rs = (*ctx_sub).runtime as *mut zerodds_c_ffi::ZeroDdsRuntime;
+            assert_eq!(
+                zerodds_c_ffi::zerodds_runtime_wait_for_peers(rp, 1, 5_000),
+                0
+            );
+            assert_eq!(
+                zerodds_c_ffi::zerodds_runtime_wait_for_peers(rs, 1, 5_000),
+                0
+            );
         }
         // SAFETY: validity upheld by the surrounding contract (NULL/bounds checked where applicable).
         let node_pub = unsafe { rmw_zerodds_create_node(ctx_pub, name.as_ptr(), ns.as_ptr()) };

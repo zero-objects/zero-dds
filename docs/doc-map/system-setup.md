@@ -8,7 +8,7 @@ Verwandte Seiten: [README.md](README.md) · [architecture.md](architecture.md) �
 
 | Baustein | Pflicht | Artefakt | Fundstelle |
 |---|---|---|---|
-| Anwendung | ja | Rust-Crate `zerodds-rs` / `zerodds-dcps`, oder C-Bibliothek `libzerodds` mit Sprachbindung | `crates/rs`, `crates/dcps`, `crates/zerodds-c-api` (`[lib] name = "zerodds"`), `endpoints/*` |
+| Anwendung | ja | Rust-Crate `zerodds`, oder C-Bibliothek `libzerodds` mit Sprachbindung | `crates/zerodds`, `crates/dcps`, `crates/zerodds-c-api` (`[lib] name = "zerodds"`), `endpoints/*` |
 | Laufzeitkonfiguration | nein (Defaults gelten) | `zerodds.yaml`, `zerodds.d/`, Umgebung `ZERODDS_*`, `--set` | `crates/config`, `crates/dcps/src/runtime.rs` (`SETTINGS`) |
 | Transport | ja (UDPv4 Default) | UDP, TCP, SHM, UDS, TSN | `crates/transport-*`, `transport.user_transport(s)` |
 | Discovery | ja | SPDP/SEDP, Multicast oder Unicast-Peers | `discovery.*` |
@@ -22,7 +22,7 @@ Verwandte Seiten: [README.md](README.md) · [architecture.md](architecture.md) �
 
 ## Anwendung
 
-- Rust: `zerodds-rs` ist die Fassade über `zerodds-dcps`, `zerodds-dcps-async`, `zerodds-qos`, `zerodds-types`, `zerodds-monitor`, `zerodds-recorder` (`crates/rs/Cargo.toml`). `zerodds-rs` hat kein `security`-Feature; wer DDS-Security braucht, hängt `zerodds-dcps` mit `features = ["security"]` direkt an (siehe [security.md](security.md)).
+- Rust: die Crate `zerodds` (`crates/zerodds`) ist die eine Abhängigkeit einer Anwendung. Sie re-exportiert `zerodds-dcps` (`zerodds::dcps`), `zerodds-qos`, `zerodds-types`, `zerodds-wire` und hinter Features `zerodds-dcps-async` (`async`, Modul `dds_async`), `zerodds-codec` (`derive`), `zerodds-build` (`build`) und weitere (`crates/zerodds/Cargo.toml`). Wer DDS-Security braucht, schaltet `features = ["security"]` ein (siehe [security.md](security.md)); `fips` und `wolfcrypt` wählen das Krypto-Backend. Eine Bibliothek setzt `default-features = false`.
 - Teilnehmer anlegen: `DomainParticipantFactory::create(domain_id)` liefert einen `ParticipantBuilder` mit `with_qos`, `with_config`, `with_security` (unter Feature `security`), `build` (`crates/dcps/src/factory.rs:378`). Ohne `with_config` liest `build` die Standardschichten über `RuntimeConfig::from_standard_paths()`.
 - Andere Sprachen: C-ABI `libzerodds` (`crates/zerodds-c-api`, Header `crates/zerodds-c-api/include/zerodds.h`). Die Endpunkt-SDKs liegen unter `endpoints/` (ada, c, cpp, csharp, go, java, python, rust, typescript u. a.). Details: [crates-languages-codegen.md](crates-languages-codegen.md).
 - Die Domain-ID ist kein Konfigurationsschlüssel der Laufzeit (nicht in `SETTINGS`). Sie wird im Code übergeben, bei Werkzeugen mit `-d`, bei Bridges mit dem YAML-Schlüssel `domain`, bei ROS 2 mit `ROS_DOMAIN_ID`.
@@ -69,7 +69,7 @@ Discovery (SPDP/SEDP) läuft immer über UDPv4. Der gewählte Transport trägt n
 - `transport.user_transports` ist eine Liste in Vorzugsreihenfolge. Jede Sendung geht an den ersten Transport, dessen Locator-Art zum Ziel passt; empfangen wird auf allen. Beispiel `[SHM, UDPv4]`. Ist die Liste gesetzt, wird `transport.user_transport` ignoriert.
 - `transport.interface` (IPv4) bindet alle IP-Sockets an eine Schnittstelle (SPDP-Unicast, SPDP-Multicast-Senden, Nutzdaten UDP/TCP).
 - Automatischer SHM-Pfad: Mit Feature `same-host-shm` öffnen zwei ZeroDDS-Teilnehmer auf demselben Host einen SHM-Kanal, sobald SPDP den anderen meldet; jedes Unicast-Datagramm zwischen ihnen geht hindurch, was der Ring nicht annimmt, über UDP (`crates/dcps/src/same_host_channel.rs`). Abschalten mit `transport.same_host_shm` / `ZERODDS_SAME_HOST_SHM=0`.
-- `delivery.mode` (`portable` | `raw-same-host` | `iceoryx`, env `ZERODDS_DELIVERY_MODE`) ist der Teilnehmer-Default der Zustellart. Gelesen wird er im C-API-Loan-Pfad (`crates/zerodds-c-api/src/shm_loan_ffi.rs`) und in der ROS-2-Shim. `raw-same-host` geht nicht auf den Draht. `iceoryx` braucht je Writer einen iceoryx2-Service (`zerodds_dw_enable_iceoryx`, Feature `delivery-iceoryx`; das RMW leitet ihn aus dem Topic ab). Wo der Modus nicht greift, sendet der Writer `portable` und meldet das (C-API einmal je Writer auf stderr, RMW mit Grund über `RCUTILS_LOG_WARN`). `DataWriter::write` in Rust ist immer `portable`.
+- `delivery.mode` (`portable` | `raw-same-host` | `iceoryx`, env `ZERODDS_DELIVERY_MODE`) ist der Teilnehmer-Default der Zustellart. Gelesen wird er im C-API-Loan-Pfad (`crates/zerodds-c-ffi/src/shm_loan_ffi.rs`) und in der ROS-2-Shim. `raw-same-host` geht nicht auf den Draht. `iceoryx` braucht je Writer einen iceoryx2-Service (`zerodds_dw_enable_iceoryx`, Feature `delivery-iceoryx`; das RMW leitet ihn aus dem Topic ab). Wo der Modus nicht greift, sendet der Writer `portable` und meldet das (C-API einmal je Writer auf stderr, RMW mit Grund über `RCUTILS_LOG_WARN`). `DataWriter::write` in Rust ist immer `portable`.
 
 ## Discovery
 

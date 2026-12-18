@@ -21,7 +21,10 @@ workspace = true
 proc-macro = true
 
 [dependencies]
-syn = { version = "2", features = ["full"] }
+syn = { version = "3", features = ["full"] }
 quote = "1"
 proc-macro2 = "1"
 sha2 = { workspace = true, default-features = false }
+# Reads the manifest of the crate being compiled: whether it names
+# zerodds-flatdata, also renamed, or the facade zerodds (GitHub #80).
+proc-macro-crate = "3"

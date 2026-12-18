@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 ZeroDDS Contributors
-//! Contract of `zerodds-c-api` with `zerodds-rtps`
-//! (projector #5601, "Crate tier").
+//! Contract of `zerodds-c-ffi` with `zerodds-rtps`
+//! (projector #5601, "Crate tier"). The sources named below are this
+//! crate's (`crates/zerodds-c-ffi/src`), the Rust code of the C library that
+//! `zerodds-c-api` builds (GitHub #80). `zerodds-c-api` names `zerodds-rtps`
+//! for its tests only.
 //!
 //! What this crate uses of `zerodds-rtps`, from its non-test sources:
 //! - `wire_types::EntityId` as the writer/reader handle (`entities.rs`,

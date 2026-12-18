@@ -216,10 +216,11 @@ Community-related questions (open-source release, contributor license agreement,
 **Risk:** The EU Cyber Resilience Act (2024) imposes requirements on manufacturers of software with digital elements, including security updates and vulnerability disclosure.
 
 **Mitigation:**
-- SBOM production per release (CycloneDX)
+- SBOM per release: `.github/workflows/release.yml` (job `sbom`) attaches `zerodds-<version>-sbom.tar.gz` to the GitHub release, one CycloneDX 1.6 document per workspace crate with every dependency of any feature and target at the versions of the release's `Cargo.lock`; `SHA512SUMS` and its signatures cover it
 - Vulnerability-disclosure policy documented and implemented (security.md, GPG key)
 - CVE process: a PSIRT-like function in the team
-- Continuous `cargo audit` in CI, auto-patch for critical CVEs
+- Advisories: `cargo deny --all-features check` (`deny.toml`) checks `Cargo.lock` against the RustSec database on every push to `main` and every pull request of the GitHub repository, weekly, and on every release candidate; an advisory, a yanked version or an unlisted second version of a crate fails the job. An advisory that does not apply is ignored in `deny.toml` with its reason. There is no automatic patching: a fix is a change of `Cargo.lock` or of a version requirement with the advisory in its commit message
+- Dependency updates: before every release candidate `cargo update` with the full test run on the updated `Cargo.lock`, and the list of direct dependencies whose newest release lies outside the requirement (`ci/dependency_backlog.py`) with a decision per crate (`CONTRIBUTING.md`, "Dependencies"). Resolver 3 keeps `cargo update` to versions the pinned toolchain builds
 
 ## 6 Risk register (summary)
 

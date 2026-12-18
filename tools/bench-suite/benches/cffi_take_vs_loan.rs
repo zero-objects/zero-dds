@@ -33,10 +33,10 @@ mod inner {
     const DGRAM_MAX: usize = 65_507;
 
     fn setup() -> (
-        *mut zerodds::ZeroDdsRuntime,
-        *mut zerodds::ZeroDdsRuntime,
-        *mut zerodds::ZeroDdsWriter,
-        *mut zerodds::ZeroDdsReader,
+        *mut zerodds_c_ffi::ZeroDdsRuntime,
+        *mut zerodds_c_ffi::ZeroDdsRuntime,
+        *mut zerodds_c_ffi::ZeroDdsWriter,
+        *mut zerodds_c_ffi::ZeroDdsReader,
     ) {
         // Domain max ~232 because RTPS spdp_port = 7400 + 250*domain
         // (u16-Cap, Spec §9.6.1.4.1). Disjoint from dcps_roundtrip.
@@ -44,36 +44,44 @@ mod inner {
         let topic = CString::new("BenchA2TakeVsLoan").unwrap();
         let typ = CString::new("RawBytes").unwrap();
         unsafe {
-            let rt_pub = zerodds::zerodds_runtime_create(domain);
-            let rt_sub = zerodds::zerodds_runtime_create(domain);
-            assert_eq!(zerodds::zerodds_runtime_wait_for_peers(rt_pub, 1, 5_000), 0);
-            assert_eq!(zerodds::zerodds_runtime_wait_for_peers(rt_sub, 1, 5_000), 0);
-            let writer = zerodds::zerodds_writer_create(rt_pub, topic.as_ptr(), typ.as_ptr(), 1);
-            let reader = zerodds::zerodds_reader_create(rt_sub, topic.as_ptr(), typ.as_ptr(), 1);
+            let rt_pub = zerodds_c_ffi::zerodds_runtime_create(domain);
+            let rt_sub = zerodds_c_ffi::zerodds_runtime_create(domain);
             assert_eq!(
-                zerodds::zerodds_writer_wait_for_matched(writer, 1, 5_000),
+                zerodds_c_ffi::zerodds_runtime_wait_for_peers(rt_pub, 1, 5_000),
+                0
+            );
+            assert_eq!(
+                zerodds_c_ffi::zerodds_runtime_wait_for_peers(rt_sub, 1, 5_000),
+                0
+            );
+            let writer =
+                zerodds_c_ffi::zerodds_writer_create(rt_pub, topic.as_ptr(), typ.as_ptr(), 1);
+            let reader =
+                zerodds_c_ffi::zerodds_reader_create(rt_sub, topic.as_ptr(), typ.as_ptr(), 1);
+            assert_eq!(
+                zerodds_c_ffi::zerodds_writer_wait_for_matched(writer, 1, 5_000),
                 0
             );
             // Symmetric wait — Bug-2 (2026-05-19): writer-side
             // matched first, reader-side asynchronously afterwards. Without
             // Reader wait sends a write to an empty reader_proxy list.
             assert_eq!(
-                zerodds::zerodds_reader_wait_for_matched(reader, 1, 5_000),
+                zerodds_c_ffi::zerodds_reader_wait_for_matched(reader, 1, 5_000),
                 0
             );
             (rt_pub, rt_sub, writer, reader)
         }
     }
 
-    fn drain(reader: *mut zerodds::ZeroDdsReader) {
+    fn drain(reader: *mut zerodds_c_ffi::ZeroDdsReader) {
         unsafe {
             let mut buf: *const u8 = ptr::null();
             let mut len: usize = 0;
             let mut loan: *mut c_void = ptr::null_mut();
-            while zerodds::zerodds_reader_loan(reader, &mut buf, &mut len, &mut loan) == 0
+            while zerodds_c_ffi::zerodds_reader_loan(reader, &mut buf, &mut len, &mut loan) == 0
                 && !loan.is_null()
             {
-                zerodds::zerodds_reader_return_loan(loan);
+                zerodds_c_ffi::zerodds_reader_return_loan(loan);
             }
         }
     }
@@ -96,12 +104,12 @@ mod inner {
                 &payload,
                 |b, p| {
                     b.iter(|| unsafe {
-                        let rc = zerodds::zerodds_writer_write(writer, p.as_ptr(), p.len());
+                        let rc = zerodds_c_ffi::zerodds_writer_write(writer, p.as_ptr(), p.len());
                         assert_eq!(rc, 0);
                         let mut out_buf: *mut u8 = ptr::null_mut();
                         let mut out_len: usize = 0;
                         for _ in 0..200_000 {
-                            let rc = zerodds::zerodds_reader_take(
+                            let rc = zerodds_c_ffi::zerodds_reader_take(
                                 reader,
                                 &mut out_buf,
                                 &mut out_len,
@@ -110,7 +118,7 @@ mod inner {
                             assert_eq!(rc, 0);
                             if !out_buf.is_null() {
                                 black_box(out_buf);
-                                zerodds::zerodds_buffer_free(out_buf, out_len);
+                                zerodds_c_ffi::zerodds_buffer_free(out_buf, out_len);
                                 return;
                             }
                             std::hint::spin_loop();
@@ -137,18 +145,19 @@ mod inner {
                 &payload,
                 |b, p| {
                     b.iter(|| unsafe {
-                        let rc = zerodds::zerodds_writer_write(writer, p.as_ptr(), p.len());
+                        let rc = zerodds_c_ffi::zerodds_writer_write(writer, p.as_ptr(), p.len());
                         assert_eq!(rc, 0);
                         let mut buf: *const u8 = ptr::null();
                         let mut len: usize = 0;
                         let mut loan: *mut c_void = ptr::null_mut();
                         for _ in 0..200_000 {
-                            let rc =
-                                zerodds::zerodds_reader_loan(reader, &mut buf, &mut len, &mut loan);
+                            let rc = zerodds_c_ffi::zerodds_reader_loan(
+                                reader, &mut buf, &mut len, &mut loan,
+                            );
                             assert_eq!(rc, 0);
                             if !loan.is_null() {
                                 black_box(buf);
-                                zerodds::zerodds_reader_return_loan(loan);
+                                zerodds_c_ffi::zerodds_reader_return_loan(loan);
                                 return;
                             }
                             std::hint::spin_loop();
@@ -161,10 +170,10 @@ mod inner {
         group_loan.finish();
 
         unsafe {
-            zerodds::zerodds_writer_destroy(writer);
-            zerodds::zerodds_reader_destroy(reader);
-            zerodds::zerodds_runtime_destroy(rt_pub);
-            zerodds::zerodds_runtime_destroy(rt_sub);
+            zerodds_c_ffi::zerodds_writer_destroy(writer);
+            zerodds_c_ffi::zerodds_reader_destroy(reader);
+            zerodds_c_ffi::zerodds_runtime_destroy(rt_pub);
+            zerodds_c_ffi::zerodds_runtime_destroy(rt_sub);
         }
     }
 }

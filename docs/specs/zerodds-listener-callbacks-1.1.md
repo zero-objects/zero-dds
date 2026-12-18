@@ -1,7 +1,7 @@
 # `zerodds-listener-callbacks` v1.1 — Vendor Spec
 
 ZeroDDS vendor spec. Implemented in
-`crates/zerodds-c-api/src/listener_ffi.rs`; the C struct definitions are
+`crates/zerodds-c-ffi/src/listener_ffi.rs`; the C struct definitions are
 exported via cbindgen into `crates/zerodds-c-api/include/zerodds.h`.
 
 ## Motivation

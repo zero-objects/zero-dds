@@ -98,10 +98,15 @@ must be an ASCII alphabetic character."; "IDL identifiers are case
 insensitive."
 
 **Repo:** `crates/idl-cst/src/lex.rs::lex_word`,
-`crates/idl-cst/src/token.rs::identifier_name`.
+`crates/idl-cst/src/token.rs::identifier_name`,
+`crates/derive/src/lib.rs::is_identifier` (the names `derive(DdsType)`
+forms), `crates/codec/src/idl.rs::check_scoped_name` (the type names of a
+description, at run time).
 
 **Tests:** `crates/idl-cst/tests/lexer.rs::an_ordinary_identifier_is_not_marked_escaped`,
-`crates/idl-cst/tests/lexer.rs::an_identifier_that_differs_from_a_keyword_only_in_case_is_named_with_it` —
+`crates/idl-cst/tests/lexer.rs::an_identifier_that_differs_from_a_keyword_only_in_case_is_named_with_it`,
+`crates/derive/src/lib.rs::tests::a_name_that_is_no_idl_name_is_refused_at_its_value`,
+`crates/codec/src/idl.rs::tests::a_type_name_that_is_no_scoped_name_is_refused_by_name` —
 `lexer.rs:87: assert_eq!(zerodds_idl_cst::keyword_collision("CUSTOM"), Some("custom"));`.
 
 **Status:** done
@@ -134,12 +139,21 @@ prepending an underscore (_) to an identifier. This is a purely lexical
 convention that ONLY turns off keyword checking."
 
 **Repo:** `crates/idl-cst/src/token.rs::identifier_name` (the leading `_`
-is not part of the name), `crates/idl-lower/src/lower.rs::identifiers_do_not_collide_with_keywords`.
+is not part of the name), `crates/idl-lower/src/lower.rs::identifiers_do_not_collide_with_keywords`,
+`crates/derive/src/lib.rs::unescaped` (`derive(DdsType)` removes the escape
+from every name it forms, `name = "…"` and Rust identifiers alike, and
+compares names without it; `_` and `__x` are refused),
+`crates/codec/src/idl.rs::check_scoped_name` (a description names a type
+without the escape).
 
 **Tests:** `crates/idl-cst/tests/lexer.rs::an_escaped_identifier_is_the_name_without_the_underscore`,
 `crates/idl-cst/tests/lexer.rs::an_underscore_prefixed_non_keyword_is_still_an_escaped_identifier`,
 `crates/idl-lower/tests/validation.rs::the_underscore_escape_turns_the_keyword_check_off`,
-`crates/idl-parse/tests/parse.rs::a_name_colliding_with_a_keyword_parses_as_a_name_and_is_refused_a_layer_up` —
+`crates/idl-parse/tests/parse.rs::a_name_colliding_with_a_keyword_parses_as_a_name_and_is_refused_a_layer_up`,
+`crates/derive/src/lib.rs::tests::the_escape_is_no_part_of_the_name`,
+`crates/derive/src/lib.rs::tests::the_escape_alone_or_before_an_underscore_is_refused`,
+`crates/derive/src/lib.rs::tests::names_collide_without_the_escape`,
+`crates/codec/src/idl.rs::tests::a_type_name_with_the_escape_is_refused_with_the_reason` —
 `validation.rs:643: assert_clean("enum Ee { AA, _custom, BB };");`.
 
 **Status:** done

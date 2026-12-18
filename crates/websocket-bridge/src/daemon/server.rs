@@ -779,7 +779,12 @@ fn build_core(
                 topic.name
             ))))
         })?;
-        types.insert(topic.name.clone(), ty);
+        // In the participant's `wire.codec_dialect`, the dialect its
+        // DataReader reads the bodies and computes the KeyHashes in.
+        types.insert(
+            topic.name.clone(),
+            ty.in_dialect(runtime_config.codec_dialect),
+        );
     }
     let types = Arc::new(types);
 
@@ -882,7 +887,7 @@ fn build_core(
                         // a topic with its KeyHash (§4.3), and the
                         // DataReader computes the KeyHash of a sample of
                         // another writer that sent none
-                        // (`give_reader_key_support`); this is a sample
+                        // (`give_key_support`); this is a sample
                         // whose key did not read with the topic's type, or
                         // of a topic whose reader has no type support.
                         if route.instance_unknown() {
@@ -999,25 +1004,6 @@ fn register_topic_endpoints(
                 keyed,
             )
             .map_err(|e| ServerError::Dds(alloc_format(format_args!("reader: {e:?}"))))?;
-        // §6: a writer may leave the KeyHash out of a sample; the reader
-        // then takes it from the data. DDSI-RTPS 2.5 §8.7.10: "The Key Hash
-        // provides a hint for the key [...] When the key hash is not
-        // received by a DataReader, it should be computed from the data
-        // itself. If there is no data in the submessage, then a default
-        // zero-valued key hash should be used by the DataReader." The
-        // DataReader reads it with the topic's type, once per sample that
-        // arrives without one (§9.6.4.8), and the key of a dispose or an
-        // unregister from its serializedKey. Without that type support the
-        // samples of the topic without a KeyHash name no instance (§6), and
-        // the start says so once.
-        if let Some(ty) = ty.filter(|t| t.keyed()) {
-            if let Err(reason) = give_reader_key_support(rt, eid, ty) {
-                log::event(Level::Warn, "key_support_unavailable")
-                    .field("topic", &topic.name)
-                    .field("reason", &reason)
-                    .emit();
-            }
-        }
         Some((eid, rx))
     } else {
         None
@@ -1048,6 +1034,13 @@ fn register_topic_endpoints(
                 keyed,
             )
             .map_err(|e| ServerError::Dds(alloc_format(format_args!("writer: {e:?}"))))?;
+        // §6 History: KEEP_LAST(N) or KEEP_ALL of the daemon's DataWriter.
+        // A late-joining TRANSIENT_LOCAL DataReader is replayed from it
+        // (DDS 1.4 §2.2.3.4, §2.2.3.18); without the call the writer kept
+        // the runtime's default, one sample per instance, whatever the
+        // topic's `qos.history` said.
+        rt.set_user_writer_history_depth(eid, topic.writer_history_depth())
+            .map_err(|e| ServerError::Dds(alloc_format(format_args!("writer history: {e:?}"))))?;
         // The header the JSON samples carry from the first one on: the
         // extensibility of the type and little endian.
         if let Some(ty) = ty {
@@ -1059,28 +1052,74 @@ fn register_topic_endpoints(
         None
     };
 
+    // §6: the type the instance keys of a topic with key are read with, for
+    // both endpoints of the daemon.
+    //
+    // The DataReader: a writer may leave the KeyHash out of a sample; the
+    // reader then takes it from the data. DDSI-RTPS 2.5 §8.7.10: "The Key
+    // Hash provides a hint for the key [...] When the key hash is not
+    // received by a DataReader, it should be computed from the data itself.
+    // If there is no data in the submessage, then a default zero-valued key
+    // hash should be used by the DataReader." The DataReader reads it with
+    // the topic's type, once per sample that arrives without one
+    // (§9.6.4.8), and the key of a dispose or an unregister from its
+    // serializedKey.
+    //
+    // The DataWriter: a client's `dispose` or `unregister` names its
+    // instance by `key_hash` (or by the key members of `data`, from which
+    // the daemon computes the hash). With the type the writer sends the
+    // marker with the instance's serializedKey beside PID_KEY_HASH, the key
+    // it recorded from the instance's samples or, for a key of at most 16
+    // octets, read back from the hash; without it the marker carries the
+    // KeyHash alone, which Fast DDS 3.6.1, Eclipse Cyclone 11.0.1 and
+    // OpenDDS 3.35 do not read as a dispose (DcpsRuntime::write_user_lifecycle).
+    //
+    // Without that type support the samples of the topic without a KeyHash
+    // name no instance and the markers carry no key (§6), and the start
+    // says so once.
+    if let Some(ty) = ty.filter(|t| t.keyed()) {
+        let reader_eid = reader.as_ref().map(|(eid, _)| *eid);
+        if let Err(reason) = give_key_support(rt, reader_eid, writer, ty) {
+            log::event(Level::Warn, "key_support_unavailable")
+                .field("topic", &topic.name)
+                .field("reason", &reason)
+                .emit();
+        }
+    }
+
     Ok((reader, writer))
 }
 
-/// Gives the DataReader `eid` the type its instance keys are read with
-/// (`DcpsRuntime::set_user_reader_key_support`): a type support built from
+/// Gives the topic's DataReader and DataWriter the type their instance
+/// keys are read with (`DcpsRuntime::set_user_reader_key_support`,
+/// `DcpsRuntime::set_user_writer_key_support`): a type support built from
 /// the topic's type, with which the reader computes the KeyHash of a sample
-/// whose writer sent none (DDSI-RTPS 2.5 §8.7.10, §9.6.4.8).
+/// whose writer sent none (DDSI-RTPS 2.5 §8.7.10, §9.6.4.8) and the writer
+/// sends the serializedKey of a dispose or an unregister that names its
+/// instance by the hash (§9.4.5.3, the K flag of DATA).
 ///
 /// # Errors
 /// The type support cannot be built from the type, or the runtime refuses
 /// it; the reason as text.
 #[cfg(feature = "daemon")]
-fn give_reader_key_support(
+fn give_key_support(
     rt: &Arc<DcpsRuntime>,
-    eid: EntityId,
+    reader: Option<EntityId>,
+    writer: Option<EntityId>,
     ty: &TopicType,
 ) -> Result<(), String> {
     let support = zerodds_dcps::serialized_type::SerializedTypeSupport::create_type_support(
         ty.dynamic_type(),
     )?;
-    rt.set_user_reader_key_support(eid, support)
-        .map_err(|e| alloc_format(format_args!("{e:?}")))
+    if let Some(eid) = reader {
+        rt.set_user_reader_key_support(eid, Arc::clone(&support))
+            .map_err(|e| alloc_format(format_args!("reader: {e:?}")))?;
+    }
+    if let Some(eid) = writer {
+        rt.set_user_writer_key_support(eid, support)
+            .map_err(|e| alloc_format(format_args!("writer: {e:?}")))?;
+    }
+    Ok(())
 }
 
 /// What every connection of the daemon is held to, from the configuration

@@ -2,7 +2,9 @@
 # ZeroDDS async — Rust
 
 The `zerodds-dcps-async` crate (`zerodds-async-1.0`) is the reference async
-surface. Runtime-agnostic: only `futures-core` at its core, so it runs on Tokio,
+surface. An application reaches it through the facade `zerodds` as
+`zerodds::dds_async`, with the feature `async` (`async` is a keyword, so
+the module is `dds_async`). Runtime-agnostic: only `futures-core` at its core, so it runs on Tokio,
 async-std or smol. It wraps `zerodds-dcps` without state duplication — the async
 newtypes share the same `Arc`, and the reader wakes futures directly on sample
 arrival (no polling in live mode). Method names match the sync API.
@@ -14,6 +16,15 @@ Runnable walkthrough covering the whole surface:
 
 ```toml
 [dependencies]
+zerodds = { version = "1.0.0-rc.7", features = ["tokio"] }
+```
+
+`tokio` turns on `async` and the Tokio glue (`zerodds-dcps-async/tokio-glue`);
+`async` alone is the runtime-agnostic API. 1.0.0-rc.7 is on crates.io
+without `zerodds`; there the crates are named one by one:
+
+```toml
+[dependencies]
 zerodds-dcps-async = { version = "1.0.0-rc.7", features = ["tokio-glue"] }
 zerodds-dcps = "1.0.0-rc.7"
 ```
@@ -21,7 +32,7 @@ zerodds-dcps = "1.0.0-rc.7"
 ## Participant, writer, reader
 
 ```rust
-use zerodds_dcps_async::*;
+use zerodds::dds_async::*;
 
 let factory = AsyncDomainParticipantFactory::instance();
 let p = factory.create_participant(0)?;                       // live (loopback discovery)

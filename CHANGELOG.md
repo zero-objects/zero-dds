@@ -10,6 +10,328 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Added
 
+- **`derive(DdsType)`, `derive(WireRepr)` and `derive(FlatStruct)` name
+  the crates they write for by the path the deriving crate's manifest
+  gives; a crate that names the facade `zerodds` alone derives its types**
+  (GitHub #80; projector arc 39, K19, the derive part). One place in each
+  macro decides the root, read from `CARGO_MANIFEST_DIR` through
+  `proc-macro-crate` 3 (3.5.0, MIT OR Apache-2.0, already in `Cargo.lock`
+  through `stabby-macros`; with `toml_edit` 0.25, likewise): `zerodds-codec`
+  among the dependencies, also renamed with `package = "…"` (also in
+  `[workspace.dependencies]`), is `::zerodds_codec` or the new name; else
+  the facade `zerodds` is `::zerodds::codec` (feature `derive`); else
+  `::zerodds_codec`, the path before. The same for `zerodds-flatdata`
+  (`::zerodds_flatdata`, `::zerodds::flatdata`, feature `flatdata`). The
+  crate being compiled names itself as its examples and tests do.
+  `#[dds(crate = "…")]`, `#[wire(crate = "…")]` and `#[flat(crate = "…")]`
+  name the path as written, as serde's `#[serde(crate = "…")]` does, for a
+  crate that reaches the codec through a crate of its own or builds
+  outside Cargo; a value that is no path is refused at the value. Why
+  `proc-macro-crate` and not code of its own: it is in the lock already,
+  follows renames through the workspace manifest (`cargo locate-project`)
+  and target-specific tables, and is the crate other derives use for this;
+  what it does not read is `[build-dependencies]`, where a derive is not
+  used. Before, the expansion named `::zerodds_codec` (43 lines of
+  `crates/derive/src/lib.rs` with K12 and K14) and `derive(FlatStruct)`
+  `::zerodds_flatdata`, so a crate with the facade alone had to name
+  `zerodds-codec` or `zerodds-flatdata` as well. `examples/rust-facade`
+  defines a type with `#[derive(zerodds::DdsType)]`, its manifest naming
+  `zerodds` alone with the feature `derive`; `cargo check` and `cargo
+  clippy -- -D warnings` there pass. Tests (written, not run on the
+  development host): `crates/derive/src/lib.rs`
+  `the_path_of_zerodds_codec_follows_the_manifest` (each combination of
+  what the manifest names), `crate_names_the_path_of_zerodds_codec` (a
+  struct, a struct with a parent, a union, an enum, a generic struct and
+  `derive(WireRepr)`: the expansion goes through the given path and names
+  no `zerodds_codec`; a value that is no path), `crate` in the duplicate
+  and unknown-item tests; `crates/flatdata-derive/src/lib.rs`
+  `the_path_of_zerodds_flatdata_follows_the_manifest`,
+  `flat_crate_names_the_path_of_zerodds_flatdata`. Docs: the crate docs and
+  README of `zerodds-derive` and `zerodds-flatdata-derive`, the facade's
+  crate docs and README (it said a deriving crate names `zerodds-codec` as
+  well), `examples/rust-facade/README.md`, `website/docs/build.html`,
+  `docs/spec-coverage/zerodds-xcdr2-rust-1.0(.en).md`,
+  `docs/spec-coverage/zerodds-flatdata-1.0(.en).md`,
+  `crates/flatdata-derive/CHANGELOG.md`.
+
+- **`derive(DdsType)`: `#[dds(parent)]`, a struct that derives from
+  another, `struct Cat : Animal`** (GitHub #81 by Carlo Corradini; projector
+  arc 39, K12). A field with `#[dds(parent)]` holds the base, as DDS-XTypes
+  1.3 §7.5.1.4.1.3 binds inheritance in a language without its own ("as if
+  an instance of the base type were the first member of the subtype"),
+  wherever it stands. It is no member: the IDL is `struct Cat :
+  ::zoo::Animal { uint8 lives; };` with the base declared before it, and
+  the `TypeObject` names the base (`CompleteStructHeader.base_type`). On the
+  wire the base's members come first, "exactly as if all of the members had
+  been defined, in the same order, in the most-derived type"
+  (§7.4.1.1.5.1): one DHEADER, and under `@mutable` member ids that go on
+  from the base's. The key is the base's (§7.2.2.4.5: "The derived type
+  does not define any key fields"), a content filter reaches a base's
+  member by its name, and the default is the base's and the own members'.
+  Refused when the program compiles, with a message: a second `parent`; an
+  item beside it on its field (`key`, `optional`, `id`, `hashid`, `bound`,
+  `name`, `with`, `idl`); a `key` field in a struct with a `parent`; a type
+  parameter as the base; for a type without parameters or lifetimes, at
+  the field's type, a base of another extensibility than the derived
+  struct's (§7.2.2.4.5; the derive's default `appendable` counts) and one
+  that is no struct of `derive(DdsType)` (`DdsBase`'s
+  `#[diagnostic::on_unimplemented]`); for a generic one the same through
+  `DdsTypeInfo::CHECK` when it is serialized and through the IDL front end.
+  A member named like one of the base's is refused by the IDL front end
+  when the model is built (`DuplicateName`), not when the program
+  compiles. `zerodds-wire`: the field `base: Option<&'static TypeDesc>` of
+  `codec::TypeKind::Struct` and the builder `TypeDesc::base` (a pattern that
+  names every field of `TypeKind::Struct` without `..` has to name it),
+  `TypeDesc::all_member_count`, the associated type
+  `MemberList::Append<N>` (the base's member types followed by the own),
+  the traits `DdsBase` (`serialize_base`, `from_values`) and `DdsBaseRead`
+  (`deserialize_base`), which `derive(DdsType)` implements for every
+  struct; `check_layout` counts the base's members and holds the base to
+  the extensibility. `zerodds-codec`: the IDL declares `struct Name :
+  Base`, the plans and the key holder count the base's members
+  (`Ast::all_members_of`), `has_key` the base's keys. BREAKING
+  (`zerodds-derive`): a `#[dds(…)]` on the field of a union branch
+  (`A(#[dds(key)] u8)`) is a compile error ("the attributes of a union
+  branch stand on its variant"); it was read by nothing. No such attribute
+  is in the repository. Tests (written, not run on the development host):
+  `crates/codec/tests/derive_inheritance.rs` (new): the IDL, the MINIMAL
+  and COMPLETE identifiers and the COMPLETE object of `Cat` and `Kitten :
+  Cat` against `struct Cat : zoo::Animal` composed by `zerodds-idl-compose`
+  and named by `zerodds-types`, the base in the object's header, the XCDR2
+  and XCDR1 octets and the octets of the flat struct in four encodings
+  under `@appendable`, `@final` and `@mutable`, the key holder and KeyHash
+  of the base's key, the filter and the default, a generic and a borrowing
+  struct with a parent; `crates/derive/src/lib.rs`
+  `a_struct_with_a_parent_derives_from_it` (the expansion),
+  `a_parent_that_cannot_be_is_refused` (message and span of each refusal),
+  `parent` in the duplicate and unknown-item tests, `DdsBase` and
+  `DdsBaseRead` among the impls; `crates/codec/tests/contract_derive.rs`
+  names `base`. `crates/zerodds-build/tests/dds_type.rs` (ignored, run by
+  integration-codegen-build): `Cat : Animal`, `Kitten : Cat`, a
+  `@mutable` and a `@final` pair against the structs `zerodds-build`
+  generates from the IDL (`parent` as their first member), identifiers,
+  objects, octets in four encodings, key holder;
+  `gh81_a_parent_of_another_extensibility_or_of_no_struct_does_not_compile`.
+  Docs: the crate docs of `zerodds-derive` (`## A struct that derives from
+  another`), `zerodds-codec` (`## Inheritance`) and `zerodds-wire`'s codec
+  module, `crates/derive/README.md`, `website/docs/build.html`,
+  `docs/spec-coverage/zerodds-xcdr2-rust-1.0(.en).md` §7.5.1,
+  `docs/spec-coverage/dds-xtypes-1.3(.en).md` §7.4.1.1.5.1 and
+  §7.5.1.4.1.3.
+
+- **`derive(DdsType)`: variants of a union that share an IDL name are one
+  branch with the labels of all of them** (GitHub #96 by Carlo Corradini;
+  projector arc 39, K14). `#[dds(case = K::B, name = "bcd")] B(String)`,
+  `… K::C …] C(String)` and `… K::D …] D(String)` are the IDL member `case
+  B: case C: case D: string bcd;`: one `CaseDesc` and one branch type, where
+  the first of them stands, with the labels in the order of the variants, as
+  the IDL route (`zerodds_types::from_ast`) and Cyclone DDS's idlc keep a
+  case's labels in `label_seq` (DDS-XTypes 1.3 Annex B comments
+  `UnionCaseLabelSeq` "Ordered by their values"; neither route sorts). A variant goes out under its own label, and
+  each label reads back as the variant that names it, so no value holds a
+  label of another case, which `Bcd(K, String)` could; a filter reads the
+  branch by its name and `#discriminator` by the variant's label; the
+  default (XTypes 1.3 Table 9) is the variant of the discriminator's
+  default where that is one of the labels. The variants need not stand
+  together, and a name from `name = "…"` and one from the Rust identifier
+  (`_A` and `A`) group alike. Each must be `V(T)` with one `case = label`,
+  of one type as written, with the same `id`, `hashid`, `bound` and `idl`
+  or none; otherwise the derive refuses at the first variant that differs:
+  a `default` case or a `V(D, T)` among them, one with several labels or a
+  counted one, another type (at the type; `String` and
+  `std::string::String` are two spellings the macro cannot compare), other
+  annotations. `V(D, T)` with `case = [label, …]` stays as it was. Before,
+  two variants of one name were refused ("two branches with one IDL name").
+  Tests (written, not run on the development host): `crates/derive/src/lib.rs`
+  `variants_that_share_an_idl_name_are_one_branch` (the issue's union with
+  its variants out of order, the expansion's description, label function,
+  arms) and `variants_that_share_an_idl_name_and_differ_are_refused`
+  (message and span of each refusal, with and without a variant between);
+  `names_collide_without_the_escape` takes `_a` and `A`, since `_A` and
+  `A` are one branch now; `crates/codec/tests/derive_union_shared_branch.rs`:
+  the IDL the issue's union exports, its MINIMAL and COMPLETE identifiers
+  and COMPLETE object against the issue's IDL composed by
+  `zerodds-idl-compose` and named by `zerodds-types`
+  (`crates/codec/tests/support/idl_route.rs`), also with the variants in
+  another order, the XCDR2 and XCDR1 octets of each variant, the read-back
+  in all four encodings, the filter and the default;
+  `crates/zerodds-build/tests/dds_type.rs`
+  (`xtypes_7_3_4_7_4_issue_33_a_derived_type_and_its_idl_are_one_type`,
+  ignored, run by integration-codegen-build): the union against the one
+  `zerodds-build` generates from `case SK_B: case SK_C: case SK_D: string
+  bcd;`, identifiers, objects, octets in four encodings. Docs: the crate
+  docs of `zerodds-derive` and `zerodds-codec`, `crates/derive/README.md`,
+  `website/docs/build.html`, `docs/spec-coverage/zerodds-xcdr2-rust-1.0(.en).md`.
+
+- **A participant announces its host, program and process id in its SPDP
+  data, under the names of Cyclone DDS** (projector arc 39, K18, GitHub #91).
+  `PID_PROPERTY_LIST` carries `__Hostname` (the host name), `__ProcessName`
+  (the program's file name without a directory) and `__Pid` (the process id
+  in decimal) with `propagate = TRUE`, the names Cyclone DDS Insight and
+  `cyclonedds ps` read; no user name, no path, no network addresses. A
+  `DomainParticipant` takes them into its `PropertyQosPolicy` for each name
+  the application's QoS does not set, at its creation and at each `set_qos`,
+  as Cyclone DDS does: an entry of the application wins, and one with
+  `propagate = FALSE` keeps the name off the wire. A runtime without a
+  `DomainParticipant` (the C API's runtime, which the bindings and
+  `rmw_zerodds` use, and the bridges) adds them to its SPDP data. On by
+  default; `discovery.participant_system_info: false` (env
+  `ZERODDS_PARTICIPANT_SYSTEM_INFO`) turns them off. Without the RTPS
+  pre-shared key (DDS-Security 1.2 §9.4.2.4) the values go out as plain text
+  in every SPDP message, by multicast too, also with DDS-Security and a
+  `discovery_protection_kind` of ENCRYPT. The names are the documented
+  exception to the prefix `org.zerodds.` (`docs/spec-coverage/dds-security-1.2.md`,
+  §7.3.2). `zerodds-dcps`: `RuntimeConfig::participant_system_info`, the
+  module `system_info`. Tests (written, not run on the development host):
+  `crates/dcps/src/runtime.rs` (`security_7_5_1_4_*`,
+  `security_7_3_21_*_system_information*`), `crates/dcps/src/system_info.rs`.
+  Docs: `man/man5/zerodds.yaml.5`, `packaging/linux/configs/zerodds.yaml.example`,
+  `docs/doc-map/config(.en).md`, `docs/spec-coverage/dds-security-1.2(.en).md`.
+- **Every release carries a CycloneDX SBOM** (projector arc 39, K21, GitHub
+  #94). The new job `sbom` of `.github/workflows/release.yml` runs
+  `packaging/github-actions/cyclonedx-sbom.sh` with cargo-cyclonedx 0.5.10
+  and attaches `zerodds-<version>-sbom.tar.gz` to the GitHub release: one
+  CycloneDX 1.6 document (JSON) per workspace crate, the crate and every
+  package it depends on with all features and for every target
+  (`--all-features --target all`, the graph `cargo deny --all-features
+  check` checks; dev-dependencies left out, build dependencies kept), at
+  the versions of the tag's `Cargo.lock` (`cargo metadata --locked` before
+  the run, the lock compared after it). The script fails when a direct
+  dependency a crate declares from crates.io or git is not a component of
+  its document. `SOURCE_DATE_EPOCH`, the commit's time, makes the documents
+  and the archive the same on every run. The release waits for the job as
+  for the other files, and `SHA512SUMS` with its two signatures covers the
+  archive. `ci/release-packaging-check.yml` runs the same script as job
+  `sbom` before the tag, with the cargo-cyclonedx version read from
+  release.yml. Not run yet: the GitHub job runs at the next tag, the GitLab
+  job by hand (`RELEASE_PACKAGING_CHECK=true`).
+- **`ci/dependency_backlog.py`: the direct crates.io dependencies whose
+  newest release lies outside the requirement** (projector arc 39, K20,
+  GitHub #94). A Markdown table with the requirement, the locked version,
+  the newest release and its `rust-version` (marked when above the
+  workspace's), the date of the first release outside the requirement, the
+  workspace crates that declare it, and an empty decision column. It builds
+  nothing: `cargo metadata --no-deps`, `Cargo.lock` and the crates.io sparse
+  index (releases with `pubtime`; yanked releases and pre-releases do not
+  count). On 2026-12-18 (3b35870a80b): 86 direct dependencies of 192
+  members, 38 with a release outside the requirement, 29 locked below the
+  newest release their requirement admits (6 of them among the 38), 25
+  current. Tests: `ci/test_dependency_backlog.py` (version requirements,
+  the lock, the rows; no network).
+- **Docs: the entry point for Rust is `zerodds`** (projector arc 39, K19,
+  GitHub #80). `documentation/01-getting-started/installation.md` has the
+  section "Your own crate" (the facade from the checkout, its features,
+  `default-features = false` for a library, types from IDL through
+  `zerodds::build`); `first-publisher.md` and the station README name it.
+  `docs/async/rust.md`: `zerodds = { features = ["tokio"] }` and
+  `zerodds::dds_async`, with the crates of 1.0.0-rc.7 named one by one
+  beside it. Website: `bindings/rust/` (hero, quickstart `cargo add zerodds`
+  and `use zerodds::*`, installation with the features and the note for a
+  library, typed topics with `runtime_path("::zerodds")`, async with
+  `zerodds::dds_async`, links), `bindings/index.html` and its translations
+  (`what_rs_spec`, `lang_rust_blurb`, `lang_rust_install`; the `.js`
+  mirrors regenerated), `docs/rs.html` (the page of the facade, the file name
+  kept so the rails of the other pages stay), the usage of `docs/build.html`;
+  `gen_navmap.py` and `gen_links_report.py` rewrote their outputs. Each page
+  that recommends `zerodds` says that 1.0.0-rc.7 is on crates.io without it.
+  `internal/documentation`: the review decisions of the changed chapter and
+  of the pages that depend on it are checked again and say so; the
+  inventory is generated.
+- **`examples/rust-facade/`: a crate whose manifest names `zerodds` alone**
+  (projector arc 39, K19, GitHub #80). `build.rs` generates the types of
+  `idl/plant.idl` through `zerodds::build` with `runtime_path("::zerodds")`
+  and `dds_type_impls(true)`; `src/main.rs` encodes and decodes a sample
+  through `zerodds::DdsType` and creates a topic, a writer and a reader of
+  the generated type on an offline participant. Measured on the development
+  host: `cargo check --offline` and `cargo clippy --offline -- -D warnings`
+  of the example pass (with the workspace's `Cargo.lock` copied in, as the
+  consumer builds of `zerodds-build`'s tests do; not committed). The
+  generated `field_value` writes `f64::from(self.value)` for an IDL
+  `double`, which `clippy::useless_conversion` reports in the consumer; the
+  example allows it on the module that includes the generated file. Not
+  run. Excluded from the workspace like `examples/rust-type`.
+- **`zerodds_build::Config::runtime_path`: generated code that reaches the
+  runtime through the facade, `::zerodds::wire::…`** (projector arc 39, K19,
+  GitHub #80). The generated code named `zerodds_wire`, `zerodds_float128`,
+  `zerodds_dcps` and `zerodds_types` as path roots, so a consumer named each
+  crate as a dependency. `runtime_path("::zerodds")` writes the path given,
+  then the module `wire`, `float128`, `dcps` or `types`; the consumer names
+  `zerodds` alone, with `zerodds = { default-features = false, features =
+  ["build"] }` as the build dependency and `zerodds::build::Config` in
+  `build.rs`. A leading `::` keeps an IDL module named `zerodds` out of the
+  way. Without the call the text is the same as before. Text that is no
+  Rust path is `Error::RuntimePath` (`Error` is `non_exhaustive`).
+  `zerodds-lang-rules`: the module `rust_runtime` (`RuntimeCrate`,
+  `RuntimeRoot`, `RuntimeRootScope`, `root`, `path`), a scope like
+  `RustMapFormScope`, read by the paths of the Rust codec (`encode.rs`), of
+  the defaults (`default_rust.rs`) and of `Float128` and `MapEntry`
+  (`adapter/cst.rs`); `zerodds-build` reads it for the runtime imports, the
+  `DdsType` impls, the `rust_type` assertions and the `type_identifiers`
+  module. The emitters of `zerodds-idlc` for interfaces and type pairs
+  (`emit/interface_rust.rs`, `emit/type_pair_rust.rs`) keep the crate
+  names. Tests (written, not run on the development host):
+  `crates/zerodds-build/tests/runtime_path.rs` holds the text of one unit
+  that reaches every such emitter (key holder, map, fixed, wstring, `long
+  double` with `@default`, `rust_type`, the dialect's reader and writer
+  settings, `type_identifiers`) for both roots: the crate names by default;
+  only the facade's paths and no crate name of the runtime with
+  `::zerodds`; both texts equal once the module paths are written back as
+  crate names; `crate::rt` as a root; five texts that are no path refused;
+  `compile_bundle`. `crates/lang-rules/src/rust_runtime.rs` has unit tests
+  of the roots and of the path check. `dds_type.rs`:
+  `github_80_a_consumer_that_names_zerodds_alone_builds_and_round_trips`
+  (`#[ignore]`d, integration-codegen-build) builds a crate whose manifest
+  names `zerodds` alone, round-trips a sample and creates a topic.
+  `crates/zerodds/tests/contract_build.rs`: the runtime path through the
+  facade. Docs: `crates/zerodds-build/README.md` (usage through the facade,
+  a table of what the generated code names by root), the crate docs of
+  `zerodds-build` and `zerodds`, `crates/zerodds/README.md`.
+- **`zerodds`: one crate for Rust, with features; the facade `zerodds-rs`
+  becomes it** (projector arc 39, K19, GitHub #80; decision #15957, option
+  (a): the crates stay apart). `crates/rs` is `crates/zerodds`, the package
+  `zerodds`. Every module is a whole crate (`pub use zerodds_dcps as dcps`):
+  `wire` and `float128` always, what generated code names; with `dcps`
+  (default, with `metrics`) `dcps`, `qos`, `types`, `foundation`; `async`
+  gives `dds_async` (`async` is a keyword; `zerodds-rs` called it `aio`),
+  `derive` gives `codec` and the derives `DdsType` and `WireRepr` at the top
+  level, `build` gives `build` for `[build-dependencies]`, `flatdata` gives
+  `flatdata` with `FlatStruct`, and `xml`, `rpc`, `recorder`, `monitor`
+  their crate (`recorder` and `monitor` were fixed dependencies of
+  `zerodds-rs`). Features of the runtime without a module: `security`,
+  `fips`, `wolfcrypt`, `shm`, `uds`, `tsn`, `iceoryx2`, `rt`, `tokio`; no
+  `tcp` (`zerodds-dcps` always carries the TCP transport) and no bridges.
+  Without `std` the crate is `no_std` with `wire` and `float128` (`cargo
+  check --target thumbv7em-none-eabihf --no-default-features`). The top-level
+  names of `zerodds-rs` stay. `[package.metadata.docs.rs]` lists every
+  feature but `fips` (aws-lc-sys runs CMake), `wolfcrypt` (a wolfSSL source
+  tree) and `iceoryx2` (iceoryx2-pal-posix runs bindgen). Safety class
+  STANDARD, `forbid(unsafe_code)`: the `lib.rs` of `zerodds-rs` said SAFE,
+  its README and `docs/architecture/02_architecture.md` STANDARD. Tests
+  (written, not run on the development host): `crates/zerodds/tests/`, one
+  contract target per dependency (`contract_wire`, `contract_float128`,
+  `contract_dcps`, `contract_qos`, `contract_types`, `contract_foundation`,
+  `contract_dcps_async`, `contract_codec`, `contract_build`,
+  `contract_flatdata`, `contract_flatdata_derive`, `contract_xml`,
+  `contract_rpc`, `contract_recorder`, `contract_monitor`), each with the
+  feature of its dependency as `required-features`, and the feature run
+  `async,tokio,derive,build,flatdata,xml,rpc,recorder,monitor` in
+  `[package.metadata.crate-tier]`; the unit test
+  `github_80_the_use_lines_of_the_issue_resolve`. Release step, not in this
+  change: a last version of `zerodds-rs` on crates.io that re-exports
+  `zerodds`; the workspace has no package `zerodds-rs` any more.
+- **The library name `zerodds` twice: `zerodds-c-api` keeps it, with `doc =
+  false`** (projector arc 39, K19, GitHub #80; way L1 of the decision).
+  Measured on the development host, cargo 1.97.1: `cargo doc --no-deps -p
+  zerodds -p zerodds-c-api` refused with "document output filename
+  collision" (exit 101); with `doc = false` on the library of
+  `zerodds-c-api` it passes, and `cargo rustdoc -p zerodds-c-api --lib`
+  documents that library (exit 0, `RUSTDOCFLAGS=-D warnings`). The weekly
+  job `rustdoc` (ci/weekly-checks.yml) runs it after `cargo doc
+  --workspace`. `cargo build --workspace` writes `libzerodds.rlib` of both
+  packages to one path; Cargo reports that as the warning "output filename
+  collision" (cargo#6313; not measured here, no build on the development
+  host). A crate that depends on `zerodds` and `zerodds-c-api` renames one
+  (`package = ...`).
 - **`#[dds(discriminator_idl = "octet")]`: a union of `derive(DdsType)` over
   a `u8` declares `switch (octet)`** (projector arc 38, K4, #14233). A `u8`
   discriminator is IDL `uint8` (`TK_UINT8`) unsaid; beside `discriminator =
@@ -1509,6 +1831,36 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Fixed
 
+- **`zerodds-ws-bridged`: the samples of the JSON frames and the KeyHashes
+  are in the participant's `wire.codec_dialect`** (zerodds-ws-bridge-1.0
+  §4.3, §6; projector arc 39, #15586). The daemon's DataReader reads the
+  bodies it gets and computes a missing KeyHash in the runtime's codec
+  dialect; the daemon itself encoded a client's `data`, decoded a DDS
+  sample and formed the KeyHash in the specification's dialect whatever
+  the runtime's was. Under a dialect whose key holder differs (OpenSplice
+  packs it) a client's sample and a peer's sample of the same value named
+  two instances. `TopicType::in_dialect` takes the dialect; the daemon
+  builds its topic types with `RuntimeConfig::codec_dialect`.
+- **`zerodds-ws-bridged`: a client's `dispose` and `unregister` of a topic
+  with key carry the instance's serialized key** (zerodds-ws-bridge-1.0 §6;
+  DDSI-RTPS 2.5 §9.4.5.3; projector arc 39, #15586). The daemon gave the
+  topic's type to its DataReader only. Its DataWriter, registered without a
+  TypeIdentifier, sent a marker that names its instance by `key_hash` (or
+  by the key members of `data`) with the KeyHash alone, which Fast DDS
+  3.6.1, Eclipse Cyclone 11.0.1 and OpenDDS 3.35 do not read as a dispose.
+  The writer now gets the same type support
+  (`DcpsRuntime::set_user_writer_key_support`) and sends the key it
+  recorded from the instance's samples or, for a key of at most 16 octets,
+  the one the KeyHash spells out.
+- **`zerodds-ws-bridged`: `qos.history` of a topic is the HISTORY of the
+  daemon's DataWriter** (zerodds-ws-bridge-1.0 §6; DDS 1.4 §2.2.3.4,
+  §2.2.3.18; projector arc 39, #15662). The daemon kept the last N samples
+  of each instance for its WebSocket clients, but registered its DataWriter
+  without `set_user_writer_history_depth`: the writer kept the runtime's
+  default of one sample per instance, and a TRANSIENT_LOCAL DataReader that
+  joined later got only the last sample of each instance whatever
+  `qos.history` said. The writer now keeps `qos.history.depth` samples per
+  instance under `keep_last` and every sample under `keep_all`.
 - **DDS-Security, PSK: after the handshake the two participants no longer
   trade reply and final without end** (projector arc 39, K3, #14827, #15157,
   #15724, #15727, #15744). `SecurityBuiltinStack::on_stateless_message`
@@ -2757,6 +3109,247 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   dds-warehouse demo describe their mappings with it.
 
 ### Changed
+
+- **`zerodds-transport-tcp`: a connection that a thread reads is judged closed
+  by that thread's flag, without a look at the socket before every write**
+  (ZeroDDS TCP Transport 1.0 §5.1; projector arc 39, #15996, decision
+  #16022). The `recv` with `MSG_PEEK` before each write of such a
+  connection cost about 1.4 µs per roundtrip of 4096 octets on the Linux
+  test host (TCPv4/4096 +10.2 % against rc.7 with it, +6.1 % without, four
+  rounds) and saw only a close that had arrived but that the reading
+  thread had not read yet. Such a close is now seen by the following send:
+  a frame written in between is lost with `Ok` and the connection counted,
+  as a frame written before the close arrived already was. A connection
+  that no thread reads is looked at as before. §5.1 of the specification
+  says when this side has seen the close.
+- **BREAKING (`zerodds-derive`): a union of `derive(DdsType)` names its
+  discriminator** (GitHub #82 by Carlo Corradini; projector arc 39, K13).
+  An enum whose variants carry data and whose `#[dds(…)]` named no
+  `discriminator` was a union over `i32`, `switch (long)`. Now it does not
+  compile: "a union names the Rust type of its discriminator:
+  `#[dds(discriminator = "…")]`, an integer, `bool`, `char` or a derived
+  field-less enum; IDL declares no union without it (`union U switch
+  (<switch_type_spec>)`, IDL 4.2 §7.4.1.4.4.4.2)", at the enum's
+  identifier. IDL 4.2 §7.4.1.4.4.4.2, rule (50), `"union" <identifier>
+  "switch" "(" <switch_type_spec> ")"`, has no union without the type of
+  its discriminator. A field-less enum without the item is an IDL `enum` as
+  before. Migration: `#[dds(discriminator = "i32")]` is the type as it was,
+  with the same IDL, `TypeObject`, `TypeIdentifier` and octets. In this
+  repository three unions named none and now say `discriminator = "i32"`:
+  `Counted` in `crates/codec/tests/derive_union_generic_borrowed.rs`,
+  `Flex` (in the derived items of the IDL comparison) and `Either` in
+  `crates/zerodds-build/tests/dds_type.rs`; no example, README, website or
+  documentation snippet had one. The generators from IDL to Rust
+  (`zerodds-build`, `zerodds-idlc generate --lang rust`, `crates/lang-rules`)
+  write no `derive(DdsType)`: their Rust union takes its discriminator's
+  type from the IDL's `switch` (`rust_union.rs`, `adapter/cst.rs`), so
+  they do not change. Tests (written, not run on the development host):
+  `crates/derive/src/lib.rs` `a_union_without_its_discriminator_is_refused_at_its_identifier`
+  (the issue's enum and five others, with `key`, `nested`, a `default`, a
+  `no_member` variant, a type parameter, a lifetime and `codec = "manual"`:
+  message and span; `discriminator = "i32"` named is a union over `i32`;
+  a field-less enum stays an enum); the union inputs of the other unit
+  tests name their discriminator. Docs: the crate docs of `zerodds-derive`
+  and `zerodds-codec`, `crates/derive/README.md`, `website/docs/build.html`,
+  `docs/spec-coverage/zerodds-xcdr2-rust-1.0(.en).md`.
+- **Dependencies: resolver 3, and a rule before every release candidate**
+  (projector arc 39, K20, GitHub #94). The workspace sets `resolver = "3"`
+  (was "2"), and so do the eight Cargo projects with a `[workspace]` of
+  their own and edition 2021 (those with edition 2024 have it by default):
+  `cargo update` picks versions whose `rust-version` the pinned toolchain
+  covers (`resolver.incompatible-rust-versions = "fallback"`), where
+  resolver 2 took the newest whatever toolchain it needs. Measured with
+  cargo 1.97.1 on scratch projects with `rust-version = "1.88"` and
+  `uuid = "1"`: resolver 2 locks uuid 1.29.3 (rust-version 1.89), resolver
+  3 locks 1.26.1 (1.85), also with `resolver = "3"` in the `[workspace]` of
+  an edition 2021 package. `Cargo.lock` does not change (`cargo metadata
+  --locked`, same sha256), nor does the lock of dust-roundtrip (`cargo
+  metadata --locked`); the two HDDS projects were not resolved (their git
+  source was not fetched). `cargo update --dry-run` plans the same 273
+  changes as before (241 updated, 33 added, 31 removed), now "to latest Rust
+  1.97 compatible versions", so no target version needs more than 1.97
+  today. The rule (CONTRIBUTING.md, "Dependencies"; pointer in
+  `ci/release-candidate.yml`): `cargo update`, committed before the
+  candidate's pipeline, which is the full test run on it, and the list of
+  `ci/dependency_backlog.py` with a decision per crate before the tag.
+  Docs: `docs/architecture/07_risks_and_strategy.md` §5.3,
+  `01_scope_and_specs.md` §2 and `04_safety_by_architecture.md` §6.3 name
+  the SBOM of release.yml and cargo-deny with where it runs, instead of
+  "continuous `cargo audit` in CI, auto-patch for critical CVEs", which no
+  job did. `deny.toml` says that both CI jobs scan with `--all-features`
+  (it said GitLab scanned the default features) and points its "RC3
+  follow-up: dep consolidation wave" notes to the rule.
+- **`zerodds-derive` reads `#[dds(…)]` and `#[wire(…)]` with darling**
+  (GitHub #85 by Carlo Corradini; projector arc 39, K11). darling 0.24.1,
+  the newest line, which is on syn 3 (MIT; with `ident_case` and `strsim`,
+  MIT/Apache-2.0; `rust-version` 1.88). `FromDeriveInput`, `FromField`
+  and `FromVariant` structs say what the type, a field and a variant take;
+  `case = label`/`case = [label, …]`, `hashid`/`hashid = "text"`,
+  integers (also `value = -1` in any position of the list) and the span of
+  `discriminator_idl` have `FromMeta` impls of their own. The hand-written
+  parser of the attribute list (`nested_attrs`, `dds_attrs`) is gone. The
+  attributes and what they mean are unchanged, and so is every message
+  about what a value means (`codec`, `idl`, `discriminator_idl`, the
+  standard references after the list is read). Changed messages: an
+  unknown item is "Unknown field: `nme`. Did you mean `name`?" or names
+  the items the place takes, at the whole item, instead of "unknown `dds`
+  attribute on a type; known: …"; an item given twice is "Duplicate field
+  `name`" at the second whole item (`name = "b"`), instead of "duplicate
+  `name` in the `#[dds(…)]` of this type: each is given once" at the
+  second name; a second `case` keeps "several labels are one `case = [a,
+  b]`"; a string value of the wrong kind (`name = 5`) is darling's
+  "Unexpected type `int`", an integer's stays syn's "expected integer
+  literal". darling reports every unknown or doubled item of a place at
+  once.
+  `deny.toml`: skips for `darling`, `darling_core` and `darling_macro`,
+  0.23 through `serde_with_macros` 3.22 and 0.24 here. Tests (written, not
+  run on the development host): `crates/derive/src/lib.rs`
+  `a_meta_item_given_twice_on_one_place_is_refused_at_the_second` (darling's
+  message and span), `an_unknown_item_is_refused_at_the_item`,
+  `an_item_reads_the_same_in_any_position_of_its_list`. `cargo deny
+  --all-features check`: advisories, bans, licenses, sources ok.
+- **`zerodds-derive`, `zerodds-flatdata-derive` and `zerodds-lint` are on
+  syn 3** (GitHub #94; projector arc 39, K10). `syn = "3"` (locked 3.0.10,
+  which the 11 foreign proc macros already on syn 3 take as well; syn
+  3.0.3 before); proc-macro2 1.0.106 and quote 1.0.45 meet syn 3's
+  requirements and stay. A user who builds `zerodds-codec` together with a
+  current `serde_derive`, `thiserror-impl`, `tokio-macros` or `clap_derive`
+  no longer compiles syn 2 for ZeroDDS's sake; the workspace keeps syn 2
+  for 40 foreign packages without a syn 3 release (`deny.toml`: the
+  comment of the `syn` skip says so). Code: `zerodds-lint`'s
+  `require_safety_comment` reads `Signature::safety` (`Safety::Unsafe`)
+  for the removed `unsafety`; `is_option` of `zerodds-derive` leaves the
+  attributes syn 3 gives a type path; the test visitor reads
+  `ItemImpl::trait_` as `(Path, for)`. New in syn 3 is the default field
+  value (`a: u32 = 5`, Rust's unstable `default_field_values`):
+  `derive(DdsType)` refuses it at `= value`, since it writes no IDL
+  `@default` and a member's default is its type's (DDS-XTypes 1.3 Table
+  9). Test (written, not run on the development host): `a_default_field_value_is_refused_at_the_value`
+  (`crates/derive/src/lib.rs`, message and span). `cargo deny
+  --all-features check`: advisories, bans, licenses, sources ok;
+  `python3 ci/standalone_locks.py --check`: no standalone lock takes the
+  three crates.
+- **`derive(DdsType)`: one leading `_` of a name is the escape of IDL 4.2
+  §7.2.3.2, as the IDL front end reads it, and `_` and `__x` are refused**
+  (projector arc 39, K17). The derive and `zerodds_codec::idl` took `_` as
+  the first character of an identifier; the IDL front end removes exactly
+  one leading `_` (`zerodds_idl_cst::identifier_name`). A field `_reserved`
+  or `name = "_x"` was therefore `_reserved`/`_x` in the description, in
+  the filter paths and in the collision checks of the derive, and
+  `reserved`/`x` in the TypeObject and in the member ID hashed from the
+  name: `_x` and `x` passed as two members, the derived `field_value`
+  answered to `_reserved` and not to `reserved`, the name in the
+  TypeObject, and `name = "_"` and `name = "__x"` left an empty identifier
+  and `_x`. Now the derive removes the escape from every name it
+  forms, from `name = "…"` and from Rust identifiers (type, member, branch,
+  enumerator, the template of a generic type), the rest has to be an
+  identifier that starts with an ASCII letter, and names collide without
+  case and without the escape. The TypeObjects, the member IDs and the
+  octets do not change for any name that was accepted and worked before.
+  Changed: a type named `app::_Track` (or a struct `_Track`) has
+  `TYPE_NAME` `app::Track`; with the escape its model was not found
+  (`its IDL declares no such type`; read from the code, not run). Refused
+  now: `_` and `__x` as a name, and `_x` beside `x` or `X`. In
+  `zerodds_codec::idl` a description that names a type with the escape is
+  refused with that reason; a description holds the name the front end
+  declares. Docs: the crate docs (`## Names`) and the README of
+  `zerodds-derive`, `docs/spec-coverage/idl-4.2(.en).md` §7.2.3 and
+  §7.2.3.2. `tools/silent-drop-allowlist.tsv`: `unescaped`. Tests (written,
+  not run on the development host): `crates/derive/src/lib.rs`
+  `the_escape_alone_or_before_an_underscore_is_refused`,
+  `the_escape_is_no_part_of_the_name`, `names_collide_without_the_escape`;
+  `crates/codec/src/idl.rs`
+  `a_type_name_with_the_escape_is_refused_with_the_reason`.
+- **`derive(DdsType)` and `zerodds-codec`: an empty name has a message of
+  its own, and a member, a branch or an enumerator that is no identifier
+  is refused as an identifier** (GitHub PR #95 by Carlo Corradini;
+  projector arc 39, K16). Which names are refused is unchanged (IDL 4.2
+  §7.2.3); the messages are. `name = ""` on a type, a field, a union branch
+  or an enumerator: "an empty IDL name: an identifier has at least one
+  character (IDL 4.2 §7.2.3)". Any other name of a field, a branch or an
+  enumerator that is no identifier (`"1x"`, `"a::b"`): "an IDL identifier:
+  …, without `::`" instead of the message of a scoped name with
+  `app::Track` as its example, which a member does not have. A type's name:
+  the scoped name's message, now with the rule for each identifier. The
+  check at run time in `zerodds_codec::idl` (the name of every type a
+  description reaches, a generic type's with its arguments) gives the same
+  two messages. Tests (written, not run on the development host):
+  `a_name_that_is_no_idl_name_is_refused_at_its_value`
+  (`crates/derive/src/lib.rs`: `""`, `"1x"` and others on a struct, a
+  union, an enum, a field, a branch and an enumerator, with message and
+  span), `a_type_name_that_is_no_scoped_name_is_refused_by_name`
+  (`crates/codec/src/idl.rs`).
+- **`derive(DdsType)`: `optional` and `key` take `Option<T>` only in its
+  five spellings, and a key member is held to its type's `DESC`** (GitHub
+  #92, PR #93 by Carlo Corradini; projector arc 39, K15). `is_option` took
+  any path whose last segment is `Option`; now `Option<T>`,
+  `core::option::Option<T>` and `std::option::Option<T>`, the latter two
+  also with a leading `::`, each with exactly one type argument and without
+  a qualified self type (as `serde_with`'s `skip_serializing_none` reads
+  them). `#[dds(optional)]` on another path (`other::Option<T>`, a
+  re-export `crate::Option<T>`) is refused at the type; `#[dds(key)]` on a
+  type of its own named `Option` is no longer refused. For a type without
+  parameters or lifetimes the expansion now asserts at compile time that a
+  key member's `DdsMember::DESC` (of the adapter's member type under `with`)
+  is not `ValueDesc::Optional`, as it asserted the opposite for `optional`:
+  `key` on an alias or a re-export of `Option` does not compile (DDS-XTypes
+  1.3 §7.2.2.4.4.4.8, "Key members shall never be optional"); for a generic
+  type or one with a lifetime the IDL front end refuses the member when the
+  model is built, as before. Whether a member is `@optional` is unchanged:
+  it comes from `DESC`, and the IDL, the TypeObjects and the octets do not
+  change. The crate docs name the limit of reading names in a proc macro
+  (alias, re-export, import under the name `Option`). syn's `extra-traits`
+  is a dev-dependency only. `tools/silent-drop-allowlist.tsv`: the
+  `let … else` of `is_option` in place of its `_ => false`. Tests
+  (`crates/derive/src/lib.rs`, written, not run on the development host):
+  `is_option_true`, `is_option_false` (from the PR),
+  `key_and_optional_read_the_field_type_as_written`,
+  `a_key_member_is_held_to_a_desc_that_is_not_optional`.
+- **L3: `zerodds-c-api` is the C library alone, its Rust code is the new
+  rlib `zerodds-c-ffi`** (projector arc 39, K19, GitHub #80; way L3 of the
+  decision, to be measured on the Linux test host before it is kept). The
+  library name `zerodds` was two Rust libraries: the facade's and the rlib
+  of `zerodds-c-api`. `crates/zerodds-c-api/src` is `crates/zerodds-c-ffi/src`
+  (`git mv`), the package `zerodds-c-ffi` with the features, the dependencies
+  and the crate-tier runs of `zerodds-c-api` and the library name
+  `zerodds_c_ffi`. `zerodds-c-api` keeps its directory, its name, `[lib] name
+  = "zerodds"`, its features (forwarded), its tests, `include/` and
+  `build.rs`, and is `crate-type = ["cdylib", "staticlib"]` with `pub use
+  zerodds::*` over `zerodds-c-ffi`, which its manifest names `zerodds` (Cargo
+  takes one name per dependency; the targets in `tests/` and `examples/`
+  keep `zerodds::zerodds_runtime_create(...)`). The files of the C library and
+  `cargo build -p zerodds-c-api` stay. `build.rs` runs cbindgen over
+  `../zerodds-c-ffi` and leaves the shipped header where that directory is
+  not there; the header regenerated with four comment lines that name
+  `crates/zerodds-c-ffi/src` and no other change. `rmw-zerodds-shim` and
+  `tools/bench-suite` depend on `zerodds-c-ffi` and write `zerodds_c_ffi::`
+  (was `zerodds::`); their `tests/contract_c_api.rs` are
+  `tests/contract_c_ffi.rs`. CI: `zerodds-c-ffi` beside `zerodds-c-api` in
+  the nodes of integration-sdk and integration-bindings-ffi, in the upstream
+  of merge-cs and as an edge to the C# binding (the merge lane selects for a
+  change of `crates/zerodds-c-ffi/src/lib.rs` the jobs a change of the old
+  `crates/zerodds-c-api/src/lib.rs` selected, and runs the tests of
+  `zerodds-c-api`, which reads that source through `build.rs`); in
+  ci/cutover-packages.txt; the weekly job `rustdoc` is one `cargo doc
+  --workspace` again (`zerodds-c-api` keeps `doc = false`, its code is
+  documented as `zerodds-c-ffi`). 56 files that named
+  `crates/zerodds-c-api/src/…` name `crates/zerodds-c-ffi/src/…`; `cargo
+  test -p zerodds-c-api --lib listener_ffi` is `-p zerodds-c-ffi`.
+  `scripts/check-c-api-exports.sh` builds `zerodds-c-api` of the checkout
+  and of a baseline revision (default `HEAD^`) and fails when the split
+  library lacks a symbol the baseline's `libzerodds.so` (`nm -D
+  --defined-only`) or `libzerodds.a` exports, or when a Rust library named
+  `zerodds` comes out; it reports the header's and the `#[no_mangle]`
+  functions the library does not export, and with `--workspace` fails on a
+  filename collision of `cargo build --workspace` or `cargo doc
+  --workspace`. Measured on the development host: `cargo check` and `cargo
+  clippy --all-targets -D warnings` of `zerodds-c-api`, `zerodds-c-ffi`,
+  `rmw-zerodds-shim` and `zerodds-bench-suite` (and of the first two with
+  `security`), `cargo doc --no-deps -p zerodds -p zerodds-c-api -p
+  zerodds-c-ffi` with `-D warnings`; the parsing steps of the script against
+  the header (412 functions) and the sources (412 `#[no_mangle]` functions,
+  the same names). Not measured: the symbols the cdylib and the staticlib
+  export (no build on the development host).
 
 - **TCP, dialect `zerodds`: one connection per pair of transports carries
   both directions** (projector arc 39, K9, #15576, #15588, #15590, #15634,

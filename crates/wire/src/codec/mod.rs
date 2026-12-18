@@ -59,6 +59,15 @@
 //! branch's type; the discriminator is checked against the branch's labels
 //! at run time, because it is a value.
 //!
+//! A struct that derives from another (`struct Cat : Animal`, DDS-XTypes
+//! 1.3 §7.2.2.4.5; [`TypeDesc::base`]) lists the base's members first in
+//! its `Members` (`<<Animal as DdsTypeInfo>::Members as
+//! MemberList>::Append<(u8, ())>`), and hands the head of its serializer
+//! to the base ([`DdsBase::serialize_base`], [`DdsBaseRead::deserialize_base`],
+//! [`DdsBase::from_values`]), which writes and reads its own members and
+//! hands back the rest: the octets of the struct that declares all of
+//! them (§7.4.1.1.5.1).
+//!
 //! A member read with [`DdsMemberRead<'de>`] may borrow from the received
 //! bytes: `&'de str`, `&'de [u8]`, `Cow<'de, str>` and `Cow<'de, [u8]>` are
 //! lent out of the sample instead of copied.
@@ -262,6 +271,12 @@ pub trait MemberList {
     type Slots;
     /// One value per member.
     type Values;
+    /// This list followed by the list `N`: `(u8, (String, ()))` with
+    /// `(u32, ())` is `(u8, (String, (u32, ())))`. The members of a
+    /// struct that derives from another ([`DdsBase`]) are the base's
+    /// followed by its own:
+    /// `<<Base as DdsTypeInfo>::Members as MemberList>::Append<(u32, ())>`.
+    type Append<N: MemberList>: MemberList;
 
     /// The value description of the member at `index`.
     fn value_desc(index: usize) -> Option<ValueDesc>;
@@ -282,6 +297,7 @@ impl MemberList for () {
     const LEN: usize = 0;
     type Slots = ();
     type Values = ();
+    type Append<N: MemberList> = N;
 
     fn value_desc(_index: usize) -> Option<ValueDesc> {
         None
@@ -386,6 +402,7 @@ impl<H: DdsMember, T: MemberList> MemberList for (H, T) {
     const LEN: usize = 1 + T::LEN;
     type Slots = (Option<H>, T::Slots);
     type Values = (H, T::Values);
+    type Append<N: MemberList> = (H, T::Append<N>);
 
     fn value_desc(index: usize) -> Option<ValueDesc> {
         if index == 0 {
@@ -475,13 +492,13 @@ pub trait DdsTypeInfo {
 #[doc(hidden)]
 pub const fn check_layout(desc: &TypeDesc, len: usize, kind: Extensibility) {
     // An enumeration has no members and no extensibility: it fails both.
+    // A struct counts its base's members with its own (§7.4.1.1.5.1).
     let (extensibility, members, count) = match desc.kind {
         TypeKind::Struct {
             extensibility,
-            members,
             count,
             ..
-        } => (Some(extensibility), members.len(), count),
+        } => (Some(extensibility), desc.all_member_count(), count),
         TypeKind::Union {
             extensibility,
             cases,
@@ -502,6 +519,21 @@ pub const fn check_layout(desc: &TypeDesc, len: usize, kind: Extensibility) {
         matches!(extensibility, Some(declared) if declared as u8 == kind as u8),
         "DdsTypeInfo::LAYOUT names another extensibility than DdsTypeInfo::Extensibility"
     );
+    // DDS-XTypes 1.3 §7.2.2.4.5: a structure derives from a structure, and
+    // "has the same extensibility kind as the base type".
+    if let TypeKind::Struct {
+        base: Some(base), ..
+    } = desc.kind
+    {
+        assert!(
+            matches!(
+                base.kind,
+                TypeKind::Struct { extensibility: inherited, .. } if inherited as u8 == kind as u8
+            ),
+            "DdsTypeInfo::LAYOUT derives from a struct of another extensibility, or from no \
+             struct (DDS-XTypes 1.3 §7.2.2.4.5)"
+        );
+    }
 }
 
 /// A union's discriminator type, beside its [`DdsTypeInfo`].
@@ -539,6 +571,53 @@ pub trait DdsDeserialize<'de>: DdsTypeInfo + Sized {
     /// # Errors
     /// What the stream or a member's type refuses.
     fn deserialize(input: DdsDeserializer<'_, 'de>) -> Result<Decoded<Self>, WireError>;
+}
+
+/// A described struct another derives from: `#[dds(parent)]` of
+/// `derive(DdsType)`, `struct Cat : Animal` (DDS-XTypes 1.3 §7.2.2.4.5).
+/// Its members, its own base's first, are written and read inside the
+/// derived struct, whose [`DdsTypeInfo::Members`] begin with them: on the
+/// wire "exactly as if all of the members had been defined, in the same
+/// order, in the most-derived type" (§7.4.1.1.5.1). `derive(DdsType)`
+/// implements it for every struct.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is no struct of `derive(DdsType)`, which a `#[dds(parent)]` field holds",
+    label = "the base of a derived struct is a struct (DDS-XTypes 1.3 §7.2.2.4.5)"
+)]
+pub trait DdsBase: DdsTypeInfo + Sized {
+    /// Write the members to the serializer of a derived struct whose
+    /// members still to come begin with them and go on with `N`.
+    ///
+    /// # Errors
+    /// What a member's value or the writer refuses.
+    fn serialize_base<'a, 'v, N: MemberList>(
+        &'v self,
+        out: StructSerializer<'a, 'v, <Self::Members as MemberList>::Append<N>>,
+    ) -> Result<StructSerializer<'a, 'v, N>, WireError>;
+
+    /// The value the head of a derived `@mutable` struct's values makes
+    /// ([`MutableSlots::values`]), and the values after it.
+    ///
+    /// # Errors
+    /// None from `derive(DdsType)`; a hand-written impl may refuse.
+    #[allow(clippy::type_complexity)] // the value and the rest of the list
+    fn from_values<N: MemberList>(
+        values: <<Self::Members as MemberList>::Append<N> as MemberList>::Values,
+    ) -> Result<(Self, N::Values), WireError>;
+}
+
+/// A [`DdsBase`] read from bytes that live for `'de`.
+pub trait DdsBaseRead<'de>: DdsBase {
+    /// Read the members from the deserializer of a derived `@final` or
+    /// `@appendable` struct whose members still to come begin with them
+    /// and go on with `N`.
+    ///
+    /// # Errors
+    /// What the stream or a member's type refuses.
+    #[allow(clippy::type_complexity)] // the value and the members after it
+    fn deserialize_base<'r, N: MemberList>(
+        input: StructDeserializer<'r, 'de, <Self::Members as MemberList>::Append<N>>,
+    ) -> Result<(Self, StructDeserializer<'r, 'de, N>), WireError>;
 }
 
 /// The value of a described struct a sample does not carry: every member

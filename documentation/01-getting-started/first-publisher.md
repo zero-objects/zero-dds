@@ -7,7 +7,11 @@ implementation into this chapter:
 - [hello_dds_subscriber.rs](../../crates/dcps/examples/hello_dds_subscriber.rs)
 
 They use DomainParticipantFactory, a topic, and typed writer/reader handles
-over RawBytes. RawBytes is an opaque payload demonstration, not proof of
+over RawBytes. They are examples of zerodds-dcps and name its items
+zerodds_dcps::…; a crate of your own that depends on zerodds
+([Installation](installation.md#your-own-crate)) names the same items
+zerodds::… (zerodds::DomainParticipantFactory, zerodds::RawBytes, the QoS
+types). RawBytes is an opaque payload demonstration, not proof of
 an IDL-generated application type or cross-vendor interoperability. For
 generated types, continue with the [build.rs integration](../../crates/zerodds-build/README.md)
 and its [example companion](../../website/docs/examples/zerodds-build-sample.html).

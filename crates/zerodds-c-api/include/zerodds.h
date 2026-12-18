@@ -24,7 +24,7 @@
  * condition dispatcher can read the ConditionKind discriminant at offset 0,
  * but their fields (incl. String/Vec in QueryCondition) must NOT leak into
  * this header - hence they are excluded from cbindgen and forward-declared
- * here. See crates/zerodds-c-api/src/condition_ffi.rs (F-PSM-CXX-readcond-segv).
+ * here. See crates/zerodds-c-ffi/src/condition_ffi.rs (F-PSM-CXX-readcond-segv).
  */
 typedef struct zerodds_ZeroDdsGuardCondition zerodds_ZeroDdsGuardCondition;
 typedef struct zerodds_ZeroDdsStatusCondition zerodds_ZeroDdsStatusCondition;
@@ -37,7 +37,7 @@ typedef struct zerodds_ZeroDdsQueryCondition zerodds_ZeroDdsQueryCondition;
  * release only adds symbols. A loader compares this compile-time value
  * against the run-time zerodds_abi_revision() and fails fast on a
  * mismatch. Kept in sync with ZERODDS_ABI_REVISION in
- * crates/zerodds-c-api/src/lib.rs by
+ * crates/zerodds-c-ffi/src/lib.rs by
  * tests/abi_compat.rs::deployment_1_2_the_header_macro_and_the_exported_revision_agree.
  */
 #ifndef ZERODDS_ABI_REVISION
@@ -46,7 +46,7 @@ typedef struct zerodds_ZeroDdsQueryCondition zerodds_ZeroDdsQueryCondition;
 
 /*
  * `max_blocking_time_ns` of a zerodds_ZeroDdsEndpointQos that waits without
- * end; ZERODDS_BLOCKING_INFINITE in crates/zerodds-c-api/src/lib.rs.
+ * end; ZERODDS_BLOCKING_INFINITE in crates/zerodds-c-ffi/src/lib.rs.
  */
 #define ZERODDS_BLOCKING_INFINITE UINT64_MAX
 
@@ -2491,7 +2491,7 @@ struct zerodds_ZeroDdsWriter *zerodds_writer_create_typed(struct zerodds_ZeroDds
  * Carries no key hash on the wire (the `zerodds_writer_*` family has no
  * keyed-write entry point at all — see [`zerodds_writer_dispose`] for what
  * that means for a later dispose/unregister of this writer's instances).
- * `zerodds_dw_write_keyed` (`crates/zerodds-c-api/src/publisher_ffi.rs`,
+ * `zerodds_dw_write_keyed` (`crates/zerodds-c-ffi/src/publisher_ffi.rs`,
  * the `zerodds_dw_*`/`zerodds_pub_*` family) is the one C-FFI write
  * function that does.
  *

@@ -178,7 +178,7 @@ zerodds-replay replay FILE [--time-scale F] [--topic NAME]... [--inject [--injec
 | `--inject-domain N` | Domain für `--inject` | 0 |
 | `-h`, `--help`, `help` | Hilfe (auch ohne Argumente), Exit 0 | |
 
-Formaterkennung nach Endung (`detect_format`): `.json`, `.ndjson`, `.jsonl` → NDJSON; `.db`, `.sqlite`, `.sqlite3` → SQLite; sonst `.zddsrec`. Exit-Codes: 0, 1 bei Lese- oder Laufzeitfehler, 2 bei Aufruffehler. `--version`: Exit 0. `--inject` erzeugt die Laufzeit über `zerodds_runtime_create` (C-API), das die Standardpfade des Systemlayouts liest (`ffi_runtime_config` → `ConfigSource::from_standard_paths` in `crates/zerodds-c-api/src/lib.rs`); `--config`/`--set` gibt es nicht.
+Formaterkennung nach Endung (`detect_format`): `.json`, `.ndjson`, `.jsonl` → NDJSON; `.db`, `.sqlite`, `.sqlite3` → SQLite; sonst `.zddsrec`. Exit-Codes: 0, 1 bei Lese- oder Laufzeitfehler, 2 bei Aufruffehler. `--version`: Exit 0. `--inject` erzeugt die Laufzeit über `zerodds_runtime_create` (C-API), das die Standardpfade des Systemlayouts liest (`ffi_runtime_config` → `ConfigSource::from_standard_paths` in `crates/zerodds-c-ffi/src/lib.rs`); `--config`/`--set` gibt es nicht.
 
 ### zerodds-monitor
 

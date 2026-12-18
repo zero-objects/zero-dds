@@ -48,16 +48,32 @@
 //! ## Unions, generic types, borrowed fields
 //!
 //! An enum whose variants carry data is an IDL `union`: its discriminator
-//! type is `#[dds(discriminator = "…")]` (`i32` when not given; a `u8` is
+//! type is `#[dds(discriminator = "…")]`, which a union names (IDL 4.2
+//! §7.4.1.4.4.4.2; without it the type does not compile; a `u8` is
 //! `switch (uint8)`, and `switch (octet)` with `#[dds(discriminator_idl =
 //! "octet")]`), a variant's labels are `#[dds(case = …)]` or counted,
 //! `#[dds(default)]` marks the `default:` case and `#[dds(no_member)]` a
-//! variant that holds a discriminator no case takes. A generic type is one
+//! variant that holds a discriminator no case takes; variants of one IDL
+//! name, each `V(T)` with one label, are one branch with all their labels
+//! (GitHub #96). A generic type is one
 //! IDL type per instantiation, named from its arguments (`Pair<u32>` is
 //! `Pair_unsigned_long`). A field may borrow from the received sample:
 //! [`decode`] over `&'de [u8]` lends `&'de str`, `&'de [u8]` and
 //! `Cow<'de, …>` out of the bytes. A type with a borrowed field has no
 //! `zerodds_dcps::DdsType` impl: a DataReader takes an owned `T`.
+//!
+//! ## Inheritance
+//!
+//! A struct with a `#[dds(parent)]` field derives from the struct that
+//! field holds: `struct Cat : Animal` (DDS-XTypes 1.3 §7.2.2.4.5, GitHub
+//! #81). The description names the base (`codec::TypeDesc::base`), the
+//! member types list the base's members first
+//! (`codec::MemberList::Append`), the IDL declares the base before the
+//! struct, and the plans frame the base's members first, as the planner
+//! frames `struct Cat : Animal` of a `.idl` file (§7.4.1.1.5.1). The base
+//! writes and reads its members inside the derived struct's through
+//! `codec::DdsBase` and `codec::DdsBaseRead`, which `derive(DdsType)`
+//! implements for every struct.
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
@@ -862,12 +878,16 @@ pub mod __private {
         }
     }
 
-    /// Whether a description has a `@key` member, or is a union keyed by
-    /// its discriminator.
+    /// Whether a description has a `@key` member, its base's included
+    /// (DDS-XTypes 1.3 §7.2.2.4.5: the keys of a derived struct are its
+    /// base's), or is a union keyed by its discriminator.
+    ///
+    /// zerodds-lint: recursion-depth 64 (one level per base of a struct;
+    /// the chain is the Rust types', which are finite)
     #[must_use]
     pub const fn has_key(desc: &super::codec::TypeDesc) -> bool {
         match desc.kind {
-            super::codec::TypeKind::Struct { members, .. } => {
+            super::codec::TypeKind::Struct { members, base, .. } => {
                 let mut index = 0;
                 while index < members.len() {
                     if members[index].key {
@@ -875,7 +895,10 @@ pub mod __private {
                     }
                     index += 1;
                 }
-                false
+                match base {
+                    Some(base) => has_key(base),
+                    None => false,
+                }
             }
             // `switch (@key D)` (DDS-XTypes 1.3 §7.2.2.4.4.4.8).
             super::codec::TypeKind::Union { key, .. } => key,

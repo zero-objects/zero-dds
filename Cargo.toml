@@ -1,5 +1,12 @@
 [workspace]
-resolver = "2"
+# Resolver 3: the feature resolution of resolver 2; in addition `cargo update`
+# picks a dependency version whose `rust-version` the members' `rust-version`
+# (1.97, the toolchain rust-toolchain.toml pins) covers, and a newer one only
+# when no such version matches the requirement
+# (`resolver.incompatible-rust-versions = "fallback"`). Resolver 2 took the
+# newest version whatever toolchain it needs. The rule for dependency updates
+# before a release candidate: CONTRIBUTING.md, "Dependencies".
+resolver = "3"
 members = [
     # Clean-slate rebuild. The common AST is the new foundation; every other
     # crate re-enters this list as it is re-attached to it, one at a time.
@@ -265,6 +272,10 @@ members = [
     # capped alignment at four and `Reader::new` caps it at eight, so the
     # bound is now passed rather than assumed.
     "crates/zerodds-c-api",
+    # The Rust half of the C interface: `zerodds-c-api` links it into the C
+    # library and has no rlib of its own, so that the library name `zerodds`
+    # is the Rust facade's (GitHub #80).
+    "crates/zerodds-c-ffi",
     "crates/cpp",
     # The browser half of the TypeScript binding: the XCDR codec that runs
     # inside the page, since a browser has no socket to run DDS over. Its
@@ -299,7 +310,6 @@ members = [
     "crates/durability-service-bin",
     "crates/lint",
     "crates/ros2-rmw",
-    "crates/rs",
     "crates/rt-linux",
     "crates/rtc",
     "crates/sys",
@@ -307,6 +317,7 @@ members = [
     "crates/web",
     "crates/webdds-bridge",
     "crates/zenoh-bridge",
+    "crates/zerodds",
     "crates/zerodds-soap",
     "crates/zerodds-xml-wire",
     "tools/admin",
@@ -426,6 +437,7 @@ exclude = [
     "examples/demos/dds-warehouse/stations/09-erp-corba/code",
     "examples/demos/dds-warehouse/stations/10-audit-console/code",
     "examples/rust-derive",
+    "examples/rust-facade",
     "examples/rust-type",
     "examples/tutorials/dds-chat/00-base/03-rust-tui",
     "examples/tutorials/dds-chat/apps/embedded-mcu",

@@ -658,7 +658,8 @@ impl<S: Write> Write for Prefixed<S> {
 /// Whether the peer has closed `stream`, as far as this host knows: its
 /// FIN or RST has arrived. A non-blocking look at the receive side that
 /// takes nothing out of it, in one syscall, since it runs before every
-/// write: `recv` with `MSG_PEEK`, which leaves the octet in the receive
+/// write on a connection no thread reads (`closed_by_peer`): `recv` with
+/// `MSG_PEEK`, which leaves the octet in the receive
 /// buffer, and `MSG_DONTWAIT`, which makes this one call non-blocking
 /// without touching the mode of the socket.
 #[cfg(unix)]
@@ -1024,18 +1025,23 @@ impl PeerConn {
         Ok(())
     }
 
-    /// Whether the peer has closed the connection `writer` writes on.
-    /// The thread that reads the connection has seen the close when its
-    /// flag is set; the look at the socket sees a close that thread has
-    /// not come to yet.
+    /// Whether the peer has closed the connection `writer` writes on (§5.1).
+    ///
+    /// A connection with a thread that reads it (`start_reading`,
+    /// `start_reading_link`) is judged by that thread's flag alone: the
+    /// thread's read ends with the peer's FIN or RST and sets it. A close
+    /// that has arrived at this host but that the thread has not read yet
+    /// is seen by the following send. The look at the socket before every
+    /// write, which saw such a close as well, cost about 1.4 µs per
+    /// roundtrip of 4096 octets on the Linux test host (projector #15996,
+    /// decision #16022); where it switches the mode of the socket it would
+    /// also fail the thread's read. A connection without such a thread has
+    /// no flag and is looked at.
     fn closed_by_peer(&self, writer: &BufWriter<TcpStream>) -> bool {
         if self.read_ended.is_set() || self.link.as_ref().is_some_and(|link| link.is_closed()) {
             return true;
         }
-        // Where the look switches the mode of the socket, it would fail
-        // a read of the reading thread: the flag is all there is.
-        #[cfg(not(unix))]
-        if self.reading.is_some() {
+        if self.reading.is_some() || self.link.is_some() {
             return false;
         }
         peer_closed(writer.get_ref())
@@ -3432,6 +3438,15 @@ mod tests {
 
     /// Whether the pool entry for `port` on loopback holds a connection,
     /// and its backoff in milliseconds.
+    /// Whether a send on `conn` would find it closed by the peer
+    /// (`PeerConn::closed_by_peer`, §5.1).
+    fn seen_closed(conn: &Mutex<PeerConn>) -> bool {
+        let conn = conn.lock().unwrap();
+        conn.writer
+            .as_ref()
+            .is_some_and(|writer| conn.closed_by_peer(writer))
+    }
+
     fn pool_entry(t: &TcpTransport, port: u16) -> Option<(bool, u64)> {
         let addr: SocketAddr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port).into();
         let pool = t.peers.lock().unwrap();
@@ -5916,11 +5931,12 @@ mod tests {
         closed_rx
             .recv_timeout(Duration::from_secs(5))
             .expect("the peer closes its first connection");
-        // Until the peer's FIN has arrived on this side.
+        // Until this side has seen the peer's FIN: the flag of the thread
+        // that reads the connection, or the look for one no thread reads.
         let addr: SocketAddr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port).into();
         let conn = Arc::clone(client.peers.lock().unwrap().get(&addr).unwrap());
         let deadline = Instant::now() + Duration::from_secs(5);
-        while !peer_closed(conn.lock().unwrap().writer.as_ref().unwrap().get_ref()) {
+        while !seen_closed(&conn) {
             assert!(Instant::now() < deadline, "the FIN did not arrive");
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -5976,11 +5992,12 @@ mod tests {
         closed_rx
             .recv_timeout(Duration::from_secs(5))
             .expect("the peer closes its first connection");
-        // Until the peer's close (a reset: it had unread data) has arrived.
+        // Until this side has seen the peer's close (a reset: it had unread
+        // data).
         let addr: SocketAddr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port).into();
         let conn = Arc::clone(client.peers.lock().unwrap().get(&addr).unwrap());
         let deadline = Instant::now() + Duration::from_secs(5);
-        while !peer_closed(conn.lock().unwrap().writer.as_ref().unwrap().get_ref()) {
+        while !seen_closed(&conn) {
             assert!(Instant::now() < deadline, "the close did not arrive");
             std::thread::sleep(Duration::from_millis(5));
         }

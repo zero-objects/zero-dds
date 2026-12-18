@@ -44,8 +44,9 @@ zerodds-transport-shm = { version = "1.0.0-rc.7", path = "../../crates/transport
 zerodds-transport-tcp = { version = "1.0.0-rc.7", path = "../../crates/transport-tcp" }
 # Latency histograms: pure-Rust HdrHistogram port, dev-+bin-only.
 hdrhistogram = { version = "7.5", default-features = false }
-# DCPS-stack roundtrip via the C-FFI hub.
-zerodds = { version = "1.0.0-rc.7", path = "../../crates/zerodds-c-api", package = "zerodds-c-api" }
+# DCPS-stack roundtrip via the C-FFI hub: the Rust half of the C library
+# (until GitHub #80 the rlib of zerodds-c-api, named `zerodds`).
+zerodds-c-ffi = { version = "1.0.0-rc.7", path = "../../crates/zerodds-c-ffi" }
 # Typed roundtrip: full XCDR2 encode/decode path, apples-to-apples
 # with Cyclone / RTI / FastDDS custom apps.
 zerodds-dcps = { version = "1.0.0-rc.7", path = "../../crates/dcps" }

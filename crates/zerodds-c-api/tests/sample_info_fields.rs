@@ -2,7 +2,7 @@
 //!
 //! # Background
 //!
-//! `crates/zerodds-c-api/src/subscriber_ffi.rs`'s `LoanMemory::from_state`
+//! `crates/zerodds-c-ffi/src/subscriber_ffi.rs`'s `LoanMemory::from_state`
 //! used to fill most `ZeroDdsSampleInfo` fields with constants — `view_state`
 //! always NEW, `disposed_generation_count`/`no_writers_generation_count`/
 //! `sample_rank`/`generation_rank`/`absolute_generation_rank` always `0`,
@@ -67,7 +67,7 @@ use zerodds::subscriber_ffi::{
 const OK: i32 = 0;
 const NO_DATA: i32 = -7;
 
-// `ZeroDdsSampleInfo` bit values (crates/zerodds-c-api/src/subscriber_ffi.rs).
+// `ZeroDdsSampleInfo` bit values (crates/zerodds-c-ffi/src/subscriber_ffi.rs).
 const VIEW_NEW: u32 = 1;
 const VIEW_NOT_NEW: u32 = 2;
 const INSTANCE_ALIVE: u32 = 1;

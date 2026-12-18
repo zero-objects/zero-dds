@@ -6,7 +6,7 @@ Verwandte Seiten: [README.md](README.md) · [architecture.md](architecture.md) �
 
 ## Kurzfassung
 
-- DDS-Security ist ein Opt-in-Feature: `zerodds-dcps` mit `features = ["security"]` bzw. `zerodds-c-api` mit `--features security`. Ohne das Feature läuft RTPS im Klartext (`crates/dcps/Cargo.toml`).
+- DDS-Security ist ein Opt-in-Feature: `zerodds` oder `zerodds-dcps` mit `features = ["security"]` bzw. `zerodds-c-api` mit `--features security`. Ohne das Feature läuft RTPS im Klartext (`crates/dcps/Cargo.toml`).
 - Ein Teilnehmer wird auf drei Wegen gesichert: `ParticipantBuilder::with_security(SecurityBundle)` (Rust), `dds.sec.*`-Properties in der `DomainParticipantQos` (Rust), oder C-API `zerodds_runtime_create_secure` / `zerodds_runtime_create_secure_from_env` mit einer SROS2-Enklave (`security.enclave_dir`).
 - Governance und Permissions werden per CMS/S/MIME mit dem Permissions-CA-Zertifikat signiert: `zerodds-secure-permissions sign` oder `openssl smime -sign -text`.
 - Bridges: TLS (bzw. DTLS, SSLIOP), Auth-Modus pro Daemon, Topic-ACL mit Default „deny“, sobald ein Auth-Modus gesetzt ist. SIGHUP lädt TLS-Material und ACL neu.
@@ -72,7 +72,7 @@ Weg 2, Properties in `DomainParticipantQos.property` (`crates/dcps/src/participa
 - Sind Properties vorhanden und fehlt eine Datei oder ist ein Wert ungültig, schlägt das Anlegen des Teilnehmers fehl (`DdsError::SecurityConfiguration`). Es gibt keinen Rückfall auf Klartext.
 - Hat die `RuntimeConfig` bereits ein Gate (Weg 1), werden die Properties nicht ausgewertet.
 
-Weg 3, C-API (`crates/zerodds-c-api/src/security_ffi.rs`):
+Weg 3, C-API (`crates/zerodds-c-ffi/src/security_ffi.rs`):
 
 ```c
 ZeroDdsSecurityConfig *cfg = zerodds_security_config_create();
@@ -143,8 +143,8 @@ Regeln für Assets, die alle getesteten Hersteller annehmen (laut `tests/perf/dd
 | Feature | Wirkung | Fundstelle |
 |---|---|---|
 | `ring-backend` | Default in `security-pki`, `-permissions`, `-crypto`, `-keyexchange`, `-runtime` | jeweilige `Cargo.toml` |
-| `fips` (`zerodds-dcps`, `zerodds-c-api`, `zerodds-security-runtime`) | aws-lc-rs (AWS-LC) als aktive Kryptographie. `ring` bleibt gelinkt (laut Kommentar in `crates/dcps/Cargo.toml`, „D1a limitation“). | `crates/dcps/Cargo.toml` |
-| `wolfcrypt` (`zerodds-dcps`, `zerodds-c-api`, `zerodds-security-runtime`) | wolfCrypt über `wolfcrypt-ring-compat`; braucht `libwolfssl` bzw. `WOLFSSL_SRC` (wolfSSL 5.9.x) beim Build | `crates/dcps/Cargo.toml`, `crates/security-permissions/Cargo.toml:72` |
+| `fips` (`zerodds`, `zerodds-dcps`, `zerodds-c-api`, `zerodds-security-runtime`) | aws-lc-rs (AWS-LC) als aktive Kryptographie. `ring` bleibt gelinkt (laut Kommentar in `crates/dcps/Cargo.toml`, „D1a limitation“). | `crates/dcps/Cargo.toml` |
+| `wolfcrypt` (`zerodds`, `zerodds-dcps`, `zerodds-c-api`, `zerodds-security-runtime`) | wolfCrypt über `wolfcrypt-ring-compat`; braucht `libwolfssl` bzw. `WOLFSSL_SRC` (wolfSSL 5.9.x) beim Build | `crates/dcps/Cargo.toml`, `crates/security-permissions/Cargo.toml:72` |
 | `aws-lc` (`zerodds-bridge-security`) | aws-lc-rs für JWT-Prüfung und rustls-Provider der Bridges; genau ein Backend erzwungen (`compile_error!`) | `crates/bridge-security/src/lib.rs` |
 
 Die sechs Bridge-Crates reichen das Backend als eigene Features weiter: `ring-backend` (Default) und `aws-lc`. Ein FIPS-Build ist `--no-default-features --features <Default-Liste ohne ring-backend>,aws-lc`; alle sechs bestehen ihre Tests so (lokal gemessen). `ring` bleibt über das Workspace-Feature von `rustls` gelinkt, TLS und JWT laufen über aws-lc-rs.
@@ -210,7 +210,7 @@ Tests: `crates/{websocket-bridge,mqtt-bridge,coap-bridge,grpc-bridge,amqp-endpoi
 
 ### DDS-System
 
-1. Build mit Sicherheit: `zerodds-dcps` mit `features = ["security"]` (Rust) oder `cargo build -p zerodds-c-api --release --features security`. Für FIPS `fips`, für wolfCrypt `wolfcrypt`. Für ROS 2: `rmw-zerodds-shim` mit `--features security`.
+1. Build mit Sicherheit: `zerodds` mit `features = ["security"]` (Rust) oder `cargo build -p zerodds-c-api --release --features security`. Für FIPS `fips`, für wolfCrypt `wolfcrypt`. Für ROS 2: `rmw-zerodds-shim` mit `--features security`.
 2. Zwei CAs festlegen: Identity-CA (signiert Teilnehmerzertifikate) und Permissions-CA (signiert Governance und Permissions). In Tests ist beides dieselbe CA (`gen.sh`).
 3. Pro Teilnehmer Schlüssel und Zertifikat erzeugen. Schlüssel als PKCS#8 (`openssl genpkey`), ohne Passphrase. EC P-256 für Cyclone DDS, OpenDDS, ZeroDDS; RSA-2048, wenn Fast DDS beteiligt ist (Kommentar in `gen.sh`).
 4. Governance-XML schreiben: pro Domain `rtps_protection_kind`, `discovery_protection_kind`, `liveliness_protection_kind`, `enable_join_access_control`; pro Topic `metadata_protection_kind`, `data_protection_kind`, `enable_discovery_protection`, `enable_liveliness_protection`, `enable_read_access_control`, `enable_write_access_control` (Zuordnung nach DDS-Security §9.4.1.2; Elementnamen aus `crates/security-permissions/src/governance.rs`). Vorlage: `tests/perf/dds-roundtrip-bench/security/governance.xml`.

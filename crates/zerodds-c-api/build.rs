@@ -1,5 +1,11 @@
 //! Build script: calls cbindgen, generates `include/zerodds.h`.
 //!
+//! The functions the header declares are those of `zerodds-c-ffi`, which
+//! this crate links into the C library: cbindgen reads that crate's source
+//! (`../zerodds-c-ffi`, the sibling directory of the workspace). Where the
+//! directory is not there — the crate built from crates.io — the script
+//! leaves the header the package ships as it is.
+//!
 //! Build scripts are tooling code (they run only at compile time, not in the
 //! runtime path) — `unwrap`/`panic` are acceptable here, because an error
 //! in build.rs aborts the build anyway.
@@ -22,12 +28,16 @@ fn main() {
 
     let crate_dir = env::var("CARGO_MANIFEST_DIR").unwrap();
     let header_path = PathBuf::from(&crate_dir).join("include").join("zerodds.h");
+    let ffi_dir = PathBuf::from(&crate_dir).join("..").join("zerodds-c-ffi");
+    if !ffi_dir.join("Cargo.toml").is_file() {
+        return;
+    }
 
     let cfg = cbindgen::Config::from_file(format!("{crate_dir}/cbindgen.toml"))
         .unwrap_or_else(|e| panic!("cbindgen.toml: {e:?}"));
 
     match cbindgen::Builder::new()
-        .with_crate(&crate_dir)
+        .with_crate(&ffi_dir)
         .with_config(cfg)
         .generate()
     {
@@ -39,7 +49,7 @@ fn main() {
             // Exported declarations span many FFI modules. Watching only
             // lib.rs (or a hand-picked subset) leaves a stale public header
             // when another module changes an ABI contract.
-            println!("cargo:rerun-if-changed=src");
+            println!("cargo:rerun-if-changed={}", ffi_dir.join("src").display());
             println!("cargo:rerun-if-changed=cbindgen.toml");
         }
         Err(e) => {

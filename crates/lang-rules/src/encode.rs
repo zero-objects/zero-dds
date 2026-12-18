@@ -27,6 +27,8 @@ use zerodds_ast_layout::xcdr::DepCollector;
 use zerodds_lang_cst::common::{Doc, Ident, Literal, Path, Visibility};
 use zerodds_lang_cst::rust;
 
+use crate::rust_runtime::{RuntimeCrate, path as runtime_path};
+
 /// Why an encoder could not be built.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EncodeError {
@@ -3000,7 +3002,7 @@ fn key_holder_fns(
         value: Some(rust::Expr::Call {
             callee: Box::new(rust::Expr::Path(Path::new(&["Writer", "with_max_align"]))),
             args: vec![
-                rust::Expr::Path(Path::new(&["zerodds_wire", "Endianness", "Big"])),
+                rust::Expr::Path(runtime_path(RuntimeCrate::Wire, &["Endianness", "Big"])),
                 // PLAIN_CDR2's four, unless the dialect aligns the holder
                 // to its data encoding or packs it (`KeyHolderAlignment`).
                 rust::Expr::Literal(Literal::int(i128::from(
@@ -3641,7 +3643,7 @@ fn union_key_holder_fns(
                 value: Some(rust::Expr::Call {
                     callee: Box::new(rust::Expr::Path(Path::new(&["Writer", "with_max_align"]))),
                     args: vec![
-                        rust::Expr::Path(Path::new(&["zerodds_wire", "Endianness", "Big"])),
+                        rust::Expr::Path(runtime_path(RuntimeCrate::Wire, &["Endianness", "Big"])),
                         rust::Expr::Literal(Literal::int(i128::from(
                             key.key_holder_alignment.max_alignment(key.encoding),
                         ))),
@@ -4607,10 +4609,10 @@ fn write_call(
             let held = match crate::adapter::cst::rust_map_form() {
                 crate::adapter::cst::RustMapForm::Entries if *ascending => rust::Expr::Ref {
                     target: Box::new(rust::Expr::Call {
-                        callee: Box::new(rust::Expr::Path(Path::new(&[
-                            "zerodds_wire",
-                            "AscendingKey",
-                        ]))),
+                        callee: Box::new(rust::Expr::Path(runtime_path(
+                            RuntimeCrate::Wire,
+                            &["AscendingKey"],
+                        ))),
                         args: vec![by_ref(value)],
                     }),
                     mutable: false,
@@ -4684,11 +4686,10 @@ fn write_call(
             args.push(out);
             (
                 rust::Expr::Call {
-                    callee: Box::new(rust::Expr::Path(Path::new(&[
-                        "zerodds_wire",
-                        "repr",
-                        function,
-                    ]))),
+                    callee: Box::new(rust::Expr::Path(runtime_path(
+                        RuntimeCrate::Wire,
+                        &["repr", function],
+                    ))),
                     args,
                 },
                 true,
@@ -4713,11 +4714,10 @@ fn idl_out(name: &str, idl: &MemberWrite, sink: rust::Expr) -> Result<rust::Expr
     let constructor = |function: &str, mut args: Vec<rust::Expr>| {
         args.insert(0, sink.clone());
         rust::Expr::Call {
-            callee: Box::new(rust::Expr::Path(Path::new(&[
-                "zerodds_wire",
-                "IdlOut",
-                function,
-            ]))),
+            callee: Box::new(rust::Expr::Path(runtime_path(
+                RuntimeCrate::Wire,
+                &["IdlOut", function],
+            ))),
             args,
         }
     };
@@ -4784,15 +4784,17 @@ fn adapter_value(adapter: &Path) -> rust::Expr {
 /// which reading of CORBA 3.3 part 2 §9.3.2.8 it writes without going back
 /// to the plan that chose it.
 fn fixed_digits_expr(count: FixedDigitCount) -> rust::Expr {
-    rust::Expr::Path(Path::new(&[
-        "zerodds_wire",
-        "FixedDigits",
-        match count {
-            FixedDigitCount::Declared => "Declared",
-            FixedDigitCount::ValuePrecision => "ValuePrecision",
-            FixedDigitCount::ValueStringDigits => "ValueStringDigits",
-        },
-    ]))
+    rust::Expr::Path(runtime_path(
+        RuntimeCrate::Wire,
+        &[
+            "FixedDigits",
+            match count {
+                FixedDigitCount::Declared => "Declared",
+                FixedDigitCount::ValuePrecision => "ValuePrecision",
+                FixedDigitCount::ValueStringDigits => "ValueStringDigits",
+            },
+        ],
+    ))
 }
 
 /// `|w, v| <the element's write>`, always returning a `Result`.
@@ -5117,35 +5119,41 @@ fn wstring_policy_expr(policy: WstringLengthPolicy) -> rust::Expr {
         WstringUnitWidth::Four => "Four",
     };
     rust::Expr::Call {
-        callee: Box::new(rust::Expr::Path(Path::new(&[
-            "zerodds_wire",
-            "WstringLengthPolicy",
-            "new",
-        ]))),
+        callee: Box::new(rust::Expr::Path(runtime_path(
+            RuntimeCrate::Wire,
+            &["WstringLengthPolicy", "new"],
+        ))),
         args: vec![
-            rust::Expr::Path(Path::new(&["zerodds_wire", "WstringLengthCounts", counts])),
-            rust::Expr::Path(Path::new(&[
-                "zerodds_wire",
-                "WstringTerminator",
-                terminator,
-            ])),
-            rust::Expr::Path(Path::new(&["zerodds_wire", "WstringUnitWidth", unit])),
+            rust::Expr::Path(runtime_path(
+                RuntimeCrate::Wire,
+                &["WstringLengthCounts", counts],
+            )),
+            rust::Expr::Path(runtime_path(
+                RuntimeCrate::Wire,
+                &["WstringTerminator", terminator],
+            )),
+            rust::Expr::Path(runtime_path(
+                RuntimeCrate::Wire,
+                &["WstringUnitWidth", unit],
+            )),
         ],
     }
 }
 
 /// `zerodds_wire::WstringUnitOrder::<C4>` — the fourth axis.
 fn wstring_order_expr(order: WstringUnitOrder) -> rust::Expr {
-    rust::Expr::Path(Path::new(&[
-        "zerodds_wire",
-        "WstringUnitOrder",
-        match order {
-            WstringUnitOrder::Stream => "Stream",
-            WstringUnitOrder::BigEndianAlways => "BigEndianAlways",
-            WstringUnitOrder::ByteOrderMark => "ByteOrderMark",
-            WstringUnitOrder::HostUnswapped => "HostUnswapped",
-        },
-    ]))
+    rust::Expr::Path(runtime_path(
+        RuntimeCrate::Wire,
+        &[
+            "WstringUnitOrder",
+            match order {
+                WstringUnitOrder::Stream => "Stream",
+                WstringUnitOrder::BigEndianAlways => "BigEndianAlways",
+                WstringUnitOrder::ByteOrderMark => "ByteOrderMark",
+                WstringUnitOrder::HostUnswapped => "HostUnswapped",
+            },
+        ],
+    ))
 }
 
 /// `zerodds_wire::WirePosition::<position>`.
@@ -5170,11 +5178,10 @@ fn wire_position_expr(member: &str, position: WirePosition) -> Result<rust::Expr
             });
         }
     };
-    Ok(rust::Expr::Path(Path::new(&[
-        "zerodds_wire",
-        "WirePosition",
-        name,
-    ])))
+    Ok(rust::Expr::Path(runtime_path(
+        RuntimeCrate::Wire,
+        &["WirePosition", name],
+    )))
 }
 
 /// The integer writer an enumeration's bit bound calls for.
@@ -5586,11 +5593,10 @@ fn mapped_read(
                     ],
                 )),
                 value: Some(rust::Expr::Call {
-                    callee: Box::new(rust::Expr::Path(Path::new(&[
-                        "zerodds_wire",
-                        "repr",
-                        function,
-                    ]))),
+                    callee: Box::new(rust::Expr::Path(runtime_path(
+                        RuntimeCrate::Wire,
+                        &["repr", function],
+                    ))),
                     args,
                 }),
                 mutable: false,
@@ -7034,8 +7040,9 @@ fn default_impl(ast: &Ast, type_: Id<TypeNode>) -> Result<Option<rust::Item>, En
     if contains_try(&value) {
         return Ok(Some(rust::Item::Verbatim(format!(
             "// `{}`: no `impl Default`. A member's Rust type (`rust_type`) converts its IDL \
-             default through `zerodds_wire::repr::from_default`, which may refuse it.",
-            node.name
+             default through `{}::repr::from_default`, which may refuse it.",
+            node.name,
+            crate::rust_runtime::root(RuntimeCrate::Wire)
         ))));
     }
     Ok(Some(rust::Item::Impl(rust::Impl {

@@ -109,6 +109,8 @@ discovery:
   unicast_transports: [udp, tcp]     # ZERODDS_DISCOVERY_UNICAST_TRANSPORTS; what is announced as
                                      # metatraffic unicast locator; [tcp] for a network without UDP
   # participant_name: my-robot       # ZERODDS_PARTICIPANT_NAME; default zerodds:<GUID prefix in hex>
+  participant_system_info: true      # ZERODDS_PARTICIPANT_SYSTEM_INFO; __Hostname, __ProcessName, __Pid
+                                     # in the SPDP data; plain text unless the RTPS pre-shared key protects it
   max_peer_participants: 10          # ZERODDS_MAX_PEER_PARTICIPANTS; 1..=120
   no_multicast: false                # ZERODDS_NO_MULTICAST
   # multicast_allowlist: [239.255.0.1]  # ZERODDS_MULTICAST_ALLOWLIST

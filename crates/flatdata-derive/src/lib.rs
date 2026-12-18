@@ -30,6 +30,18 @@
 //! itself — the compiler emits understandable errors when attempting to
 //! derive on a non-`Copy` type.
 //!
+//! ## The path of `zerodds-flatdata`
+//!
+//! The impl names the trait through the path the crate being compiled
+//! knows `zerodds-flatdata` by (GitHub #80): its manifest
+//! (`CARGO_MANIFEST_DIR`, read through `proc-macro-crate`, which follows a
+//! `package = "…"` rename, also one of `[workspace.dependencies]`) names
+//! `zerodds-flatdata`, `::zerodds_flatdata` or the name it is renamed to;
+//! else the facade `zerodds`, `::zerodds::flatdata` (its feature
+//! `flatdata`); else `::zerodds_flatdata`. `#[flat(crate = "path")]`
+//! names it as written, a path to `zerodds-flatdata` or to a module that
+//! re-exports it whole.
+//!
 //! ## Example
 //!
 //! ```ignore
@@ -43,19 +55,32 @@
 #![warn(missing_docs)]
 
 use proc_macro::TokenStream;
+use proc_macro_crate::FoundCrate;
+use proc_macro2::Span;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use sha2::{Digest, Sha256};
-use syn::{Attribute, Data, DeriveInput, Fields, parse_macro_input};
+use syn::{Attribute, Data, DeriveInput, Fields, LitStr, Path, parse_macro_input};
 
 /// `#[derive(FlatStruct)]` — generates `unsafe impl FlatStruct for T`.
-#[proc_macro_derive(FlatStruct)]
+#[proc_macro_derive(FlatStruct, attributes(flat))]
 pub fn derive_flat_struct(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     expand(input).unwrap_or_else(|e| e.to_compile_error().into())
 }
 
 fn expand(input: DeriveInput) -> Result<TokenStream, syn::Error> {
+    expand_tokens(input).map(Into::into)
+}
+
+fn expand_tokens(input: DeriveInput) -> Result<TokenStream2, syn::Error> {
+    let root = match flat_crate(&input.attrs)? {
+        Some(path) => quote!(#path),
+        None => root_of(
+            proc_macro_crate::crate_name("zerodds-flatdata").ok(),
+            proc_macro_crate::crate_name("zerodds").ok(),
+        ),
+    };
     let name = &input.ident;
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
 
@@ -106,11 +131,59 @@ fn expand(input: DeriveInput) -> Result<TokenStream, syn::Error> {
         // detecting type rename / field add/remove / field reorder /
         // field type change.
         #[automatically_derived]
-        unsafe impl #impl_generics ::zerodds_flatdata::FlatStruct for #name #ty_generics #where_clause {
+        unsafe impl #impl_generics #root::FlatStruct for #name #ty_generics #where_clause {
             const TYPE_HASH: [u8; 16] = [#( #hash_tokens ),*];
         }
     };
-    Ok(expanded.into())
+    Ok(expanded)
+}
+
+/// `#[flat(crate = "path")]`: the path of `zerodds-flatdata` as written.
+/// Another item, and `crate` given twice, are refused at the item.
+fn flat_crate(attrs: &[Attribute]) -> Result<Option<Path>, syn::Error> {
+    let mut found: Option<Path> = None;
+    for attr in attrs.iter().filter(|attr| attr.path().is_ident("flat")) {
+        attr.parse_nested_meta(|meta| {
+            if !meta.path.is_ident("crate") {
+                return Err(meta
+                    .error("`#[flat(…)]` takes `crate = \"path\"`, the path of zerodds-flatdata"));
+            }
+            if found.is_some() {
+                return Err(meta.error("`crate` is given once"));
+            }
+            let value: LitStr = meta.value()?.parse()?;
+            found = Some(value.parse()?);
+            Ok(())
+        })?;
+    }
+    Ok(found)
+}
+
+/// The path of `zerodds-flatdata` from what the manifest says of it and of
+/// the facade `zerodds` (GitHub #80): `::zerodds_flatdata` (or the name it
+/// is renamed to), else `::zerodds::flatdata`, else `::zerodds_flatdata`.
+/// The crate itself names itself as its examples and tests do.
+fn root_of(own: Option<FoundCrate>, facade: Option<FoundCrate>) -> TokenStream2 {
+    match (own, facade) {
+        (Some(found), _) => crate_path(found, "zerodds_flatdata"),
+        (None, Some(found)) => {
+            let facade = crate_path(found, "zerodds");
+            quote!(#facade::flatdata)
+        }
+        (None, None) => crate_path(FoundCrate::Itself, "zerodds_flatdata"),
+    }
+}
+
+/// `::name` of a crate as the manifest names it; the crate being compiled
+/// by `itself`.
+fn crate_path(found: FoundCrate, itself: &str) -> TokenStream2 {
+    let name = match found {
+        FoundCrate::Itself => itself.to_string(),
+        FoundCrate::Name(name) => name,
+    };
+    let ident = syn::parse_str::<syn::Ident>(&name)
+        .unwrap_or_else(|_| syn::Ident::new(itself, Span::call_site()));
+    quote!(::#ident)
 }
 
 fn has_repr_c_or_transparent(attrs: &[Attribute]) -> bool {
@@ -184,7 +257,8 @@ fn type_signature(ty: &syn::Type) -> String {
     clippy::panic
 )]
 mod tests {
-    use super::{expand, has_repr_c_or_transparent, layout_signature};
+    use super::{expand_tokens, has_repr_c_or_transparent, layout_signature, root_of};
+    use proc_macro_crate::FoundCrate;
     use syn::{DeriveInput, parse_str};
 
     fn parse(src: &str) -> DeriveInput {
@@ -192,7 +266,7 @@ mod tests {
     }
 
     fn reject_reason(src: &str) -> String {
-        match expand(parse(src)) {
+        match expand_tokens(parse(src)) {
             Err(e) => e.to_string(),
             Ok(_) => panic!("expansion must be refused: {src}"),
         }
@@ -266,5 +340,67 @@ mod tests {
         );
         assert_eq!(sig("#[repr(C)] struct Unit;"), "Unit{()}");
         assert_eq!(sig("#[repr(transparent)] struct W(u32);"), "W{u32}");
+    }
+
+    /// GitHub #80 (projector arc 39, K19): the path of zerodds-flatdata
+    /// from what the manifest says: the crate itself, also renamed, before
+    /// the facade `zerodds` (`::zerodds::flatdata`); the crate being
+    /// compiled by its own name; neither, `::zerodds_flatdata`.
+    #[test]
+    fn the_path_of_zerodds_flatdata_follows_the_manifest() {
+        let name = |name: &str| Some(FoundCrate::Name(name.to_string()));
+        for (own, facade, path) in [
+            (name("zerodds_flatdata"), None, "::zerodds_flatdata"),
+            (name("flat"), name("zerodds"), "::flat"),
+            (Some(FoundCrate::Itself), None, "::zerodds_flatdata"),
+            (None, name("zerodds"), "::zerodds::flatdata"),
+            (None, name("dds"), "::dds::flatdata"),
+            (None, Some(FoundCrate::Itself), "::zerodds::flatdata"),
+            (None, None, "::zerodds_flatdata"),
+        ] {
+            assert_eq!(root_of(own, facade).to_string().replace(' ', ""), path);
+        }
+    }
+
+    /// `#[flat(crate = "path")]` names the path as written; another item,
+    /// `crate` twice and a value that is no path are refused.
+    #[test]
+    fn flat_crate_names_the_path_of_zerodds_flatdata() {
+        for (src, path) in [
+            (
+                "#[flat(crate = \"::zerodds::flatdata\")] #[repr(C)] struct P { x: f64 }",
+                "unsafe impl ::zerodds::flatdata::FlatStruct for P",
+            ),
+            (
+                "#[repr(C)] #[flat(crate = \"my::flat\")] struct P { x: f64 }",
+                "unsafe impl my::flat::FlatStruct for P",
+            ),
+        ] {
+            let tokens = expand_tokens(parse(src)).expect("the expansion");
+            assert!(
+                tokens
+                    .to_string()
+                    .replace(' ', "")
+                    .contains(&path.replace(' ', "")),
+                "no `{path}` in the expansion of {src}: {tokens}"
+            );
+        }
+        for (src, message) in [
+            (
+                "#[flat(krate = \"x\")] #[repr(C)] struct P { x: f64 }",
+                "`#[flat(…)]` takes `crate = \"path\"`, the path of zerodds-flatdata",
+            ),
+            (
+                "#[flat(crate = \"a\", crate = \"b\")] #[repr(C)] struct P { x: f64 }",
+                "`crate` is given once",
+            ),
+            (
+                "#[flat(crate = \"a\")] #[flat(crate = \"b\")] #[repr(C)] struct P { x: f64 }",
+                "`crate` is given once",
+            ),
+        ] {
+            assert_eq!(reject_reason(src), message, "{src}");
+        }
+        reject_reason("#[flat(crate = \"1x\")] #[repr(C)] struct P { x: f64 }");
     }
 }

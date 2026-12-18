@@ -1,7 +1,7 @@
 # `zerodds-listener-callbacks` v1.1 — Spec Coverage
 
 Audit of the vendor spec `docs/specs/zerodds-listener-callbacks-1.1.md`
-against the code in `crates/zerodds-c-api/src/listener_ffi.rs` (with the
+against the code in `crates/zerodds-c-ffi/src/listener_ffi.rs` (with the
 status counters and inconsistent-topic detection in `crates/dcps/` and
 `crates/discovery/`).
 
@@ -10,7 +10,7 @@ spec).
 
 Implementation:
 
-- `crates/zerodds-c-api/src/listener_ffi.rs` — listener vtables, set/get
+- `crates/zerodds-c-ffi/src/listener_ffi.rs` — listener vtables, set/get
   API, `zerodds_poll_listeners()` active firing + aggregators.
 - `crates/dcps/src/runtime.rs` — status counters, delivered-sample
   counter, inconsistent-topic counter.
@@ -410,10 +410,10 @@ cases. Run `npm test` in `crates/ts-node`.
 **Spec:** §8 — identity round-trip, NULL clear, poll fires on delta /
 nothing without delta, aggregator firing, inconsistent-topic firing.
 
-**Repo:** `crates/zerodds-c-api/src/listener_ffi.rs` — the set/get API and
+**Repo:** `crates/zerodds-c-ffi/src/listener_ffi.rs` — the set/get API and
 `zerodds_poll_listeners()` together with its aggregators.
 
-**Tests:** `crates/zerodds-c-api/src/listener_ffi.rs` — five tests, one per
+**Tests:** `crates/zerodds-c-ffi/src/listener_ffi.rs` — five tests, one per
 obligation in the clause:
 - Obligation 1 (identity round-trip): `listener_ffi::tests::capi_14_5_dp_set_get_listener_roundtrip`.
 - Obligation 2 (NULL clear): `listener_ffi::tests::ffiloader_2_6_dw_set_listener_clear_via_null`.
@@ -424,7 +424,7 @@ obligation in the clause:
 - Obligation 5 (inconsistent topic on the Topic and the DomainParticipant):
   `listener_ffi::tests::ffiloader_2_6_poll_fires_inconsistent_topic_for_topic_and_participant`.
 
-Run with `cargo test -p zerodds-c-api --lib listener_ffi`; locally (macOS) 5/5 green, 0 failures.
+Run with `cargo test -p zerodds-c-ffi --lib listener_ffi`; locally (macOS) 5/5 green, 0 failures.
 
 **Status:** done
 

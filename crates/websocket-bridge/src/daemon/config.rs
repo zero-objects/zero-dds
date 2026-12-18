@@ -260,6 +260,21 @@ impl TopicConfig {
     pub fn keep_all(&self) -> bool {
         self.history_kind == "keep_all"
     }
+
+    /// The N of the topic's HISTORY (§6): `qos.history.depth`, at least 1,
+    /// under `keep_last`; every sample (`usize::MAX`) under `keep_all`. It is
+    /// the HISTORY of the daemon's DataWriter
+    /// (`DcpsRuntime::set_user_writer_history_depth`), which a late-joining
+    /// TRANSIENT_LOCAL DataReader is replayed from (DDS 1.4 §2.2.3.4,
+    /// §2.2.3.18).
+    #[must_use]
+    pub fn writer_history_depth(&self) -> usize {
+        if self.keep_all() {
+            usize::MAX
+        } else {
+            usize::try_from(self.history_depth.max(1)).unwrap_or(1)
+        }
+    }
 }
 
 impl Default for DaemonConfig {

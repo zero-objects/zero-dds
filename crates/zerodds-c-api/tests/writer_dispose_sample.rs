@@ -5,7 +5,7 @@
 //! `_unregister_with_dispose_sample` (D10, C-FFI part).
 //!
 //! Background: `zerodds_writer_dispose`/`_unregister`/
-//! `_unregister_with_dispose` (`crates/zerodds-c-api/src/lib.rs`) take
+//! `_unregister_with_dispose` (`crates/zerodds-c-ffi/src/lib.rs`) take
 //! only a 16-byte key hash and send `write_user_lifecycle(eid, kh, None,
 //! …)` — a DATA with `PID_KEY_HASH` alone, no `serializedKey`. Measured
 //! (OMG dds-rtps `Test_FinalInstanceState_1`): Eclipse Cyclone 11.0.1,

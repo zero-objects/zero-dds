@@ -34,7 +34,7 @@ Verwandte Seiten: [README.md](README.md) · [architecture.md](architecture.md) �
 | Python | `crates/py` | `import zerodds` | `zerodds.DomainParticipantFactory.instance()` … | `crates/py/README.md` |
 | C# | `crates/cs` | P/Invoke gegen `zerodds` | eigene API | `crates/cs/` |
 | TypeScript | `crates/ts-node` | `@zerodds/node` | an DDS-PSM-Cxx angelehnt (laut README) | `crates/ts-node/src/native.ts:154–171` |
-| Rust | `crates/dcps`, `crates/rs` | `zerodds_dcps::*` | DCPS-Entitäten + `DcpsRuntime` | [crates-core.md](crates-core.md) |
+| Rust | `crates/dcps`, `crates/zerodds` | `zerodds_dcps::*`, `zerodds::dcps::*` | DCPS-Entitäten + `DcpsRuntime` | [crates-core.md](crates-core.md) |
 
 Eigenschaften der C-API, die für jede Portierung gelten:
 

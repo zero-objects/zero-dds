@@ -76,7 +76,7 @@ are distinct layers.
 
 | Language | Current source entrypoint |
 |---|---|
-| Rust | [zerodds-dcps](crates/dcps/README.md), [Rust facade](crates/rs/README.md) |
+| Rust | [zerodds](crates/zerodds/README.md), one crate with features over [zerodds-dcps](crates/dcps/README.md) and the other crates |
 | C | [C API](crates/zerodds-c-api/README.md) |
 | C++ | [C++ binding](crates/cpp/README.md) |
 | C# | [Native binding](crates/cs/README.md), with separate CDR/wire runtime dependencies |

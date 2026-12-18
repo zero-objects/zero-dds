@@ -31,12 +31,15 @@ yanked = "deny"
 # --- Which feature set does each entry belong to? -------------------------
 # There is ONE `[graph]` here, so ONE scan sees ONE feature set — an ignore
 # whose crate lives behind an opt-in feature cannot match in a scan that does
-# not enable that feature. Two CI jobs run two different feature sets:
-#   * GitLab (.gitlab-ci.yml, `deny`): `cargo deny check` — DEFAULT features.
-#   * GitHub (.github/workflows/ci.yml, `deny`): EmbarkStudios/cargo-deny-
-#     action@v2, whose `arguments` input defaults to `--all-features`. The CLI
-#     flag overrides `[graph] all-features = false` below.
-# Consequence, measured on 0.19.4 (the CI pin) and 0.19.9 alike: the default
+# not enable that feature. Both CI jobs scan with every feature on; the CLI
+# flag overrides `[graph] all-features = false` above, which only a local
+# `cargo deny check` without the flag keeps (default features):
+#   * GitLab (ci/weekly-checks.yml, `deny`; the weekly run and every release
+#     candidate): `cargo deny --all-features check`.
+#   * GitHub (.github/workflows/ci.yml, `deny`; every push to main, every
+#     pull request, the weekly schedule): EmbarkStudios/cargo-deny-action@v2
+#     with `arguments: --all-features`.
+# Consequence, measured on 0.19.4 and 0.19.9 alike: a default-feature
 # scan emits `warning[advisory-not-detected]` for four opt-in entries
 # (RUSTSEC-2026-0387, -0441, -0543, -0620; 0.19.9).
 # That is a WARNING, not an error — it does not fail the run, and neither
@@ -306,7 +309,11 @@ skip = [
     # ----- rc.2 transitive wave (all 15 crates new in rc.2) -----
     # Pulled in from zenoh + rdkafka + new idl crates. All transitive,
     # no direct lever in the workspace. Clean up when upstreams
-    # converge. RC3 follow-up: dep consolidation wave.
+    # converge. The dependency review before every release candidate
+    # (`cargo update`, then the list of direct dependencies behind their
+    # newest release with a decision per crate; CONTRIBUTING.md,
+    # "Dependencies") is where an entry is checked; there is no
+    # separate consolidation wave.
 
     # foldhash 0.1 (hashbrown 0.16) vs 0.2 (alternatively via indexmap).
     { crate = "foldhash" },
@@ -329,12 +336,24 @@ skip = [
     { crate = "socket2" },
     # spin 0.9 (ring) vs 0.10 (lazy_static-modern). Standard transitive skew.
     { crate = "spin" },
-    # syn 1.x (proc-macro2 generation 1) vs 2.x (modern proc-macros).
-    # syn 1 is needed only in build deps + macros (not in the
-    # runtime path). Acceptable until all proc-macro deps are on syn 2.
+    # darling 0.23 via serde_with_macros 3.22 (serde_with, zenoh-config)
+    # vs 0.24 in zerodds-derive (on syn 3; GitHub #85, projector arc 39,
+    # K11). Build-time only. Goes with serde_with 3.23 or later, whose
+    # macros take darling 0.24.
+    { crate = "darling" },
+    { crate = "darling_core" },
+    { crate = "darling_macro" },
+    # syn 2.x vs 3.x. zerodds-derive, zerodds-flatdata-derive and
+    # zerodds-lint are on syn 3 (projector arc 39, K10); syn 2 stays for
+    # the foreign proc macros that have no syn 3 release yet (zerocopy-
+    # derive, strum_macros, zenoh-macros and others). Build-time only,
+    # not in the runtime path.
     { crate = "syn" },
     # thiserror 1.x (older stack — rdkafka, some bridges) vs 2.x
-    # (workspace-modern). Consolidation wave: see RC3 follow-up.
+    # (workspace-modern). zerodds-inspect-endpoint and
+    # zerodds-routing-service still require 1.x (`ci/dependency_backlog.py`,
+    # 2026-12-18); the rule before every release candidate decides it
+    # (CONTRIBUTING.md, "Dependencies").
     { crate = "thiserror" },
     { crate = "thiserror-impl" },
     # toml_datetime 0.6 (cbindgen build-dep) vs 0.7 (modern toml stack).

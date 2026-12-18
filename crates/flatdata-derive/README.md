@@ -17,8 +17,12 @@ classification: **STANDARD** (proc-macro).
 
 ## What's inside
 
-- **`#[derive(FlatStruct)]`** — generates `unsafe impl ::zerodds_flatdata::FlatStruct`
-  with `TYPE_HASH = sha256(layout_signature(T))[..16]`.
+- **`#[derive(FlatStruct)]`** — generates `unsafe impl FlatStruct`
+  with `TYPE_HASH = sha256(layout_signature(T))[..16]`, the trait named by
+  the path the deriving crate's manifest gives (GitHub #80):
+  `::zerodds_flatdata` where it names `zerodds-flatdata` (also renamed),
+  else `::zerodds::flatdata` where it names the facade `zerodds`, else
+  `::zerodds_flatdata`; `#[flat(crate = "path")]` names it as written.
 - **Compile-time checks**:
   - `enum`/`union` are rejected with `compile_error!` (no stable
     layout).

@@ -6746,11 +6746,15 @@ representation shall be exactly as if all of the members had been defined, in
 the same order, in the most-derived type."
 
 **Repo:** `crates/ast/src/query.rs::all_members_of` (Z. 151);
-`crates/ast-layout/src/xcdr.rs::plan_aggregate` (Z. 1720)
+`crates/ast-layout/src/xcdr.rs::plan_aggregate` (Z. 1720); für `derive(DdsType)`
+`crates/codec/src/model.rs` (`struct_plan`, `holder_plan` über `all_members_of`)
+und `crates/wire/src/codec/mod.rs::DdsBase`
 
 **Tests:** `crates/wire-probe/tests/vendor_bytes.rs::xtypes_7_4_1_1_5_1_an_inherited_member_is_written_ahead_of_the_derived_ones`,
 `crates/wire-probe/tests/vendor_bytes.rs::xtypes_7_4_1_1_5_1_member_ids_continue_across_the_inheritance_boundary`,
-`crates/ast-layout/tests/layout.rs::a_bitset_that_inherits_is_sized_over_the_whole_chain`
+`crates/ast-layout/tests/layout.rs::a_bitset_that_inherits_is_sized_over_the_whole_chain`,
+`crates/codec/tests/derive_inheritance.rs::gh81_the_base_members_go_first_as_if_declared_in_the_derived_struct`,
+`crates/codec/tests/derive_inheritance.rs::gh81_final_and_mutable_derived_structs_are_their_flat_structs`
 
 **Status:** done
 
@@ -10471,7 +10475,7 @@ an instance of the base type were the first member of the subtype with the name
 `tools/wireprobe/wireprobe-zerodds-c-gen/tests/expected_bytes.rs::specification`, `tools/wireprobe/wireprobe-zerodds-python-gen/tests/expected_bytes.rs::specification` (Fall `inherit-two-levels`: die C- und die Python-Spalte schreiben die Oktette von tests/interop-corpus/expected-bytes.tsv),
 die `*_end_to_end`-Tests von Go, D, Nim, Zig, Swift, Julia, Lua, OCaml, Ada, Ada83 und Node, `crates/lang-rules/tests/python_corpus_compiles.rs`, `crates/lang-rules/tests/elixir_end_to_end.rs`, `crates/lang-rules/tests/csharp_corpus_compiles.rs`, `crates/lang-rules/tests/typescript_corpus_compiles.rs`
 
-**Status:** done — die Basis ist der erste Member `parent` in C, Rust, Go, D, Nim, Zig, Swift, Kotlin, F#, Julia, Lua, Python, Elixir, Node, Ada, Ada83, OCaml und TypeScript (im Deskriptor als Member mit `base: true`, dem `getKey` und `withDefaults` folgen); C# erbt von der Basisklasse (IDL4 to C# §7.14.1); die Bytes sind die der flachen Struktur (§7.4.1.1.5.1). `kotlin_end_to_end` und `fsharp_end_to_end` laufen in der Integrationsrunde. Log: `.agent/REPORT.md`.
+**Status:** done — die Basis ist der erste Member `parent` in C, Rust, Go, D, Nim, Zig, Swift, Kotlin, F#, Julia, Lua, Python, Elixir, Node, Ada, Ada83, OCaml und TypeScript; in Rust mit `derive(DdsType)` ein Feld mit `#[dds(parent)]` an beliebiger Stelle (GitHub #81, `crates/derive/src/lib.rs::structure`, Tests `crates/codec/tests/derive_inheritance.rs`, `crates/derive/src/lib.rs::tests::a_struct_with_a_parent_derives_from_it`) (im Deskriptor als Member mit `base: true`, dem `getKey` und `withDefaults` folgen); C# erbt von der Basisklasse (IDL4 to C# §7.14.1); die Bytes sind die der flachen Struktur (§7.4.1.1.5.1). `kotlin_end_to_end` und `fsharp_end_to_end` laufen in der Integrationsrunde. Log: `.agent/REPORT.md`.
 
 ### §7.5.1.4.1.3 Andere Sprachen außer C: Basis als erster Member parent
 
@@ -12757,7 +12761,7 @@ representation identifiers."
 **Repo:** `crates/dcps/src/qos.rs::DataWriterQos`;
 `crates/dcps/src/qos.rs::DataReaderQos`;
 `crates/dcps/src/qos.rs::TopicQos`;
-`crates/zerodds-c-api/src/qos_ffi.rs::ZeroDdsDataRepresentationQosPolicy`;
+`crates/zerodds-c-ffi/src/qos_ffi.rs::ZeroDdsDataRepresentationQosPolicy`;
 `crates/cpp/include/dds/core/policy/CorePolicy.hpp::DataRepresentation`;
 `crates/rtps/src/topic_data.rs::TopicBuiltinTopicData`
 
@@ -14177,7 +14181,7 @@ type-based subsets of 'the same' network topic".
 
 **Repo:** `crates/dcps/src/participant.rs::create_topic`;
 `crates/dcps/src/participant.rs::delete_registered_topic`;
-`crates/zerodds-c-api/src/participant_ffi.rs::zerodds_dp_create_topic`;
+`crates/zerodds-c-ffi/src/participant_ffi.rs::zerodds_dp_create_topic`;
 `crates/java-omgdds/java/src/main/java/org/zerodds/domain/DomainParticipantImpl.java::created`
 
 **Tests:** `crates/dcps/tests/topics_of_one_name.rs::dcps_2_2_2_3_2_a_second_type_under_one_name_is_a_second_topic`,
@@ -14199,7 +14203,7 @@ return a TopicDescription and values of the index outside the range shall return
 nil."
 
 **Repo:** `crates/dcps/src/participant.rs::lookup_topicdescription_at`;
-`crates/zerodds-c-api/src/extra_ffi.rs::zerodds_dp_lookup_topicdescription_at`;
+`crates/zerodds-c-ffi/src/extra_ffi.rs::zerodds_dp_lookup_topicdescription_at`;
 `crates/cpp/include/dds/domain/detail/DomainParticipantDelegate.hpp::lookup_topicdescription`;
 `crates/java-omgdds/java/src/main/java/org/zerodds/domain/DomainParticipantImpl.java::lookupTopicDescription`
 
@@ -14249,8 +14253,8 @@ classes."
 defined by the DDS specification as defined in the following sections; they
 shall also provide additional overloads."
 
-**Repo:** `crates/zerodds-c-api/src/builtin_type_ffi.rs::zerodds_dp_create_builtin_topic`;
-`crates/zerodds-c-api/src/builtin_type_ffi.rs::zerodds_pub_create_builtin_datawriter`;
+**Repo:** `crates/zerodds-c-ffi/src/builtin_type_ffi.rs::zerodds_dp_create_builtin_topic`;
+`crates/zerodds-c-ffi/src/builtin_type_ffi.rs::zerodds_pub_create_builtin_datawriter`;
 `crates/dcps/src/builtin_types.rs`
 
 **Tests:** `crates/dcps/tests/builtin_types_writers.rs::xtypes_7_6_5_keyed_string_operations_work_on_the_key`,
@@ -14259,7 +14263,7 @@ shall also provide additional overloads."
 `crates/zerodds-c-api/tests/builtin_types_c.rs::xtypes_7_6_5_a_string_is_written_and_taken`,
 `crates/zerodds-c-api/tests/builtin_types_c.rs::xtypes_7_6_5_a_keyed_string_has_its_instance_operations`,
 `crates/zerodds-c-api/tests/builtin_types_c.rs::xtypes_7_6_5_bytes_are_written_from_an_offset_and_a_length`,
-`crates/zerodds-c-api/src/builtin_type_ffi.rs::tests::xtypes_7_6_5_a_byte_range_is_checked`,
+`crates/zerodds-c-ffi/src/builtin_type_ffi.rs::tests::xtypes_7_6_5_a_byte_range_is_checked`,
 `crates/cpp/CMakeLists.txt::xtypes_7_6_5_the_data_writers_and_readers_of_the_built_in_types_write_and_take`,
 `crates/java-omgdds/java/src/test/java/org/omg/dds/TypesBuiltinTest.java`
 
@@ -16421,7 +16425,7 @@ type_consistency; };"
 
 **Repo:** `crates/dcps/src/qos.rs::DataWriterQos`;
 `crates/dcps/src/qos.rs::DataReaderQos`;
-`crates/zerodds-c-api/src/qos_ffi.rs`;
+`crates/zerodds-c-ffi/src/qos_ffi.rs`;
 `crates/cpp/include/dds/core/qos_bridge.hpp`
 
 **Tests:** `crates/dcps/src/qos.rs::data_representation_tests::xtypes_7_6_3_1_data_representation_defaults_none_and_settable`,
@@ -16469,7 +16473,7 @@ IDL keyword 'string.'"
 interface shall instantiate the type FooDataWriter [...] where 'Foo' is an
 unbounded string. */ };"
 
-**Repo:** `crates/dcps/src/builtin_types.rs::StringTypeSupport`; `crates/zerodds-c-api/src/builtin_type_ffi.rs`; `crates/cpp/include/zerodds/builtin_type_support.hpp`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::StringDataWriter`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::StringDataReader`
+**Repo:** `crates/dcps/src/builtin_types.rs::StringTypeSupport`; `crates/zerodds-c-ffi/src/builtin_type_ffi.rs`; `crates/cpp/include/zerodds/builtin_type_support.hpp`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::StringDataWriter`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::StringDataReader`
 
 **Tests:** `crates/dcps/tests/builtin_type_support.rs::xtypes_annex_e_each_type_support_names_its_type`; `crates/dcps/tests/builtin_type_support.rs::xtypes_annex_e_register_type_registers_each_type_under_a_name`; `crates/dcps/tests/builtin_types_writers.rs::xtypes_7_6_5_1_the_four_types_are_topic_types_with_a_string_writer`; `crates/zerodds-c-api/tests/builtin_types_c.rs::xtypes_annex_e_the_type_supports_name_and_register_their_types`; `crates/cpp/CMakeLists.txt::xtypes_7_6_5_the_data_writers_and_readers_of_the_built_in_types_write_and_take`; `crates/java-omgdds/java/src/test/java/org/omg/dds/TypesBuiltinTest.java`
 
@@ -16494,7 +16498,7 @@ unbounded string. */ };"
 **Spec:** Annex E, S. 335 — "interface KeyedStringDataReader : DataReader {
 [...] }; interface KeyedStringTypeSupport : TypeSupport { [...] };"
 
-**Repo:** `crates/dcps/src/builtin_types.rs::KeyedStringTypeSupport`; `crates/zerodds-c-api/src/builtin_type_ffi.rs`; `crates/cpp/include/zerodds/builtin_type_support.hpp`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::KeyedStringDataWriter`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::KeyedStringDataReader`
+**Repo:** `crates/dcps/src/builtin_types.rs::KeyedStringTypeSupport`; `crates/zerodds-c-ffi/src/builtin_type_ffi.rs`; `crates/cpp/include/zerodds/builtin_type_support.hpp`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::KeyedStringDataWriter`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::KeyedStringDataReader`
 
 **Tests:** `crates/dcps/tests/builtin_type_support.rs::xtypes_annex_e_each_type_support_names_its_type`; `crates/dcps/tests/builtin_type_support.rs::xtypes_annex_e_register_type_registers_each_type_under_a_name`; `crates/dcps/tests/builtin_types_writers.rs::xtypes_7_6_5_1_the_four_types_are_topic_types_with_a_string_writer`; `crates/zerodds-c-api/tests/builtin_types_c.rs::xtypes_annex_e_the_type_supports_name_and_register_their_types`; `crates/cpp/CMakeLists.txt::xtypes_7_6_5_the_data_writers_and_readers_of_the_built_in_types_write_and_take`; `crates/java-omgdds/java/src/test/java/org/omg/dds/TypesBuiltinTest.java`
 
@@ -16517,7 +16521,7 @@ write_w_bytes_w_timestamp(...)".
 **Spec:** Annex E, S. 336 — "interface BytesDataReader : DataReader { [...] };
 interface BytesTypeSupport : TypeSupport { [...] };"
 
-**Repo:** `crates/dcps/src/builtin_types.rs::BytesTypeSupport`; `crates/zerodds-c-api/src/builtin_type_ffi.rs`; `crates/cpp/include/zerodds/builtin_type_support.hpp`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::BytesDataWriter`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::BytesDataReader`
+**Repo:** `crates/dcps/src/builtin_types.rs::BytesTypeSupport`; `crates/zerodds-c-ffi/src/builtin_type_ffi.rs`; `crates/cpp/include/zerodds/builtin_type_support.hpp`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::BytesDataWriter`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::BytesDataReader`
 
 **Tests:** `crates/dcps/tests/builtin_type_support.rs::xtypes_annex_e_each_type_support_names_its_type`; `crates/dcps/tests/builtin_type_support.rs::xtypes_annex_e_register_type_registers_each_type_under_a_name`; `crates/dcps/tests/builtin_types_writers.rs::xtypes_7_6_5_1_the_four_types_are_topic_types_with_a_string_writer`; `crates/zerodds-c-api/tests/builtin_types_c.rs::xtypes_annex_e_the_type_supports_name_and_register_their_types`; `crates/cpp/CMakeLists.txt::xtypes_7_6_5_the_data_writers_and_readers_of_the_built_in_types_write_and_take`; `crates/java-omgdds/java/src/test/java/org/omg/dds/TypesBuiltinTest.java`
 
@@ -16541,7 +16545,7 @@ interface BytesTypeSupport : TypeSupport { [...] };"
 **Spec:** Annex E, S. 337–338 — "interface KeyedBytesDataReader : DataReader {
 [...] }; interface KeyedBytesTypeSupport : TypeSupport { [...] };"
 
-**Repo:** `crates/dcps/src/builtin_types.rs::KeyedBytesTypeSupport`; `crates/zerodds-c-api/src/builtin_type_ffi.rs`; `crates/cpp/include/zerodds/builtin_type_support.hpp`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::KeyedBytesDataWriter`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::KeyedBytesDataReader`
+**Repo:** `crates/dcps/src/builtin_types.rs::KeyedBytesTypeSupport`; `crates/zerodds-c-ffi/src/builtin_type_ffi.rs`; `crates/cpp/include/zerodds/builtin_type_support.hpp`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::KeyedBytesDataWriter`; `crates/cpp/include/zerodds/builtin_data_endpoints.hpp::DDS::KeyedBytesDataReader`
 
 **Tests:** `crates/dcps/tests/builtin_type_support.rs::xtypes_annex_e_each_type_support_names_its_type`; `crates/dcps/tests/builtin_type_support.rs::xtypes_annex_e_register_type_registers_each_type_under_a_name`; `crates/dcps/tests/builtin_types_writers.rs::xtypes_7_6_5_1_the_four_types_are_topic_types_with_a_string_writer`; `crates/zerodds-c-api/tests/builtin_types_c.rs::xtypes_annex_e_the_type_supports_name_and_register_their_types`; `crates/cpp/CMakeLists.txt::xtypes_7_6_5_the_data_writers_and_readers_of_the_built_in_types_write_and_take`; `crates/java-omgdds/java/src/test/java/org/omg/dds/TypesBuiltinTest.java`
 

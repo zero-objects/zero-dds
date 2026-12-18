@@ -44,6 +44,24 @@
 //! and `zerodds-wire` into the consumer's `[dependencies]`; the option's
 //! own documentation says why that is not a default worth taking.
 //!
+//! ## Through the facade
+//!
+//! The facade `zerodds` re-exports this crate as `zerodds::build` and the
+//! runtime crates as its modules. [`Config::runtime_path`] has the
+//! generated code reach them through it, and the consumer's manifest
+//! names `zerodds` alone:
+//!
+//! ```ignore
+//! // build.rs, with `zerodds = { …, default-features = false, features =
+//! // ["build"] }` under `[build-dependencies]`
+//! fn main() -> Result<(), zerodds::build::Error> {
+//!     zerodds::build::Config::new()
+//!         .runtime_path("::zerodds")
+//!         .dds_type_impls(true)
+//!         .compile(&["idl/Robot.idl"])
+//! }
+//! ```
+//!
 //! ## A Rust type for an IDL type
 //!
 //! An IDL `typedef string UtcTimestamp;` is a `String` in the generated
@@ -109,6 +127,9 @@ use zerodds_lang_rules::rule::rust;
 /// The naming scheme of the generated Rust ([`Config::rust_naming`]).
 pub use zerodds_lang_rules::rust_names::RustNaming;
 use zerodds_lang_rules::rust_names::RustNamingScope;
+use zerodds_lang_rules::rust_runtime::{
+    RuntimeCrate, RuntimeRoot, RuntimeRootScope, path as runtime_path, root as runtime_root,
+};
 use zerodds_lang_rules::{ModelGraph, apply};
 
 /// What went wrong.
@@ -176,6 +197,11 @@ pub enum Error {
         /// Why it was refused, from the axis's own policy.
         detail: String,
     },
+    /// The path given to [`Config::runtime_path`] is no Rust path.
+    RuntimePath {
+        /// The path as given.
+        path: String,
+    },
 }
 
 impl core::fmt::Display for Error {
@@ -196,6 +222,11 @@ impl core::fmt::Display for Error {
                 value: _,
                 detail,
             } => write!(f, "{flag}: {detail}"),
+            Self::RuntimePath { path } => write!(
+                f,
+                "runtime_path(\"{path}\"): no Rust path (identifiers separated by `::`, \
+                 a leading `::` allowed, as in `::zerodds`)"
+            ),
         }
     }
 }
@@ -257,6 +288,7 @@ pub struct Config {
     rust_naming: RustNaming,
     case_sensitive_identifiers: bool,
     rust_types: Vec<rust_type::RustTypeOverride>,
+    runtime_root: RuntimeRoot,
 }
 
 impl Default for Config {
@@ -287,6 +319,7 @@ impl Config {
             rust_naming: RustNaming::Idl,
             case_sensitive_identifiers: false,
             rust_types: Vec::new(),
+            runtime_root: RuntimeRoot::Crates,
         }
     }
 
@@ -622,6 +655,63 @@ impl Config {
         self
     }
 
+    /// Reach the runtime crates through one crate that re-exports them as
+    /// modules, as the facade `zerodds` does.
+    ///
+    /// The generated code names `zerodds-wire`, `zerodds-float128` for a
+    /// `long double` and, with [`Self::dds_type_impls`] and
+    /// [`Self::type_identifier_constants`], `zerodds-dcps` and
+    /// `zerodds-types`. By default each by its crate name,
+    /// `zerodds_wire::Writer`, and the consumer names each as a dependency.
+    /// With `runtime_path("::zerodds")` the generated code writes
+    /// `::zerodds::wire::…`, `::zerodds::float128::…`, `::zerodds::dcps::…`
+    /// and `::zerodds::types::…`: the path given, then the module `wire`,
+    /// `float128`, `dcps` or `types`. The consumer then names `zerodds`
+    /// alone:
+    ///
+    /// ```toml
+    /// [dependencies]
+    /// zerodds = "1.0.0-rc.7"
+    ///
+    /// [build-dependencies]
+    /// zerodds = { version = "1.0.0-rc.7", default-features = false, features = ["build"] }
+    /// ```
+    ///
+    /// ```no_run
+    /// fn main() -> Result<(), zerodds_build::Error> {
+    ///     zerodds_build::Config::new()
+    ///         .runtime_path("::zerodds")
+    ///         .dds_type_impls(true)
+    ///         .compile(&["idl/Robot.idl"])
+    /// }
+    /// ```
+    ///
+    /// A leading `::` names the crate from the extern prelude, so an IDL
+    /// module of the same name does not stand in its way. Only the paths
+    /// change: the types, the codec and the octets are the same with
+    /// either root. A later call replaces an earlier one.
+    ///
+    /// # Errors
+    /// [`Self::compile`] and [`Self::compile_bundle`] refuse, as
+    /// [`Error::RuntimePath`], text that is no Rust path.
+    pub fn runtime_path(&mut self, path: impl Into<String>) -> &mut Self {
+        self.runtime_root = RuntimeRoot::Facade(path.into());
+        self
+    }
+
+    /// [`Error::RuntimePath`] for a [`Self::runtime_path`] that is no Rust
+    /// path.
+    fn runtime_root_checked(&self) -> Result<RuntimeRoot, Error> {
+        match &self.runtime_root {
+            RuntimeRoot::Facade(path)
+                if !zerodds_lang_rules::rust_runtime::is_runtime_path(path) =>
+            {
+                Err(Error::RuntimePath { path: path.clone() })
+            }
+            root => Ok(root.clone()),
+        }
+    }
+
     /// Hold an IDL declaration as another Rust type in the generated code.
     ///
     /// `idl_path` names a typedef (`app::UtcTimestamp`), a struct member
@@ -745,6 +835,8 @@ impl Config {
     /// The `rust_type` overrides one unit declares, resolved against its
     /// model.
     fn rust_types_of(&self, ast: &Ast) -> Result<rust_type::Resolved, Error> {
+        // The assertions the overrides come with name `zerodds-wire`.
+        let _root = RuntimeRootScope::enter(self.runtime_root_checked()?);
         rust_type::resolve(ast, &self.rust_types)
             .map_err(|(idl_path, detail)| Error::RustType { idl_path, detail })
     }
@@ -998,6 +1090,8 @@ impl Config {
         // Every walk below spells a type or a member's codec; the ones a
         // `rust_type` call named are held as the Rust type it gave.
         let _rust_types = RustTypeScope::enter(rust_types.mappings);
+        // Every path into a runtime crate, from `Self::runtime_path`.
+        let _root = RuntimeRootScope::enter(self.runtime_root_checked()?);
         let graph = ModelGraph::of(ast);
         let applied = apply(&graph, &rust::catalogue()).map_err(|error| Error::Codegen {
             path: idl.to_path_buf(),
@@ -1103,7 +1197,7 @@ impl Config {
         let mut uses = Vec::new();
         if !names.is_empty() {
             uses.push(zerodds_lang_cst::rust::Use {
-                path: zerodds_lang_cst::common::Path::single("zerodds_wire"),
+                path: runtime_path(RuntimeCrate::Wire, &[]),
                 names,
                 visibility: zerodds_lang_cst::common::Visibility::Private,
             });
@@ -1194,6 +1288,7 @@ fn type_identifiers_module(
     stem: &str,
     object_form: zerodds_types::from_ast::TypeObjectForm,
 ) -> String {
+    let types = runtime_root(RuntimeCrate::Types);
     let mut entries = Vec::new();
     for (id, node) in ast.types() {
         if node.name.is_empty() || !has_codec(&node.kind) {
@@ -1219,9 +1314,9 @@ fn type_identifiers_module(
                 let octets: Vec<String> = hash.0.iter().map(|b| format!("0x{b:02x}")).collect();
                 format!(
                     "/// Complete equivalence hash of `{}`, XTypes 1.3 \u{a7}7.3.4.6.\n\
-                     pub const {}: zerodds_types::TypeIdentifier =\n    \
-                     zerodds_types::TypeIdentifier::EquivalenceHashComplete(\
-                     zerodds_types::EquivalenceHash([{}]));\n",
+                     pub const {}: {types}::TypeIdentifier =\n    \
+                     {types}::TypeIdentifier::EquivalenceHashComplete(\
+                     {types}::EquivalenceHash([{}]));\n",
                     node.name,
                     type_constant_name(ast, node),
                     octets.join(", ")
@@ -1233,11 +1328,11 @@ fn type_identifiers_module(
                 let octets: Vec<String> = scc.hash.0.iter().map(|b| format!("0x{b:02x}")).collect();
                 format!(
                     "/// Complete component identifier of `{}`, XTypes 1.3 \u{a7}7.3.4.9.3.\n\
-                     pub const {}: zerodds_types::TypeIdentifier =\n    \
-                     zerodds_types::TypeIdentifier::StronglyConnectedComponent(\n        \
-                     zerodds_types::StronglyConnectedComponentId {{\n            \
+                     pub const {}: {types}::TypeIdentifier =\n    \
+                     {types}::TypeIdentifier::StronglyConnectedComponent(\n        \
+                     {types}::StronglyConnectedComponentId {{\n            \
                      equivalence_kind: 0x{:02X},\n            hash: \
-                     zerodds_types::EquivalenceHash([{}]),\n            scc_length: {},\n            \
+                     {types}::EquivalenceHash([{}]),\n            scc_length: {},\n            \
                      scc_index: {},\n        }});\n",
                     node.name,
                     type_constant_name(ast, node),

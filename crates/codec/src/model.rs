@@ -458,7 +458,10 @@ impl Builder<'_> {
         let layout =
             zerodds_ast_layout::xcdr::plan(self.ast, id, key, &mut DepCollector::default())
                 .map_err(|error| format!("{name}: {error}"))?;
-        let declared = self.ast.members_of(id).to_vec();
+        // The base's members, then the struct's own (DDS-XTypes 1.3
+        // §7.4.1.1.5.1), as the planner frames them and the member list of
+        // a derived struct holds them.
+        let declared = self.ast.all_members_of(id);
         if layout.members.len() != declared.len() {
             return Err(format!(
                 "{name}: the plan frames {} members where the type declares {}",
@@ -828,7 +831,9 @@ impl Builder<'_> {
         // members as data (`KeyHolderNesting`); the same key it planned
         // them under.
         let member_key = zerodds_ast_layout::member_key(self.ast, id, key);
-        let declared = self.ast.members_of(id).to_vec();
+        // A position among the base's members and the struct's own, as the
+        // serializer counts them.
+        let declared = self.ast.all_members_of(id);
         let mut members = Vec::with_capacity(layout.members.len());
         for member_plan in &layout.members {
             let Some(position) = declared.iter().position(|member| {

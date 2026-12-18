@@ -1,0 +1,216 @@
+[package]
+name = "zerodds"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "ZeroDDS for Rust in one dependency: the DCPS API of OMG DDS 1.4, QoS, the XTypes type system and the wire, with async, derive, DDS-Security, shared memory and the other parts behind features."
+homepage = "https://zerodds.org"
+documentation = "https://docs.rs/zerodds"
+readme = "README.md"
+keywords = ["dds", "dcps", "rtps", "pubsub", "middleware"]
+categories = ["network-programming", "asynchronous"]
+publish = true
+
+[lints]
+workspace = true
+
+# The crate tier runs the tests with the default features and once more with
+# the features its contract targets require (projector #5601, "Crate tier").
+# Not `security`, `fips`, `wolfcrypt`, `shm`, `uds`, `tsn`, `iceoryx2` and
+# `rt`: each only turns on the feature of the same purpose in
+# `zerodds-dcps`, whose own feature runs test it.
+[package.metadata.crate-tier]
+feature-runs = ["async,tokio,derive,build,flatdata,xml,rpc,recorder,monitor"]
+
+# docs.rs: every feature that builds without a system library. Not `fips`
+# (AWS-LC: CMake and a C compiler for aws-lc-sys), `wolfcrypt` (a wolfSSL
+# source tree, `WOLFSSL_SRC`) and `iceoryx2` (iceoryx2's platform layer runs
+# bindgen, which needs libclang).
+[package.metadata.docs.rs]
+features = [
+    "async",
+    "tokio",
+    "derive",
+    "build",
+    "security",
+    "shm",
+    "uds",
+    "tsn",
+    "flatdata",
+    "rt",
+    "xml",
+    "rpc",
+    "recorder",
+    "monitor",
+]
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = ["dcps", "metrics"]
+# `std::time::SystemTime` as the DDS `Time_t` of the codec API
+# (`zerodds-wire`). Without `std` the crate is `no_std` and holds `wire` and
+# `float128`, what generated code without a `DdsType` impl names.
+std = ["zerodds-wire/std"]
+# The DCPS API (`dcps`), its QoS policies (`qos`), the XTypes type system
+# (`types`) and the foundation layer (`foundation`). `zerodds-dcps` is
+# std-only.
+dcps = [
+    "std",
+    "dep:zerodds-dcps",
+    "dep:zerodds-qos",
+    "dep:zerodds-types",
+    "dep:zerodds-foundation",
+]
+# The metric hooks of zerodds-monitor-1.1 §2.3 in the DCPS runtime; a
+# default feature of `zerodds-dcps`, kept as one here.
+metrics = ["dcps", "zerodds-dcps/metrics"]
+# The async API of zerodds-async-1.0 (`dds_async`): futures and streams over
+# the DCPS API, on any executor.
+async = ["dcps", "dep:zerodds-dcps-async"]
+# `dds_async` with the Tokio glue (`spawn_in_tokio`).
+tokio = ["async", "zerodds-dcps-async/tokio-glue"]
+# Topic types defined in Rust: `derive(DdsType)`, `derive(WireRepr)` and
+# their codec (`codec`).
+derive = ["dcps", "dep:zerodds-codec"]
+# The `build.rs` helper for IDL (`build`), for `[build-dependencies]`.
+build = ["dep:zerodds-build"]
+# DDS-Security 1.2 in the DCPS runtime, crypto by ring.
+security = ["dcps", "zerodds-dcps/security"]
+# DDS-Security with the crypto of AWS-LC (aws-lc-rs), FIPS 140-3
+# validatable.
+fips = ["security", "zerodds-dcps/fips"]
+# DDS-Security with the crypto of wolfCrypt; needs a wolfSSL source tree
+# (`WOLFSSL_SRC`) at build time.
+wolfcrypt = ["security", "zerodds-dcps/wolfcrypt"]
+# The same-host shared-memory channel between two ZeroDDS participants
+# (zerodds-zero-copy-1.0 §6).
+shm = ["dcps", "zerodds-dcps/same-host-shm"]
+# The user data over Unix datagram sockets (`transport.user_transport = UDS`).
+uds = ["dcps", "zerodds-dcps/same-host-uds"]
+# The live TSN transport, RTPS directly on Ethernet (Linux).
+tsn = ["dcps", "zerodds-dcps/tsn-live"]
+# Zero-copy same-host samples of a `FlatStruct` type (`flatdata`,
+# `write_flat`/`read_flat`), with `derive(FlatStruct)`.
+flatdata = [
+    "dcps",
+    "zerodds-dcps/flatdata-integration",
+    "dep:zerodds-flatdata",
+    "dep:zerodds-flatdata-derive",
+]
+# The flatdata slots over Eclipse iceoryx2.
+iceoryx2 = ["flatdata", "zerodds-dcps/same-host-iceoryx2"]
+# Real-time thread scheduling and CPU affinity for the `threads.*`
+# configuration keys.
+rt = ["dcps", "zerodds-dcps/rt"]
+# The DDS-XML 1.0 parser and QoS profile loader (`xml`).
+xml = ["dep:zerodds-xml"]
+# DDS-RPC 1.0, requester and replier (`rpc`).
+rpc = ["dcps", "dep:zerodds-rpc"]
+# Recording and replay of DDS sessions, `.zddsrec` (`recorder`).
+recorder = ["dep:zerodds-recorder"]
+# The metric registry, the Prometheus exporter and the trace context of
+# zerodds-monitor-1.1 (`monitor`).
+monitor = ["dep:zerodds-monitor"]
+
+[dependencies]
+# Always: the runtime the generated encoders call, and the `long double`
+# of IDL. Both are `no_std`.
+zerodds-float128 = { version = "1.0.0-rc.7", path = "../float128" }
+zerodds-wire = { version = "1.0.0-rc.7", path = "../wire" }
+
+zerodds-dcps = { version = "1.0.0-rc.7", path = "../dcps", optional = true, default-features = false, features = ["std"] }
+zerodds-foundation = { version = "1.0.0-rc.7", path = "../foundation", optional = true }
+zerodds-qos = { version = "1.0.0-rc.7", path = "../qos", optional = true }
+zerodds-types = { version = "1.0.0-rc.7", path = "../types", optional = true }
+zerodds-dcps-async = { version = "1.0.0-rc.7", path = "../dcps-async", optional = true }
+zerodds-codec = { version = "1.0.0-rc.7", path = "../codec", optional = true }
+zerodds-build = { version = "1.0.0-rc.7", path = "../zerodds-build", optional = true }
+zerodds-flatdata = { version = "1.0.0-rc.7", path = "../flatdata", optional = true, default-features = false, features = ["std"] }
+zerodds-flatdata-derive = { version = "1.0.0-rc.7", path = "../flatdata-derive", optional = true }
+zerodds-xml = { version = "1.0.0-rc.7", path = "../xml", optional = true }
+zerodds-rpc = { version = "1.0.0-rc.7", path = "../rpc", optional = true }
+zerodds-recorder = { version = "1.0.0-rc.7", path = "../recorder", optional = true }
+zerodds-monitor = { version = "1.0.0-rc.7", path = "../monitor", optional = true }
+
+# One contract target per dependency (projector #5601, "Crate tier"):
+# `tests/contract_<x>.rs` for `zerodds-<x>`. Each runs with the feature that
+# brings its dependency in; the merge lane turns it on.
+
+[[test]]
+name = "contract_wire"
+path = "tests/contract_wire.rs"
+
+[[test]]
+name = "contract_float128"
+path = "tests/contract_float128.rs"
+
+[[test]]
+name = "contract_dcps"
+path = "tests/contract_dcps.rs"
+required-features = ["dcps"]
+
+[[test]]
+name = "contract_qos"
+path = "tests/contract_qos.rs"
+required-features = ["dcps"]
+
+[[test]]
+name = "contract_types"
+path = "tests/contract_types.rs"
+required-features = ["dcps"]
+
+[[test]]
+name = "contract_foundation"
+path = "tests/contract_foundation.rs"
+required-features = ["dcps"]
+
+[[test]]
+name = "contract_dcps_async"
+path = "tests/contract_dcps_async.rs"
+required-features = ["async"]
+
+[[test]]
+name = "contract_codec"
+path = "tests/contract_codec.rs"
+required-features = ["derive"]
+
+[[test]]
+name = "contract_build"
+path = "tests/contract_build.rs"
+required-features = ["build"]
+
+[[test]]
+name = "contract_flatdata"
+path = "tests/contract_flatdata.rs"
+required-features = ["flatdata"]
+
+[[test]]
+name = "contract_flatdata_derive"
+path = "tests/contract_flatdata_derive.rs"
+required-features = ["flatdata"]
+
+[[test]]
+name = "contract_xml"
+path = "tests/contract_xml.rs"
+required-features = ["xml"]
+
+[[test]]
+name = "contract_rpc"
+path = "tests/contract_rpc.rs"
+required-features = ["rpc"]
+
+[[test]]
+name = "contract_recorder"
+path = "tests/contract_recorder.rs"
+required-features = ["recorder"]
+
+[[test]]
+name = "contract_monitor"
+path = "tests/contract_monitor.rs"
+required-features = ["monitor"]

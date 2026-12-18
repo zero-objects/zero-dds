@@ -104,8 +104,8 @@ fn subscription_counter(kind: EventKind, st: &RmwZerodsSubscriptionStatus) -> u6
 /// Where an endpoint's status is read from.
 #[derive(Clone, Copy)]
 pub(crate) enum Probe {
-    Writer(*mut zerodds::ZeroDdsWriter),
-    Reader(*mut zerodds::ZeroDdsReader),
+    Writer(*mut zerodds_c_ffi::ZeroDdsWriter),
+    Reader(*mut zerodds_c_ffi::ZeroDdsReader),
 }
 
 #[derive(Clone, Copy)]
@@ -156,9 +156,9 @@ impl EndpointEvents {
         match state.probe {
             Probe::Writer(w) => {
                 let mut st = RmwZerodsPublisherStatus::default();
-                let mut raw = zerodds::ZeroDdsWriterStatus::default();
+                let mut raw = zerodds_c_ffi::ZeroDdsWriterStatus::default();
                 // SAFETY: `w` is alive (checked under the lock); `raw` a local.
-                if unsafe { zerodds::zerodds_writer_get_status(w, &mut raw) } != 0 {
+                if unsafe { zerodds_c_ffi::zerodds_writer_get_status(w, &mut raw) } != 0 {
                     return None;
                 }
                 st.offered_deadline_missed_total = raw.offered_deadline_missed_total;
@@ -170,9 +170,9 @@ impl EndpointEvents {
             }
             Probe::Reader(r) => {
                 let mut st = RmwZerodsSubscriptionStatus::default();
-                let mut raw = zerodds::ZeroDdsReaderStatus::default();
+                let mut raw = zerodds_c_ffi::ZeroDdsReaderStatus::default();
                 // SAFETY: `r` is alive (checked under the lock); `raw` a local.
-                if unsafe { zerodds::zerodds_reader_get_status(r, &mut raw) } != 0 {
+                if unsafe { zerodds_c_ffi::zerodds_reader_get_status(r, &mut raw) } != 0 {
                     return None;
                 }
                 st.requested_deadline_missed_total = raw.requested_deadline_missed_total;

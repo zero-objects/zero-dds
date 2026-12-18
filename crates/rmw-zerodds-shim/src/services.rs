@@ -290,7 +290,9 @@ impl Endpoints {
         // SAFETY: the node's context outlives the node.
         let ctx = unsafe { &*node.ctx };
         // SAFETY: the context's runtime handle is live for the context.
-        let rt = unsafe { zerodds::runtime_arc(ctx.runtime as *const zerodds::ZeroDdsRuntime) }?;
+        let rt = unsafe {
+            zerodds_c_ffi::runtime_arc(ctx.runtime as *const zerodds_c_ffi::ZeroDdsRuntime)
+        }?;
         let wq = qos::resolve(requested, Side::Publisher).ok()?;
         let rq = qos::resolve(requested, Side::Subscription).ok()?;
         if !actual.is_null() {
@@ -301,9 +303,13 @@ impl Endpoints {
         // fixed before either is registered: the participant prefix and a
         // process-wide counter, unique per client or service.
         static NEXT_ID: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(1);
-        let wcfg =
-            zerodds::user_writer_config(writer_topic, writer_type, &wq.endpoint(), Vec::new())
-                .ok()?;
+        let wcfg = zerodds_c_ffi::user_writer_config(
+            writer_topic,
+            writer_type,
+            &wq.endpoint(),
+            Vec::new(),
+        )
+        .ok()?;
         let id_seed = {
             let mut seed = [0u8; 16];
             seed[..12].copy_from_slice(&rt.guid_prefix.to_bytes());
@@ -317,7 +323,7 @@ impl Endpoints {
         };
         let writer = rt.register_user_writer_kind(wcfg, false).ok()?;
         // ROS types are FINAL, as the publishers state (`CDR_LE`, no DHEADER).
-        if zerodds::apply_user_writer_qos(&rt, writer, &wq.endpoint()).is_err()
+        if zerodds_c_ffi::apply_user_writer_qos(&rt, writer, &wq.endpoint()).is_err()
             || rt
                 .set_user_writer_wire_extensibility(
                     writer,
@@ -329,7 +335,7 @@ impl Endpoints {
             return None;
         }
         let Ok((rcfg, keep_last)) =
-            zerodds::user_reader_config(reader_topic, reader_type, &rq.endpoint(), ud)
+            zerodds_c_ffi::user_reader_config(reader_topic, reader_type, &rq.endpoint(), ud)
         else {
             rt.remove_user_writer(writer);
             return None;

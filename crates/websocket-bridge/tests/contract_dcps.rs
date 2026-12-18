@@ -22,12 +22,16 @@
 //!   go to the subscribed clients; `Lifecycle` and `CoherentSetEnd` are
 //!   dropped). `DcpsRuntime::test_inject_user_alive` is named in a doc
 //!   comment only.
-//! - `src/daemon/server.rs` (`give_reader_key_support`): for a topic whose
+//! - `src/daemon/server.rs` (`give_key_support`): for a topic whose
 //!   type has a key, `serialized_type::SerializedTypeSupport::
 //!   create_type_support` of the topic's `DynamicType` and
 //!   `DcpsRuntime::set_user_reader_key_support` with it, so that the
 //!   DataReader computes the KeyHash of a sample that arrives without
-//!   `PID_KEY_HASH` (DDSI-RTPS 2.5 §8.7.10). It relies on that KeyHash
+//!   `PID_KEY_HASH` (DDSI-RTPS 2.5 §8.7.10), and
+//!   `DcpsRuntime::set_user_writer_key_support` with the same support, so
+//!   that a dispose or an unregister the DataWriter writes by KeyHash alone
+//!   (`write_user_lifecycle` with no key holder) carries the instance's
+//!   serializedKey. It relies on that KeyHash
 //!   (`key_material_from_body`, what the reader computes) being the one the
 //!   bridge gives the same value (`TopicType::key_hash`), checked below.
 //!
@@ -333,5 +337,51 @@ fn rtps_8_7_10_the_reader_key_hash_of_a_body_is_the_one_the_bridge_gives() {
                 .unwrap_or_else(|e| panic!("{name} {endianness:?}: {e}"));
             assert_eq!(hash, want, "{name} {endianness:?}");
         }
+    }
+}
+
+/// Under a `wire.codec_dialect` other than the specification's, the KeyHash
+/// the reader computes (`SerializedTypeSupport::in_dialect`, as the runtime
+/// gives the support its `RuntimeConfig::codec_dialect`) and the one the
+/// bridge gives (`TopicType::in_dialect`, as the daemon builds its topic
+/// types) are formed in the same dialect. OpenSplice packs the key holder
+/// (`KeyHolderAlignment::Packed`): for `@key octet a; @key long b;` its
+/// KeyHash differs from the specification's, and the bridge's KeyHash in
+/// that dialect is the reader's, in both byte orders. Before, the bridge
+/// gave the specification's KeyHash whatever the dialect, and a client's
+/// sample and a peer's sample of the same value named two instances.
+#[test]
+fn rtps_8_7_10_in_a_codec_dialect_the_reader_key_hash_is_the_one_the_bridge_gives() {
+    use zerodds_ast_layout::{Dialect, Encoding, Endianness};
+    use zerodds_dcps::serialized_type::SerializedTypeSupport;
+    use zerodds_websocket_bridge::daemon::json_frames::TopicType;
+    let idl = "@final struct Packed { @key octet a; @key long b; long v; };";
+    let data = serde_json::json!({ "a": 1, "b": 2, "v": 3 });
+    let specification = TopicType::from_idl(idl, "Packed").unwrap();
+    let ty = TopicType::from_idl(idl, "Packed")
+        .unwrap()
+        .in_dialect(Dialect::OpenSplice);
+    assert_eq!(ty.dialect(), Dialect::OpenSplice);
+    let want = ty.key_hash(&data).unwrap();
+    assert_ne!(
+        want,
+        specification.key_hash(&data).unwrap(),
+        "the dialect forms a key holder of its own"
+    );
+    let support = SerializedTypeSupport::create_type_support(ty.dynamic_type())
+        .unwrap()
+        .in_dialect(Dialect::OpenSplice);
+    for (endianness, big_endian) in [(Endianness::Little, false), (Endianness::Big, true)] {
+        let request = zerodds_wire_codec::ProbeRequest::in_dialect(
+            "Packed",
+            Encoding::PlainCdr2,
+            endianness,
+            Dialect::OpenSplice,
+        );
+        let body = zerodds_wire_codec::encode(ty.dynamic_type().ast(), &request, &data).unwrap();
+        let (hash, _holder) = support
+            .key_material_from_body(&body, 2, big_endian)
+            .unwrap_or_else(|e| panic!("{endianness:?}: {e}"));
+        assert_eq!(hash, want, "{endianness:?}");
     }
 }

@@ -1095,11 +1095,14 @@ socket but the wake-up messages to its own sockets),
 exactly one outgoing connection, opened on the first `send` and reused
 afterwards. When an accepted connection with a claim is the way to the
 destination (§5.6), a `send` does not connect. The pool lock must not be held across the blocking I/O. If
-the peer has closed the connection and that has arrived before the
-`send`, the `send` MUST connect anew in the same call instead of writing
-into the closed connection; the close does not count as a connection
-failure and triggers no backoff. A close that arrives only after the
-check is seen by the following `send`. `Ok` from `send` says that the
+the peer has closed the connection and this side has seen the close
+before the `send`, the `send` MUST connect anew in the same call instead
+of writing into the closed connection; the close does not count as a
+connection failure and triggers no backoff. A connection that a thread of
+this side reads has seen the close when that thread's read has ended with
+the peer's FIN or RST; a connection no thread reads has seen it when it
+has arrived at this host. A close this side sees only after the check is
+seen by the following `send`. `Ok` from `send` says that the
 frame was handed to the TCP stack, not that the peer received it: a frame
 written into the connection before its close arrived at this host can be
 lost without its `send` having reported an error, and it is not sent
@@ -1113,9 +1116,13 @@ on the sending side; a connection with no `send` after its close is not
 counted.
 
 **Repo:** `crates/transport-tcp/src/tcp_transport.rs`
-(`PeerConn::ensure_connected`, `PeerConn::send` with `peer_closed` — a
+(`PeerConn::ensure_connected`, `PeerConn::send` with
+`PeerConn::closed_by_peer` — the flag of the thread that reads the
+connection, and for a connection no thread reads `peer_closed`, a
 non-blocking look at the receive side before the write, one syscall on
-Unix (`recv` with `MSG_PEEK | MSG_DONTWAIT`) —,
+Unix (`recv` with `MSG_PEEK | MSG_DONTWAIT`); a look before every write
+cost about 1.4 µs per roundtrip of 4096 octets on the Linux test host,
+projector #15996, decision #16022 —,
 `TcpTransport::peer_closed_connections`, `Transport::send`: step 1 takes
 the pool lock only for lookup/insert, step 2 the peer lock for the I/O).
 

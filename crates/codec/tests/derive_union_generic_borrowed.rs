@@ -46,7 +46,7 @@ enum Toggle {
 }
 
 #[derive(DdsType, Debug, Clone, PartialEq)]
-#[dds(name = "u::Counted")]
+#[dds(name = "u::Counted", discriminator = "i32")]
 enum Counted {
     #[dds(name = "zero")]
     Zero(i32),

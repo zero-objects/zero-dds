@@ -102,7 +102,7 @@ ament path (`ament/CMakeLists.txt`, README section "In a ROS-2 workspace"): the 
 - `rmw_zerodds_init` (`src/lib.rs:706`) runs as follows:
   1. `ros2_config::process_source()` reads `--config`/`--set` from the command line of the process (outside the `--ros-args … --` blocks) and through them loads environment, files and `--set` (`ConfigSource::for_program`, stem `zerodds`), then `Ros2Config::from_config`. On an error it reports `rmw_zerodds_init: invalid configuration: …` on stderr, returns NULL, and `rmw_init` fails.
   2. With feature `security` and `security.enclave_dir` set, the participant is created from the same `ConfigSource` via `security_ffi::runtime_create_secure_ros_from_source`. A set but faulty enclave yields NULL; a silent fallback is not provided.
-  3. Otherwise it is created via `runtime_create_ros_from_source` (`crates/zerodds-c-api/src/lib.rs`): the reader offers XCDR1 and XCDR2.
+  3. Otherwise it is created via `runtime_create_ros_from_source` (`crates/zerodds-c-ffi/src/lib.rs`): the reader offers XCDR1 and XCDR2.
   4. It creates the writer and reader for `ros_discovery_info` (NoKey, RELIABLE, TRANSIENT_LOCAL, KEEP_LAST(1)).
 
 System directory (`crates/config/src/layers.rs:406-434`): `/etc/zerodds` on Linux, `/usr/local/etc/zerodds` on macOS, `%PROGRAMDATA%\ZeroDDS` on Windows. Linux additionally reads `/run/zerodds/zerodds.d`. Missing files count as defaults.
@@ -120,7 +120,7 @@ Reader: `crates/rmw-zerodds-shim/src/ros2_config.rs` (`KEYS`, `Ros2Config::from_
 | `ros2.topic_overrides[]` | `ros_topic` + exactly one of `qos_profile` or `qos` | – | replaces the named fields of the QoS that the application requests; applies to publishers, subscriptions and services | `effective_qos`, calls `src/lib.rs:1362`, `:1940`, `src/services.rs:396` |
 | `ros2.time_based_filter` | list of `SECONDS` or `/topic=SECONDS`; `0` switches off | `ZERODDS_TIME_BASED_FILTER` (comma list) | `minimum_separation` per subscription; a topic entry takes precedence over the default | `runtime.rs:1527-1564`, `time_based_filter_for` (`:4724`), test `runtime_config_layering.rs::delivery_mode_and_time_based_filter_are_typed_settings` |
 | `delivery.mode` | `portable` (default) \| `raw-same-host` \| `iceoryx` | `ZERODDS_DELIVERY_MODE` | loan path of the C layer via `rmw_zerodds_delivery_mode` | `runtime.rs:1493-1511`, `src/lib.rs:1810` |
-| `security.enclave_dir` | directory | `ZERODDS_SECURITY_DIR` | SROS2 enclave, only with feature `security` | `crates/zerodds-c-api/src/security_ffi.rs:354` |
+| `security.enclave_dir` | directory | `ZERODDS_SECURITY_DIR` | SROS2 enclave, only with feature `security` | `crates/zerodds-c-ffi/src/security_ffi.rs:354` |
 | other runtime settings (`discovery.*`, `transport.*` …) | see [config.en.md](config.en.md) | – | also apply to the RMW | `ffi_runtime_config` |
 
 Rejected with a reason (`OWNED_ELSEWHERE`): `ros2.namespace` (rcl, `--ros-args -r __ns:=`), `ros2.ros_domain_id` (`ROS_DOMAIN_ID`), `ros2.enclave` (→ `security.enclave_dir`), `logging` (rcutils), `discovery.multicast` (→ `discovery.no_multicast`) and `discovery.unicast_initial_peers` (→ `discovery.peers`). Unknown keys in `ros2` and in the profile and override maps also lead to an abort (`Section::only`). Other ZeroDDS programs skip `ros2.*` (`is_rmw_path`, `runtime.rs:4083`).

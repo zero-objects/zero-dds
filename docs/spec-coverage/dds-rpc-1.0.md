@@ -345,7 +345,7 @@ Java: `runtime/java/src/main/java/org/zerodds/ddsrpc/ZeroDdsParticipant.java`
 (`nextIdentity` fragt `psm.nextIdentity()` des Writers in
 `crates/java-omgdds/java/src/main/java/org/zerodds/pub/DataWriterImpl.java`).
 C++: `runtime/cpp/include/dds/rpc/zerodds.hpp` (`Writer::next_identity` fragt
-`zerodds_writer_next_sequence_number` in `crates/zerodds-c-api/src/lib.rs`)
+`zerodds_writer_next_sequence_number` in `crates/zerodds-c-ffi/src/lib.rs`)
 
 **Tests:** `crates/rpc-rust-e2e/tests/e2e.rs::a_live_request_identity_is_the_rtps_identity_of_the_request_writer`,
 `crates/java-omgdds/java/src/test/java/org/omg/dds/rpc/ZeroDdsParticipantTest.java::rpc_7_8_2_a_write_returns_its_identity_and_the_reader_sees_it_with_the_related_one`,
@@ -4265,7 +4265,7 @@ Reply-Writer einander nennen (Test 1 und 3).
 C++: `runtime/cpp/include/dds/rpc.hpp` (`announce_rpc_discovery`) und
 `runtime/cpp/include/dds/rpc/zerodds.hpp` über
 `zerodds_writer_set_rpc_discovery` und `zerodds_reader_set_rpc_discovery`
-(`crates/zerodds-c-api/src/rpc_discovery_ffi.rs`)
+(`crates/zerodds-c-ffi/src/rpc_discovery_ffi.rs`)
 
 **Tests:** `crates/dcps/tests/rpc_discovery_extension.rs::rpc_7_6_2_1_1_the_rpc_extension_of_a_writer_and_a_reader_reaches_the_matched_peer`
 (nur Linux),
@@ -4368,7 +4368,7 @@ requests from the client."
 
 **Repo:** `crates/rpc/src/discovery_ext.rs::client_matching_complete`;
 `crates/rpc/src/replier.rs::Replier::take_enhanced_requests`;
-`crates/zerodds-c-api/src/rpc_discovery_ffi.rs` (`zerodds_rpc_client_matching_complete`);
+`crates/zerodds-c-ffi/src/rpc_discovery_ffi.rs` (`zerodds_rpc_client_matching_complete`);
 C++: `runtime/cpp/include/dds/rpc.hpp`
 
 **Tests:** `crates/rpc/src/discovery_ext.rs::tests::rpc_7_6_2_the_service_unmasks_a_client_once_both_its_endpoints_are_discovered`,
@@ -4418,7 +4418,7 @@ matching” completes."
 
 **Repo:** `crates/rpc/src/discovery_ext.rs::service_matching_complete`;
 `crates/rpc/src/requester.rs::Requester::service_matched`;
-`crates/zerodds-c-api/src/rpc_discovery_ffi.rs` (`zerodds_rpc_service_matching_complete`);
+`crates/zerodds-c-ffi/src/rpc_discovery_ffi.rs` (`zerodds_rpc_service_matching_complete`);
 C++: `runtime/cpp/include/dds/rpc.hpp`
 
 **Tests:** `crates/rpc/src/discovery_ext.rs::tests::rpc_7_6_2_the_client_waits_for_both_service_endpoints`,
@@ -5397,7 +5397,7 @@ may end with an optional library name. The profile filename and library_name
 are separated by a #."
 
 **Repo:** `crates/rpc/src/qos_profile.rs::RpcQos::from_qos_url` (`split_qos_url`);
-`crates/zerodds-c-api/src/rpc_profile_ffi.rs::zerodds_endpoint_qos_from_profile_url`
+`crates/zerodds-c-ffi/src/rpc_profile_ffi.rs::zerodds_endpoint_qos_from_profile_url`
 (C++: `runtime/cpp/include/dds/rpc/zerodds.hpp`);
 `runtime/java/src/main/java/org/omg/dds/rpc/RpcQos.java::fromUrl`. Commits:
 `152906e062f1` (Rust), `a0d1af7efd77` (c-api), `7253f8222589` (C++),

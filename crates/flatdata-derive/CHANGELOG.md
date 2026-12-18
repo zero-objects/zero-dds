@@ -2,6 +2,20 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), versioning follows [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unreleased]
+
+### Added
+
+- The impl names `FlatStruct` by the path the deriving crate's manifest
+  gives (GitHub #80; projector arc 39, K19), read through
+  `proc-macro-crate` 3: `zerodds-flatdata` among the dependencies, also
+  renamed, is `::zerodds_flatdata` (or the new name); else the facade
+  `zerodds` is `::zerodds::flatdata`; else `::zerodds_flatdata` as before.
+  `#[flat(crate = "path")]` names the path as written; another item in
+  `#[flat(…)]` and `crate` given twice are refused. Tests:
+  `the_path_of_zerodds_flatdata_follows_the_manifest`,
+  `flat_crate_names_the_path_of_zerodds_flatdata`.
+
 ## [1.0.0-rc.1] — 2026-05-06
 
 Initial release materialization of the `zerodds-flatdata-derive` crate.

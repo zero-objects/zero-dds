@@ -24,6 +24,26 @@ binding, bridge and tool in the workspace. Their executables are placed in
 target/debug/examples (with .exe on Windows). Cargo may need network access
 to fetch dependencies on the first build.
 
+## Your own crate
+
+A crate of your own names one dependency, the facade `zerodds`
+([crates/zerodds](../../crates/zerodds/README.md)), here from the checkout:
+
+```toml
+[dependencies]
+zerodds = { path = "<checkout>/crates/zerodds" }
+```
+
+1.0.0-rc.7 is on crates.io without `zerodds`; up to that release the facade
+was `zerodds-rs`. The default features are the DCPS API with its QoS
+policies, the type system and the wire. The other parts are features:
+`async` (the module `dds_async`), `derive`, `build`, `security`, `shm`,
+`uds`, `tsn`, `flatdata`, `xml`, `rpc`, `recorder`, `monitor` and others;
+the README of the crate lists them. A library sets `default-features =
+false` and names the features it needs. Types from IDL are generated in
+`build.rs` through `zerodds::build`
+([examples/rust-facade](../../examples/rust-facade/README.md)).
+
 The commands describe the current source targets. They are not a claim
 that every platform or external distribution channel has passed the RC7
 release gate.

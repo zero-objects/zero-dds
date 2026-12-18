@@ -25,6 +25,7 @@
 use crate::default_common::{discriminator_default_value, resolve_alias};
 use crate::encode::EncodeError;
 use crate::fixed_literal::fixed_text;
+use crate::rust_runtime::{RuntimeCrate, path as runtime_path};
 use zerodds_ast::{
     Ast, ConstExpr, ConstValue, Literal as AstLiteral, MemberNode, PrimitiveKind, TypeKind,
     TypeNode,
@@ -407,7 +408,7 @@ fn primitive_default(kind: PrimitiveKind) -> rust::Expr {
         // By its crate, as the field's type is written: the generated file
         // imports no `Float128`.
         PrimitiveKind::Float128 => {
-            rust::Expr::Path(Path::new(&["zerodds_float128", "Float128", "ZERO"]))
+            rust::Expr::Path(runtime_path(RuntimeCrate::Float128, &["Float128", "ZERO"]))
         }
         PrimitiveKind::Octet
         | PrimitiveKind::UInt8
@@ -607,11 +608,10 @@ fn numeric(
                 .parse()
                 .map_err(|_| refuse("a `@default` a long double cannot hold"))?;
             rust::Expr::Call {
-                callee: Box::new(rust::Expr::Path(Path::new(&[
-                    "zerodds_float128",
-                    "Float128",
-                    "from_bits",
-                ]))),
+                callee: Box::new(rust::Expr::Path(runtime_path(
+                    RuntimeCrate::Float128,
+                    &["Float128", "from_bits"],
+                ))),
                 args: vec![rust::Expr::Literal(Literal::Int(format!(
                     "0x{:032x}",
                     quad.to_bits()
@@ -694,11 +694,10 @@ fn mapped_default(mapping: &crate::adapter::cst::RustTypeMapping, idl: rust::Exp
     };
     args.push(idl);
     rust::Expr::Try(Box::new(rust::Expr::Call {
-        callee: Box::new(rust::Expr::Path(Path::new(&[
-            "zerodds_wire",
-            "repr",
-            function,
-        ]))),
+        callee: Box::new(rust::Expr::Path(runtime_path(
+            RuntimeCrate::Wire,
+            &["repr", function],
+        ))),
         args,
     }))
 }

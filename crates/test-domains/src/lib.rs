@@ -466,8 +466,9 @@ fn claim_in(dir: &Path, domain: i32) -> bool {
                     return false;
                 }
                 println!(
-                    "domain {domain}: taking over a lease whose owner is gone ({})",
-                    held.trim()
+                    "domain {domain}: taking over a lease whose owner is gone ({}; {})",
+                    held.trim(),
+                    gone_because(held.trim(), &path, pid_namespace())
                 );
                 let _ = std::fs::remove_file(&path);
                 write_claim(&path).is_ok()
@@ -588,6 +589,31 @@ fn owner_is_alive_from(owner: &str, path: &Path, ours: Option<&str>) -> bool {
         .stderr(std::process::Stdio::null())
         .status()
         .is_ok_and(|status| status.success())
+}
+
+/// Why [`owner_is_alive_from`] judged the owner of the lease at `path`
+/// gone, for the line that announces the take-over: the heartbeat's age for
+/// an owner of another PID namespace, the process table of this one
+/// otherwise. With it a take-over in a CI log says whether it rested on the
+/// kernel or on a modification time (projector #15695).
+fn gone_because(owner: &str, path: &Path, ours: Option<&str>) -> String {
+    let ours_text = ours.unwrap_or("no PID namespace");
+    match (owner_namespace(owner), ours) {
+        (Some(theirs), Some(ours)) if theirs != ours => {
+            let age = std::fs::metadata(path)
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|when| when.elapsed().ok());
+            match age {
+                Some(age) => format!(
+                    "another PID namespace, heartbeat {:.1} s old, read from {ours}",
+                    age.as_secs_f64()
+                ),
+                None => format!("another PID namespace, no heartbeat, read from {ours}"),
+            }
+        }
+        _ => format!("no such process in this PID namespace ({ours_text})"),
+    }
 }
 
 /// The `ns <namespace>` word of a lease line, if it has one.
@@ -997,6 +1023,35 @@ mod tests {
         // A line without namespace (an older writer) is judged by its PID.
         let old = format!("pid {NO_SUCH_PID} since 0");
         assert!(!owner_is_alive_from(&old, &path, Some("pid:[1]")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The take-over line says what the judgment rested on: the heartbeat's
+    /// age for an owner of another PID namespace, this namespace's process
+    /// table otherwise (projector #15695).
+    #[test]
+    fn a_take_over_names_what_it_rested_on() {
+        let dir = private_dir("because");
+        let foreign = format!("pid {NO_SUCH_PID} since 0 ns pid:[1]");
+        let path = lease_file(&dir, &foreign, HEARTBEAT_STALE + Duration::from_secs(5));
+        let why = gone_because(&foreign, &path, Some("pid:[2]"));
+        assert!(
+            why.starts_with("another PID namespace, heartbeat ")
+                && why.ends_with("read from pid:[2]"),
+            "{why}"
+        );
+        let age: f64 = why
+            .trim_start_matches("another PID namespace, heartbeat ")
+            .split(' ')
+            .next()
+            .and_then(|s| s.parse().ok())
+            .expect("an age in seconds");
+        assert!(age >= HEARTBEAT_STALE.as_secs_f64(), "{why}");
+        let same = format!("pid {NO_SUCH_PID} since 0 ns pid:[2]");
+        assert_eq!(
+            gone_because(&same, &path, Some("pid:[2]")),
+            "no such process in this PID namespace (pid:[2])"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 

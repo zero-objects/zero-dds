@@ -1609,6 +1609,60 @@ fn wsbridge_6_the_samples_of_a_client_go_out_in_the_partition() {
     handle.shutdown();
 }
 
+/// §6 History, writer side: `qos.history` is the HISTORY of the daemon's
+/// DataWriter, which a late-joining TRANSIENT_LOCAL DataReader is replayed
+/// from (DDS 1.4 §2.2.3.4, §2.2.3.18). Five samples of one instance from a
+/// client: a reader that joins afterwards gets the last three under
+/// KEEP_LAST(3) and all five under KEEP_ALL. Without the topic's history
+/// the writer kept the runtime's default, one sample per instance.
+#[test]
+fn wsbridge_6_a_late_transient_local_reader_gets_the_history_of_the_topic() {
+    use zerodds_dcps::runtime::{UserReaderConfig, UserSample};
+    for (kind, expected) in [
+        ("keep_last", vec![3, 4, 5]),
+        ("keep_all", vec![1, 2, 3, 4, 5]),
+    ] {
+        let (mut cfg, _lease) = make_test_config(0);
+        cfg.topics[0].direction = "in".into();
+        cfg.topics[0].durability = "transient_local".into();
+        cfg.topics[0].history_kind = kind.into();
+        cfg.topics[0].history_depth = 3;
+        let mut handle = server::start(cfg).expect("daemon start");
+        let mut client = json_client(&handle.local_addr, "/topics/trade");
+        for seq in 1..=5 {
+            client.send_text(&format!(
+                "{{\"op\":\"publish\",\"topic\":\"TradeE2E\",\"data\":{{\"sym\":\"H\",\"seq\":{seq}}}}}"
+            ));
+        }
+        // The writes reach the daemon's DataWriter before the reader joins.
+        std::thread::sleep(Duration::from_millis(500));
+        let (_, late) = handle
+            .runtime
+            .register_user_reader_kind(
+                UserReaderConfig {
+                    topic_name: "TradeE2E".into(),
+                    type_name: "TradeE2E".into(),
+                    reliability: zerodds_qos::ReliabilityQosPolicy::RELIABLE,
+                    durability: zerodds_qos::DurabilityKind::TransientLocal,
+                    ..Default::default()
+                },
+                false,
+            )
+            .expect("late reader");
+        // The `long seq` is the last four octets of the sample
+        // (`string sym; long seq;`, the string padded to four).
+        let mut got = Vec::new();
+        while let Ok(sample) = late.recv_timeout(Duration::from_secs(2)) {
+            if let UserSample::Alive { payload, .. } = sample {
+                let tail: [u8; 4] = payload[payload.len() - 4..].try_into().unwrap();
+                got.push(i32::from_le_bytes(tail));
+            }
+        }
+        assert_eq!(got, expected, "{kind}, depth 3");
+        handle.shutdown();
+    }
+}
+
 /// §6 deadline and liveliness: `qos.deadline_ms` and
 /// `qos.liveliness_lease_ms` are the offered QoS of the daemon's DataWriter
 /// and the requested QoS of its DataReader (DDS 1.4 §2.2.3, offered at
@@ -3045,6 +3099,56 @@ fn wsbridge_4_3_a_binary_sample_of_a_topic_with_key_names_its_instance() {
     assert_eq!(later.next_text(Duration::from_millis(400)), None);
     assert_eq!(metrics.errors_total.get(), 0);
     handle.shutdown();
+}
+
+/// §6: a client's `dispose` and `unregister` of a topic with key go out
+/// with the instance's serialized key beside the KeyHash (DDSI-RTPS 2.5
+/// §9.4.5.3, the K flag of DATA): the daemon's DataWriter has the topic's
+/// type. A marker with the KeyHash alone is not read as a dispose by Fast
+/// DDS 3.6.1, Eclipse Cyclone 11.0.1 and OpenDDS 3.35, and the runtime
+/// files `writer.lifecycle.serialized_key_unavailable` when it sends one
+/// (`DcpsRuntime::write_user_lifecycle`). Instance 7 is disposed by its
+/// `key_hash` without a sample before (the key, a `long`, is read back from
+/// the hash), instance 8 is written and unregistered by the key members of
+/// `data` (the key the writer recorded). Before, the daemon's DataWriter
+/// had no type, and both markers went out with the KeyHash alone.
+#[test]
+fn wsbridge_6_a_dispose_by_key_hash_carries_the_serialized_key() {
+    use zerodds_foundation::observability::VecSink;
+    let sink = std::sync::Arc::new(VecSink::new());
+    let (cfg, _lease) = keyed_test_config();
+    let runtime = zerodds_dcps::runtime::RuntimeConfig {
+        observability: sink.clone(),
+        ..zerodds_dcps::runtime::RuntimeConfig::default()
+    };
+    let mut handle = server::start_with_runtime(cfg, runtime).expect("daemon start");
+    let mut client = json_client(&handle.local_addr, "/topics/reading");
+    let eight = serde_json::json!({ "id": 8, "text": "x" });
+    client.send_text(r#"{"topic":"ReadingK","op":"publish","data":{"id":8,"text":"x"}}"#);
+    client.send_text(
+        r#"{"topic":"ReadingK","op":"dispose","key_hash":"00000007000000000000000000000000"}"#,
+    );
+    client.send_text(r#"{"topic":"ReadingK","op":"unregister","data":{"id":8,"text":""}}"#);
+    // What comes back through the daemon's DataReader: no error frame, and
+    // the unregister of instance 8 after its sample.
+    let mut frames = Vec::new();
+    while let Some(text) = client.next_text(Duration::from_secs(2)) {
+        frames.push(serde_json::from_str::<serde_json::Value>(&text).unwrap());
+    }
+    assert!(frames.iter().all(|f| f["op"] != "error"), "{frames:?}");
+    assert!(
+        frames
+            .iter()
+            .any(|f| f["op"] == "unregister" && f["key_hash"] == json_key_hash(&eight)),
+        "{frames:?}"
+    );
+    handle.shutdown();
+    let fallback: Vec<_> = sink
+        .snapshot()
+        .into_iter()
+        .filter(|e| e.name == "writer.lifecycle.serialized_key_unavailable")
+        .collect();
+    assert!(fallback.is_empty(), "{fallback:?}");
 }
 
 /// §4.3, §4.4: a binary sample of a topic with key whose key members do not
