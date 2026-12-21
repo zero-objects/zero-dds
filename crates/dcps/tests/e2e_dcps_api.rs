@@ -83,7 +83,7 @@ mod linux_e2e {
         // Dedicated domain (20) + tight SPDP period (100 ms).
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             ..RuntimeConfig::default()
         };
 

@@ -27,7 +27,7 @@ use zerodds_dcps::{
 fn scheduler_config() -> RuntimeConfig {
     RuntimeConfig {
         tick_period: Duration::from_millis(5),
-        spdp_period: Duration::from_millis(100),
+        spdp_period: Some(Duration::from_millis(100)),
         scheduler_tick: true, // <-- the event-driven worker under test
         ..RuntimeConfig::default()
     }
@@ -126,7 +126,7 @@ fn scheduler_tick_idle_participant_parks_long() {
             DomainParticipantQos::default(),
             RuntimeConfig {
                 tick_period: Duration::from_millis(5),
-                spdp_period: Duration::from_millis(100),
+                spdp_period: Some(Duration::from_millis(100)),
                 scheduler_tick: false,
                 ..RuntimeConfig::default()
             },

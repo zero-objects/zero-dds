@@ -36,7 +36,7 @@ mod linux_only {
     fn fast_cfg() -> RuntimeConfig {
         RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             wlp_period: Duration::from_millis(80),
             participant_lease_duration: Duration::from_millis(240),
             ..RuntimeConfig::default()
@@ -77,7 +77,7 @@ mod linux_only {
         // this way we measure only the manual-pulse delivery.
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             wlp_period: Duration::from_secs(3600),
             participant_lease_duration: Duration::from_secs(3600),
             ..RuntimeConfig::default()
@@ -112,7 +112,7 @@ mod linux_only {
         // the lease expires.
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             wlp_period: Duration::from_secs(3600), // disable auto-beats
             participant_lease_duration: Duration::from_millis(200),
             ..RuntimeConfig::default()

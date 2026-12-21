@@ -97,7 +97,7 @@ Keys most often needed in a migration:
 | SPDP multicast group | `discovery.spdp_multicast_group` | `ZERODDS_SPDP_MC_GROUP` | `239.255.0.1` |
 | Participant indices per peer without port | `discovery.max_peer_participants` (1..120) | `ZERODDS_MAX_PEER_PARTICIPANTS` | 10 (`runtime.rs:5121`) |
 | Set the network interface | `transport.interface` (IPv4) | `ZERODDS_INTERFACE` | automatic |
-| SPDP period | `discovery.spdp_period_ms` | `ZERODDS_SPDP_PERIOD_MS` | 30000 (`runtime.rs:166`); with a lease below 90 s a third of the lease, at least 100 ms (`:5082`) |
+| SPDP period | `discovery.spdp_period_ms` | `ZERODDS_SPDP_PERIOD_MS` | 30000 (`runtime.rs:166`); with a lease below 90 s a third of the lease, at least 100 ms (`default_spdp_period_for`, `:6557`) |
 | Participant lease | `discovery.participant_lease_duration_ms` | `ZERODDS_PARTICIPANT_LEASE_MS` | see [config.en.md](config.en.md) |
 | Maximum message size | `transport.max_message_size` | `ZERODDS_MAX_MESSAGE_SIZE` | see [config.en.md](config.en.md) |
 | Data representation of the writer | `wire.data_representation_offer` | `ZERODDS_DATA_REPR_OFFER` | `XCDR1` |

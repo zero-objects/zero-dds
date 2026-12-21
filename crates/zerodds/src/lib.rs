@@ -56,7 +56,6 @@
 //! | `foundation` | `zerodds-foundation`: buffers, hashes, observability | `dcps` |
 //! | `dds_async` | `zerodds-dcps-async`: futures and streams | `async` |
 //! | `codec` | `zerodds-codec`: `derive(DdsType)`, `derive(WireRepr)` | `derive` |
-//! | `build` | `zerodds-build`: IDL in `build.rs` | `build` |
 //! | `flatdata` | `zerodds-flatdata`: zero-copy `FlatStruct` samples | `flatdata` |
 //! | `xml` | `zerodds-xml`: DDS-XML 1.0, QoS profiles | `xml` |
 //! | `rpc` | `zerodds-rpc`: DDS-RPC 1.0 | `rpc` |
@@ -79,18 +78,23 @@
 //!
 //! # Generated code and derives
 //!
-//! Types from IDL: `zerodds-build` (`build`, for `[build-dependencies]`)
-//! writes its paths through this crate with
-//! `Config::runtime_path("::zerodds")`, `::zerodds::wire::…` and the like,
-//! and the consumer names `zerodds` alone:
+//! Types from IDL: `zerodds-build`, the build dependency, reads the
+//! manifest of the crate whose `build.rs` calls it. When that names
+//! `zerodds` and not the runtime crates the generated code needs, the code
+//! reaches them through this crate's modules, `::zerodds::wire::…`,
+//! `::zerodds::float128::…`, `::zerodds::dcps::…` and
+//! `::zerodds::types::…`:
 //!
 //! ```toml
 //! [dependencies]
 //! zerodds = "1.0.0-rc.7"
 //!
 //! [build-dependencies]
-//! zerodds = { version = "1.0.0-rc.7", default-features = false, features = ["build"] }
+//! zerodds-build = "1.0.0-rc.7"
 //! ```
+//!
+//! `zerodds-build` is not re-exported: `build.rs` alone uses it, from
+//! `[build-dependencies]`.
 //!
 //! `derive(DdsType)` and `derive(FlatStruct)` name the crates they write
 //! for by the path the deriving crate's manifest gives: with `zerodds`
@@ -139,10 +143,6 @@ pub use zerodds_dcps_async as dds_async;
 /// Topic types defined in Rust and their codec (`zerodds_codec`).
 #[cfg(feature = "derive")]
 pub use zerodds_codec as codec;
-
-/// IDL in `build.rs` (`zerodds_build`).
-#[cfg(feature = "build")]
-pub use zerodds_build as build;
 
 /// Zero-copy same-host samples of a `FlatStruct` type (`zerodds_flatdata`).
 #[cfg(feature = "flatdata")]
@@ -287,9 +287,9 @@ mod tests {
             types::assignability::KeyMustUnderstand,
         };
         let config = RuntimeConfig {
-            key_must_understand: KeyMustUnderstand::default(),
+            key_must_understand: Some(KeyMustUnderstand::default()),
             ..RuntimeConfig::default()
         };
-        assert_eq!(config.key_must_understand, KeyMustUnderstand::default());
+        assert_eq!(config.key_must_understand(), KeyMustUnderstand::default());
     }
 }

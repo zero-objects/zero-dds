@@ -19,7 +19,7 @@ use zerodds_dcps::{
 fn layered_cfg() -> RuntimeConfig {
     RuntimeConfig {
         tick_period: Duration::from_millis(20),
-        spdp_period: Duration::from_millis(100),
+        spdp_period: Some(Duration::from_millis(100)),
         // Preference-ordered multi-transport. Both legs are UDPv4 kinds here so
         // the test needs no extra OS setup; the layering machinery (build,
         // route, multiplex, advertise) is exercised regardless.

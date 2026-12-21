@@ -62,7 +62,6 @@ fn main() -> zerodds::Result<()> {
 | `foundation` | `zerodds-foundation`: buffers, hashes, observability | `dcps` |
 | `dds_async` | `zerodds-dcps-async`: futures and streams, zerodds-async-1.0 | `async` |
 | `codec` | `zerodds-codec`: `derive(DdsType)`, `derive(WireRepr)` | `derive` |
-| `build` | `zerodds-build`: IDL in `build.rs` | `build` |
 | `flatdata` | `zerodds-flatdata`: zero-copy `FlatStruct` samples | `flatdata` |
 | `xml` | `zerodds-xml`: DDS-XML 1.0, QoS profiles | `xml` |
 | `rpc` | `zerodds-rpc`: DDS-RPC 1.0 | `rpc` |
@@ -129,24 +128,26 @@ The module is `dds_async`: `async` is a keyword.
 
 ## Types from IDL
 
-`zerodds-build` is the feature `build`, for `[build-dependencies]`. With
-`runtime_path("::zerodds")` the code it generates reaches the runtime
-through this crate (`::zerodds::wire::…`, `::zerodds::dcps::…`), and the
-manifest names `zerodds` alone:
+`zerodds-build` generates the types in `build.rs`; it is the build
+dependency and no module of this crate. It reads the manifest of the crate
+whose `build.rs` calls it: when that names `zerodds` and not the runtime
+crates the generated code needs (`zerodds-wire`, `zerodds-float128`,
+`zerodds-dcps`, `zerodds-types`), the code reaches them through this crate
+(`::zerodds::wire::…`, `::zerodds::dcps::…`), also when `zerodds` is
+renamed (`dds = { package = "zerodds", … }` gives `::dds::wire::…`):
 
 ```toml
 [dependencies]
 zerodds = "1.0.0-rc.7"
 
 [build-dependencies]
-zerodds = { version = "1.0.0-rc.7", default-features = false, features = ["build"] }
+zerodds-build = "1.0.0-rc.7"
 ```
 
 ```rust,no_run
 // build.rs
-fn main() -> Result<(), zerodds::build::Error> {
-    zerodds::build::Config::new()
-        .runtime_path("::zerodds")
+fn main() -> Result<(), zerodds_build::Error> {
+    zerodds_build::Config::new()
         .dds_type_impls(true)
         .compile(&["idl/Robot.idl"])
 }
@@ -160,7 +161,10 @@ mod robot {
 }
 ```
 
-`examples/rust-facade/` is a crate built this way.
+[`rust-facade`](https://github.com/zero-objects/zero-dds-snippets/tree/main/rust-facade) in zero-dds-snippets is a crate
+built this way. The rule, and
+`runtime_path` that names the root itself, are in the documentation of
+`zerodds_build::Config::runtime_path`.
 
 ## Derives
 
@@ -195,7 +199,7 @@ is a breaking change of `zerodds`.
 
 ```bash
 cargo test -p zerodds
-cargo test -p zerodds --features async,tokio,derive,build,flatdata,xml,rpc,recorder,monitor
+cargo test -p zerodds --features async,tokio,derive,flatdata,xml,rpc,recorder,monitor
 ```
 
 The contract targets `tests/contract_<x>.rs` hold each re-export to the

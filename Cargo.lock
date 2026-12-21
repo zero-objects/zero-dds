@@ -7391,7 +7391,6 @@ dependencies = [
 name = "zerodds"
 version = "1.0.0-rc.7"
 dependencies = [
- "zerodds-build",
  "zerodds-codec",
  "zerodds-dcps",
  "zerodds-dcps-async",
@@ -7556,6 +7555,7 @@ name = "zerodds-build"
 version = "1.0.0-rc.7"
 dependencies = [
  "tempfile",
+ "toml_edit",
  "zerodds-ast",
  "zerodds-ast-core",
  "zerodds-ast-layout",
@@ -7996,6 +7996,7 @@ dependencies = [
  "zerodds-ast",
  "zerodds-ast-core",
  "zerodds-ast-layout",
+ "zerodds-codec",
  "zerodds-config",
  "zerodds-discovery",
  "zerodds-flatdata",

@@ -132,7 +132,7 @@ fn run() -> i32 {
         // builds in the form of `--component-hash`: the objects are this
         // client's and not `wire.codec_dialect`'s, so neither is the
         // announcement.
-        runtime.component_dependents_as_members = options.component_dependents_as_members;
+        runtime.component_dependents_as_members = Some(options.component_dependents_as_members);
     }
 
     // The leak is one `&'static str` per process. `DdsType::type_name`

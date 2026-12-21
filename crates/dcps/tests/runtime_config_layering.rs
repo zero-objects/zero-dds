@@ -324,7 +324,11 @@ fn file_only_settings_and_appended_lists_reach_the_typed_runtime() {
     assert_eq!(config.data_representation_offer, vec![2]);
     assert!(config.rtps_dialect_unknown.is_none());
     assert_eq!(
-        config.rtps_behaviour.default_behaviour(),
+        config.rtps_dialect,
+        zerodds_rtps::dialect::RtpsDialect::Cyclone
+    );
+    assert_eq!(
+        config.rtps_behaviour().default_behaviour(),
         zerodds_rtps::dialect::RtpsDialect::Cyclone.behaviour()
     );
     assert!(config.spdp_multicast_send);
@@ -657,7 +661,7 @@ fn discovery_periods_threads_and_transports_are_settings() {
     )
     .unwrap();
     let config = RuntimeConfig::from_source(&source).unwrap();
-    assert_eq!(config.spdp_period, Duration::from_millis(250));
+    assert_eq!(config.spdp_period(), Duration::from_millis(250));
     assert_eq!(config.participant_lease_duration, Duration::from_secs(30));
     assert_eq!(config.wlp_period, Duration::from_secs(1));
     assert_eq!(config.user_transports.len(), 2);
@@ -672,7 +676,7 @@ fn discovery_periods_threads_and_transports_are_settings() {
     );
 
     let defaults = RuntimeConfig::default();
-    assert_eq!(defaults.spdp_period, Duration::from_secs(30));
+    assert_eq!(defaults.spdp_period(), Duration::from_secs(30));
     assert_eq!(
         defaults.participant_lease_duration,
         Duration::from_secs(100)
@@ -967,7 +971,7 @@ fn rtps_8_4_2_1_the_protocol_timing_parameters_are_settings() {
         defaults.reader_heartbeat_suppression_duration,
         Duration::ZERO
     );
-    assert_eq!(defaults.spdp_period, Duration::from_secs(30));
+    assert_eq!(defaults.spdp_period(), Duration::from_secs(30));
     assert_eq!(
         defaults.writer_heartbeat_period,
         zerodds_rtps::reliable_writer::DEFAULT_HEARTBEAT_PERIOD
@@ -995,7 +999,7 @@ fn rtps_8_4_2_1_the_protocol_timing_parameters_are_settings() {
         config.reader_heartbeat_suppression_duration,
         Duration::from_millis(40)
     );
-    assert_eq!(config.spdp_period, Duration::from_secs(30));
+    assert_eq!(config.spdp_period(), Duration::from_secs(30));
     // A heartbeat period of 0 is no period.
     let bad = source_from(&dir, "writer:\n  heartbeat_period_ms: 0\n", None);
     assert!(RuntimeConfig::from_source(&bad).is_err());

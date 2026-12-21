@@ -81,7 +81,7 @@ fn rtps_8_4_13_3_cyclone_live_wlp_handshake() {
     // few seconds.
     let cfg = RuntimeConfig {
         tick_period: Duration::from_millis(50),
-        spdp_period: Duration::from_millis(500),
+        spdp_period: Some(Duration::from_millis(500)),
         wlp_period: Duration::from_millis(200),
         participant_lease_duration: Duration::from_millis(600),
         ..RuntimeConfig::default()

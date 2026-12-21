@@ -23,7 +23,7 @@ workspace = true
 # `rt`: each only turns on the feature of the same purpose in
 # `zerodds-dcps`, whose own feature runs test it.
 [package.metadata.crate-tier]
-feature-runs = ["async,tokio,derive,build,flatdata,xml,rpc,recorder,monitor"]
+feature-runs = ["async,tokio,derive,flatdata,xml,rpc,recorder,monitor"]
 
 # docs.rs: every feature that builds without a system library. Not `fips`
 # (AWS-LC: CMake and a C compiler for aws-lc-sys), `wolfcrypt` (a wolfSSL
@@ -34,7 +34,6 @@ features = [
     "async",
     "tokio",
     "derive",
-    "build",
     "security",
     "shm",
     "uds",
@@ -78,8 +77,6 @@ tokio = ["async", "zerodds-dcps-async/tokio-glue"]
 # Topic types defined in Rust: `derive(DdsType)`, `derive(WireRepr)` and
 # their codec (`codec`).
 derive = ["dcps", "dep:zerodds-codec"]
-# The `build.rs` helper for IDL (`build`), for `[build-dependencies]`.
-build = ["dep:zerodds-build"]
 # DDS-Security 1.2 in the DCPS runtime, crypto by ring.
 security = ["dcps", "zerodds-dcps/security"]
 # DDS-Security with the crypto of AWS-LC (aws-lc-rs), FIPS 140-3
@@ -130,7 +127,6 @@ zerodds-qos = { version = "1.0.0-rc.7", path = "../qos", optional = true }
 zerodds-types = { version = "1.0.0-rc.7", path = "../types", optional = true }
 zerodds-dcps-async = { version = "1.0.0-rc.7", path = "../dcps-async", optional = true }
 zerodds-codec = { version = "1.0.0-rc.7", path = "../codec", optional = true }
-zerodds-build = { version = "1.0.0-rc.7", path = "../zerodds-build", optional = true }
 zerodds-flatdata = { version = "1.0.0-rc.7", path = "../flatdata", optional = true, default-features = false, features = ["std"] }
 zerodds-flatdata-derive = { version = "1.0.0-rc.7", path = "../flatdata-derive", optional = true }
 zerodds-xml = { version = "1.0.0-rc.7", path = "../xml", optional = true }
@@ -179,11 +175,6 @@ required-features = ["async"]
 name = "contract_codec"
 path = "tests/contract_codec.rs"
 required-features = ["derive"]
-
-[[test]]
-name = "contract_build"
-path = "tests/contract_build.rs"
-required-features = ["build"]
 
 [[test]]
 name = "contract_flatdata"

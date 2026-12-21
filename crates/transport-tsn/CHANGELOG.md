@@ -38,6 +38,11 @@ SemVer per [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `tests/veth_loopback.rs` sends only when both ends of the veth pair report `state UP`, and a frame that
+  does not arrive fails with the state, qdisc, MAC and counters of both ends (`ip -s -d link`). GitHub ci
+  run 50322128292 (runner image ubuntu-26.04 20261214.36.1, kernel 7.0.0-1024-azure) timed out on the one
+  frame from A to B; the cause is not established. The pair's absent first end no longer prints
+  `Cannot find device` to the test's output.
 - `parse_xml_config` and `parse_dds_tsn_xml` refuse a text that nests
   deeper than `zerodds_foundation::XML_NESTING_LIMIT` before the parser
   sees it; a long run of unclosed start tags overflowed the stack.

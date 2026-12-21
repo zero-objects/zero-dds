@@ -33,42 +33,61 @@ not a claim that every CLI option has an identical build-script method.
 
 ## Usage
 
-Through the facade `zerodds`, which re-exports this crate as
-`zerodds::build` (feature `build`): the manifest names `zerodds` alone.
+This crate is the build dependency; the runtime the generated code calls
+is a dependency, the facade `zerodds` or the runtime crates one by one.
 
 ```toml
 [dependencies]
 zerodds = "1.0.0-rc.7"
 
 [build-dependencies]
-zerodds = { version = "1.0.0-rc.7", default-features = false, features = ["build"] }
+zerodds-build = "1.0.0-rc.7"
 ```
 
 ```rust,no_run
 // build.rs
-fn main() -> Result<(), zerodds::build::Error> {
-    zerodds::build::Config::new()
+fn main() -> Result<(), zerodds_build::Error> {
+    zerodds_build::Config::new()
         .include_dir("idl")
-        .runtime_path("::zerodds")
         .dds_type_impls(true)
         .compile(&["idl/Robot.idl"])
 }
 ```
 
-`runtime_path("::zerodds")` has the generated code reach the runtime
-through the facade: `::zerodds::wire::…`, `::zerodds::float128::…`,
-`::zerodds::dcps::…`, `::zerodds::types::…`. Without it the generated code
-names each runtime crate by its crate name (`zerodds_wire::…`), and the
-consumer names each as a dependency, with this crate as the build
-dependency:
+The manifest of the crate whose `build.rs` runs (`CARGO_MANIFEST_DIR`)
+decides how the generated code names the runtime crates. A dependency is
+read as `zerodds-derive` reads it, with a `package = "…"` rename, also one
+of `[workspace.dependencies]`; `[build-dependencies]` are not read.
+`[dependencies]`, also under `[target.'…']`, decides first: the library
+includes the generated module and sees them alone. Only when they name
+neither the runtime crates the code needs nor the facade does what a test
+sees decide, `[dependencies]` and `[dev-dependencies]` together (code that
+only a test includes). Here the rule differs from the derive, which reads
+both tables as one because it cannot tell the library from a test: the
+facade under `[dependencies]` wins over the runtime crates under
+`[dev-dependencies]`.
 
-```toml
-[build-dependencies]
-zerodds-build = "1.0.0-rc.7"
-```
+1. The manifest names every runtime crate the code needs under its own
+   name (`zerodds-wire = …`): each by its crate name, `zerodds_wire::…`.
+   This holds also when it names the facade as well: the crates win, as
+   `zerodds-codec` wins over the facade in `zerodds-derive`.
+2. Else it names the facade `zerodds`: through it, by the name the manifest
+   gives it, `::zerodds::wire::…`, `::zerodds::float128::…`,
+   `::zerodds::dcps::…`, `::zerodds::types::…`; with
+   `dds = { package = "zerodds", … }` `::dds::wire::…`.
+3. Else each by its crate name, as before the detection; the compiler
+   then names the crate that is missing.
 
-`examples/rust-facade/` is a crate built through the facade, `examples/rust-type/`
-one that names the crates.
+Which crates the code needs is in the table under "Topic types".
+`Config::runtime_path` names the root itself, whatever the manifest says:
+`runtime_path("::zerodds")`, or `runtime_path("crate::rt")` for a module
+of the crate's own that re-exports the runtime crates. The manifest is
+reported to cargo as `rerun-if-changed`, so a changed dependency list
+writes the module again.
+
+[`rust-facade`](https://github.com/zero-objects/zero-dds-snippets/tree/main/rust-facade) in zero-dds-snippets is a crate
+built through the facade, [`rust-type`](https://github.com/zero-objects/zero-dds-snippets/tree/main/rust-type) one that
+names the crates.
 
 ```rust,ignore
 // src/lib.rs
@@ -116,7 +135,7 @@ used by consumers that want the codec and no DDS in the graph at all.
 
 What the generated code names, by the root it is reached from:
 
-| Generated | Crate names (default) | `runtime_path("::zerodds")` |
+| Generated | Crate names | Through the facade (`zerodds`, or `runtime_path("::zerodds")`) |
 |---|---|---|
 | the codec | `zerodds-wire` | `zerodds` (`wire` is always in it) |
 | a `long double` field (`Float128`) | `zerodds-float128` | `zerodds` (`float128` is always in it) |
@@ -249,7 +268,8 @@ fn main() -> Result<(), zerodds_build::Error> {
   Default`, and a sample that leaves such a member out — an older
   `@appendable` writer, a key-only sample — is rejected.
 
-`examples/rust-type/` builds a date-time group and a `NonZeroU32` this way.
+[`rust-type`](https://github.com/zero-objects/zero-dds-snippets/tree/main/rust-type) in zero-dds-snippets builds a
+date-time group and a `NonZeroU32` this way.
 
 ## `Config`
 
@@ -264,7 +284,7 @@ fn main() -> Result<(), zerodds_build::Error> {
 | `type_identifier_constants(bool)` | a `zerodds_types::TypeIdentifier` constant per type (default: off) |
 | `emit_cargo_directives(bool)` | whether `compile()` prints `cargo:rerun-if-changed` (default: on) |
 | `dds_type_impls(bool)` | `impl zerodds_dcps::DdsType` per type (default: off) |
-| `runtime_path(path)` | reach the runtime crates as modules of `path`, `::zerodds` for the facade: `::zerodds::wire::…` instead of `zerodds_wire::…` (default: each by its crate name) |
+| `runtime_path(path)` | reach the runtime crates as modules of `path`, `::zerodds` for the facade: `::zerodds::wire::…` instead of `zerodds_wire::…` (default: by the manifest of the crate being built, see "Usage") |
 | `dialect(Dialect)` | reproduce one peer's answers to every wire axis at once (default: `Dialect::default()`, the specification) |
 | `axis(AxisFlag, value)` | override one answer of the dialect; several calls apply in the order given |
 | `rust_type(idl_path, rust_type)` | hold a typedef, struct member or union branch as a Rust type that implements `zerodds_wire::WireRepr` |

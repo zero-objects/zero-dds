@@ -37,12 +37,20 @@ zerodds = { path = "<checkout>/crates/zerodds" }
 1.0.0-rc.7 is on crates.io without `zerodds`; up to that release the facade
 was `zerodds-rs`. The default features are the DCPS API with its QoS
 policies, the type system and the wire. The other parts are features:
-`async` (the module `dds_async`), `derive`, `build`, `security`, `shm`,
-`uds`, `tsn`, `flatdata`, `xml`, `rpc`, `recorder`, `monitor` and others;
-the README of the crate lists them. A library sets `default-features =
-false` and names the features it needs. Types from IDL are generated in
-`build.rs` through `zerodds::build`
-([examples/rust-facade](../../examples/rust-facade/README.md)).
+`async` (the module `dds_async`), `derive`, `security`, `shm`, `uds`,
+`tsn`, `flatdata`, `xml`, `rpc`, `recorder`, `monitor` and others; the
+README of the crate lists them. A library sets `default-features = false`
+and names the features it needs. Types from IDL are generated in
+`build.rs` by `zerodds-build`, the build dependency
+([crates/zerodds-build](../../crates/zerodds-build/README.md)). It finds
+`zerodds` in the manifest and writes the paths of the generated code
+through it
+([rust-facade](https://github.com/zero-objects/zero-dds-snippets/tree/main/rust-facade) in zero-dds-snippets):
+
+```toml
+[build-dependencies]
+zerodds-build = { path = "<checkout>/crates/zerodds-build" }
+```
 
 The commands describe the current source targets. They are not a claim
 that every platform or external distribution channel has passed the RC7

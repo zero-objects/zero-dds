@@ -159,7 +159,7 @@ pub fn isolated_cfg() -> RuntimeConfig {
     let y = 2 + (raw & 0x7F) as u8;
     RuntimeConfig {
         tick_period: Duration::from_millis(20),
-        spdp_period: Duration::from_millis(100),
+        spdp_period: Some(Duration::from_millis(100)),
         nack_response_delay: Duration::ZERO,
         reader_heartbeat_response_delay: Duration::ZERO,
         spdp_multicast_group: Ipv4Addr::new(239, 255, x, y),

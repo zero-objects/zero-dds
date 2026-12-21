@@ -175,7 +175,7 @@ impl Transport {
     fn config(self) -> RuntimeConfig {
         let mut cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             ..RuntimeConfig::default()
         };
         // One path for user traffic and no other: the user multicast port

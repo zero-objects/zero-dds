@@ -1042,10 +1042,11 @@ fn workspace_root() -> PathBuf {
         .map_or(manifest.clone(), Path::to_path_buf)
 }
 
-/// GitHub #80: a crate whose manifest names the facade `zerodds` alone —
-/// with its default features as a dependency, with `build` alone as a
-/// build dependency — generates its types with `runtime_path("::zerodds")`
-/// through `zerodds::build`, and the generated module compiles: its
+/// GitHub #80: a crate whose manifest names the facade `zerodds` alone as
+/// a dependency, with its default features, and `zerodds-build` as the
+/// build dependency, generates its types in a `build.rs` without
+/// `runtime_path`: `zerodds-build` reads the manifest, finds the facade and
+/// none of the runtime crates, and the generated module compiles: its
 /// codec, its `DdsType` impl and its `type_identifiers` module reach
 /// `zerodds-wire`, `zerodds-float128`, `zerodds-dcps` and `zerodds-types`
 /// through the facade, which no other path could, because the consumer has
@@ -1080,7 +1081,7 @@ path = "src/lib.rs"
 zerodds = {{ path = "{root}/crates/zerodds" }}
 
 [build-dependencies]
-zerodds = {{ path = "{root}/crates/zerodds", default-features = false, features = ["build"] }}
+zerodds-build = {{ path = "{root}/crates/zerodds-build" }}
 
 [workspace]
 "#,
@@ -1090,9 +1091,8 @@ zerodds = {{ path = "{root}/crates/zerodds", default-features = false, features 
     .expect("manifest");
     fs::write(
         dir.join("build.rs"),
-        "fn main() -> Result<(), zerodds::build::Error> {\n    \
-         zerodds::build::Config::new()\n        \
-         .runtime_path(\"::zerodds\")\n        \
+        "fn main() -> Result<(), zerodds_build::Error> {\n    \
+         zerodds_build::Config::new()\n        \
          .dds_type_impls(true)\n        \
          .type_identifier_constants(true)\n        \
          .compile(&[\"idl.idl\"])\n}\n",

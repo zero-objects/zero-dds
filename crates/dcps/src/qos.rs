@@ -1013,7 +1013,7 @@ pub(crate) fn effective_data_representation(
 /// and writes in: the writer's own policy where it is set
 /// ([`effective_data_representation`]), otherwise `[XCDR2]` for a type that
 /// is not `@final` where `non_final_xcdr2` is the runtime's
-/// `RuntimeConfig::non_final_writers_offer_xcdr2`, otherwise `None`, which
+/// `RuntimeConfig::non_final_writers_offer_xcdr2()`, otherwise `None`, which
 /// the runtime resolves to its own offer (`wire.data_representation_offer`,
 /// by default the `[XCDR]` of DDS-XTypes 1.3 §7.6.3.1.1, `[XCDR2]` under
 /// `xtypes.beta`, the writer default of DDS-XTypes 1.4 Beta 1).
@@ -1033,8 +1033,10 @@ pub(crate) fn effective_data_representation(
 /// `wire.codec_dialect: cyclone` / `ros-cyclone`, so a deployment that
 /// speaks to Cyclone DDS gets it with one setting, and a set
 /// `wire.data_representation_offer` wins over the dialect. The runtime
-/// resolves that once, when it reads its settings; nothing is inferred from
-/// a peer's vendor id.
+/// resolves that from its configuration when the writer is created
+/// (`RuntimeConfig::non_final_writers_offer_xcdr2()`), so a dialect set on
+/// the configuration in code moves it as the setting does; nothing is
+/// inferred from a peer's vendor id.
 ///
 /// The answer is the per-writer override the runtime's slot is registered
 /// with, so the announcement (PID_DATA_REPRESENTATION), the match, the

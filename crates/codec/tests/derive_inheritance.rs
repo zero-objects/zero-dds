@@ -439,3 +439,147 @@ fn gh81_a_generic_and_a_borrowing_struct_derive_from_a_base() {
         assert!(bytes.as_ptr_range().contains(&back.note.as_ptr()));
     }
 }
+
+/// GitHub #81, follow-up: a level without members of its own,
+/// `struct Mammal : Animal { };` (IDL 4.2 §7.4.13.4.1 allows a derived
+/// struct with no members), between the base and `Cat`.
+#[derive(DdsType, Debug, Clone, PartialEq)]
+#[dds(name = "farm::Animal")]
+struct FarmAnimal {
+    #[dds(key)]
+    id: u8,
+}
+
+#[derive(DdsType, Debug, Clone, PartialEq)]
+#[dds(name = "farm::Mammal")]
+struct Mammal {
+    #[dds(parent)]
+    animal: FarmAnimal,
+}
+
+#[derive(DdsType, Debug, Clone, PartialEq)]
+#[dds(name = "farm::Cat")]
+struct FarmCat {
+    #[dds(parent)]
+    mammal: Mammal,
+    lives: u8,
+}
+
+/// The members of `farm::Cat` declared in one struct.
+#[derive(DdsType, Debug, Clone, PartialEq)]
+#[dds(name = "farm::CatFlat")]
+struct FarmCatFlat {
+    #[dds(key)]
+    id: u8,
+    lives: u8,
+}
+
+const FARM_IDL: &str = "\
+module farm {
+    @appendable struct Animal { @key uint8 id; };
+    @appendable struct Mammal : farm::Animal { };
+    @appendable struct Cat : farm::Mammal { uint8 lives; };
+};
+";
+
+fn farm_cat() -> FarmCat {
+    FarmCat {
+        mammal: Mammal {
+            animal: FarmAnimal { id: 7 },
+        },
+        lives: 9,
+    }
+}
+
+/// IDL 4.2 §7.4.13.4.1, DDS-XTypes 1.3 §7.2.2.4.5: the level without
+/// members exports `struct Mammal : ::farm::Animal { };`, and `Cat` names
+/// it as its base.
+#[test]
+fn gh81_a_level_without_members_exports_an_empty_derived_struct() {
+    assert_eq!(
+        FarmCat::idl().expect("the IDL"),
+        "module farm { @appendable struct Animal { @key uint8 id; }; };\n\
+         module farm { @appendable struct Mammal : ::farm::Animal { }; };\n\
+         module farm { @appendable struct Cat : ::farm::Mammal { uint8 lives; }; };\n"
+    );
+}
+
+/// DDS-XTypes 1.3 §7.3.4.5, §7.3.4.6: the MINIMAL and COMPLETE identifiers
+/// of all three levels are those of the IDL's; `Mammal`'s object has no
+/// member and names `Animal`, `Cat`'s names `Mammal`.
+#[test]
+fn gh81_a_level_without_members_has_the_identifiers_of_its_idl() {
+    for name in ["farm::Animal", "farm::Mammal", "farm::Cat"] {
+        let route = identity(FARM_IDL, name);
+        let derived = match name {
+            "farm::Animal" => derived_identity::<FarmAnimal>(name),
+            "farm::Mammal" => derived_identity::<Mammal>(name),
+            _ => derived_identity::<FarmCat>(name),
+        };
+        assert_eq!(derived, route, "{name}");
+    }
+    let animal = identity(FARM_IDL, "farm::Animal");
+    let mammal = identity(FARM_IDL, "farm::Mammal");
+    let CompleteTypeObject::Struct(mammal_object) = mammal.object.clone() else {
+        panic!("a struct");
+    };
+    assert_eq!(mammal_object.header.base_type, animal.complete);
+    assert!(mammal_object.member_seq.is_empty(), "no member of its own");
+    let CompleteTypeObject::Struct(cat) = identity(FARM_IDL, "farm::Cat").object else {
+        panic!("a struct");
+    };
+    assert_eq!(cat.header.base_type, mammal.complete);
+    assert_eq!(cat.member_seq.len(), 1, "the own member, `lives`");
+}
+
+/// DDS-XTypes 1.3 §7.4.1.1.5.1: over two levels, one without members, the
+/// octets are those of the flat struct in all four encodings, and read
+/// back; `Mammal` writes as `Animal`.
+#[test]
+fn gh81_a_level_without_members_writes_as_the_flat_struct() {
+    let cat = farm_cat();
+    let flat = FarmCatFlat { id: 7, lives: 9 };
+    assert_eq!(
+        encoded(&cat, Encapsulation::Xcdr2Le),
+        [2, 0, 0, 0, 7, 9],
+        "one DHEADER, then `id` and `lives`"
+    );
+    for encapsulation in Encapsulation::ALL {
+        let bytes = encoded(&cat, encapsulation);
+        assert_eq!(bytes, encoded(&flat, encapsulation), "{encapsulation:?}");
+        let back: FarmCat = zerodds_codec::decode(&bytes, encapsulation).expect("read back");
+        assert_eq!(back, cat, "{encapsulation:?}");
+        let as_flat: FarmCatFlat = zerodds_codec::decode(&bytes, encapsulation).expect("read flat");
+        assert_eq!(as_flat, flat, "{encapsulation:?}");
+        assert_eq!(
+            encoded(&cat.mammal, encapsulation),
+            encoded(&cat.mammal.animal, encapsulation),
+            "{encapsulation:?}"
+        );
+    }
+}
+
+/// DDS-XTypes 1.3 §7.2.2.4.5 and §7.6.8: over two levels the key is
+/// `Animal`'s `id`; a filter reaches it by its name.
+#[test]
+fn gh81_a_level_without_members_keeps_the_bases_key() {
+    use zerodds_dcps::DdsType as _;
+    const { assert!(<Mammal as zerodds_dcps::DdsType>::HAS_KEY) };
+    const { assert!(<FarmCat as zerodds_dcps::DdsType>::HAS_KEY) };
+    let cat = farm_cat();
+    assert_eq!(zerodds_codec::key_holder(&cat).expect("holder"), [7]);
+    assert_eq!(
+        zerodds_codec::key_hash(&cat).expect("key hash"),
+        zerodds_codec::key_hash(&FarmCatFlat { id: 7, lives: 0 }).expect("key hash")
+    );
+    assert_eq!(
+        cat.field_value("id"),
+        Some(zerodds_dcps::FilterValue::Int(7))
+    );
+    assert_eq!(cat.field_value("mammal"), None, "the field is no member");
+    let back: FarmCat =
+        zerodds_codec::from_key_holder(&zerodds_codec::key_holder(&cat).expect("holder"))
+            .expect("from the holder");
+    assert_eq!(back.mammal.animal.id, 7);
+    assert_eq!(back.lives, 0, "a member outside the key at its default");
+}

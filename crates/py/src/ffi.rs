@@ -215,7 +215,7 @@ impl PyFactory {
     fn create_participant_fast(&self, domain_id: i32) -> PyResult<PyParticipant> {
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             ..RuntimeConfig::from_standard_paths()
                 .map_err(|e| PyRuntimeError::new_err(e.to_string()))?
         };

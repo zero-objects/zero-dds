@@ -447,7 +447,23 @@ run_sections() {
             # IS_NESTED of the union, the COMPLETE ones are the same.
             pair gh88 "z2cyi-union-enum-specification" \
                 "$zs pub -d @DOM@ -x 2 --secs $((SECS - 1)) --case union-enum" \
-                "$cy sub -d @DOM@ -x 2 --secs $SECS" ;;
+                "$cy sub -d @DOM@ -x 2 --secs $SECS"
+            # GitHub #79: the dialect set in code on the loaded
+            # configuration (gh88_peer --codec-dialect cyclone), with no
+            # ZERODDS_CODEC_DIALECT; the same outcome as the runs above
+            # under the setting, the disallow run included.
+            local zi="env $ZENV $Z88"
+            pair gh88 "z2cyi-union-enum-in-code" \
+                "$zi pub -d @DOM@ -x 2 --secs $((SECS - 1)) --case union-enum --codec-dialect cyclone" \
+                "$cy sub -d @DOM@ -x 2 --secs $SECS"
+            pair gh88 "cyi-2z-union-enum-in-code" "$cy pub -d @DOM@ -x 2 --secs $((SECS - 1))" \
+                "$zi sub -d @DOM@ -x 2 --secs $SECS --case union-enum --codec-dialect cyclone"
+            pair gh88 "z2cyi-union-enum-in-code-disallow" \
+                "env $ZENV ZERODDS_TYPE_CONSISTENCY_ABSENT=disallow $Z88 pub -d @DOM@ -x 2 --secs $((SECS - 1)) --case union-enum --codec-dialect cyclone" \
+                "$cy sub -d @DOM@ -x 2 --secs $SECS"
+            pair gh88 "z2cyi-union-struct-branches-in-code" \
+                "$zi pub -d @DOM@ -x 2 --secs $((SECS - 1)) --case union-struct-branches --codec-dialect cyclone" \
+                "$(cyi_cmd gh88-union-struct-branches) sub -d @DOM@ -x 2 --secs $SECS" ;;
         *) echo "unknown section $section (sections: $ALL_SECTIONS)" >&2; failed=$((failed + 1)) ;;
         esac
     done

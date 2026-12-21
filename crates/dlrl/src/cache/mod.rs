@@ -2636,7 +2636,7 @@ mod tests {
         let domain = zerodds_test_domains::unique_domain();
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             nack_response_delay: Duration::ZERO,
             reader_heartbeat_response_delay: Duration::ZERO,
             ..RuntimeConfig::default()

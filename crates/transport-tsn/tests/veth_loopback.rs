@@ -14,16 +14,17 @@
 //! proves the AF_PACKET path over a real L2 link nonetheless.
 //!
 //! Needs root (CAP_NET_RAW + CAP_NET_ADMIN), hence `#[ignore]`: skipped on
-//! normal `cargo test`. No CI runner grants either, so it is a manual test
-//! on the Linux test host as root (`ci/manual-tests.tsv`,
-//! projector #5604 decision 11). Runs only with
-//! `--features live` on Linux.
+//! normal `cargo test`. The GitLab runners grant neither, so there it is a
+//! manual test on the Linux test host as root (`ci/manual-tests.tsv`,
+//! projector #5604 decision 11); GitHub's ci workflow runs it with sudo in
+//! its scheduled and dispatched runs (job "TSN live AF_PACKET transport").
+//! Runs only with `--features live` on Linux.
 
 #![cfg(all(feature = "live", target_os = "linux"))]
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
-use std::process::Command;
-use std::time::Duration;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use zerodds_rtps::wire_types::Locator;
 use zerodds_transport::Transport;
@@ -43,8 +44,42 @@ fn run_ip(args: &[&str]) -> bool {
 }
 
 fn teardown() {
-    // Deletes the pair (one end suffices — the peer goes with it).
-    let _ = run_ip(&["link", "del", VETH_A]);
+    // Deletes the pair (one end suffices — the peer goes with it). Before
+    // the first run there is none, and `ip` says so on stderr; that is
+    // not a failure, so the message stays out of the test's output.
+    let _ = Command::new("ip")
+        .args(["link", "del", VETH_A])
+        .stderr(Stdio::null())
+        .status();
+}
+
+/// Waits until `dev` reports `state UP` (its operational state, RFC 2863).
+///
+/// `ip link set up` returns before the kernel lets the end that came up
+/// first send: `veth_open` of the second end switches the carrier of both
+/// on, and the link-watch work (net/core/link_watch.c, `linkwatch_do_dev`)
+/// sets the first end's operational state to up and only then attaches
+/// its transmit queues (`dev_activate`). Until then the queue is
+/// `noop_qdisc`, which drops the frame while `sendto` on the AF_PACKET
+/// socket returns success (`NET_XMIT_CN`). A single frame sent at once
+/// may so never leave; GitHub run 50322128292 timed out on it.
+fn wait_until_up(dev: &str) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let out = Command::new("ip")
+            .args(["-o", "link", "show", "dev", dev])
+            .output()
+            .expect("ip link show");
+        let line = String::from_utf8_lossy(&out.stdout);
+        if line.contains(" state UP ") {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{dev} is not up 5 s after `ip link set up`: {line}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 /// RAII guard: cleans up the veth pair even if the test panics
@@ -72,7 +107,29 @@ fn setup() -> VethGuard {
     );
     assert!(run_ip(&["link", "set", VETH_A, "up"]), "{VETH_A} up");
     assert!(run_ip(&["link", "set", VETH_B, "up"]), "{VETH_B} up");
-    VethGuard
+    let guard = VethGuard;
+    wait_until_up(VETH_A);
+    wait_until_up(VETH_B);
+    guard
+}
+
+/// What the kernel says about both ends (`ip -s -d link`: state, qdisc,
+/// MAC, packet and drop counters), for the message of a frame that did
+/// not arrive: A's TX count and B's RX count say whether it left A and
+/// whether B's link took it.
+fn links() -> String {
+    [VETH_A, VETH_B]
+        .iter()
+        .map(|dev| {
+            match Command::new("ip")
+                .args(["-s", "-d", "link", "show", "dev", dev])
+                .output()
+            {
+                Ok(out) => String::from_utf8_lossy(&out.stdout).into_owned(),
+                Err(e) => format!("{dev}: ip: {e}\n"),
+            }
+        })
+        .collect()
 }
 
 /// The live transport pads every frame to the Ethernet minimum size
@@ -124,7 +181,14 @@ fn rtps_frame_roundtrips_over_veth() {
 
     a.send(&dest_b, payload).expect("send A->B");
 
-    let got = b.recv().expect("recv on B (timeout?)");
+    let got = b.recv().unwrap_or_else(|e| {
+        panic!(
+            "recv on B: {e:?}; the transports read A {:02x?}, B {:02x?}\n{}",
+            a.local_mac(),
+            b.local_mac(),
+            links()
+        )
+    });
     assert_rtps_prefix(&got.data, payload);
     assert_eq!(
         got.source.address[..6],
@@ -136,7 +200,14 @@ fn rtps_frame_roundtrips_over_veth() {
     let dest_a = Locator::tsn(a.local_mac(), VLAN_VID);
     let reply: &[u8] = b"RTPS\x02\x05PONGPONGPONGPONG";
     b.send(&dest_a, reply).expect("send B->A");
-    let back = a.recv().expect("recv on A");
+    let back = a.recv().unwrap_or_else(|e| {
+        panic!(
+            "recv on A: {e:?}; the transports read A {:02x?}, B {:02x?}\n{}",
+            a.local_mac(),
+            b.local_mac(),
+            links()
+        )
+    });
     assert_rtps_prefix(&back.data, reply);
     assert_eq!(
         back.source.address[..6],

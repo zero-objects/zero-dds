@@ -8,6 +8,14 @@ below the first section are that package's.
 
 ## [Unreleased]
 
+### Removed (projector arc 40, K2, GitHub #80, decision #16859)
+- BREAKING: the feature `build`, the optional dependency `zerodds-build`
+  and the module `zerodds::build`, with the contract target
+  `tests/contract_build.rs`. `zerodds-build` is named under
+  `[build-dependencies]` itself; it finds `zerodds` in the manifest of the
+  crate being built and writes the paths of the generated code through it
+  without `runtime_path("::zerodds")`.
+
 ### Changed (projector arc 39, K19, GitHub #80, way L3)
 - The README's section on the C library: `zerodds-c-api` has no Rust
   library any more; a crate that calls the C functions depends on

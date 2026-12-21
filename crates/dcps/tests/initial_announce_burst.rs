@@ -41,13 +41,13 @@ fn fresh_participant_bursts_then_slows() {
     // 8 announces @ 100 ms (~700 ms of burst), then a 30 s period — so after the
     // burst nothing more fires inside the measurement window.
     let bursting = RuntimeConfig {
-        spdp_period: Duration::from_secs(30),
+        spdp_period: Some(Duration::from_secs(30)),
         initial_announce_count: 8,
         initial_announce_period: Duration::from_millis(100),
         ..RuntimeConfig::default()
     };
     let quiet = RuntimeConfig {
-        spdp_period: Duration::from_secs(30),
+        spdp_period: Some(Duration::from_secs(30)),
         initial_announce_count: 0,
         ..RuntimeConfig::default()
     };

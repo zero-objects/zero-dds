@@ -32,10 +32,14 @@ This is the cheat-sheet:
 
 ## Defaults
 
-ZeroDDS defaults match the OMG DDS 1.4 spec defaults wherever there
-is one. Where the spec defers to vendor choice, ZeroDDS picks the
-choice that "just works" for hello-world (e.g.
-`tick_period = 50ms`, `spdp_period = 5s`, KeepLast depth = 1).
+ZeroDDS defaults match the OMG DDS 1.4 and DDSI-RTPS 2.5 defaults
+wherever there is one: KeepLast depth = 1 (`HistoryQosPolicy::default()`),
+and an SPDP period of 30 s (`spdp_period`, `DEFAULT_SPDP_PERIOD` in
+`crates/dcps/src/runtime.rs`; DDSI-RTPS 2.5 §9.6.2.4, `resendPeriod =
+{30, 0}`), which a participant lease below 90 s lowers to a third of
+the lease, at least 100 ms (`default_spdp_period_for`). Where the spec
+defers to vendor choice, ZeroDDS picks its own, e.g. `tick_period` =
+5 ms (`DEFAULT_TICK_PERIOD`).
 
 ## Source of truth
 

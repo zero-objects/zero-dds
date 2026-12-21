@@ -65,7 +65,7 @@ fn free_port() -> u16 {
 fn tcp_only(domain: i32, tcp_port: u16, peers: Vec<String>) -> DomainParticipant {
     let config = RuntimeConfig {
         tick_period: Duration::from_millis(20),
-        spdp_period: Duration::from_millis(200),
+        spdp_period: Some(Duration::from_millis(200)),
         spdp_multicast_send: false,
         user_multicast: false,
         same_host_shm: false,

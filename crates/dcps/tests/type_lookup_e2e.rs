@@ -44,7 +44,7 @@ fn sample_type() -> MinimalTypeObject {
 fn runtime_with_random_port(domain: i32, prefix_byte: u8) -> common::ShutsDown {
     use zerodds_rtps::wire_types::GuidPrefix;
     let cfg = RuntimeConfig {
-        spdp_period: Duration::from_secs(60),
+        spdp_period: Some(Duration::from_secs(60)),
         ..RuntimeConfig::default()
     };
     let prefix = GuidPrefix::from_bytes([prefix_byte; 12]);
@@ -166,7 +166,7 @@ fn get_types_reply(
     use zerodds_types::type_lookup::service_instance_name;
 
     let config = RuntimeConfig {
-        spdp_period: Duration::from_secs(60),
+        spdp_period: Some(Duration::from_secs(60)),
         ..config
     };
     let server_rt = DcpsRuntime::start(
@@ -305,7 +305,7 @@ fn xtypes_7_6_3_3_4_a_request_naming_the_null_guid_is_answered_only_for_a_known_
         common::unique_domain(),
         zerodds_rtps::wire_types::GuidPrefix::from_bytes([5; 12]),
         RuntimeConfig {
-            spdp_period: Duration::from_secs(60),
+            spdp_period: Some(Duration::from_secs(60)),
             ..RuntimeConfig::default()
         },
     )

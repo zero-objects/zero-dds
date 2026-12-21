@@ -161,9 +161,10 @@ class Expect(unittest.TestCase):
 
     def test_the_committed_expectation_reads(self):
         rows = table.load_expect(os.path.join(HERE, "expected.tsv"))
-        # 99 runs of Arc 30, 16 of section scc, 8 of section gh79 and 9 of
-        # section gh88 (Arc 32).
-        self.assertEqual(len(rows), 132)
+        # 99 runs of Arc 30, 16 of section scc, 8 of section gh79, 9 of
+        # section gh88 (Arc 32) and its 4 runs of GitHub #79 (projector
+        # arc 40).
+        self.assertEqual(len(rows), 136)
         sections = {s for s, _ in rows}
         self.assertEqual(
             sections,

@@ -2333,8 +2333,14 @@ pub struct RuntimeConfig {
     /// against 32.0 µs at 1 KiB. When the switch was added, the receive
     /// path drained 450 kS/s of 602 kS/s written.
     pub batch_at_zero_budget: bool,
-    /// SPDP announce period. Default 5 s.
-    pub spdp_period: Duration,
+    /// SPDP announce period (DDSI-RTPS 2.5 §8.5.3.2). `discovery.spdp_period_ms`,
+    /// env `ZERODDS_SPDP_PERIOD_MS`. `None`, the value when the setting is not
+    /// given, follows [`Self::participant_lease_duration`] where it is used
+    /// ([`Self::spdp_period()`]): [`DEFAULT_SPDP_PERIOD`], or a third of the
+    /// lease when that is shorter, but not below 100 ms. Peers renew the lease
+    /// only on the beacon, so three beacons a lease leave room for one lost or
+    /// late; a lease set after loading moves the period with it.
+    pub spdp_period: Option<Duration>,
     /// Number of SPDP announces at the fast [`Self::initial_announce_period`]
     /// cadence while no peer is discovered yet, and of directed SPDP responses
     /// to a newly discovered participant at that cadence (the first at once).
@@ -2787,7 +2793,9 @@ pub struct RuntimeConfig {
     /// of §7.6.3.1.1; `[XCDR1, XCDR2]` (the ROS profiles) and `[XCDR2]` or
     /// `[XCDR2, XCDR1]` are settings. Read from the settings without
     /// `wire.data_representation_offer`, `xtypes.beta` makes it `[XCDR2]`,
-    /// the writer default of DDS-XTypes 1.4 Beta 1 §7.6.3.1.1.
+    /// the writer default of DDS-XTypes 1.4 Beta 1 §7.6.3.1.1. The value is
+    /// resolved when the settings are read: `xtypes.beta` is no field, so
+    /// nothing set on the configuration afterwards moves it.
     ///
     /// Empty (`vec![]`) is interpreted per spec as `[XCDR1]`.
     pub data_representation_offer: Vec<i16>,
@@ -2803,15 +2811,19 @@ pub struct RuntimeConfig {
     /// §7.6.3.1.1, does not match it (measured; see
     /// `dialect_non_final_writers_offer_xcdr2`).
     ///
-    /// No configuration key of its own. Read from the settings it follows a
-    /// vendor dialect, as [`Self::key_must_understand`] does: `true` when
-    /// `wire.data_representation_offer` is not set and `wire.rtps_dialect`
-    /// is `cyclone` or `wire.codec_dialect` is `cyclone`, `cyclone-11.0` or
-    /// `ros-cyclone` (`dialect_non_final_writers_offer_xcdr2`); a set
-    /// `wire.data_representation_offer` wins and is the offer of every
-    /// writer that sets none. Default `false`; a `RuntimeConfig` built in
-    /// code has it only where the code sets it.
-    pub non_final_writers_offer_xcdr2: bool,
+    /// No configuration key of its own. `None` follows the vendor dialects
+    /// where it is used ([`Self::non_final_writers_offer_xcdr2()`]), as
+    /// [`Self::key_must_understand()`] does: `true` when [`Self::rtps_dialect`] is `cyclone` or
+    /// [`Self::codec_dialect`] is `cyclone`, `cyclone-11.0` or `ros-cyclone`
+    /// (`dialect_non_final_writers_offer_xcdr2`), `false` otherwise. Read
+    /// from the settings it is `None`, and `Some(false)` where
+    /// `wire.data_representation_offer` is set: the set offer wins and is the
+    /// offer of every writer that sets none. An offer set in code on
+    /// [`Self::data_representation_offer`] leaves this field alone, as
+    /// [`Self::ros_defaults`] and the C API set their offer as a default and
+    /// keep the dialect's XCDR2 for such a writer; `Some(false)` is the
+    /// file's rule in code. A set value wins over the dialects.
+    pub non_final_writers_offer_xcdr2: Option<bool>,
 
     /// D.5g — default match mode for DataRepresentation negotiation.
     ///
@@ -2919,11 +2931,14 @@ pub struct RuntimeConfig {
     /// implies it, for a peer whose `TypeObject` leaves the bit off a key
     /// member, as Cyclone DDS's `idlc` does). File:
     /// `xtypes.key_must_understand`; see
-    /// `zerodds_types::assignability::KeyMustUnderstand`. Unset, a vendor
-    /// dialect named by `wire.rtps_dialect` or `wire.codec_dialect` brings
-    /// its reading (`dialect_key_must_understand`); the setting, where it is
-    /// set, wins.
-    pub key_must_understand: zerodds_types::assignability::KeyMustUnderstand,
+    /// `zerodds_types::assignability::KeyMustUnderstand`. `None`, the value
+    /// when the setting is not given, follows the vendor dialect named by
+    /// [`Self::rtps_dialect`] or [`Self::codec_dialect`] where it is used
+    /// ([`Self::key_must_understand()`], `dialect_key_must_understand`):
+    /// `implied` for `cyclone`, `fastdds` and `opendds` under either and for
+    /// `cyclone-11.0` under the codec dialect, `flagged` otherwise. A set
+    /// value wins.
+    pub key_must_understand: Option<zerodds_types::assignability::KeyMustUnderstand>,
     /// What a remote reader that announces no `TypeConsistencyEnforcement`
     /// is taken to request: `vendor` (default; what the vendor of its
     /// participant reads the absence as: ALLOW for OpenDDS and for Cyclone
@@ -3052,24 +3067,37 @@ pub struct RuntimeConfig {
     /// they block on socket recv and stay regardless.
     pub external_tick: bool,
 
+    /// The RTPS dialect of the participant ([`zerodds_rtps::dialect`]):
+    /// `wire.rtps_dialect`, env `ZERODDS_RTPS_DIALECT`, `cyclone`, `fastdds`,
+    /// `opendds` or `maximally-interoperable`, the vendor names spelled as
+    /// [`zerodds_ast_layout::Dialect::parse`] spells them for the codec
+    /// layout. Unset, and for a spelling that names no dialect,
+    /// [`RtpsDialect::MaximallyInteroperable`], which is what ZeroDDS sent
+    /// before the switch existed: a switch that shifts the wire when it is
+    /// not set would be worse than no switch.
+    ///
+    /// It names the default of [`Self::rtps_behaviour()`] and, with
+    /// [`Self::codec_dialect`], the vendor [`Self::key_must_understand()`]
+    /// and [`Self::non_final_writers_offer_xcdr2()`] follow where their
+    /// fields are `None`. Each is resolved where it is used, so a dialect set
+    /// on the configuration after loading moves them as the setting does.
+    pub rtps_dialect: RtpsDialect,
+
     /// Per-peer RTPS behaviour ([`zerodds_rtps::dialect`]): which dispose
     /// form the SEDP writers send, whether every datagram states its
     /// destination prefix, and where the directed SPDP response goes.
     ///
     /// The table carries a participant-wide default plus per-peer overrides.
-    /// The default comes from `wire.rtps_dialect`: `cyclone`, `fastdds`,
-    /// `opendds` or `maximally-interoperable`, the vendor names spelled as
-    /// [`zerodds_ast_layout::Dialect::parse`] spells them for the codec
-    /// layout. Unset means [`RtpsDialect::MaximallyInteroperable`], which is
-    /// what ZeroDDS sent before the switch existed: a switch that shifts the
-    /// wire when it is not set would be worse than no switch.
+    /// `None`, the value the settings give, is the table of
+    /// [`Self::rtps_dialect`] without overrides, resolved where it is used
+    /// ([`Self::rtps_behaviour()`]). A table set here wins over the dialect.
     ///
     /// An override for one peer is explicit and stays with the integrator —
     /// [`DcpsRuntime::set_peer_rtps_dialect`]. Nothing infers a dialect from
     /// a `vendorId`, which is a field the remote controls; the few places that
     /// read a `vendorId` for a vendor-defined format are listed in
     /// [`zerodds_rtps::dialect`].
-    pub rtps_behaviour: BehaviourTable,
+    pub rtps_behaviour: Option<BehaviourTable>,
 
     /// D.5e Phase 3 — when `true`, `start()` drives the periodic tick via the
     /// event-driven deadline scheduler ([`crate::scheduler`]) instead of the
@@ -3084,7 +3112,7 @@ pub struct RuntimeConfig {
     pub scheduler_tick: bool,
 
     /// The `wire.rtps_dialect` spelling that named no dialect, if there was
-    /// one. [`Self::rtps_behaviour`] then carries
+    /// one. [`Self::rtps_dialect`] is then
     /// [`RtpsDialect::MaximallyInteroperable`] — a participant that refuses to
     /// start over a configuration typo takes a running system down for a wire
     /// detail. It is not silent about it either: [`DcpsRuntime::start`] records
@@ -3106,6 +3134,15 @@ pub struct RuntimeConfig {
     /// Fast DDS's PL_CDR1 framing, and a runtime checking its bodies in the
     /// specification's reports every one of them as malformed. Like the RTPS
     /// dialect, it is configured and never inferred from a peer's vendor id.
+    ///
+    /// The fields that follow it where they are `None` are resolved where
+    /// they are used, so a dialect set on the configuration after loading
+    /// (`RuntimeConfig { codec_dialect, ..RuntimeConfig::from_standard_paths()? }`)
+    /// gives what the setting gives (GitHub #79): the forms of the
+    /// `TypeObject`s ([`Self::type_object_form`]: the MINIMAL type flags,
+    /// `hash_id`, the key members' must-understand flag, the component hash
+    /// and dependents), [`Self::key_must_understand()`] and
+    /// [`Self::non_final_writers_offer_xcdr2()`].
     pub codec_dialect: zerodds_ast_layout::Dialect,
 
     /// The `wire.codec_dialect` spelling that named no dialect, if there was
@@ -3125,10 +3162,12 @@ pub struct RuntimeConfig {
     /// TypeInformation names a component with `scc_index` 0
     /// (`zerodds_ast_layout::Dialect::component_dependents_as_members`).
     /// It belongs with the component hash of the objects the application's
-    /// types were generated with, so it follows [`Self::codec_dialect`]
-    /// unless set: `true` under `cyclone` and `cyclone-11.0`. File:
-    /// `xtypes.component_dependents` (`component` or `members`).
-    pub component_dependents_as_members: bool,
+    /// types were generated with, so `None`, the value when the setting is
+    /// not given, follows [`Self::codec_dialect`] where it is used
+    /// ([`Self::component_dependents_as_members()`]): `true` under `cyclone`
+    /// and `cyclone-11.0`. File: `xtypes.component_dependents` (`component`
+    /// or `members`). A set value wins.
+    pub component_dependents_as_members: Option<bool>,
 
     /// Whether the MINIMAL `TypeObject`s this participant announces and
     /// serves keep every type flag of a structure or union (`IS_NESTED`,
@@ -3138,27 +3177,31 @@ pub struct RuntimeConfig {
     ///
     /// The runtime projects the MINIMAL objects from the COMPLETE ones its
     /// types register, so this decides the MINIMAL identifier of every
-    /// type that is `@nested` or `@autoid(HASH)` or refers to one. Unset,
-    /// it follows [`Self::codec_dialect`]
-    /// (`zerodds_ast_layout::Dialect::minimal_type_flags_kept`: `true`
-    /// under `cyclone` and `cyclone-11.0`). File:
-    /// `xtypes.minimal_type_flags` (`masked` or `kept`).
+    /// type that is `@nested` or `@autoid(HASH)` or refers to one. `None`,
+    /// the value when the setting is not given, follows
+    /// [`Self::codec_dialect`] where it is used
+    /// ([`Self::minimal_type_flags_kept()`];
+    /// `zerodds_ast_layout::Dialect::minimal_type_flags_kept`: `true` under
+    /// `cyclone` and `cyclone-11.0`). File: `xtypes.minimal_type_flags`
+    /// (`masked` or `kept`). A set value wins.
     /// `DomainParticipant::set_minimal_type_flags_kept` changes it for one
-    /// participant afterwards.
-    pub minimal_type_flags_kept: bool,
+    /// participant afterwards (`DcpsRuntime::type_object_form`); this field
+    /// keeps the value the participant started with.
+    pub minimal_type_flags_kept: Option<bool>,
 
     /// What a COMPLETE `TypeObject` the runtime's form shapes writes in
     /// `hash_id` for a member with `@hashid`
     /// (`zerodds_types::from_ast::HashIdForm`). File: `xtypes.hash_id`
-    /// (`name`, `argument` or `omitted`); unset, `argument` under
-    /// `cyclone` and `cyclone-11.0` (`Dialect::hash_id_as_written`) and
-    /// `name` otherwise.
+    /// (`name`, `argument` or `omitted`). `None`, the value when the setting
+    /// is not given, follows [`Self::codec_dialect`] where it is used
+    /// ([`Self::hash_id()`]): `argument` under `cyclone` and `cyclone-11.0`
+    /// (`Dialect::hash_id_as_written`), `name` otherwise. A set value wins.
     ///
     /// The COMPLETE objects of generated code are formed when the code is
     /// generated, in the dialect of `zerodds-idlc generate --dialect` or
     /// `zerodds_build::Config::dialect`; this is the form of the objects
     /// formed from a model at run time ([`Self::type_object_form`]).
-    pub hash_id: zerodds_types::from_ast::HashIdForm,
+    pub hash_id: Option<zerodds_types::from_ast::HashIdForm>,
 
     /// Whether a key member carries `IS_MUST_UNDERSTAND` in a `TypeObject`
     /// the runtime's form shapes only where it is `@must_understand`
@@ -3166,19 +3209,25 @@ pub struct RuntimeConfig {
     /// (§7.2.2.4.4.4.8, the default)
     /// (`zerodds_types::from_ast::TypeObjectForm::key_must_understand_declared`).
     /// File: `xtypes.key_must_understand_written` (`always` or
-    /// `declared`); unset, `declared` under `cyclone` and `cyclone-11.0`.
-    /// Generated code carries the form of its generation, as for
-    /// [`Self::hash_id`]. Not [`Self::key_must_understand`], which is how
-    /// the bit is read when two types are compared.
-    pub key_must_understand_declared: bool,
+    /// `declared`). `None`, the value when the setting is not given, follows
+    /// [`Self::codec_dialect`] where it is used
+    /// ([`Self::key_must_understand_declared()`]): `declared` under `cyclone`
+    /// and `cyclone-11.0`. A set value wins. Generated code carries the form
+    /// of its generation, as for [`Self::hash_id()`]. Not
+    /// [`Self::key_must_understand()`], which is how the bit is read when two
+    /// types are compared.
+    pub key_must_understand_declared: Option<bool>,
 
     /// Whether the hash of a strongly connected component is taken without
     /// the `DHEADER` of the `TypeObjectSeq`, as Cyclone DDS 11.1.0 takes it
     /// (`zerodds_types::from_ast::TypeObjectForm::component_hash_without_dheader`).
-    /// File: `xtypes.component_hash` (`dheader` or `no-dheader`); unset,
-    /// `no-dheader` under `cyclone` and `cyclone-11.0`. Generated code
-    /// carries the form of its generation, as for [`Self::hash_id`].
-    pub component_hash_without_dheader: bool,
+    /// File: `xtypes.component_hash` (`dheader` or `no-dheader`). `None`, the
+    /// value when the setting is not given, follows [`Self::codec_dialect`]
+    /// where it is used ([`Self::component_hash_without_dheader()`]):
+    /// `no-dheader` under `cyclone` and `cyclone-11.0`. A set value wins.
+    /// Generated code carries the form of its generation, as for
+    /// [`Self::hash_id()`].
+    pub component_hash_without_dheader: Option<bool>,
 
     /// Which table the identifiers of the encapsulation header of a user
     /// sample are taken from.
@@ -3664,6 +3713,7 @@ impl core::fmt::Debug for RuntimeConfig {
         dbg.field("endpoint_qos_from_topic", &self.endpoint_qos_from_topic);
         dbg.field("ros2_time_based_filter", &self.ros2_time_based_filter);
         dbg.field("external_tick", &self.external_tick);
+        dbg.field("rtps_dialect", &self.rtps_dialect);
         dbg.field("rtps_behaviour", &self.rtps_behaviour);
         dbg.field("scheduler_tick", &self.scheduler_tick);
         dbg.field("rtps_dialect_unknown", &self.rtps_dialect_unknown);
@@ -4595,20 +4645,20 @@ fn runtime_default_text(path: &str) -> String {
         "wire.type_lookup_encoding" => String::from(d.type_lookup_encoding.as_str()),
         "xtypes.key_member_bounds" => String::from(d.key_member_bounds.as_str()),
         "xtypes.strong_assignability" => String::from(d.strong_assignability.as_str()),
-        "xtypes.key_must_understand" => String::from(d.key_must_understand.as_str()),
+        "xtypes.key_must_understand" => String::from(d.key_must_understand().as_str()),
         "xtypes.minimal_type_flags" => {
-            String::from(minimal_type_flags_text(d.minimal_type_flags_kept))
+            String::from(minimal_type_flags_text(d.minimal_type_flags_kept()))
         }
-        "xtypes.hash_id" => String::from(d.hash_id.as_str()),
+        "xtypes.hash_id" => String::from(d.hash_id().as_str()),
         "xtypes.key_must_understand_written" => String::from(key_must_understand_written_text(
-            d.key_must_understand_declared,
+            d.key_must_understand_declared(),
         )),
         "xtypes.component_hash" => {
-            String::from(component_hash_text(d.component_hash_without_dheader))
+            String::from(component_hash_text(d.component_hash_without_dheader()))
         }
-        "xtypes.component_dependents" => {
-            String::from(component_dependents_text(d.component_dependents_as_members))
-        }
+        "xtypes.component_dependents" => String::from(component_dependents_text(
+            d.component_dependents_as_members(),
+        )),
         "xtypes.type_consistency_absent" => String::from(d.absent_type_consistency.as_str()),
         "xtypes.type_consistency_kind_encoding" => {
             String::from(d.type_consistency_kind_encoding.as_str())
@@ -4639,7 +4689,7 @@ fn runtime_default_text(path: &str) -> String {
         "reader.time_based_filter_clock" => String::from("sender"),
         "dcps.presentation_instance_coherence" => String::from("per_instance"),
         "dcps.endpoint_qos_from_topic" => flag(d.endpoint_qos_from_topic),
-        "discovery.spdp_period_ms" => ms(d.spdp_period),
+        "discovery.spdp_period_ms" => ms(d.spdp_period()),
         "discovery.participant_lease_duration_ms" => ms(d.participant_lease_duration),
         "discovery.wlp_period_ms" => String::from("0 (a third of the lease)"),
         "writer.nack_response_delay_ms" => ms(d.nack_response_delay),
@@ -5227,16 +5277,14 @@ impl RuntimeConfig {
             .and_then(|s| s.parse::<u64>().ok())
             .map_or(Duration::from_secs(100), Duration::from_millis);
         // Without a period of its own the beacon goes at least three times a
-        // lease: a peer renews the lease only on the beacon, and with a lease
-        // of 10 s at the 5 s default one late or lost beacon dropped the
-        // participant and its matches.
+        // lease (`RuntimeConfig::spdp_period`, resolved where it is used): a
+        // peer renews the lease only on the beacon, and with a lease of 10 s
+        // at the 5 s default one late or lost beacon dropped the participant
+        // and its matches.
         let spdp_period = source
             .var("ZERODDS_SPDP_PERIOD_MS")
             .and_then(|s| s.parse::<u64>().ok())
-            .map_or_else(
-                || default_spdp_period_for(participant_lease_duration),
-                Duration::from_millis,
-            );
+            .map(Duration::from_millis);
         // config hook for bench tuning: runtime.tick_period_ms=N → overrides
         // the 5ms default. High (e.g. 1000) relieves the write hot path of
         // the periodic HB/tick overhead and makes spread spikes from tick
@@ -5261,7 +5309,7 @@ impl RuntimeConfig {
             .unwrap_or(DEFAULT_INITIAL_ANNOUNCE_PERIOD);
         // `wire.rtps_dialect=cyclone|fastdds|opendds|maximally-
         // interoperable`. Unset, and on a spelling no dialect answers to,
-        // the default table applies — see `rtps_dialect_env` for why a typo
+        // the default table applies — see `rtps_dialect_value` for why a typo
         // is loud rather than silently the default.
         let (dialect, rtps_dialect_unknown) =
             rtps_dialect_value(source.var("ZERODDS_RTPS_DIALECT").as_deref());
@@ -5270,10 +5318,13 @@ impl RuntimeConfig {
         // reported.
         let (codec_dialect, codec_dialect_unknown) =
             codec_dialect_value(source.var("ZERODDS_CODEC_DIALECT").as_deref());
-        // The form of the `TypeObject`s the codec dialect selects, the one
-        // mapping `zerodds-idlc generate --dialect` and `zerodds-build` take
-        // too; each `xtypes.*` form setting below that is set wins over it.
-        let dialect_form = zerodds_types::from_ast::TypeObjectForm::of_dialect(codec_dialect);
+        // The fields that follow either dialect where their own setting is
+        // not given stay `None` here and are resolved where they are used
+        // (`RuntimeConfig::type_object_form`, `key_must_understand`,
+        // `non_final_writers_offer_xcdr2`, `rtps_behaviour`): a dialect set
+        // on the configuration after loading then gives what the setting
+        // gives (GitHub #79).
+        //
         // `wire.data_representation_offer`, where it is set: the offer of
         // every writer that sets none, and the setting that keeps a vendor
         // dialect from moving the offer of a non-final writer.
@@ -5627,11 +5678,11 @@ impl RuntimeConfig {
                     zerodds_rtps::publication_data::data_representation::DEFAULT_OFFER.to_vec()
                 }
             }),
-            // Unset, a vendor dialect named by either dialect setting moves
-            // the offer of a writer of a type that is not `@final` to XCDR2;
-            // a set `wire.data_representation_offer` wins.
-            non_final_writers_offer_xcdr2: configured_offer.is_none()
-                && dialect_non_final_writers_offer_xcdr2(dialect, codec_dialect),
+            // Unset, a vendor dialect named by either dialect field moves
+            // the offer of a writer of a type that is not `@final` to XCDR2
+            // (resolved where it is used); a set
+            // `wire.data_representation_offer` wins.
+            non_final_writers_offer_xcdr2: configured_offer.is_some().then_some(false),
             // DDS-XTypes 1.3 §7.6.3.1.1: "If a writer's offered
             // representation is contained within a reader's sequence, the
             // offer satisfies the request and the policies are compatible.
@@ -5693,9 +5744,7 @@ impl RuntimeConfig {
             key_must_understand: source
                 .var("ZERODDS_KEY_MUST_UNDERSTAND")
                 .as_deref()
-                .and_then(zerodds_types::assignability::KeyMustUnderstand::parse)
-                .or_else(|| dialect_key_must_understand(dialect, codec_dialect))
-                .unwrap_or_default(),
+                .and_then(zerodds_types::assignability::KeyMustUnderstand::parse),
             external_tick: false,
             // D.5e Phase 3 — the event-driven deadline-heap scheduler is the
             // DEFAULT tick (Phase C, 2026-06-14): it parks until the next due
@@ -5708,43 +5757,37 @@ impl RuntimeConfig {
             scheduler_tick: source
                 .var("ZERODDS_SCHEDULER_TICK")
                 .is_none_or(|v| !(v == "0" || v.eq_ignore_ascii_case("false"))),
-            rtps_behaviour: BehaviourTable::new(
-                dialect
-                    .unwrap_or(RtpsDialect::MaximallyInteroperable)
-                    .behaviour(),
-            ),
+            rtps_dialect: dialect.unwrap_or_default(),
+            // The table of `rtps_dialect`, resolved where it is used.
+            rtps_behaviour: None,
             rtps_dialect_unknown,
             codec_dialect,
             codec_dialect_unknown,
             // The forms of the `TypeObject`s (Cyclone DDS's `idlc` under
             // `cyclone` and `cyclone-11.0`): each follows the codec dialect
-            // (`dialect_form`) unless its own setting names one, as
-            // `xtypes.key_must_understand` follows it.
+            // where it is used (`RuntimeConfig::type_object_form`) unless
+            // its own setting names one, as `xtypes.key_must_understand`
+            // follows it.
             component_dependents_as_members: source
                 .var("ZERODDS_COMPONENT_DEPENDENTS")
                 .as_deref()
-                .and_then(parse_component_dependents)
-                .unwrap_or(dialect_form.component_dependents_as_members),
+                .and_then(parse_component_dependents),
             minimal_type_flags_kept: source
                 .var("ZERODDS_MINIMAL_TYPE_FLAGS")
                 .as_deref()
-                .and_then(parse_minimal_type_flags)
-                .unwrap_or(dialect_form.minimal_type_flags_kept),
+                .and_then(parse_minimal_type_flags),
             hash_id: source
                 .var("ZERODDS_HASH_ID")
                 .as_deref()
-                .and_then(zerodds_types::from_ast::HashIdForm::parse)
-                .unwrap_or(dialect_form.hash_id),
+                .and_then(zerodds_types::from_ast::HashIdForm::parse),
             key_must_understand_declared: source
                 .var("ZERODDS_KEY_MUST_UNDERSTAND_WRITTEN")
                 .as_deref()
-                .and_then(parse_key_must_understand_written)
-                .unwrap_or(dialect_form.key_must_understand_declared),
+                .and_then(parse_key_must_understand_written),
             component_hash_without_dheader: source
                 .var("ZERODDS_COMPONENT_HASH")
                 .as_deref()
-                .and_then(parse_component_hash)
-                .unwrap_or(dialect_form.component_hash_without_dheader),
+                .and_then(parse_component_hash),
             encapsulation_ids: source
                 .var("ZERODDS_WIRE_ENCAPSULATION_IDS")
                 .and_then(|v| zerodds_wire_codec::value::EncapsulationIds::parse(v.trim()))
@@ -6014,11 +6057,11 @@ impl RuntimeConfig {
 
     /// The form of the `TypeObject`s this configuration names
     /// (`zerodds_types::from_ast::TypeObjectForm`): the MINIMAL type flags
-    /// ([`Self::minimal_type_flags_kept`]), `hash_id` ([`Self::hash_id`]),
-    /// the key members' must-understand flag
-    /// ([`Self::key_must_understand_declared`]), the component forms
-    /// ([`Self::component_hash_without_dheader`],
-    /// [`Self::component_dependents_as_members`]) and the numbering of
+    /// ([`Self::minimal_type_flags_kept()`]), `hash_id`
+    /// ([`Self::hash_id()`]), the key members' must-understand flag
+    /// ([`Self::key_must_understand_declared()`]), the component forms
+    /// ([`Self::component_hash_without_dheader()`],
+    /// [`Self::component_dependents_as_members()`]) and the numbering of
     /// union branches of [`Self::codec_dialect`], which has no setting of
     /// its own. Under `wire.codec_dialect: cyclone` with none of the
     /// `xtypes.*` form settings it is the form of Cyclone DDS 11.1.0's
@@ -6031,16 +6074,126 @@ impl RuntimeConfig {
     ///
     /// The dialect's form is `TypeObjectForm::of_dialect`, the one mapping
     /// `zerodds-idlc generate --dialect` and `zerodds-build` take too; the
-    /// five fields with a setting of their own are put over it as this
-    /// configuration holds them.
+    /// five fields with a setting of their own are put over it where they
+    /// are set. It is formed when it is asked for, from the
+    /// [`Self::codec_dialect`] the configuration holds then.
     #[must_use]
     pub fn type_object_form(&self) -> zerodds_types::from_ast::TypeObjectForm {
+        self.dialect_form()
+            .with_minimal_type_flags_kept(self.minimal_type_flags_kept())
+            .with_hash_id(self.hash_id())
+            .with_key_must_understand_declared(self.key_must_understand_declared())
+            .with_component_hash_without_dheader(self.component_hash_without_dheader())
+            .with_component_dependents_as_members(self.component_dependents_as_members())
+    }
+
+    /// The form of the `TypeObject`s [`Self::codec_dialect`] selects, before
+    /// any `xtypes.*` form setting.
+    fn dialect_form(&self) -> zerodds_types::from_ast::TypeObjectForm {
         zerodds_types::from_ast::TypeObjectForm::of_dialect(self.codec_dialect)
-            .with_minimal_type_flags_kept(self.minimal_type_flags_kept)
-            .with_hash_id(self.hash_id)
-            .with_key_must_understand_declared(self.key_must_understand_declared)
-            .with_component_hash_without_dheader(self.component_hash_without_dheader)
-            .with_component_dependents_as_members(self.component_dependents_as_members)
+    }
+
+    /// Whether the MINIMAL `TypeObject`s keep every type flag
+    /// (`xtypes.minimal_type_flags`): the field
+    /// [`minimal_type_flags_kept`](field@Self::minimal_type_flags_kept)
+    /// where it is set, else what [`Self::codec_dialect`] selects (`true`
+    /// under `cyclone` and `cyclone-11.0`).
+    #[must_use]
+    pub fn minimal_type_flags_kept(&self) -> bool {
+        self.minimal_type_flags_kept
+            .unwrap_or(self.dialect_form().minimal_type_flags_kept)
+    }
+
+    /// What a COMPLETE `TypeObject` writes in `hash_id` (`xtypes.hash_id`):
+    /// the field [`hash_id`](field@Self::hash_id) where it is set, else what
+    /// [`Self::codec_dialect`] selects (`argument` under `cyclone` and
+    /// `cyclone-11.0`, `name` otherwise).
+    #[must_use]
+    pub fn hash_id(&self) -> zerodds_types::from_ast::HashIdForm {
+        self.hash_id.unwrap_or(self.dialect_form().hash_id)
+    }
+
+    /// Whether a key member carries `IS_MUST_UNDERSTAND` only where it is
+    /// `@must_understand` itself (`xtypes.key_must_understand_written`):
+    /// the field
+    /// [`key_must_understand_declared`](field@Self::key_must_understand_declared)
+    /// where it is set, else what [`Self::codec_dialect`] selects (`true`
+    /// under `cyclone` and `cyclone-11.0`).
+    #[must_use]
+    pub fn key_must_understand_declared(&self) -> bool {
+        self.key_must_understand_declared
+            .unwrap_or(self.dialect_form().key_must_understand_declared)
+    }
+
+    /// Whether the hash of a strongly connected component is taken without
+    /// the `DHEADER` (`xtypes.component_hash`): the field
+    /// [`component_hash_without_dheader`](field@Self::component_hash_without_dheader)
+    /// where it is set, else what [`Self::codec_dialect`] selects (`true`
+    /// under `cyclone` and `cyclone-11.0`).
+    #[must_use]
+    pub fn component_hash_without_dheader(&self) -> bool {
+        self.component_hash_without_dheader
+            .unwrap_or(self.dialect_form().component_hash_without_dheader)
+    }
+
+    /// Whether the TypeInformation of a type in a strongly connected
+    /// component names the other members (`xtypes.component_dependents`):
+    /// the field
+    /// [`component_dependents_as_members`](field@Self::component_dependents_as_members)
+    /// where it is set, else what [`Self::codec_dialect`] selects (`true`
+    /// under `cyclone` and `cyclone-11.0`).
+    #[must_use]
+    pub fn component_dependents_as_members(&self) -> bool {
+        self.component_dependents_as_members
+            .unwrap_or(self.dialect_form().component_dependents_as_members)
+    }
+
+    /// How a key member's must-understand bit is read where two types are
+    /// compared (`xtypes.key_must_understand`): the field
+    /// [`key_must_understand`](field@Self::key_must_understand) where it is
+    /// set, else the reading of the vendor [`Self::rtps_dialect`] or
+    /// [`Self::codec_dialect`] names (`dialect_key_must_understand`), else
+    /// `flagged`.
+    #[must_use]
+    pub fn key_must_understand(&self) -> zerodds_types::assignability::KeyMustUnderstand {
+        self.key_must_understand
+            .or_else(|| dialect_key_must_understand(self.rtps_dialect, self.codec_dialect))
+            .unwrap_or_default()
+    }
+
+    /// Whether a writer of an `@appendable` or `@mutable` type whose QoS
+    /// leaves the DataRepresentation unset offers `[XCDR2]`: the field
+    /// [`non_final_writers_offer_xcdr2`](field@Self::non_final_writers_offer_xcdr2)
+    /// where it is set, else whether [`Self::rtps_dialect`] or
+    /// [`Self::codec_dialect`] names a vendor whose reader of such a type
+    /// requests XCDR2 (`dialect_non_final_writers_offer_xcdr2`).
+    #[must_use]
+    pub fn non_final_writers_offer_xcdr2(&self) -> bool {
+        self.non_final_writers_offer_xcdr2.unwrap_or_else(|| {
+            dialect_non_final_writers_offer_xcdr2(self.rtps_dialect, self.codec_dialect)
+        })
+    }
+
+    /// The per-peer RTPS behaviour: the table set in the field
+    /// [`rtps_behaviour`](field@Self::rtps_behaviour), else the table of
+    /// [`Self::rtps_dialect`] without overrides.
+    #[must_use]
+    pub fn rtps_behaviour(&self) -> alloc::borrow::Cow<'_, BehaviourTable> {
+        match &self.rtps_behaviour {
+            Some(table) => alloc::borrow::Cow::Borrowed(table),
+            None => alloc::borrow::Cow::Owned(BehaviourTable::new(self.rtps_dialect.behaviour())),
+        }
+    }
+
+    /// The SPDP announce period: the field
+    /// [`spdp_period`](field@Self::spdp_period) where it is set, else
+    /// [`DEFAULT_SPDP_PERIOD`], or a third of
+    /// [`Self::participant_lease_duration`] when that is shorter, but not
+    /// below 100 ms.
+    #[must_use]
+    pub fn spdp_period(&self) -> Duration {
+        self.spdp_period
+            .unwrap_or_else(|| default_spdp_period_for(self.participant_lease_duration))
     }
 
     /// C4: robotics-capable defaults for **out-of-the-box ROS-2 interop**.
@@ -6249,13 +6402,13 @@ fn rtps_dialect_value(raw: Option<&str>) -> (Option<RtpsDialect>, Option<String>
 /// announce PID 0x0074 (ALLOW_TYPE_COERCION), so the bit decides nothing
 /// against them.
 fn dialect_key_must_understand(
-    rtps: Option<RtpsDialect>,
+    rtps: RtpsDialect,
     codec: zerodds_ast_layout::Dialect,
 ) -> Option<zerodds_types::assignability::KeyMustUnderstand> {
     use zerodds_ast_layout::Dialect;
     let implied = matches!(
         rtps,
-        Some(RtpsDialect::Cyclone | RtpsDialect::FastDds | RtpsDialect::OpenDds)
+        RtpsDialect::Cyclone | RtpsDialect::FastDds | RtpsDialect::OpenDds
     ) || matches!(
         codec,
         Dialect::Cyclone | Dialect::Cyclone11_0 | Dialect::FastDds | Dialect::OpenDds
@@ -6264,7 +6417,7 @@ fn dialect_key_must_understand(
 }
 
 /// `xtypes.minimal_type_flags`: `masked` (Annex B's `TypeFlagMinimalMask`)
-/// is `false`, `kept` is `true` ([`RuntimeConfig::minimal_type_flags_kept`]).
+/// is `false`, `kept` is `true` ([`RuntimeConfig::minimal_type_flags_kept()`]).
 fn parse_minimal_type_flags(value: &str) -> Option<bool> {
     match value.trim() {
         "masked" => Some(false),
@@ -6280,7 +6433,7 @@ const fn minimal_type_flags_text(kept: bool) -> &'static str {
 
 /// `xtypes.key_must_understand_written`: `always` (§7.2.2.4.4.4.8) is
 /// `false`, `declared` is `true`
-/// ([`RuntimeConfig::key_must_understand_declared`]).
+/// ([`RuntimeConfig::key_must_understand_declared()`]).
 fn parse_key_must_understand_written(value: &str) -> Option<bool> {
     match value.trim() {
         "always" => Some(false),
@@ -6296,7 +6449,7 @@ const fn key_must_understand_written_text(declared: bool) -> &'static str {
 
 /// `xtypes.component_hash`: `dheader` (rule (12) of XTypes 1.3 §7.4.3.5.3)
 /// is `false`, `no-dheader` is `true`
-/// ([`RuntimeConfig::component_hash_without_dheader`]).
+/// ([`RuntimeConfig::component_hash_without_dheader()`]).
 fn parse_component_hash(value: &str) -> Option<bool> {
     match value.trim() {
         "dheader" => Some(false),
@@ -6316,7 +6469,7 @@ const fn component_hash_text(without_dheader: bool) -> &'static str {
 
 /// `xtypes.component_dependents`: `component` (the `SCCIdentifier`,
 /// §7.6.3.2.1) is `false`, `members` is `true`
-/// ([`RuntimeConfig::component_dependents_as_members`]).
+/// ([`RuntimeConfig::component_dependents_as_members()`]).
 fn parse_component_dependents(value: &str) -> Option<bool> {
     match value.trim() {
         "component" => Some(false),
@@ -6333,7 +6486,7 @@ const fn component_dependents_text(as_members: bool) -> &'static str {
 /// Whether a vendor dialect named by `wire.rtps_dialect` or
 /// `wire.codec_dialect` has a writer of an `@appendable` or `@mutable` type
 /// that leaves its DataRepresentation unset offer XCDR2
-/// ([`RuntimeConfig::non_final_writers_offer_xcdr2`]): `cyclone` under
+/// ([`RuntimeConfig::non_final_writers_offer_xcdr2()`]): `cyclone` under
 /// either setting, `cyclone-11.0` and `ros-cyclone` under `wire.codec_dialect`
 /// (`zerodds_ast_layout::Dialect::non_final_writers_offer_xcdr2`). Either
 /// setting names the vendor, as for [`dialect_key_must_understand`]; the
@@ -6346,10 +6499,10 @@ const fn component_dependents_text(as_members: bool) -> &'static str {
 /// writer it matched and the samples arrived. Fast DDS and OpenDDS are not
 /// measured for this question, and their dialects leave the offer.
 fn dialect_non_final_writers_offer_xcdr2(
-    rtps: Option<RtpsDialect>,
+    rtps: RtpsDialect,
     codec: zerodds_ast_layout::Dialect,
 ) -> bool {
-    matches!(rtps, Some(RtpsDialect::Cyclone)) || codec.non_final_writers_offer_xcdr2()
+    matches!(rtps, RtpsDialect::Cyclone) || codec.non_final_writers_offer_xcdr2()
 }
 
 /// Reads `wire.codec_dialect` as [`rtps_dialect_value`] reads
@@ -11446,7 +11599,7 @@ impl DcpsRuntime {
         // in `zerodds_rtps::dialect` were settable on a `ReliableWriter` and
         // on nothing a participant owns, so an integrator had to reach past
         // the runtime to use them.
-        sedp.set_behaviour(config.rtps_behaviour.default_behaviour());
+        sedp.set_behaviour(config.rtps_behaviour().default_behaviour());
         sedp.set_type_consistency_kind_encoding(config.type_consistency_kind_encoding);
         // In-process discovery fastpath: remember the multicast group before
         // `config` is moved into the struct literal.
@@ -11528,7 +11681,7 @@ impl DcpsRuntime {
                 let mut server = TypeLookupServer::new();
                 server
                     .registry
-                    .set_minimal_type_flags_kept(config.minimal_type_flags_kept);
+                    .set_minimal_type_flags_kept(config.minimal_type_flags_kept());
                 server
             })),
             type_lookup_client: Arc::new(Mutex::new(TypeLookupClient::new())),
@@ -12163,7 +12316,9 @@ impl DcpsRuntime {
     /// `true` the RTI Connext/CoreDX camp (one trailing octet per
     /// minimal aggregated member, projector #10338 §C2). Set
     /// it before [`Self::register_type_object`] so the projection that
-    /// derives the announced minimal hash runs in the chosen camp.
+    /// derives the announced minimal hash runs in the chosen camp. The
+    /// form of the topics created afterwards carries it
+    /// ([`Self::type_object_form`], `minimal_member_trailing_octet`).
     ///
     /// # Errors
     /// `PreconditionNotMet` if the type-lookup server mutex is poisoned.
@@ -12186,8 +12341,12 @@ impl DcpsRuntime {
     /// `IS_AUTOID_HASH`), as RTI Connext, CoreDX, Cyclone DDS and HDDS
     /// write them, rather than Annex B's `TypeFlagMinimalMask` (the
     /// default). The runtime starts with
-    /// [`RuntimeConfig::minimal_type_flags_kept`]; this changes it. Set it
-    /// before [`Self::register_type_object`], as the camp.
+    /// [`RuntimeConfig::minimal_type_flags_kept()`]; this changes it. Set it
+    /// before [`Self::register_type_object`], as the camp. The form of the
+    /// topics created afterwards carries it ([`Self::type_object_form`]), so
+    /// their identity, the registry's projection and the TypeInformation the
+    /// runtime announces agree; the field `config` keeps the value the runtime
+    /// started with.
     ///
     /// # Errors
     /// `PreconditionNotMet` if the type-lookup server mutex is poisoned.
@@ -12201,6 +12360,29 @@ impl DcpsRuntime {
         server.registry.set_minimal_type_flags_kept(kept);
         server.registry.project_completes_to_minimal();
         Ok(())
+    }
+
+    /// The form the `TypeObject`s of a topic type take on this runtime
+    /// (`DomainParticipant::type_object_form`):
+    /// [`RuntimeConfig::type_object_form()`] with the MINIMAL projection the
+    /// runtime holds now, the type flags
+    /// ([`Self::set_minimal_type_flags_kept`]) and the camp
+    /// ([`Self::set_minimal_type_object_camp`]). Both start as the
+    /// configuration gives them; after a call of either setter a topic
+    /// created afterwards takes its identity in the form the registry
+    /// projects and announces in. The configuration's form where the
+    /// type-lookup server mutex is poisoned.
+    #[must_use]
+    pub fn type_object_form(&self) -> zerodds_types::from_ast::TypeObjectForm {
+        let form = self.config.type_object_form();
+        match self.type_lookup_server.lock() {
+            Ok(server) => zerodds_types::from_ast::TypeObjectForm {
+                minimal_type_flags_kept: server.registry.minimal_type_flags_kept(),
+                minimal_member_trailing_octet: server.registry.minimal_member_trailing_octet(),
+                ..form
+            },
+            Err(_) => form,
+        }
     }
 
     /// The minimal-`TypeObject` vendor camp this participant serves in
@@ -12251,7 +12433,9 @@ impl DcpsRuntime {
                 return None;
             }
             let form = zerodds_types::from_ast::TypeObjectForm::default()
-                .with_component_dependents_as_members(self.config.component_dependents_as_members);
+                .with_component_dependents_as_members(
+                    self.config.component_dependents_as_members(),
+                );
             let server = self.type_lookup_server.lock().ok()?;
             return zerodds_types::TypeInformation::from_component_in(scc, &server.registry, form)
                 .ok()?
@@ -25700,7 +25884,7 @@ fn send_spdp_follow_ups(rt: &Arc<DcpsRuntime>, st: &mut TickState, security_pend
         if send {
             let axis = rt
                 .config
-                .rtps_behaviour
+                .rtps_behaviour()
                 .for_peer(peer.data.guid)
                 .spdp_response_targets;
             for loc in directed_spdp_targets(peer, None, axis) {
@@ -25878,7 +26062,7 @@ fn run_tick_iteration(rt: Arc<DcpsRuntime>, st: &mut TickState) {
         // not discovered a peer yet and the burst count is not exhausted,
         // announce at the fast `initial_announce_period` cadence. Over
         // lossy/power-save WiFi the first beacons often get lost in the cold-start
-        // or sleep window; a single announce + 5s period
+        // or sleep window; a single announce and then the full `spdp_period`
         // then leads to `participants=0`. The burst keeps the NIC awake through
         // frequent TX, keeps the stateful-firewall pinhole open and
         // elicits directed SPDP responses that arrive in the wake windows
@@ -25892,7 +26076,7 @@ fn run_tick_iteration(rt: Arc<DcpsRuntime>, st: &mut TickState) {
         let period = if still_searching {
             rt.config.initial_announce_period
         } else {
-            rt.config.spdp_period
+            rt.config.spdp_period()
         };
         st.next_announce = Instant::now() + period;
     }
@@ -27039,7 +27223,7 @@ impl RuntimeConfig {
         AssignabilityAxes {
             key_member_bounds: self.key_member_bounds,
             strong_assignability: self.strong_assignability,
-            key_must_understand: self.key_must_understand,
+            key_must_understand: self.key_must_understand(),
         }
     }
 }
@@ -31128,7 +31312,7 @@ fn spdp_announced(
         parsed,
         reply_to,
         rt.config
-            .rtps_behaviour
+            .rtps_behaviour()
             .for_peer(parsed.data.guid)
             .spdp_response_targets,
     ))
@@ -35920,7 +36104,7 @@ mod tests {
         let lease = zerodds_test_domains::lease_domain();
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(10),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             participant_lease_duration: Duration::from_secs(100),
             ..RuntimeConfig::default()
         };
@@ -35974,7 +36158,7 @@ mod tests {
         let lease = zerodds_test_domains::lease_domain();
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(10),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             nack_response_delay: Duration::ZERO,
             reader_heartbeat_response_delay: Duration::ZERO,
             ..RuntimeConfig::default()
@@ -38723,7 +38907,7 @@ mod tests {
     fn tcp_only_config(group: u8) -> RuntimeConfig {
         RuntimeConfig {
             tick_period: Duration::from_millis(10),
-            spdp_period: Duration::from_millis(40),
+            spdp_period: Some(Duration::from_millis(40)),
             spdp_multicast_group: Ipv4Addr::new(239, 255, 9, group),
             spdp_multicast_send: false,
             user_multicast: false,
@@ -38862,7 +39046,7 @@ mod tests {
         let lease = zerodds_test_domains::lease_domain();
         let config = || RuntimeConfig {
             tick_period: Duration::from_millis(10),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             same_host_shm: false,
             user_transport: Some(UserTransportKind::TcpV4),
             ..RuntimeConfig::default()
@@ -40755,12 +40939,12 @@ mod tests {
             "short",
         );
         assert_eq!(short.participant_lease_duration, Duration::from_secs(10));
-        assert!(short.spdp_period * 3 <= short.participant_lease_duration);
+        assert!(short.spdp_period() * 3 <= short.participant_lease_duration);
         let own = source_of(
             "discovery:\n  participant_lease_duration_ms: 10000\n  spdp_period_ms: 4000\n",
             "own",
         );
-        assert_eq!(own.spdp_period, Duration::from_secs(4));
+        assert_eq!(own.spdp_period(), Duration::from_secs(4));
     }
 
     #[test]
@@ -40848,8 +41032,14 @@ mod tests {
     #[test]
     fn a_vendor_dialect_brings_its_key_must_understand_reading_and_the_setting_wins() {
         use zerodds_types::assignability::KeyMustUnderstand;
-        let read = |vars: &[(&str, &str)]| runtime_config_from_env(vars).key_must_understand;
+        let read = |vars: &[(&str, &str)]| runtime_config_from_env(vars).key_must_understand();
         assert_eq!(read(&[]), KeyMustUnderstand::Flagged);
+        // Unset, the field holds no value; the dialects are read where it is
+        // used.
+        assert_eq!(
+            runtime_config_from_env(&[("ZERODDS_RTPS_DIALECT", "cyclone")]).key_must_understand,
+            None
+        );
         assert_eq!(
             read(&[("ZERODDS_RTPS_DIALECT", "cyclone")]),
             KeyMustUnderstand::ImpliedByKey
@@ -40909,12 +41099,23 @@ mod tests {
         let read = |vars: &[(&str, &str)]| {
             let config = runtime_config_from_env(vars);
             (
-                config.non_final_writers_offer_xcdr2,
+                config.non_final_writers_offer_xcdr2(),
                 config.data_representation_offer,
             )
         };
         assert_eq!(read(&[]), (false, alloc::vec![XCDR]));
-        assert!(!RuntimeConfig::default().non_final_writers_offer_xcdr2);
+        assert!(!RuntimeConfig::default().non_final_writers_offer_xcdr2());
+        // Unset, the field holds no value; a set offer holds `false`.
+        assert_eq!(
+            runtime_config_from_env(&[("ZERODDS_CODEC_DIALECT", "cyclone")])
+                .non_final_writers_offer_xcdr2,
+            None
+        );
+        assert_eq!(
+            runtime_config_from_env(&[("ZERODDS_DATA_REPR_OFFER", "XCDR2")])
+                .non_final_writers_offer_xcdr2,
+            Some(false)
+        );
         for (variable, dialect) in [
             ("ZERODDS_RTPS_DIALECT", "cyclone"),
             ("ZERODDS_CODEC_DIALECT", "cyclone"),
@@ -40975,9 +41176,9 @@ mod tests {
     #[test]
     fn xtypes_7_6_3_2_1_the_cyclone_codec_dialects_name_a_components_other_members() {
         let read =
-            |vars: &[(&str, &str)]| runtime_config_from_env(vars).component_dependents_as_members;
+            |vars: &[(&str, &str)]| runtime_config_from_env(vars).component_dependents_as_members();
         assert!(!read(&[]));
-        assert!(!RuntimeConfig::default().component_dependents_as_members);
+        assert!(!RuntimeConfig::default().component_dependents_as_members());
         assert!(read(&[("ZERODDS_CODEC_DIALECT", "cyclone")]));
         assert!(read(&[("ZERODDS_CODEC_DIALECT", "cyclone-11.0")]));
         for dialect in ["specification", "ros-cyclone", "fastdds", "opendds", "rti"] {
@@ -41013,7 +41214,14 @@ mod tests {
                 dialect == "cyclone-11.0",
                 "{dialect}"
             );
-            assert!(config.minimal_type_flags_kept, "{dialect}");
+            assert!(config.minimal_type_flags_kept(), "{dialect}");
+            // The fields hold no value: the dialect is read where they are
+            // used.
+            assert_eq!(config.minimal_type_flags_kept, None, "{dialect}");
+            assert_eq!(config.hash_id, None, "{dialect}");
+            assert_eq!(config.key_must_understand_declared, None, "{dialect}");
+            assert_eq!(config.component_hash_without_dheader, None, "{dialect}");
+            assert_eq!(config.component_dependents_as_members, None, "{dialect}");
         }
         for dialect in ["specification", "ros-cyclone", "fastdds", "opendds", "rti"] {
             let form = read(&[("ZERODDS_CODEC_DIALECT", dialect)]).type_object_form();
@@ -41056,8 +41264,12 @@ mod tests {
             "the settings alone give the cyclone dialect's form"
         );
         assert_eq!(
-            read(&[("ZERODDS_HASH_ID", "name"), cyclone]).hash_id,
+            read(&[("ZERODDS_HASH_ID", "name"), cyclone]).hash_id(),
             HashIdForm::HashedName
+        );
+        assert_eq!(
+            read(&[("ZERODDS_HASH_ID", "name"), cyclone]).hash_id,
+            Some(HashIdForm::HashedName)
         );
         // The spellings, and what the operator is told.
         let spellings: [(&str, &[&str], &str); 5] = [
@@ -41241,12 +41453,19 @@ mod tests {
                 .minimal_type_flags_kept()
         };
         assert!(!started(RuntimeConfig::default()));
+        // The dialect set on the configuration in code, the other fields as
+        // the defaults hold them (GitHub #79).
         let cyclone = RuntimeConfig {
             codec_dialect: zerodds_ast_layout::Dialect::Cyclone,
-            minimal_type_flags_kept: zerodds_ast_layout::Dialect::Cyclone.minimal_type_flags_kept(),
             ..RuntimeConfig::default()
         };
         assert!(started(cyclone));
+        let masked = RuntimeConfig {
+            codec_dialect: zerodds_ast_layout::Dialect::Cyclone,
+            minimal_type_flags_kept: Some(false),
+            ..RuntimeConfig::default()
+        };
+        assert!(!started(masked));
     }
 
     /// A `wire.codec_dialect` spelling that names no dialect leaves the
@@ -42100,7 +42319,7 @@ mod tests {
         for i in 0..n {
             let cfg = RuntimeConfig {
                 tick_period: Duration::from_millis(10),
-                spdp_period: Duration::from_millis(40),
+                spdp_period: Some(Duration::from_millis(40)),
                 // Own group per runtime → no inproc, no multicast.
                 spdp_multicast_group: Ipv4Addr::new(239, 255, 21, (i + 1) as u8),
                 spdp_multicast_send: false,
@@ -42193,7 +42412,7 @@ mod tests {
         );
         let mk = |group: [u8; 4]| RuntimeConfig {
             tick_period: Duration::from_millis(10),
-            spdp_period: Duration::from_millis(40),
+            spdp_period: Some(Duration::from_millis(40)),
             spdp_multicast_group: Ipv4Addr::from(group),
             // Multicast send fully off → rigorous unicast-only proof.
             spdp_multicast_send: false,
@@ -42272,7 +42491,7 @@ mod tests {
         );
         let mk = |group: [u8; 4]| RuntimeConfig {
             tick_period: Duration::from_millis(10),
-            spdp_period: Duration::from_millis(40),
+            spdp_period: Some(Duration::from_millis(40)),
             spdp_multicast_group: Ipv4Addr::from(group),
             initial_peers: peers.clone(),
             ..RuntimeConfig::multi_robot()
@@ -43060,7 +43279,7 @@ mod tests {
             RuntimeConfig {
                 spdp_multicast_group: group,
                 spdp_multicast_send: false,
-                spdp_period: Duration::from_millis(100),
+                spdp_period: Some(Duration::from_millis(100)),
                 ..RuntimeConfig::default()
             },
         )
@@ -43079,7 +43298,7 @@ mod tests {
             GuidPrefix::from_bytes([0x7c; 12]),
             RuntimeConfig {
                 spdp_multicast_group: group,
-                spdp_period: Duration::from_millis(100),
+                spdp_period: Some(Duration::from_millis(100)),
                 ..RuntimeConfig::default()
             },
         )
@@ -43413,7 +43632,7 @@ mod tests {
         // within ~3 tick periods.
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             // Aggressive WLP period for fast tests.
             wlp_period: Duration::from_millis(80),
             participant_lease_duration: Duration::from_millis(240),
@@ -43485,7 +43704,7 @@ mod tests {
         // tick, a short wait suffices.
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             // WLP period large enough that no AUTOMATIC beat comes
             // in between within the test. The manual pulse queue
             // is processed before the AUTOMATIC slot.
@@ -43732,7 +43951,7 @@ mod tests {
 
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             ..RuntimeConfig::default()
         };
         let lease = zerodds_test_domains::lease_domain();
@@ -43801,7 +44020,7 @@ mod tests {
         // A leased domain, so that no other test of the binary shares it.
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             ..RuntimeConfig::default()
         };
         let lease = zerodds_test_domains::lease_domain();
@@ -43885,7 +44104,7 @@ mod tests {
         let lease = zerodds_test_domains::lease_domain();
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             ..RuntimeConfig::default()
         };
         // The host id is octets 2..6, after the vendor id
@@ -43997,7 +44216,7 @@ mod tests {
         // We use a tight SPDP period so the test does not wait 5 s.
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             ..RuntimeConfig::default()
         };
         let lease = zerodds_test_domains::lease_domain();
@@ -44645,7 +44864,7 @@ mod tests {
         let lease = zerodds_test_domains::lease_domain();
         let tight = |properties| RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             participant_properties: properties,
             ..RuntimeConfig::default()
         };
@@ -49157,9 +49376,15 @@ mod tests {
         let form_of = |dialect: Option<RtpsDialect>| -> (bool, bool) {
             let local = GuidPrefix::from_bytes([0x51; 12]);
             let peer_prefix = GuidPrefix::from_bytes([0x52; 12]);
+            // Cyclone through the dialect field, whose table is resolved
+            // where it is used; Fast DDS through a table set in code.
             let cfg = match dialect {
+                Some(d @ RtpsDialect::Cyclone) => RuntimeConfig {
+                    rtps_dialect: d,
+                    ..RuntimeConfig::default()
+                },
                 Some(d) => RuntimeConfig {
-                    rtps_behaviour: zerodds_rtps::dialect::BehaviourTable::new(d.behaviour()),
+                    rtps_behaviour: Some(zerodds_rtps::dialect::BehaviourTable::new(d.behaviour())),
                     ..RuntimeConfig::default()
                 },
                 None => RuntimeConfig::default(),
@@ -50348,7 +50573,7 @@ mod tests {
             GuidPrefix::from_bytes([0x5B; 12]),
             RuntimeConfig {
                 participant_lease_duration: Duration::from_millis(800),
-                spdp_period: Duration::from_millis(100),
+                spdp_period: Some(Duration::from_millis(100)),
                 spdp_multicast_send: false,
                 ..RuntimeConfig::default()
             },
@@ -52460,7 +52685,7 @@ mod tests {
         const DOMAIN: &str = "ZERODDS_TEST_LEASE_DOMAIN";
         const TOPIC: &str = "ParticipantLeaseLifecycle";
         let config = || RuntimeConfig {
-            spdp_period: Duration::from_millis(50),
+            spdp_period: Some(Duration::from_millis(50)),
             participant_lease_duration: Duration::from_millis(600),
             tick_period: Duration::from_millis(20),
             ..RuntimeConfig::default()
@@ -54510,7 +54735,7 @@ mod tests {
     fn group_test_config() -> RuntimeConfig {
         RuntimeConfig {
             tick_period: core::time::Duration::from_millis(20),
-            spdp_period: core::time::Duration::from_millis(100),
+            spdp_period: Some(core::time::Duration::from_millis(100)),
             ..RuntimeConfig::default()
         }
     }

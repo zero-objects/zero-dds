@@ -370,7 +370,7 @@ fn participant(name: &str) -> zerodds_dcps::DomainParticipant {
         name,
         RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             ..RuntimeConfig::default()
         },
     )
@@ -654,7 +654,7 @@ const STREAM_MARKER: &str = "STREAM-MARKER-";
 fn stream_config(role: &str) -> RuntimeConfig {
     let mut cfg = RuntimeConfig {
         tick_period: Duration::from_millis(20),
-        spdp_period: Duration::from_millis(100),
+        spdp_period: Some(Duration::from_millis(100)),
         ..RuntimeConfig::default()
     };
     cfg.user_transport = Some(UserTransportKind::TcpV4);

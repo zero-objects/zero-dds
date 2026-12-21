@@ -72,7 +72,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let writer = publisher.create_datawriter::<LargeMsg>(&topic, DataWriterQos::default())?;
 
     println!("C3 large-data pub: {size} B/sample, {count} samples on rt/bigdata");
-    std::thread::sleep(Duration::from_secs(6)); // let discovery (5s SPDP) settle
+    std::thread::sleep(Duration::from_secs(6)); // let discovery settle
     for i in 0..count {
         writer.write(&LargeMsg {
             data: payload.clone(),

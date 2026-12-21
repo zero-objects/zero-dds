@@ -205,7 +205,7 @@ fn qos_policies_full_writer_snippet() {
 
 /// `documentation/03-configuration/runtime-config.md` line 6 — the full
 /// `RuntimeConfig` field list, plus the "Common combinations" recipes
-/// (lines 93/101/110), folded into the same companion
+/// (lines 107/115/124), folded into the same companion
 /// (`zerodds-examples/runtime-config`) and the same test per the doc's own
 /// grouping.
 #[test]
@@ -220,7 +220,7 @@ fn runtime_config_full_field_list_snippet() {
     // Doc fence, verbatim (top of page):
     let cfg = RuntimeConfig {
         tick_period: Duration::from_millis(50),
-        spdp_period: Duration::from_secs(5),
+        spdp_period: Some(Duration::from_secs(5)),
         spdp_multicast_group: Ipv4Addr::new(239, 255, 0, 1),
         multicast_interface: Ipv4Addr::UNSPECIFIED,
         announce_secure_endpoints: false,
@@ -233,28 +233,34 @@ fn runtime_config_full_field_list_snippet() {
     assert_eq!(cfg.spdp_multicast_group, Ipv4Addr::new(239, 255, 0, 1));
     assert_eq!(cfg.participant_lease_duration, Duration::from_secs(100));
 
-    // "Common combinations" > "Sandbox / test" (line 93):
+    // "Common combinations" > "Sandbox / test" (line 107):
     let sandbox = RuntimeConfig::default();
     assert_eq!(
         sandbox.tick_period,
         zerodds_dcps::runtime::DEFAULT_TICK_PERIOD
     );
 
-    // "Common combinations" > "Production server with monitoring" (line 101):
+    // "Common combinations" > "Production server with monitoring" (line 115):
     let production = RuntimeConfig {
         observability: Arc::new(StderrJsonSink::new()),
         ..Default::default()
     };
     assert_eq!(production.tick_period, sandbox.tick_period);
 
-    // "Common combinations" > "Hard real-time" (line 110):
+    // "Common combinations" > "Hard real-time" (line 124):
     let hard_realtime = RuntimeConfig {
         tick_period: Duration::from_millis(2),
-        spdp_period: Duration::from_secs(60), // discovery is rare
+        // A lost peer is noticed after 10 s. `spdp_period` unset: the
+        // participant announces itself every 3.3 s, a third of the lease.
         participant_lease_duration: Duration::from_secs(10),
         ..Default::default()
     };
     assert_eq!(hard_realtime.tick_period, Duration::from_millis(2));
+    assert_eq!(
+        hard_realtime.spdp_period(),
+        Duration::from_secs(10) / 3,
+        "the recipe's SPDP period is a third of its lease"
+    );
 }
 
 /// `documentation/06-operations/monitoring.md` line 25 — "1. Lock-free

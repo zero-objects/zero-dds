@@ -1151,10 +1151,13 @@ impl DomainParticipant {
     /// The form the `TypeObject`s of a topic type take on this participant
     /// when the type forms them as the program runs (`derive(DdsType)`,
     /// the built-in types; `DdsType::type_identifier_in`): its runtime's
-    /// `RuntimeConfig::type_object_form`, which `wire.codec_dialect` and
-    /// the `xtypes.*` form settings decide, under `cyclone` the form of
-    /// Cyclone DDS's `idlc`. The specification's form for a participant
-    /// without a runtime.
+    /// (`DcpsRuntime::type_object_form`), which is
+    /// `RuntimeConfig::type_object_form`, decided by `wire.codec_dialect`
+    /// and the `xtypes.*` form settings (under `cyclone` the form of
+    /// Cyclone DDS's `idlc`), with the MINIMAL projection the runtime holds
+    /// now: [`Self::set_minimal_type_flags_kept`] and
+    /// [`Self::set_minimal_type_object_camp`] move it. The specification's
+    /// form for a participant without a runtime.
     ///
     /// A topic takes its type's identity in this form when it is created;
     /// generated code keeps the form of its generation.
@@ -1162,7 +1165,7 @@ impl DomainParticipant {
     pub fn type_object_form(&self) -> zerodds_types::from_ast::TypeObjectForm {
         #[cfg(feature = "std")]
         if let Some(rt) = self.inner.runtime.as_ref() {
-            return rt.config.type_object_form();
+            return rt.type_object_form();
         }
         zerodds_types::from_ast::TypeObjectForm::default()
     }
@@ -1274,7 +1277,10 @@ impl DomainParticipant {
     /// Choose the minimal-`TypeObject` vendor camp this participant
     /// announces and serves (XTypes 1.3 §7.3.4.5; projector #10338
     /// §C2). `false` (default) is Cyclone/Fast DDS; `true` RTI/CoreDX.
-    /// Call before registering the topic's `TypeObject`.
+    /// Call before registering the topic's `TypeObject`. Topics created
+    /// afterwards take their identity in a form that carries the camp
+    /// ([`Self::type_object_form`], `minimal_member_trailing_octet`); topics
+    /// created before keep theirs.
     ///
     /// # Errors
     /// `PreconditionNotMet` if this participant has no runtime.
@@ -1298,9 +1304,15 @@ impl DomainParticipant {
     /// `xtypes.minimal_type_flags` (environment `ZERODDS_MINIMAL_TYPE_FLAGS`,
     /// `masked` or `kept`), which `wire.codec_dialect: cyclone` and
     /// `cyclone-11.0` set to `kept` when it is not given
-    /// (`RuntimeConfig::minimal_type_flags_kept`); this call changes it for
-    /// this participant afterwards. Call before registering the topic's
-    /// `TypeObject`.
+    /// (`RuntimeConfig::minimal_type_flags_kept()`); this call changes it for
+    /// this participant afterwards. Call before creating the topic: a topic
+    /// created afterwards takes its identity in a form with this value
+    /// ([`Self::type_object_form`]), and the MINIMAL objects the registry
+    /// projects and the TypeInformation the participant announces for it
+    /// are those of a participant configured with it. A topic created
+    /// before keeps the form it was created in. The runtime's
+    /// configuration (`DcpsRuntime::config`) keeps the value the participant
+    /// started with.
     ///
     /// # Errors
     /// `PreconditionNotMet` if this participant has no runtime.

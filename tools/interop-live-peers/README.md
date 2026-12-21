@@ -426,6 +426,14 @@ under which only equal identifiers match); `z2cyi-octet-uint8` and
 issue's IDL); `z2cyi-octet` (the same types against the IDL with `octet
 a;`); `z2cyi-union-enum-specification` (the specification's form).
 
+Runs of GitHub #79 (4, projector arc 40): the same peer with
+`--codec-dialect cyclone`, which sets the dialect in code on the loaded
+configuration (`RuntimeConfig { codec_dialect, ..from_standard_paths()? }`)
+and no `ZERODDS_CODEC_DIALECT`: `z2cyi-union-enum-in-code`,
+`cyi-2z-union-enum-in-code`, `z2cyi-union-enum-in-code-disallow` and
+`z2cyi-union-struct-branches-in-code`. Expected as the runs under the
+setting; not measured when the rows were written.
+
 Expected, written before the first run from `idlc` 11.1.0's TypeObjects
 (`crates/codec/tests/gh88_type_objects.rs`) and the runs of section `gh79`
 (the rows of section `gh88` in `expected.tsv`); measured on 2026-12-13

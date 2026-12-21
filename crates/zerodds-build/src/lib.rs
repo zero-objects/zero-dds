@@ -46,21 +46,31 @@
 //!
 //! ## Through the facade
 //!
-//! The facade `zerodds` re-exports this crate as `zerodds::build` and the
-//! runtime crates as its modules. [`Config::runtime_path`] has the
-//! generated code reach them through it, and the consumer's manifest
-//! names `zerodds` alone:
+//! The facade `zerodds` re-exports the runtime crates as its modules
+//! (`wire`, `float128`, `dcps`, `types`). The generated code reaches them
+//! through it when the manifest of the crate whose build script runs names
+//! `zerodds` and not the runtime crates the code needs; the consumer names
+//! `zerodds` as its dependency and this crate as its build dependency:
 //!
-//! ```ignore
-//! // build.rs, with `zerodds = { …, default-features = false, features =
-//! // ["build"] }` under `[build-dependencies]`
-//! fn main() -> Result<(), zerodds::build::Error> {
-//!     zerodds::build::Config::new()
-//!         .runtime_path("::zerodds")
+//! ```toml
+//! [dependencies]
+//! zerodds = "1.0.0-rc.7"
+//!
+//! [build-dependencies]
+//! zerodds-build = "1.0.0-rc.7"
+//! ```
+//!
+//! ```no_run
+//! // build.rs: the paths are `::zerodds::wire::…`, `::zerodds::dcps::…`
+//! fn main() -> Result<(), zerodds_build::Error> {
+//!     zerodds_build::Config::new()
 //!         .dds_type_impls(true)
 //!         .compile(&["idl/Robot.idl"])
 //! }
 //! ```
+//!
+//! [`Config::runtime_path`] says what the rule is and names the root
+//! itself.
 //!
 //! ## A Rust type for an IDL type
 //!
@@ -108,10 +118,11 @@
 use std::path::{Path, PathBuf};
 
 mod dds_type;
+mod manifest;
 mod rust_type;
 
 use zerodds_ast::facet::Extensibility;
-use zerodds_ast::{Ast, TypeKind, TypeNode};
+use zerodds_ast::{Ast, PrimitiveKind, TypeKind, TypeNode};
 use zerodds_ast_core::Id;
 use zerodds_ast_layout::key::{Encoding, Endianness, LayoutKey, Purpose};
 use zerodds_ast_layout::{AxisFlag, Dialect, DialectLowering, DialectSettings, PlCdr1Reading};
@@ -288,7 +299,12 @@ pub struct Config {
     rust_naming: RustNaming,
     case_sensitive_identifiers: bool,
     rust_types: Vec<rust_type::RustTypeOverride>,
-    runtime_root: RuntimeRoot,
+    runtime_path: Option<String>,
+    /// The directory whose `Cargo.toml` decides the runtime root when
+    /// [`Self::runtime_path`] is not called; `None` is
+    /// `CARGO_MANIFEST_DIR`, which cargo sets for a build script. Only the
+    /// unit tests name another.
+    manifest_dir: Option<PathBuf>,
 }
 
 impl Default for Config {
@@ -319,7 +335,8 @@ impl Config {
             rust_naming: RustNaming::Idl,
             case_sensitive_identifiers: false,
             rust_types: Vec::new(),
-            runtime_root: RuntimeRoot::Crates,
+            runtime_path: None,
+            manifest_dir: None,
         }
     }
 
@@ -661,26 +678,50 @@ impl Config {
     /// The generated code names `zerodds-wire`, `zerodds-float128` for a
     /// `long double` and, with [`Self::dds_type_impls`] and
     /// [`Self::type_identifier_constants`], `zerodds-dcps` and
-    /// `zerodds-types`. By default each by its crate name,
-    /// `zerodds_wire::Writer`, and the consumer names each as a dependency.
+    /// `zerodds-types`: each by its crate name, `zerodds_wire::Writer`, or
+    /// through a crate that re-exports them, `::zerodds::wire::Writer`.
+    ///
+    /// Without this call the manifest of the crate whose build script runs
+    /// decides (`CARGO_MANIFEST_DIR/Cargo.toml`). A dependency is read as
+    /// `zerodds-derive` reads it for the path of `zerodds-codec`, with a
+    /// `package = "…"` rename, also one of `[workspace.dependencies]`;
+    /// `[build-dependencies]` are not read. `[dependencies]`, also under
+    /// `[target.'…']`, decides first: the library includes the generated
+    /// module and sees them alone. Only when they name neither the runtime
+    /// crates the code needs nor the facade does what a test sees decide,
+    /// `[dependencies]` and `[dev-dependencies]` together. The derive reads
+    /// both tables as one, because it cannot tell the library from a test;
+    /// here the runtime crates under `[dev-dependencies]` would then win
+    /// over the facade under `[dependencies]`, and the library would not
+    /// build.
+    ///
+    /// 1. When the manifest names every runtime crate the unit's code needs
+    ///    under its own name (`zerodds-wire = …`), the code names each by
+    ///    its crate name. That holds also when the manifest names the
+    ///    facade as well: the crates win, as `zerodds-codec` wins over the
+    ///    facade in `zerodds-derive`.
+    /// 2. Else, when it names the facade `zerodds`, the code goes through
+    ///    it by the name the manifest gives it: `::zerodds::wire::…`, or
+    ///    `::dds::wire::…` for `dds = { package = "zerodds", … }`.
+    /// 3. Else each crate by its crate name, as before the detection; the
+    ///    compiler then names the crate that is missing.
+    ///
+    /// The manifest read is reported to cargo as `rerun-if-changed`
+    /// ([`Self::emit_cargo_directives`]), so that a changed dependency list
+    /// writes the module again. A manifest that cannot be read leaves the
+    /// crate names.
+    ///
     /// With `runtime_path("::zerodds")` the generated code writes
     /// `::zerodds::wire::…`, `::zerodds::float128::…`, `::zerodds::dcps::…`
-    /// and `::zerodds::types::…`: the path given, then the module `wire`,
-    /// `float128`, `dcps` or `types`. The consumer then names `zerodds`
-    /// alone:
-    ///
-    /// ```toml
-    /// [dependencies]
-    /// zerodds = "1.0.0-rc.7"
-    ///
-    /// [build-dependencies]
-    /// zerodds = { version = "1.0.0-rc.7", default-features = false, features = ["build"] }
-    /// ```
+    /// and `::zerodds::types::…` whatever the manifest says: the path
+    /// given, then the module `wire`, `float128`, `dcps` or `types`. Any
+    /// Rust path is a root, `crate::rt` for a module of the consumer's own
+    /// that re-exports the crates:
     ///
     /// ```no_run
     /// fn main() -> Result<(), zerodds_build::Error> {
     ///     zerodds_build::Config::new()
-    ///         .runtime_path("::zerodds")
+    ///         .runtime_path("crate::rt")
     ///         .dds_type_impls(true)
     ///         .compile(&["idl/Robot.idl"])
     /// }
@@ -695,21 +736,73 @@ impl Config {
     /// [`Self::compile`] and [`Self::compile_bundle`] refuse, as
     /// [`Error::RuntimePath`], text that is no Rust path.
     pub fn runtime_path(&mut self, path: impl Into<String>) -> &mut Self {
-        self.runtime_root = RuntimeRoot::Facade(path.into());
+        self.runtime_path = Some(path.into());
         self
     }
 
+    /// What the manifest of the crate being built names, for the root of
+    /// [`Self::runtime_path`]'s rule; `None` with a `runtime_path`, outside
+    /// cargo (`CARGO_MANIFEST_DIR` not set) and for a manifest that cannot
+    /// be read. Every manifest read is reported to cargo.
+    fn manifest_dependencies(&self) -> Option<manifest::Dependencies> {
+        if self.runtime_path.is_some() {
+            return None;
+        }
+        let dir = match &self.manifest_dir {
+            Some(dir) => dir.clone(),
+            None => PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR")?),
+        };
+        let (dependencies, read) = manifest::read(&dir)?;
+        if self.emit_cargo_directives {
+            for path in read {
+                println!("cargo:rerun-if-changed={}", path.display());
+            }
+        }
+        Some(dependencies)
+    }
+
+    /// The root the code of `ast` reaches the runtime crates from: the
+    /// path of [`Self::runtime_path`], else what `dependencies` names
+    /// ([`manifest::root`]), else each crate by its crate name.
+    ///
+    /// # Errors
     /// [`Error::RuntimePath`] for a [`Self::runtime_path`] that is no Rust
     /// path.
-    fn runtime_root_checked(&self) -> Result<RuntimeRoot, Error> {
-        match &self.runtime_root {
-            RuntimeRoot::Facade(path)
-                if !zerodds_lang_rules::rust_runtime::is_runtime_path(path) =>
-            {
+    fn root_for(
+        &self,
+        ast: &Ast,
+        dependencies: Option<&manifest::Dependencies>,
+    ) -> Result<RuntimeRoot, Error> {
+        match &self.runtime_path {
+            Some(path) if !zerodds_lang_rules::rust_runtime::is_runtime_path(path) => {
                 Err(Error::RuntimePath { path: path.clone() })
             }
-            root => Ok(root.clone()),
+            Some(path) => Ok(RuntimeRoot::Facade(path.clone())),
+            None => Ok(dependencies.map_or(RuntimeRoot::Crates, |dependencies| {
+                manifest::root(dependencies, &self.runtime_crates(ast))
+            })),
         }
+    }
+
+    /// The runtime crates the code of `ast` names under this
+    /// configuration: `zerodds-wire` always, `zerodds-float128` when the
+    /// model holds a `long double`, `zerodds-dcps` and `zerodds-types`
+    /// with [`Self::dds_type_impls`], `zerodds-types` with
+    /// [`Self::type_identifier_constants`].
+    fn runtime_crates(&self, ast: &Ast) -> Vec<RuntimeCrate> {
+        let mut crates = vec![RuntimeCrate::Wire];
+        if ast
+            .types()
+            .any(|(_, node)| matches!(node.kind, TypeKind::Primitive(PrimitiveKind::Float128)))
+        {
+            crates.push(RuntimeCrate::Float128);
+        }
+        if self.dds_type_impls {
+            crates.extend([RuntimeCrate::Dcps, RuntimeCrate::Types]);
+        } else if self.type_identifier_constants {
+            crates.push(RuntimeCrate::Types);
+        }
+        crates
     }
 
     /// Hold an IDL declaration as another Rust type in the generated code.
@@ -834,9 +927,9 @@ impl Config {
 
     /// The `rust_type` overrides one unit declares, resolved against its
     /// model.
-    fn rust_types_of(&self, ast: &Ast) -> Result<rust_type::Resolved, Error> {
+    fn rust_types_of(&self, ast: &Ast, root: &RuntimeRoot) -> Result<rust_type::Resolved, Error> {
         // The assertions the overrides come with name `zerodds-wire`.
-        let _root = RuntimeRootScope::enter(self.runtime_root_checked()?);
+        let _root = RuntimeRootScope::enter(root.clone());
         rust_type::resolve(ast, &self.rust_types)
             .map_err(|(idl_path, detail)| Error::RustType { idl_path, detail })
     }
@@ -863,6 +956,7 @@ impl Config {
     /// As [`Self::compile`].
     pub fn compile_bundle(&self, idls: &[impl AsRef<Path>], name: &str) -> Result<(), Error> {
         let out_dir = self.resolve_out_dir()?;
+        let dependencies = self.manifest_dependencies();
         let loader = PathLoader::new(self.include_dirs.clone());
         let paths: Vec<PathBuf> = idls.iter().map(|p| p.as_ref().to_path_buf()).collect();
 
@@ -902,9 +996,10 @@ impl Config {
         }
 
         self.leave_out_what_xtypes_has_no_type_for(&bundle, &mut composed.ast)?;
-        let rust_types = self.rust_types_of(&composed.ast)?;
+        let root = self.root_for(&composed.ast, dependencies.as_ref())?;
+        let rust_types = self.rust_types_of(&composed.ast, &root)?;
         self.every_rust_type_found(&rust_types.found)?;
-        let code = self.render_with_stem(&bundle, &composed.ast, name, rust_types)?;
+        let code = self.render_with_stem(&bundle, &composed.ast, name, rust_types, root)?;
         let target = out_dir.join(format!("{name}.rs"));
         std::fs::write(&target, code).map_err(|error| Error::Write {
             path: target,
@@ -929,12 +1024,14 @@ impl Config {
     /// the IDL beside it.
     pub fn compile(&self, idls: &[impl AsRef<Path>]) -> Result<(), Error> {
         let out_dir = self.resolve_out_dir()?;
+        let dependencies = self.manifest_dependencies();
         let mut found = vec![false; self.rust_types.len()];
         for idl in idls {
-            for (any, here) in found
-                .iter_mut()
-                .zip(self.compile_one(idl.as_ref(), &out_dir)?)
-            {
+            for (any, here) in found.iter_mut().zip(self.compile_one(
+                idl.as_ref(),
+                &out_dir,
+                dependencies.as_ref(),
+            )?) {
                 *any |= here;
             }
         }
@@ -989,8 +1086,14 @@ impl Config {
     }
 
     /// Compile one unit, answering per `rust_type` override whether the
-    /// unit declares its path.
-    fn compile_one(&self, idl: &Path, out_dir: &Path) -> Result<Vec<bool>, Error> {
+    /// unit declares its path. `dependencies` is what the manifest of the
+    /// crate being built names ([`Self::manifest_dependencies`]).
+    fn compile_one(
+        &self,
+        idl: &Path,
+        out_dir: &Path,
+        dependencies: Option<&manifest::Dependencies>,
+    ) -> Result<Vec<bool>, Error> {
         let loader = PathLoader::new(self.include_dirs.clone());
         let path = idl.to_string_lossy().into_owned();
         let mut composed =
@@ -1026,9 +1129,10 @@ impl Config {
             .and_then(|s| s.to_str())
             .unwrap_or("generated");
         self.leave_out_what_xtypes_has_no_type_for(idl, &mut composed.ast)?;
-        let rust_types = self.rust_types_of(&composed.ast)?;
+        let root = self.root_for(&composed.ast, dependencies)?;
+        let rust_types = self.rust_types_of(&composed.ast, &root)?;
         let found = rust_types.found.clone();
-        let code = self.render_with_stem(idl, &composed.ast, stem, rust_types)?;
+        let code = self.render_with_stem(idl, &composed.ast, stem, rust_types, root)?;
         let target = out_dir.join(format!("{stem}.rs"));
         std::fs::write(&target, code).map_err(|error| Error::Write {
             path: target,
@@ -1083,6 +1187,7 @@ impl Config {
         ast: &Ast,
         stem: &str,
         rust_types: rust_type::Resolved,
+        root: RuntimeRoot,
     ) -> Result<String, Error> {
         let _map_form = RustMapFormScope::enter(self.rust_map);
         let _enum_prefix = RustEnumPrefixScope::enter(self.strip_enum_prefix);
@@ -1090,8 +1195,8 @@ impl Config {
         // Every walk below spells a type or a member's codec; the ones a
         // `rust_type` call named are held as the Rust type it gave.
         let _rust_types = RustTypeScope::enter(rust_types.mappings);
-        // Every path into a runtime crate, from `Self::runtime_path`.
-        let _root = RuntimeRootScope::enter(self.runtime_root_checked()?);
+        // Every path into a runtime crate, from `Self::root_for`.
+        let _root = RuntimeRootScope::enter(root);
         let graph = ModelGraph::of(ast);
         let applied = apply(&graph, &rust::catalogue()).map_err(|error| Error::Codegen {
             path: idl.to_path_buf(),
@@ -1847,5 +1952,159 @@ mod tests {
         // so this asserts the mapping rather than the environment.
         let error = Error::NoOutDir;
         assert!(error.to_string().contains("OUT_DIR"), "{error}");
+    }
+
+    /// A unit that reaches every runtime crate with `dds_type_impls(true)`:
+    /// the codec (`zerodds-wire`), a `long double` (`zerodds-float128`), the
+    /// `DdsType` impl (`zerodds-dcps`, `zerodds-types`).
+    const ROBOT: &str = "module robot { @final struct Pose { @key long id; long double x; }; };";
+
+    /// Generate `ROBOT` with the manifest `manifest` in a directory of its
+    /// own as the manifest of the crate being built, as `CARGO_MANIFEST_DIR`
+    /// names it in a build script; `configure` adds to the configuration.
+    fn generate_with_manifest(
+        name: &str,
+        manifest: &str,
+        configure: impl FnOnce(&mut Config) -> &mut Config,
+    ) -> String {
+        let dir = scratch(name);
+        std::fs::write(dir.join("Cargo.toml"), manifest).expect("manifest");
+        let idl = dir.join("Robot.idl");
+        std::fs::write(&idl, ROBOT).expect("write idl");
+        let mut config = Config {
+            manifest_dir: Some(dir.clone()),
+            ..Config::new()
+        };
+        config
+            .out_dir(&dir)
+            .emit_cargo_directives(false)
+            .dds_type_impls(true);
+        configure(&mut config).compile(&[&idl]).expect("compile");
+        let generated = std::fs::read_to_string(dir.join("Robot.rs")).expect("the module");
+        let _ = std::fs::remove_dir_all(&dir);
+        generated
+    }
+
+    const FACADE_MANIFEST: &str = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+                                   [dependencies]\nzerodds = \"1.0.0-rc.7\"\n\n\
+                                   [build-dependencies]\nzerodds-build = \"1.0.0-rc.7\"\n";
+
+    const CRATES_MANIFEST: &str = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+                                   [dependencies]\nzerodds-wire = \"1.0.0-rc.7\"\n\
+                                   zerodds-float128 = \"1.0.0-rc.7\"\n\
+                                   zerodds-dcps = \"1.0.0-rc.7\"\n\
+                                   zerodds-types = \"1.0.0-rc.7\"\n\n\
+                                   [build-dependencies]\nzerodds-build = \"1.0.0-rc.7\"\n";
+
+    /// GitHub #80: a crate whose manifest names `zerodds` alone, without
+    /// `runtime_path`, gets code that reaches every runtime crate through
+    /// the facade, and names none of them by its crate name.
+    #[test]
+    fn github_80_a_facade_manifest_writes_the_paths_through_the_facade() {
+        let generated = generate_with_manifest("manifest-facade", FACADE_MANIFEST, |config| config);
+        for expected in [
+            "use ::zerodds::wire::{",
+            "::zerodds::float128::Float128",
+            "impl ::zerodds::dcps::DdsType for robot::Pose",
+            "::zerodds::types::",
+        ] {
+            assert!(
+                generated.contains(expected),
+                "`{expected}` missing:\n{generated}"
+            );
+        }
+        for crate_name in [
+            "zerodds_wire",
+            "zerodds_float128",
+            "zerodds_dcps",
+            "zerodds_types",
+        ] {
+            assert!(
+                !mentions_word(&generated, crate_name),
+                "`{crate_name}` is left:\n{generated}"
+            );
+        }
+
+        // Renamed, the facade is reached by its new name.
+        let renamed = FACADE_MANIFEST.replace(
+            "zerodds = \"1.0.0-rc.7\"",
+            "dds = { package = \"zerodds\", version = \"1.0.0-rc.7\" }",
+        );
+        let generated = generate_with_manifest("manifest-renamed", &renamed, |config| config);
+        assert!(generated.contains("use ::dds::wire::{"), "{generated}");
+        assert!(
+            generated.contains("impl ::dds::dcps::DdsType for robot::Pose"),
+            "{generated}"
+        );
+        assert!(!mentions_word(&generated, "zerodds_wire"), "{generated}");
+    }
+
+    /// A manifest that names the runtime crates, also beside the facade,
+    /// keeps their crate names.
+    #[test]
+    fn github_80_a_manifest_with_the_runtime_crates_writes_their_crate_names() {
+        let both = CRATES_MANIFEST.replace(
+            "[dependencies]\n",
+            "[dependencies]\nzerodds = \"1.0.0-rc.7\"\n",
+        );
+        for (name, manifest) in [
+            ("manifest-crates", CRATES_MANIFEST),
+            ("manifest-both", both.as_str()),
+        ] {
+            let generated = generate_with_manifest(name, manifest, |config| config);
+            assert!(
+                generated.contains("use zerodds_wire::{"),
+                "{name}:\n{generated}"
+            );
+            assert!(
+                generated.contains("impl zerodds_dcps::DdsType for robot::Pose"),
+                "{name}:\n{generated}"
+            );
+            assert!(!generated.contains("::zerodds::"), "{name}:\n{generated}");
+        }
+    }
+
+    /// (f) `runtime_path` names the root whatever the manifest says: a
+    /// path of the consumer's own over a facade manifest, the facade over
+    /// a manifest that names the crates.
+    #[test]
+    fn github_80_runtime_path_overrides_the_manifest() {
+        let generated = generate_with_manifest("override-facade", FACADE_MANIFEST, |config| {
+            config.runtime_path("crate::rt")
+        });
+        assert!(generated.contains("use crate::rt::wire::{"), "{generated}");
+        assert!(
+            generated.contains("impl crate::rt::dcps::DdsType for robot::Pose"),
+            "{generated}"
+        );
+        assert!(!generated.contains("::zerodds::"), "{generated}");
+
+        let generated = generate_with_manifest("override-crates", CRATES_MANIFEST, |config| {
+            config.runtime_path("::zerodds")
+        });
+        assert!(generated.contains("use ::zerodds::wire::{"), "{generated}");
+        assert!(!mentions_word(&generated, "zerodds_wire"), "{generated}");
+    }
+
+    /// Without a manifest to read the crate names stay, as before the
+    /// detection.
+    #[test]
+    fn github_80_without_a_manifest_the_crate_names_stay() {
+        let dir = scratch("manifest-none");
+        let idl = dir.join("Robot.idl");
+        std::fs::write(&idl, ROBOT).expect("write idl");
+        Config {
+            manifest_dir: Some(dir.join("nowhere")),
+            ..Config::new()
+        }
+        .out_dir(&dir)
+        .emit_cargo_directives(false)
+        .dds_type_impls(true)
+        .compile(&[&idl])
+        .expect("compile");
+        let generated = std::fs::read_to_string(dir.join("Robot.rs")).expect("the module");
+        assert!(generated.contains("use zerodds_wire::{"), "{generated}");
+        assert!(!generated.contains("::zerodds::"), "{generated}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

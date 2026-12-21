@@ -52,7 +52,7 @@ const TOPIC: &str = "TsnReadings";
 fn config() -> RuntimeConfig {
     let mut cfg = RuntimeConfig {
         tick_period: Duration::from_millis(20),
-        spdp_period: Duration::from_millis(100),
+        spdp_period: Some(Duration::from_millis(100)),
         ..RuntimeConfig::default()
     };
     cfg.user_transport = Some(UserTransportKind::Tsn);

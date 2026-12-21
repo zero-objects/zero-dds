@@ -10,7 +10,7 @@ use zerodds_dcps::runtime::RuntimeConfig;
 
 let cfg = RuntimeConfig {
     tick_period: Duration::from_millis(50),
-    spdp_period: Duration::from_secs(5),
+    spdp_period: Some(Duration::from_secs(5)),
     spdp_multicast_group: Ipv4Addr::new(239, 255, 0, 1),
     multicast_interface: Ipv4Addr::UNSPECIFIED,
     announce_secure_endpoints: false,
@@ -38,9 +38,20 @@ higher CPU. For hard-RT deployments use 1–2 ms; for soft-RT/non-RT,
 
 ### `spdp_period`
 
-How often we re-announce our participant on SPDP-multicast. Default
-5 s — matches the DDS reference defaults. Discovery latency for a
-new peer is at most one period.
+How often the participant re-announces itself over SPDP
+(`Option<Duration>`). `None`, the default, is resolved where it is
+used (`RuntimeConfig::spdp_period()`): 30 s (`DEFAULT_SPDP_PERIOD`),
+at most a third of `participant_lease_duration` and at least 100 ms,
+so a lease set in code moves it as `discovery.participant_lease_duration_ms`
+does. `Some(period)` is used as given. Discovery latency for a new
+peer is at most one period. A period at or above the lease lets the
+peers drop the participant between two announcements: a ZeroDDS peer
+renews a participant's lease on its SPDP announcements.
+
+The other fields whose value follows another field without a
+setting of their own are `Option`s resolved the same way, among
+them the forms of the TypeObjects, which follow `codec_dialect`
+(`docs/doc-map/interop-and-dialects.en.md` §6.1; GitHub #79).
 
 ### `spdp_multicast_group`
 
@@ -99,7 +110,7 @@ See [security.md](security.md) for the full security configuration.
 RuntimeConfig::default()
 ```
 
-5 ms tick, 5 s SPDP, no security, no observability.
+5 ms tick, 30 s SPDP, no security, no observability.
 
 ### Production server with monitoring
 
@@ -115,7 +126,8 @@ RuntimeConfig {
 ```rust
 RuntimeConfig {
     tick_period: Duration::from_millis(2),
-    spdp_period: Duration::from_secs(60),  // discovery is rare
+    // A lost peer is noticed after 10 s. `spdp_period` unset: the
+    // participant announces itself every 3.3 s, a third of the lease.
     participant_lease_duration: Duration::from_secs(10),
     ..Default::default()
 }

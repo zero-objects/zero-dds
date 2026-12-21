@@ -104,7 +104,7 @@ fn flatdata_10_4_a_cyclone_reader_takes_the_samples_of_a_writer_announcing_the_s
         lease.id(),
         GuidPrefix::from_bytes([0xAC; 12]),
         RuntimeConfig {
-            spdp_period: Duration::from_millis(500),
+            spdp_period: Some(Duration::from_millis(500)),
             ..RuntimeConfig::default()
         },
     )

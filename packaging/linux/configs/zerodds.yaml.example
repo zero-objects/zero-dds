@@ -95,7 +95,9 @@ writer:
 
 discovery:
   spdp_multicast_group: 239.255.0.1  # ZERODDS_SPDP_MC_GROUP
-  spdp_period_ms: 30000              # ZERODDS_SPDP_PERIOD_MS; > 0, the spec value
+  # Unset, 30000 (DDSI-RTPS 2.5 9.6.2.4), a third of the lease below 90 s;
+  # set, it does not follow participant_lease_duration_ms.
+  # spdp_period_ms: 30000            # ZERODDS_SPDP_PERIOD_MS; > 0
   initial_announce_count: 10         # ZERODDS_INITIAL_ANNOUNCE_COUNT; 0 = off
   initial_announce_period_ms: 200    # ZERODDS_INITIAL_ANNOUNCE_PERIOD_MS; > 0
   participant_lease_duration_ms: 100000  # ZERODDS_PARTICIPANT_LEASE_MS; > 0
@@ -166,7 +168,10 @@ wire:
   pl_cdr1_reading: strict            # ZERODDS_WIRE_PL_CDR1_READING; strict | tolerant; process-wide
   type_lookup_encoding: xcdr2        # ZERODDS_WIRE_TYPE_LOOKUP_ENCODING; xcdr2 (CDR2_LE, XTypes 1.4
                                      # Beta 1 7.6.3.3.3) | xcdr1 (CDR_LE); either is read
-  data_representation_offer: [XCDR1]  # ZERODDS_DATA_REPR_OFFER; first = encoding
+  # Unset, [XCDR1], and a writer of a type that is not @final offers XCDR2
+  # under rtps_dialect cyclone or codec_dialect cyclone, cyclone-11.0 or
+  # ros-cyclone; set, it wins.
+  # data_representation_offer: [XCDR1]  # ZERODDS_DATA_REPR_OFFER; first = encoding
   data_representation_match: strict  # ZERODDS_DATA_REPR_MATCH; strict | tolerant
   big_endian: false                  # ZERODDS_WIRE_BIG_ENDIAN
   long_double_format: binary128      # ZERODDS_LONG_DOUBLE_FORMAT; binary128 | x87 (OpenDDS <= 3.34,

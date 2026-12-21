@@ -150,7 +150,9 @@ fn create_participant(
     config.nack_response_delay = StdDuration::ZERO;
     suite_settings(&mut config, |name| std::env::var_os(name).is_some());
     if opts.periodic_announcement_ms > 0 {
-        config.spdp_period = StdDuration::from_millis(u64::from(opts.periodic_announcement_ms));
+        config.spdp_period = Some(StdDuration::from_millis(u64::from(
+            opts.periodic_announcement_ms,
+        )));
     }
     let participant = factory.create_participant_with_config(
         opts.domain_id,

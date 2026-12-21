@@ -2,7 +2,12 @@
 // Copyright 2026 ZeroDDS Contributors
 //! `Config::runtime_path` (GitHub #80): the generated code reaches the
 //! runtime crates through one crate's path, as the facade `zerodds`
-//! re-exports them, or each by its crate name, the default.
+//! re-exports them, or each by its crate name. Without the call the
+//! manifest of the crate being built decides; for these tests that is
+//! `crates/zerodds-build/Cargo.toml` (`CARGO_MANIFEST_DIR` of the test
+//! process), which names no facade, so each crate keeps its crate name. The
+//! rule over other manifests is held by the unit tests of `src/manifest.rs`
+//! and `src/lib.rs`.
 //!
 //! The text is held here for both roots, over a unit that reaches every
 //! emitter that names a runtime crate: the codec's runtime imports and its
@@ -80,8 +85,8 @@ fn mentions_word(text: &str, word: &str) -> bool {
     })
 }
 
-/// Without `runtime_path` each runtime crate is named by its crate name,
-/// as before the option existed.
+/// Without `runtime_path`, and with a manifest that names no facade, each
+/// runtime crate is named by its crate name, as before the option existed.
 #[test]
 fn github_80_by_default_each_runtime_crate_is_named_by_its_crate_name() {
     let text = generate(|config| config).unwrap();

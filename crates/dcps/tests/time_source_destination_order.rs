@@ -102,7 +102,7 @@ impl DdsType for Reading {
 fn fast_cfg() -> RuntimeConfig {
     RuntimeConfig {
         tick_period: Duration::from_millis(20),
-        spdp_period: Duration::from_millis(100),
+        spdp_period: Some(Duration::from_millis(100)),
         ..RuntimeConfig::default()
     }
 }

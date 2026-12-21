@@ -11,6 +11,7 @@
 //! ```text
 //! gh88_peer pub|sub [-d <domain>] [-t <topic>] [-x 1|2] [--secs <n>]
 //!           [--case union-enum|union-enum-octet|union-struct-branches]
+//!           [--codec-dialect <dialect>]
 //! ```
 //!
 //! The participant is created as the issue creates it, with
@@ -18,7 +19,11 @@
 //! no `set_minimal_type_flags_kept`, no `key_must_understand` written in
 //! code. The TypeObject forms come from the settings alone
 //! (`ZERODDS_CODEC_DIALECT=cyclone`, or `wire.codec_dialect: cyclone` in a
-//! `zerodds.yaml`). `-x` sets the data representation of the topic
+//! `zerodds.yaml`). `--codec-dialect` is the other route of GitHub #79:
+//! the dialect set in code on the loaded configuration,
+//! `RuntimeConfig { codec_dialect, ..RuntimeConfig::from_standard_paths()? }`,
+//! with nothing else set; the forms that follow it are resolved where they
+//! are used. `-x` sets the data representation of the topic
 //! (`TopicQos::data_representation`, 2 is XCDR2), as `-x` of the Cyclone
 //! peer does; without it the runtime's default offer stands.
 //!
@@ -71,6 +76,7 @@ struct Options {
     representation: Option<i16>,
     secs: u64,
     case: String,
+    codec_dialect: Option<zerodds_ast_layout::Dialect>,
 }
 
 fn options() -> Result<Options, String> {
@@ -87,6 +93,7 @@ fn options() -> Result<Options, String> {
         representation: None,
         secs: 15,
         case: String::from("union-enum"),
+        codec_dialect: None,
     };
     while let Some(flag) = args.next() {
         let value = args
@@ -105,6 +112,12 @@ fn options() -> Result<Options, String> {
             }
             "--secs" => out.secs = value.parse().map_err(|_| format!("--secs {value}"))?,
             "--case" => out.case = value,
+            "--codec-dialect" => {
+                out.codec_dialect = Some(
+                    zerodds_ast_layout::Dialect::parse(&value)
+                        .ok_or_else(|| format!("--codec-dialect {value}"))?,
+                );
+            }
             _ => return Err(format!("unknown {flag}")),
         }
     }
@@ -117,7 +130,8 @@ fn main() {
         Err(why) => {
             eprintln!(
                 "usage: gh88_peer pub|sub [-d <domain>] [-t <topic>] [-x 1|2] [--secs <n>] \
-                 [--case union-enum|union-enum-octet|union-struct-branches]: {why}"
+                 [--case union-enum|union-enum-octet|union-struct-branches] \
+                 [--codec-dialect <dialect>]: {why}"
             );
             std::process::exit(2);
         }
@@ -160,7 +174,15 @@ fn run<T>(options: &Options, value: T) -> Result<(), Box<dyn std::error::Error>>
 where
     T: zerodds_dcps::DdsType + Debug + Clone + PartialEq + Send + Sync + 'static,
 {
-    let config = RuntimeConfig::from_standard_paths()?;
+    let loaded = RuntimeConfig::from_standard_paths()?;
+    // GitHub #79: the dialect set in code, as the issue sets it.
+    let config = match options.codec_dialect {
+        Some(codec_dialect) => RuntimeConfig {
+            codec_dialect,
+            ..loaded
+        },
+        None => loaded,
+    };
     let participant = DomainParticipantFactory::instance().create_participant_with_config(
         options.domain,
         DomainParticipantQos::default(),

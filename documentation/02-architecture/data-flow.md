@@ -76,10 +76,16 @@ per-submessage slot lookup, no global lock.
 
 ## What's *not* on the hot path
 
-- Discovery (SPDP/SEDP) is on a separate thread, runs every 5 s
-  by default.
+- SPDP announces the participant from the tick every `spdp_period`:
+  30 s by default (`DEFAULT_SPDP_PERIOD`, DDSI-RTPS 2.5 §9.6.2.4), a
+  third of the lease when the lease is below 90 s
+  (`default_spdp_period_for` in `crates/dcps/src/runtime.rs`). At the
+  start it announces up to ten times 200 ms apart, until it discovers
+  a first peer (`DEFAULT_INITIAL_ANNOUNCE_COUNT`,
+  `DEFAULT_INITIAL_ANNOUNCE_PERIOD`).
 - Liveliness assertions and deadline checks run on the
-  event-loop thread at `tick_period` (default 50 ms).
+  event-loop thread at `tick_period` (default 5 ms,
+  `DEFAULT_TICK_PERIOD`).
 - Cache eviction (lifespan, KeepLast) runs at tick.
 - Statistics aggregation is opportunistic — atomic counters,
   read by monitoring without disturbing the hot path.

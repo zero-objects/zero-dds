@@ -10,6 +10,74 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Added
 
+- **`zerodds-build` reads the manifest of the crate whose `build.rs` runs:
+  a crate that names the facade `zerodds` and not the runtime crates gets
+  paths through `::zerodds` without `runtime_path`** (GitHub #80; projector
+  arc 40, K2, decision #16859). Without `Config::runtime_path` the manifest
+  in `CARGO_MANIFEST_DIR` decides. A dependency is read as `zerodds-derive`
+  reads it for the path of `zerodds-codec`, with a `package = "…"` rename,
+  also one of `[workspace.dependencies]` (the workspace root is the one
+  `package.workspace` names, else the nearest directory above with a
+  `[workspace]` table, read only for `workspace = true`);
+  `[build-dependencies]` are not read. `[dependencies]`, also under
+  `[target.'…']`, decides first: the library includes the generated module
+  and sees them alone. Only when they name neither the runtime crates the
+  code needs nor the facade does what a test sees decide, `[dependencies]`
+  and `[dev-dependencies]` together. This differs from the derive, which
+  reads both tables as one because it cannot tell the library from a test:
+  read so here, the runtime crates under `[dev-dependencies]` would win
+  over the facade under `[dependencies]` and the library would not build.
+  Steps (1) and (2) are asked of what the library sees, then of what a test
+  sees; (3) holds when neither answers. (1) When the manifest names every
+  runtime crate the unit's code needs under its own name, the code names
+  each by its crate name, also when the manifest names
+  the facade as well: the crates win, as `zerodds-codec` wins over the
+  facade in the derive. The code needs `zerodds-wire` always,
+  `zerodds-float128` when the model holds a `long double`, `zerodds-dcps`
+  and `zerodds-types` with `dds_type_impls(true)`, `zerodds-types` with
+  `type_identifier_constants(true)`. (2) Else, when it names `zerodds`, the
+  code goes through it by the name the manifest gives it: `::zerodds::wire::…`,
+  `::dds::wire::…` for `dds = { package = "zerodds", … }`. (3) Else each
+  crate by its crate name, the text before. A runtime crate renamed to
+  another key is not named under its own name. `runtime_path` names the
+  root whatever the manifest says. The manifest read is reported as
+  `cargo:rerun-if-changed`, so a changed dependency list writes the module
+  again; a manifest that cannot be read leaves the crate names. The rule is
+  a function over the parsed manifest (`crates/zerodds-build/src/manifest.rs`),
+  read with `toml_edit` 0.25 (0.25.13, MIT OR Apache-2.0, already in
+  `Cargo.lock` through `proc-macro-crate`), feature `parse` alone. Why not
+  `proc-macro-crate` as in the derive: it works outside a proc macro (it
+  reads `CARGO_MANIFEST_DIR` and runs `cargo locate-project`), but answers
+  only for the manifest of the process environment, so no test could hold
+  the rule to a manifest text. Measured on the development host:
+  `cargo check --offline` and `cargo clippy --offline --all-targets -- -D
+  warnings` of `examples/rust-facade`, whose `build.rs` no longer calls
+  `runtime_path` (the workspace's `Cargo.lock` copied in, not committed):
+  both pass, the generated `plant.rs` holds `use ::zerodds::wire::{…}` and
+  `impl ::zerodds::dcps::DdsType for plant::Reading` and none of the four
+  crate names, and the build script reports `Cargo.toml` as
+  `rerun-if-changed`. Tests (written, not run on the development host):
+  `crates/zerodds-build/src/manifest.rs` (a manifest with `zerodds` alone,
+  renamed, renamed through `[workspace.dependencies]`, a key `zerodds` of
+  another package, the runtime crates, both, both with a crate missing or
+  renamed, neither, `zerodds` only as a build dependency, the facade under
+  `[dependencies]` and the crates under `[dev-dependencies]` and the other
+  way round, only `[dev-dependencies]`, the crates split over both tables,
+  the crate itself, `read` with and without an inherited dependency),
+  `src/lib.rs`
+  (`github_80_a_facade_manifest_writes_the_paths_through_the_facade`,
+  `github_80_a_manifest_with_the_runtime_crates_writes_their_crate_names`,
+  `github_80_runtime_path_overrides_the_manifest`,
+  `github_80_without_a_manifest_the_crate_names_stay`); the `#[ignore]`d
+  consumer build `github_80_a_consumer_that_names_zerodds_alone_builds_and_round_trips`
+  (`tests/dds_type.rs`, integration-codegen-build) names `zerodds-build` as
+  the build dependency and calls no `runtime_path`. Docs: the crate docs and
+  README of `zerodds-build` and of the facade, `examples/rust-facade`,
+  `documentation/01-getting-started/installation.md`,
+  `docs/doc-map/crates-languages-codegen(.en).md`,
+  `docs/doc-map/system-setup(.en).md`, `website/docs/build.html`,
+  `website/docs/rs.html`, `website/bindings/rust/index.html`.
+
 - **`derive(DdsType)`, `derive(WireRepr)` and `derive(FlatStruct)` name
   the crates they write for by the path the deriving crate's manifest
   gives; a crate that names the facade `zerodds` alone derives its types**
@@ -1831,6 +1899,33 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Fixed
 
+- **The runtime-config recipes: `Sandbox / test` names the default SPDP
+  period, 30 s, and `Hard real-time` no longer sets a 60 s SPDP period
+  beside a 10 s lease** (projector arc 40). A ZeroDDS peer renews a
+  participant's lease on its SPDP announcements, so the peers would drop the
+  participant between two announcements; unset, the period follows the
+  lease (3.3 s). `documentation_snippets_compile` checks it, and
+  zero-dds-snippets `runtime-config` follows. `zerodds.yaml.example` leaves
+  `discovery.spdp_period_ms` and `wire.data_representation_offer` unset:
+  set to their defaults they no longer followed the lease and the dialect.
+  The links to the facade example name `rust-facade` in zero-dds-snippets,
+  since `examples/` is not in the public repository.
+
+- **`zerodds-dcps`: a topic created after `set_minimal_type_flags_kept` or
+  `set_minimal_type_object_camp` is formed as the registry projects and
+  announces it** (GitHub #79; projector arc 40, K1). Both setters changed
+  only the projection of the participant's TypeLookup registry, and
+  `DomainParticipant::type_object_form` read the runtime's configuration:
+  a topic created after the call took its form (the form of a
+  `SerializedTypeSupport`, the `type.form.mismatch` comparison) in the
+  value the participant started with. The new `DcpsRuntime::type_object_form`
+  is `RuntimeConfig::type_object_form()` with the type flags and the camp
+  the registry holds now, and the participant returns it. A topic created
+  before the call keeps its form; `DcpsRuntime::config` keeps the starting
+  value. Test (written, not run on the development host):
+  `crates/dcps/tests/runtime_config_follows_dialect.rs`,
+  `github_79_set_minimal_type_flags_kept_moves_the_form_of_later_topics`.
+
 - **`zerodds-ws-bridged`: the samples of the JSON frames and the KeyHashes
   are in the participant's `wire.codec_dialect`** (zerodds-ws-bridge-1.0
   §4.3, §6; projector arc 39, #15586). The daemon's DataReader reads the
@@ -3080,6 +3175,20 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Removed
 
+- **BREAKING (`zerodds`): the feature `build` and the module
+  `zerodds::build`** (GitHub #80; projector arc 40, K2, decision #16859).
+  `zerodds-build` runs in `build.rs` only, and the facade named it as a
+  second, build-time dependency (`zerodds = { default-features = false,
+  features = ["build"] }` under `[build-dependencies]`). A crate names
+  `zerodds-build = "…"` under `[build-dependencies]` and calls
+  `zerodds_build::Config`; `runtime_path("::zerodds")` is no longer needed
+  for a manifest that names `zerodds` alone (Added, above). Gone with it:
+  the optional dependency, the feature in `[package.metadata.docs.rs]` and
+  in the feature run of `[package.metadata.crate-tier]`, and the contract
+  target `tests/contract_build.rs`; what it held besides the identity of the
+  re-export (one module per unit, the paths of `runtime_path("::zerodds")`)
+  the tests of `zerodds-build` hold (`src/lib.rs`, `tests/runtime_path.rs`).
+
 - **`zerodds-dlrl`: the modules `relationship`, `subscription` and `query`**,
   `metamodel::{ClassMetamodel, MultiAttributeMetamodel, MonoRelationMetamodel,
   default_mapping, CacheAttachmentState, CacheMode}`,
@@ -3109,6 +3218,59 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
   dds-warehouse demo describe their mappings with it.
 
 ### Changed
+
+- **BREAKING (`zerodds-dcps`): the `RuntimeConfig` fields that follow a
+  dialect or the lease are `Option`s, resolved where they are used**
+  (GitHub #79; projector arc 40, K1). `RuntimeConfig { codec_dialect:
+  Dialect::Cyclone, ..RuntimeConfig::from_standard_paths().unwrap() }`
+  moved only the numbering of union branches: the loader had already
+  resolved the fields that follow `wire.codec_dialect`, so the MINIMAL and
+  COMPLETE identifiers of a `derive(DdsType)` type stayed the
+  specification's while `ZERODDS_CODEC_DIALECT=cyclone` gave `idlc`'s. Now
+  the loader keeps a field without its own setting at `None`, and the
+  method of the same name resolves it where the runtime reads it; a field
+  set to `Some(..)` wins over the dialect. Changed fields:
+  `minimal_type_flags_kept`, `key_must_understand_declared`,
+  `component_hash_without_dheader` and `component_dependents_as_members`
+  (`bool` to `Option<bool>`) and `hash_id` (`HashIdForm` to
+  `Option<HashIdForm>`), which follow `codec_dialect` and give
+  `type_object_form()`; `key_must_understand` (`KeyMustUnderstand` to
+  `Option<KeyMustUnderstand>`) and `non_final_writers_offer_xcdr2` (`bool`
+  to `Option<bool>`), which follow `codec_dialect` and `rtps_dialect`;
+  `rtps_behaviour` (`BehaviourTable` to `Option<BehaviourTable>`; the method
+  returns `Cow<'_, BehaviourTable>`), which follows `rtps_dialect`; and
+  `spdp_period` (`Duration` to `Option<Duration>`), which follows
+  `participant_lease_duration` (at most a third of it, 30 s at most). New
+  field `rtps_dialect: RtpsDialect`, the value of `wire.rtps_dialect`
+  (`MaximallyInteroperable` where it is unset or unknown): the dialect
+  could not be read back from the table, because `opendds` and
+  `maximally-interoperable` have the same one. Unchanged:
+  `data_representation_offer` is resolved when the settings are read,
+  because `xtypes.beta` is no field, and where `wire.data_representation_offer`
+  is set the loader sets `non_final_writers_offer_xcdr2: Some(false)`; an
+  offer set in code (`ros_defaults()`, the C API's ROS profile) leaves the
+  dialect's XCDR2 for writers of non-final types in place.
+  `DomainParticipant::set_minimal_type_flags_kept` works as before.
+  Migration: write `spdp_period: Some(d)`, `key_must_understand: Some(k)`
+  and so on where a field is set; read the resolved value with the method
+  (`config.spdp_period()`, `config.key_must_understand()`); a dialect set in
+  code no longer needs the fields that follow it set beside it. Updated in
+  this repository: the struct literals and reads in `crates/dcps`,
+  `crates/dlrl`, `crates/dds4ccm`, `crates/py`, `crates/zerodds`,
+  `tests/integration`, `tools/omg-shape-main`, `tools/omg-xtypes-test-main`,
+  `examples/tutorials/dds-chat`, `documentation/03-configuration/runtime-config.md`
+  and `website/topics/dev-install/index.html`; the runnable examples of
+  `zero-dds-snippets` that set `spdp_period` are outside this repository.
+  Docs: `docs/doc-map/interop-and-dialects.en.md` §6.1 (and the German
+  sibling). Tests (written, not run on the development host):
+  `crates/dcps/tests/runtime_config_follows_dialect.rs`
+  (`github_79_a_codec_dialect_set_in_code_resolves_as_the_setting`,
+  `github_79_an_rtps_dialect_set_in_code_resolves_as_the_setting`,
+  `github_79_a_lease_set_in_code_moves_the_spdp_period_as_the_setting`,
+  `github_79_a_field_set_explicitly_wins_over_the_dialect`,
+  `github_79_a_struct_update_announces_the_identifiers_of_the_setting`),
+  and the runtime's own tests read the fields as `None` where only a
+  dialect is set.
 
 - **`zerodds-transport-tcp`: a connection that a thread reads is judged closed
   by that thread's flag, without a look at the socket before every write**

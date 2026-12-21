@@ -183,8 +183,8 @@ fn dlrl_8_1_4_5_a_fixed_cyclone_model_is_read_and_written_as_objects() {
     // the bit from IS_KEY, as the OMG group `rtps-cyclone-master` does.
     let cfg = RuntimeConfig {
         tick_period: Duration::from_millis(20),
-        spdp_period: Duration::from_millis(100),
-        key_must_understand: zerodds_types::assignability::KeyMustUnderstand::ImpliedByKey,
+        spdp_period: Some(Duration::from_millis(100)),
+        key_must_understand: Some(zerodds_types::assignability::KeyMustUnderstand::ImpliedByKey),
         ..RuntimeConfig::default()
     };
     let participant = DomainParticipantFactory::instance()

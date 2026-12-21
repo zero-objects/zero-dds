@@ -219,7 +219,7 @@ fn xtypes_7_6_3_2_1_a_recursive_topic_type_in_cyclones_forms_is_announced_and_ma
     let (rt_a, rt_b) = two_runtimes_with(
         common::unique_domain(),
         RuntimeConfig {
-            component_dependents_as_members: true,
+            component_dependents_as_members: Some(true),
             ..RuntimeConfig::default()
         },
     );

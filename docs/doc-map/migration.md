@@ -95,7 +95,7 @@ Schlüssel, die bei einer Migration am häufigsten gebraucht werden:
 | SPDP-Multicast-Gruppe | `discovery.spdp_multicast_group` | `ZERODDS_SPDP_MC_GROUP` | `239.255.0.1` |
 | Participant-Indizes pro Peer ohne Port | `discovery.max_peer_participants` (1..120) | `ZERODDS_MAX_PEER_PARTICIPANTS` | 10 (`runtime.rs:5121`) |
 | Netzwerkschnittstelle festlegen | `transport.interface` (IPv4) | `ZERODDS_INTERFACE` | automatisch |
-| SPDP-Periode | `discovery.spdp_period_ms` | `ZERODDS_SPDP_PERIOD_MS` | 30000 (`runtime.rs:166`); bei einer Lease unter 90 s ein Drittel der Lease, mindestens 100 ms (`:5082`) |
+| SPDP-Periode | `discovery.spdp_period_ms` | `ZERODDS_SPDP_PERIOD_MS` | 30000 (`runtime.rs:166`); bei einer Lease unter 90 s ein Drittel der Lease, mindestens 100 ms (`default_spdp_period_for`, `:6557`) |
 | Participant-Lease | `discovery.participant_lease_duration_ms` | `ZERODDS_PARTICIPANT_LEASE_MS` | siehe [config.md](config.md) |
 | Maximale Nachrichtengröße | `transport.max_message_size` | `ZERODDS_MAX_MESSAGE_SIZE` | siehe [config.md](config.md) |
 | Datenrepräsentation des Writers | `wire.data_representation_offer` | `ZERODDS_DATA_REPR_OFFER` | `XCDR1` |

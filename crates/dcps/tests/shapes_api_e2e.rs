@@ -42,7 +42,7 @@ mod linux {
         // Dedicated domain (30) — collision-free with all other tests.
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             ..RuntimeConfig::default()
         };
 
@@ -104,7 +104,7 @@ mod linux {
         // are delivered, order irrelevant".
         let cfg = RuntimeConfig {
             tick_period: Duration::from_millis(20),
-            spdp_period: Duration::from_millis(100),
+            spdp_period: Some(Duration::from_millis(100)),
             ..RuntimeConfig::default()
         };
 

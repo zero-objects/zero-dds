@@ -2051,7 +2051,7 @@ impl<T: DdsType> DataWriter<T> {
                 crate::qos::writer_data_representation_offer(
                     qos.data_representation.as_deref(),
                     topic.inner().metadata.extensibility,
-                    runtime.config.non_final_writers_offer_xcdr2,
+                    runtime.config.non_final_writers_offer_xcdr2(),
                 )
                 .and_then(|offer| offer.first().copied())
                 .or_else(|| runtime.config.data_representation_offer.first().copied())
@@ -3666,7 +3666,7 @@ impl WriterRegistration {
                 data_representation_offer: crate::qos::writer_data_representation_offer(
                     qos.data_representation.as_deref(),
                     self.extensibility,
-                    rt.config.non_final_writers_offer_xcdr2,
+                    rt.config.non_final_writers_offer_xcdr2(),
                 ),
                 group_entity_id: self.publisher.entity_id,
                 property: qos.property.clone(),

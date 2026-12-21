@@ -740,12 +740,12 @@ fn dds4ccm_7_4_1_a_container_creates_its_participants_with_the_standard_runtime_
     assert_eq!(
         (
             runtime.config.tick_period,
-            runtime.config.spdp_period,
+            runtime.config.spdp_period(),
             runtime.config.spdp_multicast_group
         ),
         (
             standard.tick_period,
-            standard.spdp_period,
+            standard.spdp_period(),
             standard.spdp_multicast_group
         )
     );

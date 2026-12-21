@@ -374,7 +374,7 @@ fn remote_path_pairs_content_with_its_own_timestamp() {
     let cfg = RuntimeConfig {
         time_source: Arc::new(clock.clone()),
         tick_period: Duration::from_millis(20),
-        spdp_period: Duration::from_millis(100),
+        spdp_period: Some(Duration::from_millis(100)),
         ..RuntimeConfig::default()
     };
     let domain = unique_domain();
@@ -388,7 +388,7 @@ fn remote_path_pairs_content_with_its_own_timestamp() {
             DomainParticipantQos::default(),
             RuntimeConfig {
                 tick_period: Duration::from_millis(20),
-                spdp_period: Duration::from_millis(100),
+                spdp_period: Some(Duration::from_millis(100)),
                 ..RuntimeConfig::default()
             },
         )

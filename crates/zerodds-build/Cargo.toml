@@ -35,6 +35,13 @@ zerodds-lang-cst = { version = "1.0.0-rc.7", path = "../lang-cst" }
 zerodds-lang-render = { version = "1.0.0-rc.7", path = "../lang-render" }
 zerodds-lang-rules = { version = "1.0.0-rc.7", path = "../lang-rules" }
 zerodds-types = { version = "1.0.0-rc.7", path = "../types" }
+# Reads the manifest of the crate whose build script runs: whether it names
+# the runtime crates or the facade `zerodds`, also renamed (GitHub #80). The
+# parser and version `proc-macro-crate` reads it with for `zerodds-derive`
+# (already in `Cargo.lock`). `proc-macro-crate` itself answers only for the
+# manifest of the process environment, and the rule here is a function over
+# a parsed manifest that the tests hold to a manifest text.
+toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
 
 [dev-dependencies]
 tempfile = "3"

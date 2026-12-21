@@ -203,6 +203,11 @@ zerodds-test-domains = { path = "../test-domains" }
 zerodds-types = { path = "../types" }
 # Record-capture e2e (type_following_record_e2e): drive the real .zddsrec path.
 zerodds-recorder = { path = "../recorder" }
+# runtime_config_follows_dialect.rs: a `derive(DdsType)` topic type whose
+# TypeIdentifiers follow the participant's form (GitHub #79). Path only:
+# zerodds-codec depends on this crate, and cargo-dag does not order
+# dev-dependencies.
+zerodds-codec = { path = "../codec" }
 # Wave 4b.3: tempdir for the same_host_shm::tests roundtrip.
 tempfile = "3"
 # Security-gate construction for security E2E tests needs the

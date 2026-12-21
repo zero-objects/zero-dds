@@ -57,7 +57,7 @@ pub fn isolated_cfg() -> RuntimeConfig {
     let group = Ipv4Addr::new(239, 255, x, y);
     RuntimeConfig {
         tick_period: Duration::from_millis(20),
-        spdp_period: Duration::from_millis(100),
+        spdp_period: Some(Duration::from_millis(100)),
         // The spec's defaults are 200 ms and 500 ms; these tests wait for
         // repairs by the tick.
         nack_response_delay: Duration::ZERO,
