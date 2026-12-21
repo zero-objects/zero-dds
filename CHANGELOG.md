@@ -1899,6 +1899,17 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Fixed
 
+- **`zerodds-test-build-cache`: an entry that lacks a file of its build is
+  built again** (projector arc 40). The weekly coverage job on GitHub
+  restored entries from its cache whose directories were there and whose
+  files were not (`zd_prelude.hpp` of the C++ corpus, the Java classes of
+  `org.zerodds.wire`, the `zerodds_float128` rlib; run 50774486664), and
+  `build_once` took them because it asked only for the directory: the C++,
+  Java, Kotlin and Rust corpus tests failed. A build now lists its files in
+  `.contents`, and an entry is taken only with all of them; one without
+  the list, as every entry made before, is built again once. Test:
+  `an_entry_that_lacks_a_file_of_its_build_is_built_again`.
+
 - **The runtime-config recipes: `Sandbox / test` names the default SPDP
   period, 30 s, and `Hard real-time` no longer sets a 60 s SPDP period
   beside a 10 s lease** (projector arc 40). A ZeroDDS peer renews a

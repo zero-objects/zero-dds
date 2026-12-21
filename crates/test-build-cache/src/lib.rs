@@ -32,9 +32,15 @@
 //! [`build_once`] returns the entry when it exists. Otherwise it takes an
 //! exclusive lock on `<entry>.lock` ([`std::fs::File::lock`], `flock(2)` on
 //! Linux), looks again, and builds into `<entry>.tmp-<pid>` beside the entry;
-//! the finished build is renamed to the entry, so an entry that exists is
-//! complete. A process that comes while another one builds waits on the lock
-//! and then finds the entry. A build that fails leaves no entry, and the next
+//! the finished build is renamed to the entry. Before the rename the build
+//! lists its files in `.contents`; an entry is taken only when every file
+//! listed there is present, and an entry that lacks one is built again under
+//! the lock. A cache that keeps the directories and drops files restored
+//! such entries in the weekly coverage job on GitHub (run 50774486664,
+//! 21.12.2026: `zd_prelude.hpp`, the Java classes of `org.zerodds.wire` and
+//! the `zerodds_float128` rlib missing from their entries; which step
+//! removed them is not measured). A process that comes while another one
+//! builds waits on the lock and then finds the entry. A build that fails leaves no entry, and the next
 //! process builds again. A process killed while it builds releases the lock
 //! with its exit; the next process that takes the lock removes what it left.
 //!
@@ -65,6 +71,10 @@ pub const UNUSED_DAYS: u64 = 14;
 
 /// The file in an entry whose modification time is its last use.
 const USED_STAMP: &str = ".used";
+
+/// The file in an entry that lists the files of its build, one relative path
+/// a line; an entry is complete when each of them is present.
+const CONTENTS: &str = ".contents";
 
 /// Hex digits of the SHA-256 in an entry's name: 128 bits.
 const HEX_DIGITS: usize = 32;
@@ -379,7 +389,7 @@ where
     }
     let name = key.name();
     let entry = root.join(&name);
-    if entry.is_dir() {
+    if is_complete(&entry) {
         mark_used(&entry);
         return Ok(entry);
     }
@@ -387,9 +397,14 @@ where
     let lock_path = root.join(format!("{name}.lock"));
     let lock = open_lock(&lock_path)?;
     lock.lock().map_err(at(&lock_path))?;
-    if entry.is_dir() {
+    if is_complete(&entry) {
         mark_used(&entry);
         return Ok(entry);
+    }
+    // Held the lock: an entry that is there but lacks a file of its build
+    // is no entry; it is built again in its place.
+    if entry.exists() {
+        fs::remove_dir_all(&entry).map_err(at(&entry))?;
     }
     // Held the lock: no other process builds this entry now, so whatever
     // staging directory of it is left was left by a process that died.
@@ -397,6 +412,7 @@ where
     let staging = Removed(root.join(format!("{name}.tmp-{}", std::process::id())));
     fs::create_dir_all(&staging.0).map_err(at(&staging.0))?;
     build(&staging.0)?;
+    list_contents(&staging.0)?;
     if let Err(error) = fs::rename(&staging.0, &entry) {
         // Another process made the entry under a lock file `prune` replaced.
         if !entry.is_dir() {
@@ -433,6 +449,60 @@ fn remove_staging(root: &Path, name: &str) {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
+}
+
+/// Writes [`CONTENTS`] into the finished build `dir`: every file under it,
+/// by its path relative to `dir`, the entry's own files left out.
+fn list_contents(dir: &Path) -> Result<(), String> {
+    let mut files = Vec::new();
+    files_of(dir, Path::new(""), &mut files)?;
+    let mut text = String::new();
+    for file in files {
+        let line = file.to_string_lossy();
+        if line.contains('\n') {
+            return Err(format!(
+                "{}: a file name with a line break",
+                dir.join(&file).display()
+            ));
+        }
+        text.push_str(&line);
+        text.push('\n');
+    }
+    let path = dir.join(CONTENTS);
+    fs::write(&path, text).map_err(at(&path))
+}
+
+/// Every file and symbolic link under `dir`, relative to the directory the
+/// walk started in; [`USED_STAMP`] and [`CONTENTS`] at the top are left out.
+///
+/// zerodds-lint: recursion-depth = the depth of the directory tree a build
+/// wrote into its staging directory.
+fn files_of(dir: &Path, relative: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
+    let at_dir = dir.join(relative);
+    for entry in fs::read_dir(&at_dir).map_err(at(&at_dir))? {
+        let entry = entry.map_err(at(&at_dir))?;
+        let name = entry.file_name();
+        if relative.as_os_str().is_empty() && (name == USED_STAMP || name == CONTENTS) {
+            continue;
+        }
+        let path = relative.join(&name);
+        if entry.file_type().map_err(at(&entry.path()))?.is_dir() {
+            files_of(dir, &path, files)?;
+        } else {
+            files.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// Whether `entry` is a directory with [`CONTENTS`] and every file listed
+/// there.
+fn is_complete(entry: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(entry.join(CONTENTS)) else {
+        return false;
+    };
+    text.lines()
+        .all(|file| fs::symlink_metadata(entry.join(file)).is_ok())
 }
 
 fn mark_used(entry: &Path) {
@@ -682,6 +752,49 @@ mod tests {
         assert!(left.is_empty(), "{left:?}");
         let entry = build_once_in(root.path(), &key, |_| Ok(())).expect("the second build");
         assert!(entry.is_dir());
+    }
+
+    /// An entry that lacks a file of its build, as the weekly coverage job
+    /// on GitHub restored them from its cache, is built again, and so is an
+    /// entry without `.contents`; a complete one is taken as it is.
+    #[test]
+    fn an_entry_that_lacks_a_file_of_its_build_is_built_again() {
+        let root = Scratch::new("test-build-cache-incomplete").expect("a scratch directory");
+        let mut key = Key::new("probe");
+        key.text("main", "two files");
+        let builds = AtomicUsize::new(0);
+        let build = |dir: &Path| {
+            builds.fetch_add(1, Ordering::SeqCst);
+            fs::create_dir_all(dir.join("sub")).map_err(|e| e.to_string())?;
+            fs::write(dir.join("zd_prelude.hpp"), "prelude").map_err(|e| e.to_string())?;
+            fs::write(dir.join("sub/lib.rlib"), "rlib").map_err(|e| e.to_string())
+        };
+        let entry = build_once_in(root.path(), &key, build).expect("the first build");
+        let listed = fs::read_to_string(entry.join(CONTENTS)).expect("the list");
+        let mut listed: Vec<_> = listed.lines().map(str::to_owned).collect();
+        listed.sort();
+        let nested = Path::new("sub")
+            .join("lib.rlib")
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(listed, [nested, "zd_prelude.hpp".to_owned()]);
+        build_once_in(root.path(), &key, build).expect("taken");
+        assert_eq!(
+            builds.load(Ordering::SeqCst),
+            1,
+            "a complete entry is taken"
+        );
+
+        fs::remove_file(entry.join("sub/lib.rlib")).expect("a file removed");
+        let again = build_once_in(root.path(), &key, build).expect("built again");
+        assert_eq!(again, entry);
+        assert_eq!(builds.load(Ordering::SeqCst), 2);
+        assert!(entry.join("sub/lib.rlib").is_file());
+
+        fs::remove_file(entry.join(CONTENTS)).expect("the list removed");
+        build_once_in(root.path(), &key, build).expect("built again");
+        assert_eq!(builds.load(Ordering::SeqCst), 3, "no list, no entry");
+        assert!(is_complete(&entry));
     }
 
     /// `copy_tree` copies the files `Key::tree` reads, by their relative
