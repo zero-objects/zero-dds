@@ -26,6 +26,17 @@ impl<T> Decoded<T> {
     pub fn into_inner(self) -> T {
         self.0
     }
+
+    /// The value converted by `f`, for a type read through another type's
+    /// codec, as `derive(DdsType)` with `#[dds(from = "…", into = "…")]`
+    /// or `try_from` reads one (GitHub #97): the members came off the
+    /// stream in full before the conversion, which may refuse the value.
+    ///
+    /// # Errors
+    /// What `f` refuses.
+    pub fn try_map<U, E>(self, f: impl FnOnce(T) -> Result<U, E>) -> Result<Decoded<U>, E> {
+        f(self.0).map(Decoded)
+    }
 }
 
 /// Proof that a struct's members came off the stream in full.

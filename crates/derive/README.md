@@ -47,6 +47,16 @@ own.
   beside it, a `key` field beside it and a type parameter as the base are
   compile errors, and so are a base of another extensibility and one that
   is no struct of `derive(DdsType)`.
+- `#[dds(from = "P", into = "P")]` or `#[dds(try_from = "P", into = "P")]`
+  on a struct or an enum (GitHub #97), as serde's: the type is written and
+  read as `P`, a struct or union of `derive(DdsType)`, and is the IDL type
+  `P` is (description, IDL, TypeIdentifier and TypeObject, DCPS
+  constants, octets, key, filter values, use as a member). It writes
+  through `From<&T> for P`, without a clone, and reads through `From<P>`
+  or `TryFrom<P>`, whose refusal refuses the sample. Items that describe
+  an IDL type stand on `P` and are refused beside them; `P` is at least as
+  visible as the type. Such a type is no base: `#[dds(parent)]` of it is a
+  compile error.
 - Generic types (one IDL type per instantiation, the name from a template
   such as `"app::Pair_{T}"`) and borrowed fields (`&'a str`, `&'a [u8]`,
   `Cow<'a, …>`, lent out of the received sample by the codec API).

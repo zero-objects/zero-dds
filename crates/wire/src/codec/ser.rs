@@ -7,7 +7,9 @@
 //! holder's order need not be the declaration's (XTypes 1.3 §7.6.8); the
 //! values held are of the members' different Rust types, so `Pending`
 //! holds them as `dyn Erased`. A list typed per member would have to be
-//! as long as the struct, in the type of the serializer.
+//! as long as the struct, in the type of the serializer. A value lent
+//! with `member` is held by reference; one handed over with
+//! `member_owned` or `member_with_owned` (GitHub #97) is boxed.
 // zerodds-lint: allow no_dyn_in_safe
 
 use alloc::vec::Vec;
@@ -303,15 +305,47 @@ impl<'a, 'v, M> StructSerializer<'a, 'v, M> {
     /// Write or hold the next member and step to the rest of the list.
     fn push<N>(mut self, value: Pending<'v>) -> Result<StructSerializer<'a, 'v, N>, WireError> {
         match self.target {
-            Target::Struct(index) => {
-                let plan = &self.plans.structs[index];
-                let frame = plan.members.get(self.next).ok_or_else(no_plan)?;
-                write_frame(self.w, self.plans, frame, value.erased())?;
-            }
+            Target::Struct(_) => self.write_next(value.erased())?,
             Target::Holder(_) => self.pending.push(value),
             Target::Union(_) | Target::NoKey => return Err(no_plan()),
         }
-        Ok(StructSerializer {
+        Ok(self.step())
+    }
+
+    /// [`Self::push`] of a value the serializer takes: a struct's data plan
+    /// writes it where it is, unboxed; a key holder boxes it and holds it
+    /// until [`StructSerializer::end`].
+    fn push_owned<N, E: Erased + 'v>(
+        mut self,
+        value: E,
+    ) -> Result<StructSerializer<'a, 'v, N>, WireError> {
+        match self.target {
+            Target::Struct(_) => self.write_next(&value)?,
+            Target::Holder(_) => self
+                .pending
+                .push(Pending::Owned(alloc::boxed::Box::new(value))),
+            Target::Union(_) | Target::NoKey => return Err(no_plan()),
+        }
+        Ok(self.step())
+    }
+
+    /// The next member of a struct's data plan, written now.
+    fn write_next(&mut self, value: &dyn Erased) -> Result<(), WireError> {
+        let Target::Struct(index) = self.target else {
+            return Err(no_plan());
+        };
+        let plans = self.plans;
+        let frame = plans
+            .structs
+            .get(index)
+            .and_then(|plan| plan.members.get(self.next))
+            .ok_or_else(no_plan)?;
+        write_frame(self.w, plans, frame, value)
+    }
+
+    /// The serializer of the members after the one written or held.
+    fn step<N>(self) -> StructSerializer<'a, 'v, N> {
+        StructSerializer {
             w: self.w,
             plans: self.plans,
             target: self.target,
@@ -319,7 +353,7 @@ impl<'a, 'v, M> StructSerializer<'a, 'v, M> {
             dheader: self.dheader,
             pending: self.pending,
             members: PhantomData,
-        })
+        }
     }
 }
 
@@ -330,6 +364,25 @@ impl<'a, 'v, H: DdsMember + 'v, T> StructSerializer<'a, 'v, (H, T)> {
     /// What the value or the writer refuses.
     pub fn member(self, value: &'v H) -> Result<StructSerializer<'a, 'v, T>, WireError> {
         self.push(Pending::Ref(value))
+    }
+
+    /// The next member's value, handed over instead of lent: a value the
+    /// impl computes and no field holds, such as `self.0.as_secs()` of a
+    /// newtype over `std::time::Duration` (GitHub #97).
+    ///
+    /// [`Self::member`] lends its value for `'v`, as long as the
+    /// serializer lives: a key holder holds its members until
+    /// [`StructSerializer::end`] and writes them in the holder's order
+    /// (XTypes 1.3 §7.6.8). A temporary does not live that long where the
+    /// serializer is handed back, as [`super::DdsBase::serialize_base`]
+    /// hands it back to the derived struct. Under a struct's data plan the
+    /// value is written at once, as `member` writes it; a key holder keeps
+    /// it, boxed, until `end`.
+    ///
+    /// # Errors
+    /// What the value or the writer refuses.
+    pub fn member_owned(self, value: H) -> Result<StructSerializer<'a, 'v, T>, WireError> {
+        self.push_owned(value)
     }
 }
 
@@ -345,9 +398,16 @@ where
     /// # Errors
     /// What the value, the adapter or the writer refuses.
     pub fn member_with(self, value: &'v V) -> Result<StructSerializer<'a, 'v, T>, WireError> {
-        self.push(Pending::Owned(alloc::boxed::Box::new(
-            super::members::WithRef::<A, V>::new(value),
-        )))
+        self.push_owned(super::members::WithRef::<A, V>::new(value))
+    }
+
+    /// [`Self::member_with`] of a value handed over instead of lent, as
+    /// [`StructSerializer::member_owned`] takes one (GitHub #97).
+    ///
+    /// # Errors
+    /// What the value, the adapter or the writer refuses.
+    pub fn member_with_owned(self, value: V) -> Result<StructSerializer<'a, 'v, T>, WireError> {
+        self.push_owned(super::With::<A, V>::new(value))
     }
 }
 

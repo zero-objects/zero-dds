@@ -49,7 +49,7 @@ use zerodds_discovery::type_lookup::{
 use zerodds_qos::Duration as QosDuration;
 use zerodds_rtps::EntityId;
 use zerodds_rtps::datagram::{ParsedSubmessage, decode_datagram};
-use zerodds_rtps::dialect::{BehaviourTable, RtpsBehaviour, RtpsDialect, SpdpResponseTargets};
+use zerodds_rtps::dialect::{BehaviourTable, RtpsBehaviour, SpdpResponseTargets};
 use zerodds_rtps::fragment_assembler::AssemblerCaps;
 use zerodds_rtps::history_cache::HistoryKind;
 use zerodds_rtps::participant_data::{ParticipantBuiltinTopicData, endpoint_flag};
@@ -1179,6 +1179,27 @@ pub enum UserTransportKind {
 /// The dialect of a runtime's TCP connections
 /// ([`RuntimeConfig::tcp_dialect`]).
 pub use zerodds_transport_tcp::TcpDialect;
+
+/// The CDR dialect of [`RuntimeConfig::codec_dialect`]:
+/// `zerodds_ast_layout::Dialect`, named here so that a configuration set in
+/// code needs no dependency on `zerodds-ast-layout` (GitHub #79).
+///
+/// ```
+/// use zerodds_dcps::runtime::{CodecDialect, RtpsDialect, RuntimeConfig};
+///
+/// let config = RuntimeConfig {
+///     codec_dialect: CodecDialect::Cyclone,
+///     rtps_dialect: RtpsDialect::Cyclone,
+///     ..RuntimeConfig::default()
+/// };
+/// assert_eq!(config.codec_dialect, CodecDialect::Cyclone);
+/// assert_eq!(config.rtps_dialect, RtpsDialect::Cyclone);
+/// ```
+pub use zerodds_ast_layout::Dialect as CodecDialect;
+
+/// The RTPS dialect of [`RuntimeConfig::rtps_dialect`], named here for the
+/// same reason as [`CodecDialect`].
+pub use zerodds_rtps::dialect::RtpsDialect;
 
 /// The dialect `transport.tcp_dialect` names: `zerodds`, `rtps`,
 /// `cyclone` or `fastdds`.
@@ -3127,8 +3148,8 @@ pub struct RuntimeConfig {
     /// language binding, and, through [`DcpsRuntime::codec_dialect`], the
     /// dynamic codecs of the bridges and the ROS 2 shim.
     ///
-    /// `wire.codec_dialect`, spelled as `zerodds_ast_layout::Dialect::parse`
-    /// spells it and `zerodds-idlc generate --dialect` takes it; the
+    /// `wire.codec_dialect`, spelled as [`CodecDialect::parse`] spells it
+    /// and `zerodds-idlc generate --dialect` takes it; the
     /// default is `specification`. It is the dialect the application's types
     /// were generated in: a binding generated with `--dialect fastdds` writes
     /// Fast DDS's PL_CDR1 framing, and a runtime checking its bodies in the
@@ -3143,7 +3164,7 @@ pub struct RuntimeConfig {
     /// `hash_id`, the key members' must-understand flag, the component hash
     /// and dependents), [`Self::key_must_understand()`] and
     /// [`Self::non_final_writers_offer_xcdr2()`].
-    pub codec_dialect: zerodds_ast_layout::Dialect,
+    pub codec_dialect: CodecDialect,
 
     /// The `wire.codec_dialect` spelling that named no dialect, if there was
     /// one. [`Self::codec_dialect`] is then the specification's, and

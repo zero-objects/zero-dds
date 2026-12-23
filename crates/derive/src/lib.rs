@@ -40,7 +40,9 @@
 //! `appendable`, the XTypes 1.3 default), `autoid = "sequential" |
 //! "hash"`, `nested`, `codec = "manual"` (the description, the member
 //! impls and the DCPS impl only; `DdsSerialize` and `DdsDeserialize` are
-//! written by hand).
+//! written by hand); or `from = "Type"` (or `try_from = "Type"`) with
+//! `into = "Type"` alone, on a struct or an enum written and read as
+//! another type (`## A type written as another`).
 //!
 //! On a field: `key`, `id = N`, `hashid` or `hashid = "text"`, `bound =
 //! N` (of a `string` or the outermost `sequence`), `name = "idl_name"`,
@@ -243,6 +245,70 @@
 //! one of any lifetime. Its `decode` refuses: `'static` borrows do not
 //! outlive the received octets.
 //!
+//! ## A type written as another: `from` and `into`
+//!
+//! `#[dds(from = "P", into = "P")]` (GitHub #97) makes a struct or an enum
+//! the IDL type `P` is, a struct or union of `derive(DdsType)`; serde's
+//! `#[serde(from = "…", into = "…")]` has the same form. A newtype over a
+//! type of another crate needs no hand-written impl:
+//!
+//! ```ignore
+//! #[derive(DdsType)]
+//! #[dds(name = "util::Duration", extensibility = "final", nested)]
+//! pub struct DurationIdl {
+//!     pub secs: u64,
+//!     pub nanos: u32,
+//! }
+//!
+//! #[derive(DdsType)]
+//! #[dds(from = "DurationIdl", into = "DurationIdl")]
+//! pub struct Duration(pub std::time::Duration);
+//!
+//! impl From<DurationIdl> for Duration {
+//!     fn from(idl: DurationIdl) -> Self {
+//!         Self(std::time::Duration::from_secs(idl.secs)
+//!             .saturating_add(std::time::Duration::from_nanos(idl.nanos.into())))
+//!     }
+//! }
+//!
+//! impl From<&Duration> for DurationIdl {
+//!     fn from(duration: &Duration) -> Self {
+//!         Self { secs: duration.0.as_secs(), nanos: duration.0.subsec_nanos() }
+//!     }
+//! }
+//! ```
+//!
+//! Every impl hands over to `P`'s: the member list, the extensibility and
+//! the description (`LAYOUT_REF` too, so the type has `P`'s model), hence
+//! `P`'s IDL, `TypeIdentifier`s and `TypeObject`s; `TYPE_NAME`,
+//! `EXTENSIBILITY`, `HAS_KEY` and `IS_NESTED` of `P`; `P`'s octets in every
+//! encoding, its key holder and KeyHash, its content filter values, its
+//! default; as a member of another type it is `P` as that member. A value
+//! is written through `From<&Self> for P` and read through `From<P> for
+//! Self`, or `TryFrom<P>` under `try_from`, whose refusal refuses the
+//! sample with the error's text (`Display`) as the reason; a member names
+//! the offset it began at. The write takes a reference, unlike serde's
+//! `into`, which clones the value: a sample is converted for every write,
+//! KeyHash and filter evaluation, and a type without `Clone` takes the
+//! attribute too; a type with `Clone` and `From<Self> for P` writes `impl
+//! From<&T> for P { fn from(t: &T) -> P { t.clone().into() } }`.
+//!
+//! `from` and `into` name one type, written alike. Beside them the type
+//! takes `crate` and nothing that describes an IDL type (`name`,
+//! `extensibility`, `autoid`, `nested`, `codec`, `bit_bound`,
+//! `discriminator`, `discriminator_idl`, `key`), which stand on `P`; no
+//! parameters or lifetimes, and no `#[dds(…)]` on a field or a variant.
+//! `P` is at least as visible as the type: the impls name it (`type
+//! Members`), and a private `P` behind a `pub` type does not compile
+//! (E0446). The type is no base: it gets no `DdsBase` and `DdsBaseRead`,
+//! whose `serialize_base` lends the members of a value for the lifetime of
+//! the serializer it hands back to the derived struct, which a `P`
+//! converted inside it does not reach, and a `P` that is a union has none
+//! to hand over to. A `#[dds(parent)]` field of such a type does not
+//! compile, with `DdsBase`'s message; the field holds `P`. A hand-written
+//! `DdsBase` hands a computed member over with
+//! `StructSerializer::member_owned`.
+//!
 //! ## `derive(WireRepr)`
 //!
 //! A checked type that stands for an IDL primitive or `string`:
@@ -363,6 +429,18 @@ struct TypeAttrs {
     discriminator_idl: Option<(U8Idl, Span)>,
     /// `key` on a union: its discriminator is its key.
     key: Option<Span>,
+    /// `from` or `try_from` with `into`: the type is written and read as
+    /// another ([`proxy_attrs`]).
+    proxy: Option<Proxy>,
+}
+
+/// `from = "P"` or `try_from = "P"`, with `into = "P"` (GitHub #97): the
+/// type is written and read as `P`, whose IDL type it is.
+struct Proxy {
+    /// `P`.
+    ty: Type,
+    /// `try_from`: the conversion from `P` may refuse the value.
+    fallible: bool,
 }
 
 /// What the `#[dds(…)]` items of a field say ([`field_attrs`]).
@@ -593,6 +671,12 @@ mod written {
         pub(super) discriminator: Option<LitStr>,
         pub(super) discriminator_idl: Option<Named<LitStr>>,
         pub(super) key: Flag,
+        /// `from = "Type"`: the type is read as `Type` (GitHub #97).
+        pub(super) from: Option<LitStr>,
+        /// `try_from = "Type"`: as `from`, through `TryFrom`.
+        pub(super) try_from: Option<LitStr>,
+        /// `into = "Type"`: the type is written as `Type`.
+        pub(super) into: Option<LitStr>,
     }
 
     /// The `#[dds(…)]` items of a field, as written.
@@ -644,6 +728,9 @@ mod written {
 /// an IDL type of a `u8`, each refused at its value otherwise.
 fn type_attrs(input: &DeriveInput) -> syn::Result<TypeAttrs> {
     let meta = TypeMeta::from_derive_input(input)?;
+    // First: beside `from` and `into` the items that describe an IDL type
+    // are refused as such, whatever their values.
+    let proxy = proxy_attrs(&meta)?;
     let manual = match &meta.codec {
         None => false,
         Some(value) if value.value() == "manual" => true,
@@ -675,7 +762,63 @@ fn type_attrs(input: &DeriveInput) -> syn::Result<TypeAttrs> {
         discriminator,
         discriminator_idl,
         key: meta.key.is_present().then_some(meta.key.span()),
+        proxy,
     })
+}
+
+/// `from` or `try_from`, with `into` (GitHub #97): one type, as written,
+/// in both. The items that describe an IDL type (`name`, `extensibility`,
+/// …) are that type's, and are refused beside them, each at its value or
+/// its word.
+fn proxy_attrs(meta: &TypeMeta) -> syn::Result<Option<Proxy>> {
+    let (read, fallible) = match (&meta.from, &meta.try_from) {
+        (Some(_), Some(second)) => return Err(syn::Error::new(second.span(), PROXY_FROM_TWICE)),
+        (Some(from), None) => (Some(from), false),
+        (None, Some(from)) => (Some(from), true),
+        (None, None) => (None, false),
+    };
+    let (read, written) = match (read, &meta.into) {
+        (None, None) => return Ok(None),
+        (Some(read), None) => return Err(syn::Error::new(read.span(), PROXY_NO_INTO)),
+        (None, Some(written)) => return Err(syn::Error::new(written.span(), PROXY_NO_FROM)),
+        (Some(read), Some(written)) => (read, written),
+    };
+    let ty: Type = read.parse()?;
+    let written_ty: Type = written.parse()?;
+    if ty.to_token_stream().to_string() != written_ty.to_token_stream().to_string() {
+        return Err(syn::Error::new(written.span(), PROXY_TWO_TYPES));
+    }
+    let described = [
+        meta.name.as_ref().map(|value| ("name", value.span())),
+        meta.extensibility
+            .as_ref()
+            .map(|value| ("extensibility", value.span())),
+        meta.autoid.as_ref().map(|value| ("autoid", value.span())),
+        meta.nested
+            .is_present()
+            .then(|| ("nested", meta.nested.span())),
+        meta.codec.as_ref().map(|value| ("codec", value.span())),
+        meta.bit_bound
+            .as_ref()
+            .map(|value| ("bit_bound", value.0.span())),
+        meta.discriminator
+            .as_ref()
+            .map(|value| ("discriminator", value.span())),
+        meta.discriminator_idl
+            .as_ref()
+            .map(|item| ("discriminator_idl", item.name)),
+        meta.key.is_present().then(|| ("key", meta.key.span())),
+    ];
+    if let Some((item, span)) = described.into_iter().flatten().next() {
+        return Err(syn::Error::new(
+            span,
+            format!(
+                "`{item}` describes an IDL type, and a type with `from` and `into` is the IDL \
+                 type they name: `{item}` stands on that type (GitHub #97)"
+            ),
+        ));
+    }
+    Ok(Some(Proxy { ty, fallible }))
 }
 
 /// What the `#[dds(…)]` items of a field say ([`FieldMeta`]): `with`
@@ -852,6 +995,25 @@ const SHARED_TYPE: &str = "variants that share a branch's IDL name hold one type
 const SHARED_ANNOTATIONS: &str = "variants that share a branch's IDL name give it the same `id`, \
                                   `hashid`, `bound` and `idl`, or none: they are one IDL member \
                                   (GitHub #96)";
+
+/// The messages for `from`, `try_from` and `into` (GitHub #97): both
+/// conversions for reading, one without the other, two types, a type with
+/// parameters, and a `#[dds(…)]` on a field or a variant of the type.
+const PROXY_FROM_TWICE: &str = "`from` or `try_from`: the type is read through one of them \
+                                (GitHub #97)";
+const PROXY_NO_INTO: &str = "`from` and `try_from` stand with `into` of the same type: the type \
+                             is written as the type it is read as (GitHub #97)";
+const PROXY_NO_FROM: &str = "`into` stands with `from` or `try_from` of the same type: the type \
+                             is read as the type it is written as (GitHub #97)";
+const PROXY_TWO_TYPES: &str = "`from` (or `try_from`) and `into` name one type, written alike: \
+                               it is the IDL type, and a DDS type has one description (GitHub \
+                               #97)";
+const PROXY_GENERIC: &str = "a type with `from` and `into` takes no parameters or lifetimes: it \
+                             is the one IDL type they name (GitHub #97)";
+const PROXY_MEMBER_ATTRIBUTE: &str = "a type with `from` and `into` has no members of its own: \
+                                      its members are those of the type they name, and a \
+                                      `#[dds(…)]` on its field or variant says nothing (GitHub \
+                                      #97)";
 
 /// The message for an empty name, of a type, a member, a branch or an
 /// enumerator (GitHub #95).
@@ -1234,6 +1396,9 @@ impl<'a> Generics<'a> {
 
 fn dds_type(input: &DeriveInput) -> syn::Result<Tokens> {
     let attrs = type_attrs(input)?;
+    if let Some(proxy) = &attrs.proxy {
+        return proxied(input, &attrs, proxy);
+    }
     let generics = Generics::new(input, &attrs.root)?;
     // `discriminator_idl` names the IDL type of a `u8` discriminator; on
     // another discriminator, on a union that names none, and on a struct
@@ -1389,7 +1554,6 @@ fn common_impls(
     let root = &generics.root;
     let codec = codec_of(root);
     let private = quote!(#root::__private);
-    let self_ty = generics.self_ty();
     // The impls carry bounds on the type parameters only, and the member
     // impl none that reads: a `where` bound on `Self`, or one reading at
     // `'static`, shadows the type's own impls inside the reading ones (the
@@ -1400,281 +1564,18 @@ fn common_impls(
         "The IDL `{template}` stands for, with every type it reaches: what a C, C++ or other \
          vendor's peer is generated from."
     );
-    // An inherent impl: without `#[automatically_derived]`, which rustc
-    // 1.97 refuses on inherent impl blocks with a warning.
-    let idl_impl = {
-        let params = generics.params();
-        let predicates = generics.predicates(&|ident| quote!(#ident: #codec::DdsMember));
-        quote! {
-            impl<#(#params),*> #self_ty where #(#predicates,)* {
-                #[doc = #doc_idl]
-                ///
-                /// # Errors
-                /// A description that does not compose, with the front end's reason.
-                #[allow(dead_code)]
-                pub fn idl() -> ::core::result::Result<::std::string::String, #root::ModelError> {
-                    #root::idl::<Self>()
-                }
-            }
-        }
-    };
-    // The DCPS impl reads into an owned `T`. A type that borrows from the
-    // sample gets it for its `'static` form: the topic type a DataReader and
-    // a DataWriter are of. It writes and names the type and its key; it
-    // cannot be read from received octets, which `'static` borrows do not
-    // outlive: a DataReader lends them (`take_loan`) and
-    // `zerodds_codec::LoanExt::read_as` reads the type with its lifetime
-    // from the loan. `zerodds_codec::write` writes one of any lifetime.
-    let dcps_impl = {
-        let borrowing = generics.has_lifetimes();
-        let header = if borrowing {
-            generics.static_impl(&quote!(#private::dcps::DdsType))
-        } else {
-            let owned_reads: Vec<Tokens> = generics
-                .types
-                .iter()
-                .map(|ident| quote!(#ident: for<'__de> #codec::DdsMemberRead<'__de>))
-                .collect();
-            generics.owned_impl(&quote!(#private::dcps::DdsType), &owned_reads)
-        };
-        let refused = quote! {
-            ::core::result::Result::Err(#private::dcps::DecodeError::Invalid {
-                what: "a type that borrows from the sample is read from a DataReader's \
-                       take_loan with zerodds_codec::LoanExt::read_as",
-            })
-        };
-        let decode = |encapsulation: Tokens| {
-            if borrowing {
-                quote!({
-                    let _ = bytes;
-                    #refused
-                })
-            } else {
-                quote!(#private::decode(bytes, #root::Encapsulation::#encapsulation))
-            }
-        };
-        let decode_le = decode(quote!(Xcdr2Le));
-        let decode_be = decode(quote!(Xcdr2Be));
-        let decode_xcdr1 = decode(quote!(Xcdr1Le));
-        let decode_xcdr1_be = decode(quote!(Xcdr1Be));
-        let decode_continuing = if borrowing {
-            quote!({
-                let _ = (bytes, offset, xcdr1);
-                #refused
-            })
-        } else {
-            quote!(#private::decode_continuing(bytes, offset, xcdr1))
-        };
-        let decode_key_holder = if borrowing {
-            quote!({
-                let _ = bytes;
-                #refused
-            })
-        } else {
-            quote!(#private::decode_key_holder_be(bytes))
-        };
-        // A type that borrows: its readers learn the instance from the
-        // key read lent out of the body.
-        let key_items = if borrowing {
-            let ident = &generics.input.ident;
-            let lent_args: Vec<Tokens> = generics
-                .input
-                .generics
-                .params
-                .iter()
-                .map(|param| match param {
-                    GenericParam::Lifetime(_) => quote!('_),
-                    GenericParam::Type(type_param) => {
-                        let name = &type_param.ident;
-                        quote!(#name)
-                    }
-                    GenericParam::Const(const_param) => {
-                        let name = &const_param.ident;
-                        quote!(#name)
-                    }
-                })
-                .collect();
-            quote! {
-                const BORROWS: bool = true;
-
-                fn key_material_from_body(
-                    bytes: &[u8],
-                    xcdr1: bool,
-                    big_endian: bool,
-                ) -> #private::dcps::dds_type::KeyMaterialRead {
-                    ::core::option::Option::Some(
-                        #private::key_material_from_body::<#ident<#(#lent_args),*>>(
-                            bytes, xcdr1, big_endian,
-                        ),
-                    )
-                }
-            }
-        } else {
-            // A type that owns its fields: the key read from the body by
-            // the plan, so a reader that admits by key builds no value.
-            quote! {
-                fn key_material_from_body(
-                    bytes: &[u8],
-                    xcdr1: bool,
-                    big_endian: bool,
-                ) -> #private::dcps::dds_type::KeyMaterialRead {
-                    #private::key_material_by_plan::<Self>(bytes, xcdr1, big_endian)
-                }
-            }
-        };
-        quote! {
-            #header {
-                const TYPE_NAME: &'static str = #template;
-                const EXTENSIBILITY: #private::dcps::Extensibility =
-                    #private::dcps::Extensibility::#kind_value;
-                const HAS_KEY: bool =
-                    #private::has_key(&<Self as #codec::DdsTypeInfo>::LAYOUT);
-                const IS_NESTED: bool = #nested;
-                #key_items
-
-                fn type_name() -> &'static str {
-                    #private::type_name::<Self>()
-                }
-
-                fn type_identifier() -> #private::types::TypeIdentifier {
-                    #private::type_identifier::<Self>()
-                }
-
-                fn type_object() -> ::core::option::Option<#private::types::type_object::TypeObject> {
-                    #private::type_object::<Self>()
-                }
-
-                fn type_object_dependencies()
-                    -> ::std::vec::Vec<#private::types::type_object::TypeObject>
-                {
-                    #private::type_object_dependencies::<Self>()
-                }
-
-                fn type_component() -> ::core::option::Option<#private::types::resolve::TypeComponent> {
-                    #private::type_component::<Self>()
-                }
-
-                // The identity in the participant's form (wire.codec_dialect,
-                // xtypes.*): the objects are formed as the program runs.
-                fn type_identifier_in(
-                    form: #private::types::from_ast::TypeObjectForm,
-                ) -> #private::types::TypeIdentifier {
-                    #private::type_identifier_in::<Self>(form)
-                }
-
-                fn type_object_in(
-                    form: #private::types::from_ast::TypeObjectForm,
-                ) -> ::core::option::Option<#private::types::type_object::TypeObject> {
-                    #private::type_object_in::<Self>(form)
-                }
-
-                fn type_object_dependencies_in(
-                    form: #private::types::from_ast::TypeObjectForm,
-                ) -> ::std::vec::Vec<#private::types::type_object::TypeObject> {
-                    #private::type_object_dependencies_in::<Self>(form)
-                }
-
-                fn type_component_in(
-                    form: #private::types::from_ast::TypeObjectForm,
-                ) -> ::core::option::Option<#private::types::resolve::TypeComponent> {
-                    #private::type_component_in::<Self>(form)
-                }
-
-                fn key_holder_max_size() -> ::core::option::Option<usize> {
-                    #private::key_holder_max_size::<Self>()
-                }
-
-                fn encode(
-                    &self,
-                    out: &mut ::std::vec::Vec<u8>,
-                ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
-                    #private::encode(self, #root::Encapsulation::Xcdr2Le, out)
-                }
-
-                fn encode_be(
-                    &self,
-                    out: &mut ::std::vec::Vec<u8>,
-                ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
-                    #private::encode(self, #root::Encapsulation::Xcdr2Be, out)
-                }
-
-                fn decode(bytes: &[u8]) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
-                    #decode_le
-                }
-
-                fn decode_be(bytes: &[u8]) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
-                    #decode_be
-                }
-
-                fn encode_xcdr1(
-                    &self,
-                    out: &mut ::std::vec::Vec<u8>,
-                ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
-                    #private::encode(self, #root::Encapsulation::Xcdr1Le, out)
-                }
-
-                fn encode_xcdr1_be(
-                    &self,
-                    out: &mut ::std::vec::Vec<u8>,
-                ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
-                    #private::encode(self, #root::Encapsulation::Xcdr1Be, out)
-                }
-
-                fn decode_xcdr1(bytes: &[u8]) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
-                    #decode_xcdr1
-                }
-
-                fn decode_xcdr1_be(
-                    bytes: &[u8],
-                ) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
-                    #decode_xcdr1_be
-                }
-
-                fn encode_continuing(
-                    &self,
-                    prefix: &mut ::std::vec::Vec<u8>,
-                    xcdr1: bool,
-                ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
-                    #private::encode_continuing(self, prefix, xcdr1)
-                }
-
-                fn decode_continuing(
-                    bytes: &[u8],
-                    offset: usize,
-                    xcdr1: bool,
-                ) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
-                    #decode_continuing
-                }
-
-                fn encode_key_holder_be(
-                    &self,
-                    holder: &mut #private::dcps::dds_type::PlainCdr2BeKeyHolder,
-                ) {
-                    if <Self as #private::dcps::DdsType>::HAS_KEY {
-                        #private::encode_key_holder_be(self, holder);
-                    }
-                }
-
-                fn decode_key_holder_be(
-                    bytes: &[u8],
-                ) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
-                    #decode_key_holder
-                }
-
-                fn field_value(&self, path: &str) -> ::core::option::Option<#private::dcps::FilterValue> {
-                    #private::field_value(
-                        <Self as #codec::DdsMember>::field_value(self, ::core::option::Option::Some(path)),
-                    )
-                }
-
-                fn field_unselected(&self, path: &str) -> bool {
-                    #private::field_unselected(
-                        <Self as #codec::DdsMember>::field_value(self, ::core::option::Option::Some(path)),
-                    )
-                }
-            }
-        }
-    };
+    let idl_impl = idl_impl(generics, &doc_idl);
+    let dcps_impl = dcps_impl(
+        generics,
+        &quote! {
+            const TYPE_NAME: &'static str = #template;
+            const EXTENSIBILITY: #private::dcps::Extensibility =
+                #private::dcps::Extensibility::#kind_value;
+            const HAS_KEY: bool =
+                #private::has_key(&<Self as #codec::DdsTypeInfo>::LAYOUT);
+            const IS_NESTED: bool = #nested;
+        },
+    );
     quote! {
         #member_impl {
             const DESC: #codec::ValueDesc = #codec::ValueDesc::Type {
@@ -1712,6 +1613,290 @@ fn common_impls(
         #dcps_impl
 
         #idl_impl
+    }
+}
+
+/// The inherent impl that holds `idl()`, documented by `doc`: without
+/// `#[automatically_derived]`, which rustc 1.97 refuses on inherent impl
+/// blocks with a warning.
+fn idl_impl(generics: &Generics<'_>, doc: &str) -> Tokens {
+    let root = &generics.root;
+    let codec = codec_of(root);
+    let self_ty = generics.self_ty();
+    let params = generics.params();
+    let predicates = generics.predicates(&|ident| quote!(#ident: #codec::DdsMember));
+    quote! {
+        impl<#(#params),*> #self_ty where #(#predicates,)* {
+            #[doc = #doc]
+            ///
+            /// # Errors
+            /// A description that does not compose, with the front end's reason.
+            #[allow(dead_code)]
+            pub fn idl() -> ::core::result::Result<::std::string::String, #root::ModelError> {
+                #root::idl::<Self>()
+            }
+        }
+    }
+}
+
+/// The `zerodds_dcps::DdsType` impl, with `consts` for `TYPE_NAME`,
+/// `EXTENSIBILITY`, `HAS_KEY` and `IS_NESTED`; the rest goes through the
+/// type's description and codec.
+///
+/// The DCPS impl reads into an owned `T`. A type that borrows from the
+/// sample gets it for its `'static` form: the topic type a DataReader and
+/// a DataWriter are of. It writes and names the type and its key; it
+/// cannot be read from received octets, which `'static` borrows do not
+/// outlive: a DataReader lends them (`take_loan`) and
+/// `zerodds_codec::LoanExt::read_as` reads the type with its lifetime from
+/// the loan. `zerodds_codec::write` writes one of any lifetime.
+#[allow(clippy::too_many_lines)] // one impl, read top to bottom
+fn dcps_impl(generics: &Generics<'_>, consts: &Tokens) -> Tokens {
+    let root = &generics.root;
+    let codec = codec_of(root);
+    let private = quote!(#root::__private);
+    let borrowing = generics.has_lifetimes();
+    let header = if borrowing {
+        generics.static_impl(&quote!(#private::dcps::DdsType))
+    } else {
+        let owned_reads: Vec<Tokens> = generics
+            .types
+            .iter()
+            .map(|ident| quote!(#ident: for<'__de> #codec::DdsMemberRead<'__de>))
+            .collect();
+        generics.owned_impl(&quote!(#private::dcps::DdsType), &owned_reads)
+    };
+    let refused = quote! {
+        ::core::result::Result::Err(#private::dcps::DecodeError::Invalid {
+            what: "a type that borrows from the sample is read from a DataReader's \
+                   take_loan with zerodds_codec::LoanExt::read_as",
+        })
+    };
+    let decode = |encapsulation: Tokens| {
+        if borrowing {
+            quote!({
+                let _ = bytes;
+                #refused
+            })
+        } else {
+            quote!(#private::decode(bytes, #root::Encapsulation::#encapsulation))
+        }
+    };
+    let decode_le = decode(quote!(Xcdr2Le));
+    let decode_be = decode(quote!(Xcdr2Be));
+    let decode_xcdr1 = decode(quote!(Xcdr1Le));
+    let decode_xcdr1_be = decode(quote!(Xcdr1Be));
+    let decode_continuing = if borrowing {
+        quote!({
+            let _ = (bytes, offset, xcdr1);
+            #refused
+        })
+    } else {
+        quote!(#private::decode_continuing(bytes, offset, xcdr1))
+    };
+    let decode_key_holder = if borrowing {
+        quote!({
+            let _ = bytes;
+            #refused
+        })
+    } else {
+        quote!(#private::decode_key_holder_be(bytes))
+    };
+    // A type that borrows: its readers learn the instance from the
+    // key read lent out of the body.
+    let key_items = if borrowing {
+        let ident = &generics.input.ident;
+        let lent_args: Vec<Tokens> = generics
+            .input
+            .generics
+            .params
+            .iter()
+            .map(|param| match param {
+                GenericParam::Lifetime(_) => quote!('_),
+                GenericParam::Type(type_param) => {
+                    let name = &type_param.ident;
+                    quote!(#name)
+                }
+                GenericParam::Const(const_param) => {
+                    let name = &const_param.ident;
+                    quote!(#name)
+                }
+            })
+            .collect();
+        quote! {
+            const BORROWS: bool = true;
+
+            fn key_material_from_body(
+                bytes: &[u8],
+                xcdr1: bool,
+                big_endian: bool,
+            ) -> #private::dcps::dds_type::KeyMaterialRead {
+                ::core::option::Option::Some(
+                    #private::key_material_from_body::<#ident<#(#lent_args),*>>(
+                        bytes, xcdr1, big_endian,
+                    ),
+                )
+            }
+        }
+    } else {
+        // A type that owns its fields: the key read from the body by
+        // the plan, so a reader that admits by key builds no value.
+        quote! {
+            fn key_material_from_body(
+                bytes: &[u8],
+                xcdr1: bool,
+                big_endian: bool,
+            ) -> #private::dcps::dds_type::KeyMaterialRead {
+                #private::key_material_by_plan::<Self>(bytes, xcdr1, big_endian)
+            }
+        }
+    };
+    quote! {
+        #header {
+            #consts
+            #key_items
+
+            fn type_name() -> &'static str {
+                #private::type_name::<Self>()
+            }
+
+            fn type_identifier() -> #private::types::TypeIdentifier {
+                #private::type_identifier::<Self>()
+            }
+
+            fn type_object() -> ::core::option::Option<#private::types::type_object::TypeObject> {
+                #private::type_object::<Self>()
+            }
+
+            fn type_object_dependencies()
+                -> ::std::vec::Vec<#private::types::type_object::TypeObject>
+            {
+                #private::type_object_dependencies::<Self>()
+            }
+
+            fn type_component() -> ::core::option::Option<#private::types::resolve::TypeComponent> {
+                #private::type_component::<Self>()
+            }
+
+            // The identity in the participant's form (wire.codec_dialect,
+            // xtypes.*): the objects are formed as the program runs.
+            fn type_identifier_in(
+                form: #private::types::from_ast::TypeObjectForm,
+            ) -> #private::types::TypeIdentifier {
+                #private::type_identifier_in::<Self>(form)
+            }
+
+            fn type_object_in(
+                form: #private::types::from_ast::TypeObjectForm,
+            ) -> ::core::option::Option<#private::types::type_object::TypeObject> {
+                #private::type_object_in::<Self>(form)
+            }
+
+            fn type_object_dependencies_in(
+                form: #private::types::from_ast::TypeObjectForm,
+            ) -> ::std::vec::Vec<#private::types::type_object::TypeObject> {
+                #private::type_object_dependencies_in::<Self>(form)
+            }
+
+            fn type_component_in(
+                form: #private::types::from_ast::TypeObjectForm,
+            ) -> ::core::option::Option<#private::types::resolve::TypeComponent> {
+                #private::type_component_in::<Self>(form)
+            }
+
+            fn key_holder_max_size() -> ::core::option::Option<usize> {
+                #private::key_holder_max_size::<Self>()
+            }
+
+            fn encode(
+                &self,
+                out: &mut ::std::vec::Vec<u8>,
+            ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
+                #private::encode(self, #root::Encapsulation::Xcdr2Le, out)
+            }
+
+            fn encode_be(
+                &self,
+                out: &mut ::std::vec::Vec<u8>,
+            ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
+                #private::encode(self, #root::Encapsulation::Xcdr2Be, out)
+            }
+
+            fn decode(bytes: &[u8]) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
+                #decode_le
+            }
+
+            fn decode_be(bytes: &[u8]) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
+                #decode_be
+            }
+
+            fn encode_xcdr1(
+                &self,
+                out: &mut ::std::vec::Vec<u8>,
+            ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
+                #private::encode(self, #root::Encapsulation::Xcdr1Le, out)
+            }
+
+            fn encode_xcdr1_be(
+                &self,
+                out: &mut ::std::vec::Vec<u8>,
+            ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
+                #private::encode(self, #root::Encapsulation::Xcdr1Be, out)
+            }
+
+            fn decode_xcdr1(bytes: &[u8]) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
+                #decode_xcdr1
+            }
+
+            fn decode_xcdr1_be(
+                bytes: &[u8],
+            ) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
+                #decode_xcdr1_be
+            }
+
+            fn encode_continuing(
+                &self,
+                prefix: &mut ::std::vec::Vec<u8>,
+                xcdr1: bool,
+            ) -> ::core::result::Result<(), #private::dcps::EncodeError> {
+                #private::encode_continuing(self, prefix, xcdr1)
+            }
+
+            fn decode_continuing(
+                bytes: &[u8],
+                offset: usize,
+                xcdr1: bool,
+            ) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
+                #decode_continuing
+            }
+
+            fn encode_key_holder_be(
+                &self,
+                holder: &mut #private::dcps::dds_type::PlainCdr2BeKeyHolder,
+            ) {
+                if <Self as #private::dcps::DdsType>::HAS_KEY {
+                    #private::encode_key_holder_be(self, holder);
+                }
+            }
+
+            fn decode_key_holder_be(
+                bytes: &[u8],
+            ) -> ::core::result::Result<Self, #private::dcps::DecodeError> {
+                #decode_key_holder
+            }
+
+            fn field_value(&self, path: &str) -> ::core::option::Option<#private::dcps::FilterValue> {
+                #private::field_value(
+                    <Self as #codec::DdsMember>::field_value(self, ::core::option::Option::Some(path)),
+                )
+            }
+
+            fn field_unselected(&self, path: &str) -> bool {
+                #private::field_unselected(
+                    <Self as #codec::DdsMember>::field_value(self, ::core::option::Option::Some(path)),
+                )
+            }
+        }
     }
 }
 
@@ -3161,6 +3346,179 @@ fn enumeration(
     })
 }
 
+/// `derive(DdsType)` with `from` (or `try_from`) and `into` (GitHub #97):
+/// the type is written and read as `P`, the type they name, and is the IDL
+/// type `P` is. Each impl hands over to `P`'s: the description
+/// (`DdsTypeInfo`, `LAYOUT_REF` included, so the model is `P`'s), the
+/// codec, the member impls and the four DCPS constants. A value goes to
+/// `P` through `From<&Self>` and comes back through `From<P>` or
+/// `TryFrom<P>`; a refused `try_from` refuses the sample with the error's
+/// text.
+///
+/// No `DdsBase` and `DdsBaseRead`. `DdsBase::serialize_base` lends the
+/// members of `&'v self` for the lifetime of the serializer it hands back
+/// to the derived struct, and a `P` converted inside it does not live that
+/// long; a `P` that is a union has no `DdsBase` to hand over to. A
+/// `#[dds(parent)]` field of such a type does not compile, with
+/// `DdsBase`'s message.
+#[allow(clippy::too_many_lines)] // one expansion, read top to bottom
+fn proxied(input: &DeriveInput, attrs: &TypeAttrs, proxy: &Proxy) -> syn::Result<Tokens> {
+    if !input.generics.params.is_empty() {
+        return Err(syn::Error::new(input.generics.span(), PROXY_GENERIC));
+    }
+    // The expansion reads no field and no variant: a `#[dds(…)]` on one
+    // would say nothing.
+    let attributes: Vec<&syn::Attribute> = match &input.data {
+        Data::Struct(data) => data.fields.iter().flat_map(|field| &field.attrs).collect(),
+        Data::Enum(data) => data
+            .variants
+            .iter()
+            .flat_map(|variant| {
+                variant
+                    .attrs
+                    .iter()
+                    .chain(variant.fields.iter().flat_map(|field| &field.attrs))
+            })
+            .collect(),
+        Data::Union(data) => {
+            return Err(syn::Error::new(
+                data.union_token.span(),
+                "derive(DdsType) takes a struct or an enum",
+            ));
+        }
+    };
+    if let Some(attr) = attributes
+        .into_iter()
+        .find(|attr| attr.path().is_ident("dds"))
+    {
+        return Err(syn::Error::new(attr.span(), PROXY_MEMBER_ATTRIBUTE));
+    }
+
+    let root = &attrs.root;
+    let codec = codec_of(root);
+    let private = quote!(#root::__private);
+    let generics = Generics::new(input, root)?;
+    let p = &proxy.ty;
+    let to_proxy = quote!(<#p as ::core::convert::From<&Self>>::from(self));
+    // `__value`, a `P`, as a `Result<Self, WireError>`; a refusal names
+    // `at`, where the reader knows the offset the value began at.
+    let from_proxy = |at: Option<Tokens>| {
+        if proxy.fallible {
+            let refusal = match at {
+                Some(at) => quote! {
+                    #root::WireError::refused(#at, &::std::string::ToString::to_string(&__error))
+                },
+                None => quote! {
+                    #root::WireError::invalid_value(::std::string::ToString::to_string(&__error))
+                },
+            };
+            quote! {
+                <Self as ::core::convert::TryFrom<#p>>::try_from(__value)
+                    .map_err(|__error| #refusal)
+            }
+        } else {
+            quote! {
+                ::core::result::Result::Ok(<Self as ::core::convert::From<#p>>::from(__value))
+            }
+        }
+    };
+    let converted = from_proxy(None);
+    let (position, read) = if proxy.fallible {
+        (
+            quote!(let __at = __input.position();),
+            from_proxy(Some(quote!(__at))),
+        )
+    } else {
+        (quote!(), converted.clone())
+    };
+
+    let info_header = generics.owned_impl(&quote!(#codec::DdsTypeInfo), &[]);
+    let serialize_header = generics.owned_impl(&quote!(#codec::DdsSerialize), &[]);
+    let deserialize_header = generics.read_impl(&quote!(#codec::DdsDeserialize<'__de>), &[]);
+    let member_header = generics.owned_impl(&quote!(#codec::DdsMember), &[]);
+    let read_header = generics.read_impl(&quote!(#codec::DdsMemberRead<'__de>), &[]);
+    let dcps = quote!(#private::dcps::DdsType);
+    let dcps_impl = dcps_impl(
+        &generics,
+        &quote! {
+            const TYPE_NAME: &'static str = <#p as #dcps>::TYPE_NAME;
+            const EXTENSIBILITY: #private::dcps::Extensibility = <#p as #dcps>::EXTENSIBILITY;
+            const HAS_KEY: bool = <#p as #dcps>::HAS_KEY;
+            const IS_NESTED: bool = <#p as #dcps>::IS_NESTED;
+        },
+    );
+    let idl_impl = idl_impl(
+        &generics,
+        "The IDL of the type `from` and `into` name, which this type is written and read as, \
+         with every type it reaches: what a C, C++ or other vendor's peer is generated from.",
+    );
+
+    Ok(quote! {
+        #info_header {
+            type Members = <#p as #codec::DdsTypeInfo>::Members;
+            type Extensibility = <#p as #codec::DdsTypeInfo>::Extensibility;
+            const LAYOUT: #codec::TypeDesc = <#p as #codec::DdsTypeInfo>::LAYOUT;
+            const LAYOUT_REF: &'static #codec::TypeDesc =
+                <#p as #codec::DdsTypeInfo>::LAYOUT_REF;
+        }
+
+        #serialize_header {
+            fn serialize(
+                &self,
+                __out: #codec::DdsSerializer<'_>,
+            ) -> ::core::result::Result<#codec::Serialized, #root::WireError> {
+                <#p as #codec::DdsSerialize>::serialize(&#to_proxy, __out)
+            }
+        }
+
+        #deserialize_header {
+            fn deserialize(
+                __input: #codec::DdsDeserializer<'_, '__de>,
+            ) -> ::core::result::Result<#codec::Decoded<Self>, #root::WireError> {
+                <#p as #codec::DdsDeserialize<'__de>>::deserialize(__input)?
+                    .try_map(|__value| #converted)
+            }
+        }
+
+        #member_header {
+            const DESC: #codec::ValueDesc = <#p as #codec::DdsMember>::DESC;
+
+            fn serialize_member(
+                &self,
+                __out: #codec::ValueSerializer<'_>,
+            ) -> ::core::result::Result<(), #root::WireError> {
+                <#p as #codec::DdsMember>::serialize_member(&#to_proxy, __out)
+            }
+
+            fn default_member() -> ::core::result::Result<Self, #root::WireError> {
+                let __value = <#p as #codec::DdsMember>::default_member()?;
+                #converted
+            }
+
+            fn field_value(
+                &self,
+                __path: ::core::option::Option<&str>,
+            ) -> ::core::option::Option<#codec::FieldValue> {
+                <#p as #codec::DdsMember>::field_value(&#to_proxy, __path)
+            }
+        }
+
+        #read_header {
+            fn deserialize_member(
+                __input: #codec::ValueDeserializer<'_, '__de>,
+            ) -> ::core::result::Result<Self, #root::WireError> {
+                #position
+                let __value = <#p as #codec::DdsMemberRead<'__de>>::deserialize_member(__input)?;
+                #read
+            }
+        }
+
+        #dcps_impl
+
+        #idl_impl
+    })
+}
+
 // --- derive(WireRepr) ------------------------------------------------
 
 /// The IDL types `#[wire(idl = …)]` takes, with the Rust type that holds
@@ -3296,7 +3654,7 @@ mod tests {
     }
 
     /// Every meta item `derive(DdsType)` and `derive(WireRepr)` know, each
-    /// on a place that takes it: on the type the ten of `TypeMeta`, on a
+    /// on a place that takes it: on the type the thirteen of `TypeMeta`, on a
     /// field the nine of `FieldMeta`, on a variant the nine of
     /// `VariantMeta` (`name` on an enumerator and on a union branch), and
     /// the two of `WireMeta`.
@@ -3391,6 +3749,33 @@ mod tests {
             first: "key",
             second: "key",
             template: "#[dds(discriminator = \"i32\")] {} enum U { #[dds(case = 1)] A(u8) }",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "from",
+            place: "type",
+            first: "from = \"P\"",
+            second: "from = \"Q\"",
+            template: "#[dds(into = \"P\")] {} struct S(u8);",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "try_from",
+            place: "type",
+            first: "try_from = \"P\"",
+            second: "try_from = \"Q\"",
+            template: "#[dds(into = \"P\")] {} struct S(u8);",
+        },
+        Twice {
+            derive: dds_type,
+            attr: "dds",
+            item: "into",
+            place: "type",
+            first: "into = \"P\"",
+            second: "into = \"Q\"",
+            template: "#[dds(from = \"P\")] {} struct S(u8);",
         },
         // On a field (`FieldMeta`).
         Twice {
@@ -4426,6 +4811,215 @@ mod tests {
         }
     }
 
+    /// GitHub #97: a type with `from` (or `try_from`) and `into` gets the
+    /// impls of a struct of the derive but `DdsBase` and `DdsBaseRead`,
+    /// each handing over to the type they name: its member list,
+    /// extensibility and description, its codec and member impls through
+    /// the conversions, its DCPS constants. `from` reads through `From`,
+    /// `try_from` through `TryFrom` and refuses at the offset the member
+    /// began at; both write through `From<&Self>`. An enum takes them as a
+    /// struct does, and `crate` stands beside them.
+    #[test]
+    fn gh97_a_type_with_from_and_into_hands_its_impls_to_the_type_they_name() {
+        let codec = "::c::codec";
+        let proxied = [
+            "DdsTypeInfo",
+            "DdsSerialize",
+            "DdsDeserialize",
+            "DdsMember",
+            "DdsMemberRead",
+            "DdsType",
+        ];
+        for src in [
+            "#[dds(from = \"m::P\", into = \"m::P\", crate = \"::c\")] pub struct S(pub u8);",
+            "#[dds(try_from = \"m::P\", into = \"m::P\", crate = \"::c\")] struct S { a: u8 }",
+            "#[dds(from = \"m::P\", into = \"m::P\", crate = \"::c\")] enum S { A(u8), B }",
+        ] {
+            let found = derived(dds_type, src, &proxied);
+            assert_eq!(
+                found.traits.len(),
+                proxied.len(),
+                "{src}: {:?}",
+                found.traits
+            );
+            assert!(
+                !found
+                    .traits
+                    .iter()
+                    .any(|(name, _)| name == "DdsBase" || name == "DdsBaseRead"),
+                "{src}: no base impls, {:?}",
+                found.traits
+            );
+            assert_eq!(found.inherent.len(), 1, "the impl of `idl()`: {src}");
+            let tokens = expanded(src);
+            for handed in [
+                format!("typeMembers=<m::Pas{codec}::DdsTypeInfo>::Members;"),
+                format!("typeExtensibility=<m::Pas{codec}::DdsTypeInfo>::Extensibility;"),
+                format!("constLAYOUT:{codec}::TypeDesc=<m::Pas{codec}::DdsTypeInfo>::LAYOUT;"),
+                format!(
+                    "constLAYOUT_REF:&'static{codec}::TypeDesc=<m::Pas{codec}::DdsTypeInfo>::\
+                     LAYOUT_REF;"
+                ),
+                format!("constDESC:{codec}::ValueDesc=<m::Pas{codec}::DdsMember>::DESC;"),
+                format!(
+                    "<m::Pas{codec}::DdsSerialize>::serialize(&<m::Pas::core::convert::From<&\
+                     Self>>::from(self),__out)"
+                ),
+                format!(
+                    "<m::Pas{codec}::DdsMember>::serialize_member(&<m::Pas::core::convert::\
+                     From<&Self>>::from(self),__out)"
+                ),
+                format!(
+                    "<m::Pas{codec}::DdsMember>::field_value(&<m::Pas::core::convert::From<&\
+                     Self>>::from(self),__path)"
+                ),
+                "constTYPE_NAME:&'staticstr=<m::Pas::c::__private::dcps::DdsType>::TYPE_NAME;"
+                    .to_string(),
+                "constHAS_KEY:bool=<m::Pas::c::__private::dcps::DdsType>::HAS_KEY;".to_string(),
+                "constIS_NESTED:bool=<m::Pas::c::__private::dcps::DdsType>::IS_NESTED;".to_string(),
+                "constEXTENSIBILITY:::c::__private::dcps::Extensibility=<m::Pas::c::__private::\
+                 dcps::DdsType>::EXTENSIBILITY;"
+                    .to_string(),
+            ] {
+                assert!(tokens.contains(&handed), "{src}: no `{handed}` in {tokens}");
+            }
+            if src.contains("try_from") {
+                assert!(
+                    tokens.contains("<Selfas::core::convert::TryFrom<m::P>>::try_from(__value)"),
+                    "{src}: {tokens}"
+                );
+                assert!(
+                    tokens.contains("let__at=__input.position();"),
+                    "{src}: {tokens}"
+                );
+                assert!(
+                    tokens.contains("::c::WireError::refused(__at,"),
+                    "{src}: {tokens}"
+                );
+                assert!(!tokens.contains("convert::From<m::P>"), "{src}: {tokens}");
+            } else {
+                assert!(
+                    tokens.contains("<Selfas::core::convert::From<m::P>>::from(__value)"),
+                    "{src}: {tokens}"
+                );
+                assert!(!tokens.contains("TryFrom"), "{src}: {tokens}");
+                assert!(!tokens.contains("position()"), "{src}: {tokens}");
+            }
+        }
+    }
+
+    /// GitHub #97: what `from`, `try_from` and `into` cannot be is
+    /// refused with a message, at the item that cannot be: both `from` and
+    /// `try_from` (at the second), one without the other (at the one),
+    /// two types, also two spellings of one (at `into`), a type with
+    /// parameters (at them), a `#[dds(…)]` on a field or a variant (at the
+    /// attribute), a Rust `union` (at `union`).
+    #[test]
+    fn gh97_from_and_into_that_cannot_be_are_refused() {
+        let from_twice = "`from` or `try_from`: the type is read through one of them (GitHub #97)";
+        let no_into = "`from` and `try_from` stand with `into` of the same type: the type is \
+                       written as the type it is read as (GitHub #97)";
+        let no_from = "`into` stands with `from` or `try_from` of the same type: the type is read \
+                       as the type it is written as (GitHub #97)";
+        let two_types = "`from` (or `try_from`) and `into` name one type, written alike: it is \
+                         the IDL type, and a DDS type has one description (GitHub #97)";
+        let generic = "a type with `from` and `into` takes no parameters or lifetimes: it is the \
+                       one IDL type they name (GitHub #97)";
+        let member = "a type with `from` and `into` has no members of its own: its members are \
+                      those of the type they name, and a `#[dds(…)]` on its field or variant \
+                      says nothing (GitHub #97)";
+        for (src, at, message) in [
+            (
+                "#[dds(from = \"P\", try_from = \"Q\", into = \"P\")] struct S(u8);",
+                "\"Q\"",
+                from_twice,
+            ),
+            ("#[dds(from = \"P\")] struct S(u8);", "\"P\"", no_into),
+            ("#[dds(try_from = \"P\")] struct S(u8);", "\"P\"", no_into),
+            ("#[dds(into = \"P\")] struct S(u8);", "\"P\"", no_from),
+            (
+                "#[dds(from = \"P\", into = \"Q\")] struct S(u8);",
+                "\"Q\"",
+                two_types,
+            ),
+            (
+                "#[dds(from = \"m::P\", into = \"P\")] struct S(u8);",
+                "\"P\"",
+                two_types,
+            ),
+            (
+                "#[dds(from = \"P\", into = \"P\")] struct S<T>(T);",
+                "<T>",
+                generic,
+            ),
+            (
+                "#[dds(from = \"P\", into = \"P\")] struct S<'a>(&'a str);",
+                "<'a>",
+                generic,
+            ),
+            (
+                "#[dds(from = \"P\", into = \"P\")] struct S { #[dds(key)] a: u8 }",
+                "#[dds(key)]",
+                member,
+            ),
+            (
+                "#[dds(from = \"P\", into = \"P\")] enum E { #[dds(case = 1)] A(u8) }",
+                "#[dds(case = 1)]",
+                member,
+            ),
+            (
+                "#[dds(from = \"P\", into = \"P\")] enum E { A(#[dds(key)] u8) }",
+                "#[dds(key)]",
+                member,
+            ),
+            (
+                "#[dds(from = \"P\", into = \"P\")] union U { a: u8 }",
+                "union",
+                "derive(DdsType) takes a struct or an enum",
+            ),
+        ] {
+            let error = refused(src);
+            assert_eq!(error.to_string(), message, "{src}");
+            assert_spans(&error, src, at);
+        }
+    }
+
+    /// GitHub #97: the items that describe an IDL type are that type's;
+    /// beside `from` and `into` each is refused at its value, or at its
+    /// word where it has none, whatever the value says.
+    #[test]
+    fn gh97_an_item_that_describes_an_idl_type_is_refused_beside_from_and_into() {
+        for (item, at) in [
+            ("name = \"m::S\"", "\"m::S\""),
+            ("extensibility = \"final\"", "\"final\""),
+            ("autoid = \"hash\"", "\"hash\""),
+            ("nested", "nested"),
+            ("codec = \"manual\"", "\"manual\""),
+            ("codec = \"other\"", "\"other\""),
+            ("bit_bound = 8", "8"),
+            ("discriminator = \"i16\"", "\"i16\""),
+            ("discriminator_idl = \"octet\"", "discriminator_idl"),
+            ("key", "key"),
+        ] {
+            let name = item.split([' ', '=']).next().expect("a name");
+            for src in [
+                format!("#[dds(from = \"P\", into = \"P\", {item})] struct S(bool);"),
+                format!("#[dds({item})] #[dds(try_from = \"P\", into = \"P\")] struct S(bool);"),
+            ] {
+                let error = refused(&src);
+                assert_eq!(
+                    error.to_string(),
+                    format!(
+                        "`{name}` describes an IDL type, and a type with `from` and `into` is \
+                         the IDL type they name: `{name}` stands on that type (GitHub #97)"
+                    ),
+                    "{src}"
+                );
+                assert_spans(&error, &src, at);
+            }
+        }
+    }
+
     /// GitHub #80 (projector arc 39, K19): the path of zerodds-codec from
     /// what the manifest of the crate being compiled says: zerodds-codec,
     /// also renamed, before the facade `zerodds` (`::zerodds::codec`); the
@@ -4947,10 +5541,11 @@ mod tests {
     fn an_unknown_item_is_refused_at_the_item() {
         // darling lists the values an item could have only when there are
         // fewer than ten of them (`ErrorUnknownValue`'s `Display`,
-        // darling_core 0.24.1 `error/kind.rs`): the ten of a type (`autoid`,
-        // `bit_bound`, `codec`, `crate`, `discriminator`, `discriminator_idl`,
-        // `extensibility`, `key`, `name`, `nested`) are not listed, the nine of
-        // a field and of a variant are.
+        // darling_core 0.24.1 `error/kind.rs`): the thirteen of a type
+        // (`autoid`, `bit_bound`, `codec`, `crate`, `discriminator`,
+        // `discriminator_idl`, `extensibility`, `from`, `into`, `key`, `name`,
+        // `nested`, `try_from`) are not listed, the nine of a field and of a
+        // variant are.
         let field_names = "`bound`, `hashid`, `id`, `idl`, `key`, `name`, `optional`, `parent`, \
                            `with`";
         let variant_names = "`bound`, `case`, `default`, `hashid`, `id`, `idl`, `name`, \

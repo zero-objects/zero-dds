@@ -10,6 +10,98 @@ Versioning follows [Semantic Versioning 2.0](https://semver.org/).
 
 ### Added
 
+- **`zerodds_dcps::runtime::CodecDialect` and `zerodds_dcps::runtime::RtpsDialect`:
+  the two dialects of `RuntimeConfig` without a dependency on
+  `zerodds-ast-layout` or `zerodds-rtps`** (GitHub #79; projector arc 40,
+  K6). `CodecDialect` re-exports `zerodds_ast_layout::Dialect`, the type of
+  `RuntimeConfig::codec_dialect`; `RtpsDialect` re-exports
+  `zerodds_rtps::dialect::RtpsDialect`, the type of `rtps_dialect`; beside
+  `TcpDialect`, and through the facade as `zerodds::dcps::runtime::…`. Test:
+  `github_79_the_dialects_are_named_through_zerodds_dcps`, and the doctest
+  of `CodecDialect`.
+
+- **`derive(DdsType)`: `#[dds(from = "P", into = "P")]` and
+  `#[dds(try_from = "P", into = "P")]` write and read a struct or an enum
+  as `P`, a struct or union of `derive(DdsType)`, so a newtype such as
+  `struct Duration(pub std::time::Duration)` needs no hand-written impl**
+  (GitHub #97; projector arc 40, K7). The form is serde's
+  (`#[serde(from = "…", into = "…")]`), with string values as `with`,
+  `discriminator` and `crate` take them. The type is the IDL type `P` is:
+  each impl hands over to `P`'s, the member list, extensibility and
+  description (`LAYOUT_REF` too, so the model is `P`'s), the codec, the
+  member impls and `TYPE_NAME`, `EXTENSIBILITY`, `HAS_KEY` and
+  `IS_NESTED`. A value is written through `From<&T> for P` and read
+  through `From<P> for T` or `TryFrom<P>`; the write takes a reference,
+  unlike serde's `into`, so a sample is not cloned for every write, KeyHash
+  and filter evaluation, and a type without `Clone` takes the attribute.
+  A refused `try_from` refuses the sample with the error's text, as a
+  member at the offset it began at (`Decoded::try_map`, new in
+  `zerodds-wire`). `from` and `into` name one type, written alike;
+  beside them the items that describe an IDL type (`name`,
+  `extensibility`, `autoid`, `nested`, `codec`, `bit_bound`,
+  `discriminator`, `discriminator_idl`, `key`) are refused at their value
+  or word, and so are parameters, lifetimes and a `#[dds(…)]` on a field or
+  a variant. Such a type gets no `DdsBase` and `DdsBaseRead`:
+  `serialize_base` lends members for the lifetime of the serializer it
+  hands back, which a `P` converted inside it does not reach, and a union
+  `P` has none. A `#[dds(parent)]` field of such a type does not compile,
+  with `DdsBase`'s message and a new note naming `P` as the base to hold.
+  `P` is at least as visible as the type (a private `P` behind a `pub`
+  type is E0446). Tests (written, not run on the development host):
+  `crates/codec/tests/derive_proxy.rs` (new) against `P` itself, for a
+  nested `@final` struct, a keyed `@mutable` struct and a union: member
+  list, extensibility, IDL, identifiers, objects and DCPS constants
+  (`gh97_a_proxy_type_has_the_description_and_identity_of_the_type_it_names`),
+  the octets in all four encodings through the codec and the
+  `zerodds_dcps::DdsType` methods
+  (`gh97_a_proxy_type_writes_and_reads_the_octets_of_the_type_it_names`),
+  as members of another struct
+  (`gh97_a_proxy_type_as_a_member_of_another_struct`), key holder, KeyHash
+  and the key read from the body, also as a key member
+  (`gh97_a_proxy_type_keeps_the_key_of_the_type_it_names`), filter values
+  and defaults
+  (`gh97_a_filter_and_the_default_reach_the_members_of_the_type_it_names`),
+  `try_from` refusals (`gh97_try_from_refuses_a_value_the_type_does_not_hold`);
+  derive unit tests for the impls and each refusal with message and span
+  (`gh97_a_type_with_from_and_into_hands_its_impls_to_the_type_they_name`,
+  `gh97_from_and_into_that_cannot_be_are_refused`,
+  `gh97_an_item_that_describes_an_idl_type_is_refused_beside_from_and_into`,
+  and `from`, `try_from`, `into` given twice); `crates/zerodds-build/tests/
+  dds_type.rs`: `gh97_a_type_with_from_and_into_as_a_parent_does_not_compile`
+  (ignored, runs in `integration-codegen-build`). Docs: the crate docs and
+  README of `zerodds-derive`, `website/docs/build.html` (English and
+  German).
+
+- **`zerodds-wire`: `StructSerializer::member_owned` and
+  `StructSerializer::member_with_owned` take a member's value by value, so
+  a hand-written `DdsBase::serialize_base` hands over values it computes**
+  (GitHub #97; projector arc 40, K7). `member` lends its value for `'v`,
+  the lifetime of the serializer, because a key holder holds its members
+  until `end` and writes them in the holder's order (XTypes 1.3 §7.6.8).
+  `serialize_base` hands the serializer back to the derived struct, so a
+  value computed there (`self.0.as_secs()` of a newtype over
+  `std::time::Duration`) did not live long enough, and the issue's impl
+  did not compile ("cannot return value referencing temporary value").
+  Under a struct's data plan `member_owned` writes the value at once,
+  unboxed; a key holder keeps it, boxed, until `end`. `member_with_owned`
+  does the same for a member through an adapter (`With<A, V>`).
+  `member_with` writes its value unboxed under a data plan too; a key
+  holder boxes it as before. Tests (written, not run on the development
+  host): `crates/codec/tests/member_owned.rs` (new): the issue's
+  `Duration`, written by hand with `member_owned` in `serialize_base`, and
+  a hand-written `util::Peer` whose address goes out through
+  `member_with_owned`, against the structs `derive(DdsType)` derives for
+  the same IDL: the IDL, the XCDR2 octets, the octets in all four
+  encodings and the read-back, alone
+  (`gh97_member_owned_writes_a_value_computed_in_serialize_base`), as
+  members of another struct
+  (`gh97_member_owned_as_a_member_of_another_struct`), as the base of a
+  derived struct (`gh97_member_owned_in_the_base_of_a_derived_struct`),
+  and as key members, each its own key holder: the key holder, the
+  KeyHash, the value read back from the holder and the sample's octets
+  (`gh97_member_owned_inside_a_key_holder`). Docs: the codec module of
+  `zerodds-wire`.
+
 - **`zerodds-build` reads the manifest of the crate whose `build.rs` runs:
   a crate that names the facade `zerodds` and not the runtime crates gets
   paths through `::zerodds` without `runtime_path`** (GitHub #80; projector

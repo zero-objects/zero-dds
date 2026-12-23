@@ -3557,6 +3557,61 @@ pub struct Cat {
     );
 }
 
+/// GitHub #97: a type with `#[dds(from = "…", into = "…")]` has no
+/// `DdsBase`, so it is no base: a `#[dds(parent)]` field of it does not
+/// compile, with the message of `DdsBase` and its note, which names the
+/// type `from` and `into` name as the base to hold.
+#[test]
+#[ignore = "builds a crate around the generated module; runs in integration-codegen-build"]
+fn gh97_a_type_with_from_and_into_as_a_parent_does_not_compile() {
+    let errors = compile_errors(
+        "gh97parent",
+        r#"
+#[derive(zerodds_codec::DdsType)]
+#[dds(name = "app::Animal")]
+pub struct AnimalIdl {
+    #[dds(key)]
+    pub id: u8,
+}
+
+#[derive(zerodds_codec::DdsType)]
+#[dds(from = "AnimalIdl", into = "AnimalIdl")]
+pub struct Animal(pub u8);
+
+impl From<AnimalIdl> for Animal {
+    fn from(idl: AnimalIdl) -> Self {
+        Self(idl.id)
+    }
+}
+
+impl From<&Animal> for AnimalIdl {
+    fn from(animal: &Animal) -> Self {
+        Self { id: animal.0 }
+    }
+}
+
+#[derive(zerodds_codec::DdsType)]
+#[dds(name = "app::Cat")]
+pub struct Cat {
+    #[dds(parent)]
+    pub animal: Animal,
+    pub lives: u8,
+}
+"#,
+    );
+    assert!(
+        errors.contains("is no struct of `derive(DdsType)`, which a `#[dds(parent)]` field holds"),
+        "`DdsBase`'s error:\n{errors}"
+    );
+    assert!(
+        errors.contains(
+            "a type with `#[dds(from = \"…\", into = \"…\")]` is no base either: the `parent` \
+             field holds the type they name (GitHub #97)"
+        ),
+        "`DdsBase`'s note:\n{errors}"
+    );
+}
+
 /// GitHub #33, the typestate of a hand-written union codec: the branch is
 /// a type-level index and the value has that branch's type; a value of
 /// another type does not compile.

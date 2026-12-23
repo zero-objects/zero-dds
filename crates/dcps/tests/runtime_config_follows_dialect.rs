@@ -625,3 +625,22 @@ fn github_79_set_minimal_type_flags_kept_moves_the_form_of_later_topics() {
         "the camp moves the MINIMAL identifier"
     );
 }
+
+/// GitHub #79, Carlo's follow-up: the two dialects of `RuntimeConfig` are
+/// named through `zerodds_dcps::runtime`, so a configuration set in code
+/// needs neither `zerodds-ast-layout` nor `zerodds-rtps` in the manifest.
+/// `CodecDialect` is `zerodds_ast_layout::Dialect` and `RtpsDialect` is
+/// `zerodds_rtps::dialect::RtpsDialect`, not types of their own.
+#[test]
+fn github_79_the_dialects_are_named_through_zerodds_dcps() {
+    use zerodds_dcps::runtime::{CodecDialect, RtpsDialect as DcpsRtpsDialect};
+    let config = RuntimeConfig {
+        codec_dialect: CodecDialect::Cyclone,
+        rtps_dialect: DcpsRtpsDialect::Cyclone,
+        ..RuntimeConfig::default()
+    };
+    let same_codec: Dialect = config.codec_dialect;
+    let same_rtps: RtpsDialect = config.rtps_dialect;
+    assert_eq!(same_codec, Dialect::Cyclone);
+    assert_eq!(same_rtps, RtpsDialect::Cyclone);
+}

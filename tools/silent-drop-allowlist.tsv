@@ -328,6 +328,7 @@
 1	filter_map	crates/codec/src/model.rs	.flatten()	type_component of a type in a strongly connected component, as zerodds-build's component_items: a component that does not build is no component, and the runtime announces no TypeInformation it cannot serve
 1	filter_map	crates/derive/src/lib.rs	.filter_map(|at| read.get(*at))	union (GitHub #96): the positions of the variants that share a branch come from `names`, which is built from `read` one to one, so `get` finds each; none is left out
 1	filter_map	crates/derive/src/lib.rs	[#(#earlier()),*].into_iter().flatten().collect();	the labels of every branch before a counted one, all of them; flatten joins the lists and leaves nothing out
+1	filter_map	crates/derive/src/lib.rs	if let Some((item, span)) = described.into_iter().flatten().next() {	compile error at the first item that describes an IDL type beside from/into; the next is reported once that one is removed, nothing is dropped (GitHub #97)
 1	filter_map	crates/idl-lower/src/annotation.rs	.filter_map(|member| self.ast.annotation_member(*member).ok())	check_annotation_application reads the declared members it can; a member id the model cannot resolve was never added, so no declared member goes unchecked
 1	filter_map	crates/idl-lower/src/cidl.rs	.filter_map(|(r, _)| self.psdl_iface(r, &entry.module())),	a walk over ids the model just handed out (operations, params, attributes, bases); a base or name that does not resolve is the resolve pass's to report, and the rule is not asked of it
 1	filter_map	crates/idl-lower/src/cidl.rs	.filter_map(|child| {	a walk over ids the model just handed out (operations, params, attributes, bases); a base or name that does not resolve is the resolve pass's to report, and the rule is not asked of it
@@ -1406,6 +1407,7 @@
 1	let_else	crates/wire/src/codec/desc.rs	let Some(args) = self.args else {	scoped_name of a type that is not generic: its name as declared
 1	let_else	crates/wire/src/codec/key.rs	let Some(end) = end else {	key_holder_from_body: a struct read by member id without a DHEADER is no XCDR2 @mutable framing this read takes; Ok(false), the whole sample is read
 1	let_else	crates/wire/src/codec/ser.rs	let Some(value) = values.get(index).copied() else {	enumeration: an index past the enumerators refuses the write by name
+1	let_else	crates/wire/src/codec/ser.rs	let Target::Struct(index) = self.target else {	the other targets return Err(no_plan()); write_next is called under Target::Struct only, nothing is dropped
 1	let_else	crates/wire/src/reader.rs	let Some((sign, value)) = body.split_last() else {	Reader::read_fixed returns WireError::refused when the body has no sign nibble; the empty case never succeeds
 1	let_else	crates/wire/src/writer.rs	let Some(at) = header.next_int else {	the PL_CDR1 block origin is fixed in 7fc9b315a; the remaining casts have a width the encoding fixes
 1	let_else	crates/wire/src/writer.rs	let Some(spans) = self.padding.as_mut() else {	shift_padding has nothing to shift when no record is being kept; recording_padding is off by default and the spans it would move do not exist

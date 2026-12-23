@@ -7,7 +7,9 @@
 //! re-exports. Their expansion names this crate's `codec` (`DdsTypeInfo`,
 //! `DdsSerialize`, `DdsDeserialize`, `DdsMember`, `TypeDesc`,
 //! `MemberDesc`, `EnumeratorDesc`, `HashId`, `AutoId`, `With`,
-//! `with_field_value`, `default_struct`), `WireError`, `WireRepr`,
+//! `with_field_value`, `default_struct`, and for `from`/`try_from` with
+//! `into` `Decoded::try_map` and `ValueDeserializer::position`),
+//! `WireError` (`refused` and `invalid_value` too), `WireRepr`,
 //! `IdlOut`, `Written`, `Encapsulation`, `idl`, `ModelError` and
 //! `__private` (`dcps`, `types`, `wire`, the codec glue, `has_key`); a
 //! struct's attributes become the description, a field-less enum's

@@ -66,7 +66,11 @@
 //! to the base ([`DdsBase::serialize_base`], [`DdsBaseRead::deserialize_base`],
 //! [`DdsBase::from_values`]), which writes and reads its own members and
 //! hands back the rest: the octets of the struct that declares all of
-//! them (§7.4.1.1.5.1).
+//! them (§7.4.1.1.5.1). A value no field holds, computed in
+//! `serialize_base` (`self.0.as_secs()` of a newtype), is handed over with
+//! [`StructSerializer::member_owned`]: `member` lends its value for as
+//! long as the serializer lives, and a temporary of `serialize_base` does
+//! not (GitHub #97).
 //!
 //! A member read with [`DdsMemberRead<'de>`] may borrow from the received
 //! bytes: `&'de str`, `&'de [u8]`, `Cow<'de, str>` and `Cow<'de, [u8]>` are
@@ -579,10 +583,15 @@ pub trait DdsDeserialize<'de>: DdsTypeInfo + Sized {
 /// derived struct, whose [`DdsTypeInfo::Members`] begin with them: on the
 /// wire "exactly as if all of the members had been defined, in the same
 /// order, in the most-derived type" (§7.4.1.1.5.1). `derive(DdsType)`
-/// implements it for every struct.
+/// implements it for every struct, and not for a type written and read as
+/// another (`#[dds(from = "…", into = "…")]`, GitHub #97): its
+/// `serialize_base` would lend the members of a value converted inside it,
+/// which does not live as long as the serializer it hands back.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is no struct of `derive(DdsType)`, which a `#[dds(parent)]` field holds",
-    label = "the base of a derived struct is a struct (DDS-XTypes 1.3 §7.2.2.4.5)"
+    label = "the base of a derived struct is a struct (DDS-XTypes 1.3 §7.2.2.4.5)",
+    note = "a type with `#[dds(from = \"…\", into = \"…\")]` is no base either: the `parent` field \
+            holds the type they name (GitHub #97)"
 )]
 pub trait DdsBase: DdsTypeInfo + Sized {
     /// Write the members to the serializer of a derived struct whose

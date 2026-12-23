@@ -352,7 +352,7 @@ The parser dialect (`zerodds_idl_parse::Dialect`) has five boolean fields `rti`,
 
 ### 6.3 CDR dialect and axes
 
-`zerodds_ast_layout::Dialect` (`crates/ast-layout/src/key.rs:4976`, `ALL` at `:5141`): `specification` (default), `cyclone`, `cyclone-11.0`, `rti`, `fastdds`, `opendds`, `opensplice`, `ros-fastrtps`, `ros-cyclone`, `omniorb`, `tao`, `jacorb`, `hdds`. An unknown value yields `None` instead of the default (`Dialect::parse`).
+`zerodds_ast_layout::Dialect` (`crates/ast-layout/src/key.rs:4976`, `ALL` at `:5141`): `specification` (default), `cyclone`, `cyclone-11.0`, `rti`, `fastdds`, `opendds`, `opensplice`, `ros-fastrtps`, `ros-cyclone`, `omniorb`, `tao`, `jacorb`, `hdds`. An unknown value yields `None` instead of the default (`Dialect::parse`). `zerodds_dcps::runtime::CodecDialect` is the same type, for the field `RuntimeConfig::codec_dialect` without a dependency on `zerodds-ast-layout`; likewise `zerodds_dcps::runtime::RtpsDialect` for `rtps_dialect` (GitHub #79).
 
 Unions: the member ids of branches without `@id` in the TypeObject (XTypes 1.3 §7.2.2.4.4.3 and §7.3.1.2.1.1: the discriminator is 0, the branches follow from 1) and the must-understand flag on the discriminator of a `@mutable` union (§7.2.2.4.4.4.6), per dialect (`Dialect::union_branches_from_zero`, `Dialect::mutable_union_branches_from_zero`, `Dialect::must_understand` in `crates/ast-layout/src/key.rs`; applied through `zerodds_types::from_ast::TypeObjectForm`):
 
